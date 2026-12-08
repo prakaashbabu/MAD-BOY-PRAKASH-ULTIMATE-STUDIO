@@ -51,7 +51,7 @@ private:
         clearButton { "CLEAR TRACK" };
     juce::Label hint;
     juce::Viewport viewport;
-    GridView grid { *this };
+    GridView grid;
     int selectedTrack = 0;
     int selectedKey = 60;
     std::uint64_t selectedNote = 0;
