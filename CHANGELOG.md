@@ -29,6 +29,8 @@
 - Documented green Event links for note/MIDI data and yellow Audio links for sound.
 - Documented channel identity, stream fan-out behavior, and the need for downstream channel-aware filtering when separating destinations.
 - Explicitly recorded unimplemented work: independent destination patterns, multiple independent MIDI buses, per-output audio processing, and runtime verification in FL Studio 20.7.2.
+- Added the two-level Patcher workflow requirement: automatic routing after the user selects instruments is highest priority; the Patcher Setup Assistant remains as the fallback.
+- Recorded the VST3 host-control limitation and the need to validate a supported companion/preset-based automation path before claiming automatic graph creation.
 
 ## Performance and CPU workflow foundation
 - Added a persistent LOW CPU MODE switch to Preferences.

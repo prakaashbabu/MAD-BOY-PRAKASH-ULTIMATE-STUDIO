@@ -47,6 +47,14 @@ The generator currently produces one MIDI event stream. That stream can be fanne
 
 The MIDI channel selector assigns channel identity; it does not create separate output ports or independent patterns. Independent per-destination generators, multiple separately addressable MIDI output buses, and automatic channel isolation are future work.
 
+## Patcher automation priorities
+Two complementary workflows are requirements and must both remain in scope:
+
+1. **Automatic Patcher Routing – highest priority:** the user manually selects the FL Studio native/third-party instruments; MAD BOY should automate as much routing setup as a supported host integration safely allows, including MIDI Event links, audio returns, destination labels and reusable setup. Avoid overwriting existing patches and provide preview, confirmation and recovery.
+2. **Patcher Setup Assistant – retained fallback:** if full graph automation is not supported, guide the user through setup, identify missing connections, display the routing plan/checklist and help save a reusable Patcher preset.
+
+A normal VST3 plugin has no standard API for arbitrary control of FL Studio's project, plugin picker, instrument instantiation or Patcher graph. Do not promise direct graph creation from inside the VST3 until a supported mechanism is demonstrated. Investigate an Image-Line-supported integration, companion setup utility, or generated/importable Patcher preset/template; validate it in FL Studio 20.7.2 before calling it verified. The assistant remains available if automatic graph editing cannot be safely delivered.
+
 ## Verification boundary
 CI verifies compilation and automated core tests. It does not verify runtime routing inside the user's FL Studio 20.7.2 installation. Patcher connector visibility, channel filtering, and audio return paths must be tested in that host before they are described as verified.
 
