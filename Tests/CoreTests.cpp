@@ -137,6 +137,42 @@ public:
             expectEquals(track.generator.velocity, 70 + i);
         }
 
+        beginTest("Song sections keep independent per-track patterns and bar lengths");
+        mbp::MultiTrackArrangement song;
+        auto introBass = song.getTrack(0);
+        introBass.generator.stepMask = 0x0003;
+        song.setTrack(0, introBass);
+        song.setSectionBars(0, 4);
+        song.setActiveSection(3);
+        auto chorusBass = song.getTrack(0);
+        chorusBass.generator.stepMask = 0x00f0;
+        song.setTrack(0, chorusBass);
+        song.setSectionBars(3, 8);
+        song.setActiveSection(0);
+        expectEquals(static_cast<int>(song.getTrack(0).generator.stepMask), 0x0003);
+        song.setActiveSection(3);
+        expectEquals(static_cast<int>(song.getTrack(0).generator.stepMask), 0x00f0);
+        expectEquals(song.getSectionBars(3), 8);
+        mbp::ConfigService songConfig;
+        song.saveToConfig(songConfig);
+        mbp::MultiTrackArrangement songRestored;
+        songRestored.loadFromConfig(songConfig);
+        expectEquals(songRestored.getActiveSection(), 3);
+        expectEquals(songRestored.getSectionBars(0), 4);
+        expectEquals(songRestored.getSectionBars(3), 8);
+        expectEquals(static_cast<int>(songRestored.getTrack(0).generator.stepMask), 0x00f0);
+        songRestored.setActiveSection(0);
+        expectEquals(static_cast<int>(songRestored.getTrack(0).generator.stepMask), 0x0003);
+
+        beginTest("Song section names and bar lengths are safely bounded");
+        expectEquals(mbp::MultiTrackArrangement::getSectionName(0), juce::String("Intro"));
+        expectEquals(mbp::MultiTrackArrangement::getSectionName(7), juce::String("Outro"));
+        expect(mbp::MultiTrackArrangement::getSectionName(8).isEmpty());
+        songRestored.setSectionBars(2, 100);
+        expectEquals(songRestored.getSectionBars(2), 64);
+        songRestored.setSectionBars(2, 0);
+        expectEquals(songRestored.getSectionBars(2), 1);
+
         beginTest("Solo routing keeps separate instrument MIDI channels");
         mbp::MultiTrackArrangement mix; auto a=mix.getTrack(0),b=mix.getTrack(1);
         a.generator.stepMask=1;b.generator.stepMask=1;mix.setTrack(0,a);mix.setTrack(1,b);

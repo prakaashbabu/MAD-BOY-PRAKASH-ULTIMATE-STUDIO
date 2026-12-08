@@ -136,6 +136,37 @@ public:
             audioProcessor.getArrangement().setTrack(selectedTrack, track);
         };
         addAndMakeVisible(divisionChoice);
+
+        for (int section = 0; section < mbp::MultiTrackArrangement::sectionCount; ++section)
+            sectionChoice.addItem(mbp::MultiTrackArrangement::getSectionName(section), section + 1);
+        sectionChoice.setTooltip("Choose the song section whose independent track patterns you are editing.");
+        sectionChoice.onChange = [this]
+        {
+            auto& arrangement = audioProcessor.getArrangement();
+            arrangement.setActiveSection(sectionChoice.getSelectedId() - 1);
+            refreshSelectedTrackControls();
+        };
+        sectionChoice.setSelectedId(audioProcessor.getArrangement().getActiveSection() + 1,
+                                    juce::dontSendNotification);
+        addAndMakeVisible(sectionChoice);
+
+        sectionBarsChoice.addItem("1 BAR", 1);
+        sectionBarsChoice.addItem("2 BARS", 2);
+        sectionBarsChoice.addItem("4 BARS", 4);
+        sectionBarsChoice.addItem("8 BARS", 8);
+        sectionBarsChoice.addItem("16 BARS", 16);
+        sectionBarsChoice.addItem("32 BARS", 32);
+        sectionBarsChoice.setTooltip("Set the selected song section length.");
+        sectionBarsChoice.onChange = [this]
+        {
+            auto& arrangement = audioProcessor.getArrangement();
+            arrangement.setSectionBars(arrangement.getActiveSection(), sectionBarsChoice.getSelectedId());
+        };
+        sectionBarsChoice.setSelectedId(
+            audioProcessor.getArrangement().getSectionBars(audioProcessor.getArrangement().getActiveSection()),
+            juce::dontSendNotification);
+        addAndMakeVisible(sectionBarsChoice);
+
         generatorEnabled.setClickingTogglesState(true);
         generatorEnabled.setButtonText("GENERATOR OFF");
         generatorEnabled.onClick = [this]
@@ -451,6 +482,11 @@ public:
         sliders[2].setValue(parameters.gate, juce::dontSendNotification);
         sliders[3].setValue(parameters.velocity, juce::dontSendNotification);
         scaleChoice.setSelectedId(parameters.scale == 1 ? 2 : 1, juce::dontSendNotification);
+        divisionChoice.setSelectedId(parameters.stepDivision, juce::dontSendNotification);
+        const auto activeSection = audioProcessor.getArrangement().getActiveSection();
+        sectionChoice.setSelectedId(activeSection + 1, juce::dontSendNotification);
+        sectionBarsChoice.setSelectedId(
+            audioProcessor.getArrangement().getSectionBars(activeSection), juce::dontSendNotification);
         generatorEnabled.setToggleState(parameters.enabled, juce::dontSendNotification);
         updateGeneratorButton();
         refreshStepButtons();
@@ -634,14 +670,19 @@ public:
         }
         if (current == 4)
         {
+            auto sectionRow = area.removeFromTop(38);
+            sectionChoice.setBounds(sectionRow.removeFromLeft(210).reduced(2));
+            sectionRow.removeFromLeft(8);
+            sectionBarsChoice.setBounds(sectionRow.removeFromLeft(110).reduced(2));
+            area.removeFromTop(4);
             auto top = area.removeFromTop(42);
-            scaleChoice.setBounds(top.removeFromLeft(170).reduced(2));
-            top.removeFromLeft(8);
-            trackChoice.setBounds(top.removeFromLeft(220).reduced(2));
+            scaleChoice.setBounds(top.removeFromLeft(150).reduced(2));
             top.removeFromLeft(6);
-            divisionChoice.setBounds(top.removeFromLeft(135).reduced(2));
+            trackChoice.setBounds(top.removeFromLeft(205).reduced(2));
             top.removeFromLeft(6);
-            generatorEnabled.setBounds(top.removeFromLeft(160).reduced(2));
+            divisionChoice.setBounds(top.removeFromLeft(125).reduced(2));
+            top.removeFromLeft(6);
+            generatorEnabled.setBounds(top.removeFromLeft(150).reduced(2));
             area.removeFromTop(8);
             auto stepArea = area.removeFromTop(176);
             const int stepGap = 7;
@@ -690,6 +731,8 @@ private:
     juce::ComboBox trackChoice;
     juce::ComboBox scaleChoice;
     juce::ComboBox divisionChoice;
+    juce::ComboBox sectionChoice;
+    juce::ComboBox sectionBarsChoice;
     int selectedTrack = 0;
     juce::TextButton generatorEnabled { "GENERATOR OFF" };
     juce::TextButton lowCpuModeButton { "LOW CPU MODE: OFF" };
