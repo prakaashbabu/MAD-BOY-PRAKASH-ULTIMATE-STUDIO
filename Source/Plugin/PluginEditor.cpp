@@ -179,7 +179,14 @@ public:
         for (int i = 0; i < static_cast<int>(grooveProfiles.size()); ++i)
             grooveProfileChoice.addItem(grooveProfiles[(size_t)i], i + 1);
         grooveProfileChoice.setTooltip("Instrument-aware groove response for the selected MIDI track.");
-        grooveProfileChoice.onChange = [this] { publishGrooveControls(); };
+        grooveProfileChoice.onChange = [this]
+        {
+            const auto defaults = mbp::GrooveEngine::profileDefaults(grooveProfileChoice.getSelectedId() - 1);
+            grooveSliders[0].setValue(defaults.timingHumanizeMs, juce::dontSendNotification);
+            grooveSliders[1].setValue(defaults.velocityHumanize, juce::dontSendNotification);
+            grooveSliders[2].setValue(defaults.swingPercent, juce::dontSendNotification);
+            publishGrooveControls();
+        };
         addAndMakeVisible(grooveProfileChoice);
         const std::array<juce::String, 3> grooveNames { "TIMING ms", "VELOCITY", "SWING %" };
         for (int i = 0; i < 3; ++i)
