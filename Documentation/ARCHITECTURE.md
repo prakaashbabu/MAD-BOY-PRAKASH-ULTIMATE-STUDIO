@@ -60,3 +60,23 @@ The sample-clocked step generator now sends an immediate note-off at the start o
 ### Processor-level MIDI generator integration
 
 The plugin processor now owns the step MIDI generator, prepares it with the active audio sample rate, and invokes it once per audio block. Incoming host MIDI is preserved; generated events are appended only when the generator is explicitly enabled. The processor exposes thread-safe parameter set/get methods for the upcoming MIDI Tools UI. Generation defaults to disabled on plugin construction. This is MIDI event integration only: generated notes are not yet rendered by an internal instrument or routed through an internal mixer, and this step does not claim internal audio audition is complete.
+
+
+## Multi-point host I/O and routing
+
+The plugin exposes two optional stereo audio inputs (Main Input and Sidechain Input)
+and four stereo audio outputs (Main Output plus Output 2–4). Hosts may disable unused
+buses; enabled buses support mono or stereo layouts. The plugin also accepts incoming
+MIDI and produces generated MIDI events. This creates distinct connection points for
+host audio, sidechain/audio feeds, generated MIDI and multiple audio returns.
+
+In FL Studio Patcher, event links (green) carry notes/MIDI and audio links (yellow)
+carry sound. Connect the generated event output to one or more instrument event inputs;
+connect each instrument audio output to a separate Patcher audio return/output as
+required. Use Patcher's node Inputs/Outputs menu to activate additional audio or event
+connectors. Multiple outputs are exposed at the plugin-bus level, but per-output audio
+processing and independent MIDI stream generation are not yet implemented. Do not
+treat exposed buses as proof of completed multi-channel audio rendering.
+
+The documented Patcher workflow is based on Image-Line's official Patcher manual:
+https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/plugins/Patcher.htm
