@@ -24,3 +24,6 @@
 
 
 - MIDI generator safety: disabling generation now releases any active note immediately at the next processing block; added a regression test for the no-stuck-note path.
+
+
+- Stage 3 integration: connected the sample-clocked step MIDI generator to the plugin processor's audio-block cycle, preserved incoming MIDI, exposed parameter accessors for the upcoming UI, and made generation default to disabled. Internal instrument rendering and mixer routing remain pending.
