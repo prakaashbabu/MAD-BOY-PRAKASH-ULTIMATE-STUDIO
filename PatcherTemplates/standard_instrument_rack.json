@@ -1,6 +1,6 @@
 {
   "format": "mbp-patcher-routing-manifest",
-  "format_version": 1,
+  "format_version": 2,
   "template_id": "standard-instrument-rack",
   "name": "Standard Patcher Instrument Rack",
   "host_target": {
@@ -8,119 +8,56 @@
     "minimum_version": "20.7.2"
   },
   "status": "logical_blueprint_not_a_native_fst_preset",
+  "capacity": {
+    "minimum_instruments": 1,
+    "default_instruments": 4,
+    "maximum_instruments": 16,
+    "expansion_rule": "Instantiate one instrument_slot node and its Event plus Audio links per selected instrument."
+  },
+  "plugin_selection": {
+    "selection_owner": "user",
+    "plugin_ref_policy": "Populate only from an explicitly selected plugin; null means unresolved.",
+    "connector_policy": "Resolve actual connector availability per plugin at runtime; logical port labels are not native connector identifiers."
+  },
+  "routing_groups": [
+    {
+      "id": "main_instrument_mix",
+      "label": "Main Instrument Mix",
+      "audio_return_policy": "sum_to_host_output",
+      "mixer_track_assignment": "not_defined_by_this_patcher_manifest"
+    }
+  ],
+  "safety": {
+    "preview_required": true,
+    "explicit_confirmation_required_before_apply": true,
+    "capture_project_and_routing_snapshot_before_apply": true,
+    "preserve_existing_plugins_and_presets": true,
+    "preserve_unrelated_routes": true,
+    "rollback_on_partial_failure": true,
+    "never_guess_native_fst_serialization": true
+  },
   "notes": [
     "Logical connector labels only; native Patcher connector identifiers are not encoded.",
     "Instrument nodes are placeholders. The user supplies and selects actual plugins.",
-    "This manifest does not create, import, or edit a Patcher Map."
+    "This manifest does not create, import, or edit a Patcher Map.",
+    "The four nodes below are the default rack example; an adapter may expand the same schema up to the declared maximum."
   ],
   "nodes": [
-    {
-      "id": "host_in",
-      "role": "fl_studio_input",
-      "label": "From FL Studio"
-    },
-    {
-      "id": "host_out",
-      "role": "fl_studio_output",
-      "label": "To FL Studio"
-    },
-    {
-      "id": "instrument_1",
-      "role": "instrument_slot",
-      "slot": 1,
-      "label": "User Instrument 1",
-      "plugin_ref": null
-    },
-    {
-      "id": "instrument_2",
-      "role": "instrument_slot",
-      "slot": 2,
-      "label": "User Instrument 2",
-      "plugin_ref": null
-    },
-    {
-      "id": "instrument_3",
-      "role": "instrument_slot",
-      "slot": 3,
-      "label": "User Instrument 3",
-      "plugin_ref": null
-    },
-    {
-      "id": "instrument_4",
-      "role": "instrument_slot",
-      "slot": 4,
-      "label": "User Instrument 4",
-      "plugin_ref": null
-    }
+    {"id": "host_in", "role": "fl_studio_input", "label": "From FL Studio"},
+    {"id": "host_out", "role": "fl_studio_output", "label": "To FL Studio"},
+    {"id": "instrument_1", "role": "instrument_slot", "slot": 1, "routing_group": "main_instrument_mix", "label": "User Instrument 1", "plugin_ref": null},
+    {"id": "instrument_2", "role": "instrument_slot", "slot": 2, "routing_group": "main_instrument_mix", "label": "User Instrument 2", "plugin_ref": null},
+    {"id": "instrument_3", "role": "instrument_slot", "slot": 3, "routing_group": "main_instrument_mix", "label": "User Instrument 3", "plugin_ref": null},
+    {"id": "instrument_4", "role": "instrument_slot", "slot": 4, "routing_group": "main_instrument_mix", "label": "User Instrument 4", "plugin_ref": null}
   ],
   "links": [
-    {
-      "id": "event_1",
-      "kind": "event",
-      "from": "host_in",
-      "from_port": "events",
-      "to": "instrument_1",
-      "to_port": "midi_in"
-    },
-    {
-      "id": "event_2",
-      "kind": "event",
-      "from": "host_in",
-      "from_port": "events",
-      "to": "instrument_2",
-      "to_port": "midi_in"
-    },
-    {
-      "id": "event_3",
-      "kind": "event",
-      "from": "host_in",
-      "from_port": "events",
-      "to": "instrument_3",
-      "to_port": "midi_in"
-    },
-    {
-      "id": "event_4",
-      "kind": "event",
-      "from": "host_in",
-      "from_port": "events",
-      "to": "instrument_4",
-      "to_port": "midi_in"
-    },
-    {
-      "id": "audio_1",
-      "kind": "audio",
-      "from": "instrument_1",
-      "from_port": "audio_out",
-      "to": "host_out",
-      "to_port": "audio_in",
-      "mix": "sum"
-    },
-    {
-      "id": "audio_2",
-      "kind": "audio",
-      "from": "instrument_2",
-      "from_port": "audio_out",
-      "to": "host_out",
-      "to_port": "audio_in",
-      "mix": "sum"
-    },
-    {
-      "id": "audio_3",
-      "kind": "audio",
-      "from": "instrument_3",
-      "from_port": "audio_out",
-      "to": "host_out",
-      "to_port": "audio_in",
-      "mix": "sum"
-    },
-    {
-      "id": "audio_4",
-      "kind": "audio",
-      "from": "instrument_4",
-      "from_port": "audio_out",
-      "to": "host_out",
-      "to_port": "audio_in",
-      "mix": "sum"
-    }
+    {"id": "event_1", "kind": "event", "from": "host_in", "from_port": "events", "to": "instrument_1", "to_port": "midi_in"},
+    {"id": "event_2", "kind": "event", "from": "host_in", "from_port": "events", "to": "instrument_2", "to_port": "midi_in"},
+    {"id": "event_3", "kind": "event", "from": "host_in", "from_port": "events", "to": "instrument_3", "to_port": "midi_in"},
+    {"id": "event_4", "kind": "event", "from": "host_in", "from_port": "events", "to": "instrument_4", "to_port": "midi_in"},
+    {"id": "audio_1", "kind": "audio", "from": "instrument_1", "from_port": "audio_out", "to": "host_out", "to_port": "audio_in", "routing_group": "main_instrument_mix", "mix": "sum"},
+    {"id": "audio_2", "kind": "audio", "from": "instrument_2", "from_port": "audio_out", "to": "host_out", "to_port": "audio_in", "routing_group": "main_instrument_mix", "mix": "sum"},
+    {"id": "audio_3", "kind": "audio", "from": "instrument_3", "from_port": "audio_out", "to": "host_out", "to_port": "audio_in", "routing_group": "main_instrument_mix", "mix": "sum"},
+    {"id": "audio_4", "kind": "audio", "from": "instrument_4", "from_port": "audio_out", "to": "host_out", "to_port": "audio_in", "routing_group": "main_instrument_mix", "mix": "sum"}
   ]
 }
