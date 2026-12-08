@@ -187,6 +187,29 @@ public:
             updatePatcherChecklistStatus();
         };
         addAndMakeVisible(patcherChecklistReset);
+        for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
+        {
+            trackNames[(size_t)i].setColour(juce::Label::textColourId, mbp::Theme::text);
+            trackNames[(size_t)i].setFont(juce::Font(juce::FontOptions(12.0f, juce::Font::bold)));
+            addAndMakeVisible(trackNames[(size_t)i]);
+            const std::array<juce::String, 4> actions { "MUTE", "SOLO", "LOCK", "REGEN" };
+            for (int a = 0; a < 4; ++a)
+            {
+                auto& button = trackButtons[(size_t)i][(size_t)a];
+                button.setButtonText(actions[(size_t)a]);
+                button.setClickingTogglesState(a != 3);
+                button.onClick = [this, i, a]
+                {
+                    auto& arrangement = audioProcessor.getArrangement();
+                    if (a == 0) arrangement.setMute(i, trackButtons[(size_t)i][0].getToggleState());
+                    else if (a == 1) arrangement.setSolo(i, trackButtons[(size_t)i][1].getToggleState());
+                    else if (a == 2) arrangement.setLock(i, trackButtons[(size_t)i][2].getToggleState());
+                    else arrangement.regenerateTrack(i, (std::uint32_t)juce::Time::getMillisecondCounter());
+                    refreshTrackControls();
+                };
+                addAndMakeVisible(button);
+            }
+        }
         for (int i = 0; i < 4; ++i)
         {
             labels[(size_t)i].setJustificationType(juce::Justification::centred);
@@ -305,12 +328,19 @@ public:
             labels[slot].setTooltip(helpText[(size_t)current][slot]);
         }
 
+        const bool isTrackPage = current == 1;
         const bool isPatcherAssistantPage = current == 3;
         for (int i = 0; i < 4; ++i)
         {
-            labels[(size_t)i].setVisible(!isPatcherAssistantPage);
-            sliders[(size_t)i].setVisible(!isPatcherAssistantPage);
+            labels[(size_t)i].setVisible(!isPatcherAssistantPage && !isTrackPage);
+            sliders[(size_t)i].setVisible(!isPatcherAssistantPage && !isTrackPage);
         }
+        for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
+        {
+            trackNames[(size_t)i].setVisible(isTrackPage);
+            for (auto& button : trackButtons[(size_t)i]) button.setVisible(isTrackPage);
+        }
+        if (isTrackPage) refreshTrackControls();
         for (int i = 0; i < static_cast<int>(patcherChecklist.size()); ++i)
         {
             patcherChecklist[(size_t)i].setVisible(isPatcherAssistantPage);
@@ -379,6 +409,20 @@ public:
                 active ? mbp::Theme::sky.withAlpha(0.22f) : mbp::Theme::panelRaised);
             stepButtons[(size_t)i].setColour(juce::TextButton::textColourOffId,
                 active ? mbp::Theme::ice : mbp::Theme::muted);
+        }
+    }
+
+    void refreshTrackControls()
+    {
+        for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
+        {
+            const auto track = audioProcessor.getArrangement().getTrack(i);
+            trackNames[(size_t)i].setText(track.name + "   •   MIDI CH "
+                + juce::String(track.midiChannel).paddedLeft('0', 2)
+                + "   •   " + track.instrument, juce::dontSendNotification);
+            trackButtons[(size_t)i][0].setToggleState(track.muted, juce::dontSendNotification);
+            trackButtons[(size_t)i][1].setToggleState(track.solo, juce::dontSendNotification);
+            trackButtons[(size_t)i][2].setToggleState(track.locked, juce::dontSendNotification);
         }
     }
 
@@ -489,6 +533,23 @@ public:
         area.removeFromTop(112);
         if (current == 7)
             lowCpuModeButton.setBounds(getWidth() - 222, 72, 194, 28);
+        if (current == 1)
+        {
+            area.removeFromTop(4);
+            for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
+            {
+                auto row = area.removeFromTop(52).reduced(2, 3);
+                trackNames[(size_t)i].setBounds(row.removeFromLeft(245));
+                row.removeFromLeft(6);
+                const int buttonWidth = juce::jmin(76, row.getWidth() / 4);
+                for (int a = 0; a < 4; ++a)
+                {
+                    trackButtons[(size_t)i][(size_t)a].setBounds(row.removeFromLeft(buttonWidth).reduced(2));
+                    row.removeFromLeft(3);
+                }
+            }
+            return;
+        }
         if (current == 3)
         {
             area.removeFromTop(8);
@@ -552,6 +613,8 @@ private:
     mbp::ConfigService& config;
     MadBoyPrakashAudioProcessor& audioProcessor;
     std::array<juce::TextButton, 16> stepButtons;
+    std::array<juce::Label, mbp::MultiTrackArrangement::trackCount> trackNames;
+    std::array<std::array<juce::TextButton, 4>, mbp::MultiTrackArrangement::trackCount> trackButtons;
     juce::ComboBox scaleChoice;
     juce::ComboBox midiChannelChoice;
     juce::TextButton generatorEnabled { "GENERATOR OFF" };
