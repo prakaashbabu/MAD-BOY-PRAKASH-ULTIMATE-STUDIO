@@ -29,3 +29,9 @@
 - Documented green Event links for note/MIDI data and yellow Audio links for sound.
 - Documented channel identity, stream fan-out behavior, and the need for downstream channel-aware filtering when separating destinations.
 - Explicitly recorded unimplemented work: independent destination patterns, multiple independent MIDI buses, per-output audio processing, and runtime verification in FL Studio 20.7.2.
+
+## Performance and CPU workflow foundation
+- Added a persistent LOW CPU MODE switch to Preferences.
+- LOW CPU MODE currently suppresses decorative panel glow in this plugin's UI; it does not claim to manage external FL Studio/Patcher instruments.
+- Added a practical FL Studio/Patcher performance guide covering Patcher module CPU inspection, multithreading, Smart Disable cautions, and host-side optimization.
+- Recorded the boundary between implemented UI optimization and future host-aware routing/load management.

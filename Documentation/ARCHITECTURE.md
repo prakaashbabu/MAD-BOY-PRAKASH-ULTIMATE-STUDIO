@@ -49,3 +49,9 @@ The MIDI channel selector assigns channel identity; it does not create separate 
 
 ## Verification boundary
 CI verifies compilation and automated core tests. It does not verify runtime routing inside the user's FL Studio 20.7.2 installation. Patcher connector visibility, channel filtering, and audio return paths must be tested in that host before they are described as verified.
+
+## Performance profile and LOW CPU Mode
+
+The Preferences workspace stores a `performance.lowCpuMode` boolean in the existing plugin configuration/state. When enabled, the editor suppresses the StudioPage panel's decorative glow treatment. This is a small, local UI optimization only; it does not throttle the host, change audio settings, suspend external instruments, or alter MIDI event timing.
+
+External instrument load is managed in FL Studio/Patcher. Use Patcher's Performance display to identify expensive modules and review FL Studio's multithread and Smart Disable settings with care. See `Documentation/LOW_CPU_MODE.md` for the practical guide and the current implementation boundary.

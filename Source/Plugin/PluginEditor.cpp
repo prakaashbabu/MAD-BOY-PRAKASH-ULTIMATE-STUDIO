@@ -132,6 +132,15 @@ public:
         };
         generatorEnabled.setTooltip("Enable or disable generated MIDI events. Route the event output to one or more instrument nodes in FL Studio Patcher.");
         addAndMakeVisible(generatorEnabled);
+        lowCpuModeButton.setClickingTogglesState(true);
+        lowCpuModeButton.onClick = [this]
+        {
+            config.setInt("performance.lowCpuMode", lowCpuModeButton.getToggleState() ? 1 : 0);
+            updateLowCpuModeButton();
+            repaint();
+        };
+        lowCpuModeButton.setTooltip("Reduces this plugin's own visual glow workload. It does not control or suspend external FL Studio/Patcher instruments.");
+        addAndMakeVisible(lowCpuModeButton);
         for (int i = 0; i < 4; ++i)
         {
             labels[(size_t)i].setJustificationType(juce::Justification::centred);
@@ -250,6 +259,12 @@ public:
             labels[slot].setTooltip(helpText[(size_t)current][slot]);
         }
 
+        const bool isSettingsPage = current == 7;
+        lowCpuModeButton.setVisible(isSettingsPage);
+        lowCpuModeButton.setToggleState(config.getInt("performance.lowCpuMode", 0) != 0,
+                                        juce::dontSendNotification);
+        updateLowCpuModeButton();
+
         const bool isMidiPage = current == 4;
         for (auto& button : stepButtons) button.setVisible(isMidiPage);
         scaleChoice.setVisible(isMidiPage);
@@ -303,6 +318,16 @@ public:
         }
     }
 
+    void updateLowCpuModeButton()
+    {
+        const bool enabled = lowCpuModeButton.getToggleState();
+        lowCpuModeButton.setButtonText(enabled ? "LOW CPU MODE: ON" : "LOW CPU MODE: OFF");
+        lowCpuModeButton.setColour(juce::TextButton::buttonColourId,
+            enabled ? mbp::Theme::sky.withAlpha(0.22f) : mbp::Theme::panelRaised);
+        lowCpuModeButton.setColour(juce::TextButton::textColourOffId,
+            enabled ? mbp::Theme::ice : mbp::Theme::muted);
+    }
+
     void updateGeneratorButton()
     {
         const bool active = generatorEnabled.getToggleState();
@@ -322,6 +347,11 @@ public:
         g.drawRoundedRectangle(area.reduced(0.5f), 14.0f, 1.0f);
 
         auto header = getLocalBounds().reduced(26, 22);
+        if (config.getInt("performance.lowCpuMode", 0) == 0)
+        {
+            g.setColour(mbp::Theme::glow.withAlpha(0.10f));
+            g.fillRoundedRectangle(area.reduced(3.0f), 12.0f);
+        }
         g.setColour(mbp::Theme::sky);
         g.setFont(juce::Font(juce::FontOptions(22.0f, juce::Font::bold)));
         g.drawText(pageNames[(size_t)current], header.removeFromTop(36), juce::Justification::centredLeft);
@@ -367,6 +397,8 @@ public:
     {
         auto area = getLocalBounds().reduced(24);
         area.removeFromTop(112);
+        if (current == 7)
+            lowCpuModeButton.setBounds(getWidth() - 222, 72, 194, 28);
         if (current == 4)
         {
             auto top = area.removeFromTop(42);
@@ -419,6 +451,7 @@ private:
     juce::ComboBox scaleChoice;
     juce::ComboBox midiChannelChoice;
     juce::TextButton generatorEnabled { "GENERATOR OFF" };
+    juce::TextButton lowCpuModeButton { "LOW CPU MODE: OFF" };
     int current = 0;
     std::array<juce::Label, 4> labels;
     std::array<juce::Slider, 4> sliders;
