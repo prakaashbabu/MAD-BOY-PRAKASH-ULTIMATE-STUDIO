@@ -31,6 +31,13 @@ def _selected_channels():
     return result
 
 
+def _plugin_name(index):
+    try:
+        return plugins.getPluginName(index)
+    except Exception:
+        return "Plugin name unavailable"
+
+
 def _build_preview():
     target_track = mixer.trackNumber()
     if target_track < 0:
@@ -41,17 +48,16 @@ def _build_preview():
 
     items, skipped = [], []
     for index in selected:
-        if channels.getChannelType(index) not in SUPPORTED_CHANNEL_TYPES:
-            skipped.append(channels.getChannelName(index))
+        channel_type = channels.getChannelType(index)
+        channel_name = channels.getChannelName(index)
+        if channel_type not in SUPPORTED_CHANNEL_TYPES:
+            skipped.append(channel_name)
             continue
-        try:
-            plugin_name = plugins.getPluginName(index)
-        except Exception:
-            plugin_name = "Plugin name unavailable"
         items.append({
             "index": index,
-            "name": channels.getChannelName(index),
-            "plugin": plugin_name,
+            "name": channel_name,
+            "channel_type": channel_type,
+            "plugin": _plugin_name(index),
             "from_track": channels.getTargetFxTrack(index),
             "to_track": target_track,
         })
@@ -69,7 +75,14 @@ def _same_preview(preview):
     if _selected_channels() != preview["selected"]:
         return False
     for item in preview["items"]:
-        if channels.getTargetFxTrack(item["index"]) != item["from_track"]:
+        index = item["index"]
+        if channels.getTargetFxTrack(index) != item["from_track"]:
+            return False
+        if channels.getChannelType(index) != item["channel_type"]:
+            return False
+        if channels.getChannelName(index) != item["name"]:
+            return False
+        if _plugin_name(index) != item["plugin"]:
             return False
     return True
 
@@ -99,10 +112,16 @@ def apply_preview():
     if preview is None:
         _log("Nothing to apply. Run Preview (CC 20) first.")
         return
-    if not _same_preview(preview):
+    try:
+        if not _same_preview(preview):
+            _pending_preview = None
+            _log("Preview expired. Instrument, selection, route or destination changed; no changes made.")
+            return
+    except Exception as exc:
         _pending_preview = None
-        _log("Preview expired. Preview again; no changes made.")
+        _log("Could not revalidate preview. No changes made: " + str(exc))
         return
+
     # Older host scripting APIs may not expose the setter/safety guard.
     if not hasattr(channels, "setTargetFxTrack"):
         _log("No channel-to-Mixer setter in this host API. Preview only; no changes made.")
@@ -110,28 +129,44 @@ def apply_preview():
     if not hasattr(general, "safeToEdit"):
         _log("No safeToEdit guard in this host API. Preview only; no changes made.")
         return
-    if general.safeToEdit() != 1:
-        _log("FL Studio is not currently safe to edit. No changes made.")
+    try:
+        if general.safeToEdit() != 1:
+            _log("FL Studio is not currently safe to edit. No changes made.")
+            return
+        general.saveUndo("MAD BOY PRAKASH - Route selected channels", 0)
+    except Exception as exc:
+        _log("Could not establish a safe edit/Undo point. No changes made: " + str(exc))
         return
 
-    general.saveUndo("MAD BOY PRAKASH - Route selected channels", 0)
     changed = []
     try:
         for item in preview["items"]:
-            channels.setTargetFxTrack(item["index"], item["to_track"])
+            index = item["index"]
+            channels.setTargetFxTrack(index, item["to_track"])
             changed.append(item)
+            actual_track = channels.getTargetFxTrack(index)
+            if actual_track != item["to_track"]:
+                raise RuntimeError("Host did not confirm routing for " + item["name"])
     except Exception as exc:
+        restore_failures = []
         for item in reversed(changed):
             try:
                 channels.setTargetFxTrack(item["index"], item["from_track"])
+                if channels.getTargetFxTrack(item["index"]) != item["from_track"]:
+                    restore_failures.append(item["name"])
             except Exception:
-                pass
+                restore_failures.append(item["name"])
         _pending_preview = None
-        _log("Apply failed; best-effort route restoration attempted. Check Undo History. " + str(exc))
+        if restore_failures:
+            _log("Apply failed; restoration could not be verified for: " + ", ".join(restore_failures))
+            _log("Use FL Studio Undo History immediately to recover the project.")
+        else:
+            _log("Apply failed; original routes were restored and verified. Undo point remains available.")
+        _log("Failure: " + str(exc))
         return
 
     _pending_preview = None
-    _log("Applied " + str(len(changed)) + " channel route(s). Undo point created.")
+    _log("Applied and verified " + str(len(changed)) + " channel route(s). Undo point created.")
     _log("Patcher Map modules/cables are not modified by this script.")
 
 
