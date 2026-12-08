@@ -1,0 +1,36 @@
+#include "OfficeCore.h"
+
+namespace mbp::office
+{
+bool OfficeCore::send(MemberId sender,
+                      MemberId recipient,
+                      MessageKind kind,
+                      const juce::String& subject,
+                      const juce::String& payload,
+                      const juce::String& correlationId)
+{
+    if (!officeDirectory.canSend(sender, recipient, kind))
+        return false;
+
+    auto message = OfficeMessage::create(sender, recipient, kind,
+                                          subject, payload, correlationId);
+    return messageBus.post(message);
+}
+
+bool OfficeCore::tryReceive(MemberId recipient, OfficeMessage& message)
+{
+    if (!officeDirectory.contains(recipient))
+        return false;
+    return messageBus.tryReceive(recipient, message);
+}
+
+std::size_t OfficeCore::pendingMessageCount() const
+{
+    return messageBus.pendingCount();
+}
+
+void OfficeCore::clearMessages()
+{
+    messageBus.clear();
+}
+}
