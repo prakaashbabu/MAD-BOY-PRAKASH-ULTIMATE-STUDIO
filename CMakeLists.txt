@@ -73,7 +73,8 @@ if(MBP_BUILD_TESTS)
         Source/Modules/MultiTrackArrangement.cpp
         Source/Office/OfficeDirectory.cpp
         Source/Office/OfficeMessageBus.cpp
-        Source/Office/OfficeCore.cpp)
+        Source/Office/OfficeCore.cpp
+        Source/Office/Boss2IntelligentCore.cpp)
     target_include_directories(MBP_CoreTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Source")
     target_link_libraries(MBP_CoreTests PRIVATE
         juce::juce_core

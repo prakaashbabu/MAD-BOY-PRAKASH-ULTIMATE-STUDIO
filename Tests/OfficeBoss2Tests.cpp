@@ -1,0 +1,67 @@
+#include <JuceHeader.h>
+#include "../Source/Office/Boss2IntelligentCore.h"
+
+class Boss2IntelligentCoreTests final : public juce::UnitTest
+{
+public:
+    Boss2IntelligentCoreTests() : UnitTest("BOSS-2 Intelligent Core", "Office") {}
+
+    void runTest() override
+    {
+        using namespace mbp::office;
+
+        beginTest("BOSS-2 delegates work to approved Office members");
+        OfficeCore office;
+        Boss2IntelligentCore boss2(office);
+        const auto taskId = boss2.delegateTask(MemberId::Boss1Composer,
+                                               "Compose motif",
+                                               "Create an eight-bar melodic motif.");
+        expect(taskId.isNotEmpty());
+        expectEquals(static_cast<int>(boss2.taskCount()), 1);
+        expect(boss2.findTask(taskId) != nullptr);
+        expectEquals(static_cast<int>(boss2.findTask(taskId)->status),
+                     static_cast<int>(TaskStatus::Dispatched));
+
+        OfficeMessage command;
+        expect(office.tryReceive(MemberId::Boss1Composer, command));
+        expectEquals(command.correlationId, taskId);
+        expectEquals(command.subject, juce::String("Compose motif"));
+        expect(command.sender == MemberId::Boss2IntelligentCore);
+
+        beginTest("BOSS-2 rejects invalid assignments");
+        expect(boss2.delegateTask(MemberId::Boss2IntelligentCore, "Self task", "Invalid").isEmpty());
+        expect(boss2.delegateTask(MemberId::Boss3Research, {}, "Missing title").isEmpty());
+        expect(boss2.delegateTask(MemberId::ChamberAssistant, "Missing instructions", {}).isEmpty());
+        expectEquals(static_cast<int>(boss2.taskCount()), 1);
+
+        beginTest("Reports are matched to the task and await BOSS-2 review");
+        expect(office.send(MemberId::Boss1Composer, MemberId::Boss2IntelligentCore,
+                           MessageKind::Report, "Motif ready",
+                           "Draft motif attached.", taskId));
+        expectEquals(boss2.collectReports(), 1);
+        expectEquals(static_cast<int>(boss2.findTask(taskId)->status),
+                     static_cast<int>(TaskStatus::AwaitingReview));
+        expectEquals(boss2.findTask(taskId)->latestReport,
+                     juce::String("Draft motif attached."));
+
+        beginTest("BOSS-2 can return work for revision and later approve it");
+        expect(!boss2.reviewTask(taskId, false, {}));
+        expect(boss2.reviewTask(taskId, false, "Revise the ending cadence."));
+        expectEquals(static_cast<int>(boss2.findTask(taskId)->status),
+                     static_cast<int>(TaskStatus::NeedsRevision));
+        expect(office.tryReceive(MemberId::Boss1Composer, command));
+        expect(command.kind == MessageKind::Command);
+        expectEquals(command.correlationId, taskId);
+        expectEquals(command.payload, juce::String("Revise the ending cadence."));
+        expect(office.send(MemberId::Boss1Composer, MemberId::Boss2IntelligentCore,
+                           MessageKind::Report, "Revision ready",
+                           "Updated motif submitted.", taskId));
+        expectEquals(boss2.collectReports(), 1);
+        expect(boss2.reviewTask(taskId, true, "Approved by BOSS-2."));
+        expectEquals(static_cast<int>(boss2.findTask(taskId)->status),
+                     static_cast<int>(TaskStatus::Approved));
+        expect(!boss2.reviewTask("unknown-task", true));
+    }
+};
+
+static Boss2IntelligentCoreTests boss2IntelligentCoreTests;
