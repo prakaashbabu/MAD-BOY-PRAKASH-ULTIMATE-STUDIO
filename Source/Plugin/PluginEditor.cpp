@@ -81,10 +81,46 @@ public:
 class MadBoyPrakashAudioProcessorEditor::StudioPage final : public juce::Component
 {
 public:
-    StudioPage(StudioLookAndFeel& look, mbp::ConfigService& settings)
-        : config(settings)
+    StudioPage(StudioLookAndFeel& look, MadBoyPrakashAudioProcessor& owner)
+        : config(owner.getConfig()), audioProcessor(owner)
     {
         setLookAndFeel(&look);
+        for (int i = 0; i < 16; ++i)
+        {
+            stepButtons[(size_t)i].setButtonText(juce::String(i + 1));
+            stepButtons[(size_t)i].setClickingTogglesState(true);
+            stepButtons[(size_t)i].setTooltip("Toggle MIDI step " + juce::String(i + 1));
+            stepButtons[(size_t)i].onClick = [this, i]
+            {
+                auto parameters = audioProcessor.getMidiGeneratorParameters();
+                const auto bit = static_cast<std::uint16_t>(1u << i);
+                parameters.stepMask = static_cast<std::uint16_t>(parameters.stepMask ^ bit);
+                audioProcessor.setMidiGeneratorParameters(parameters);
+                refreshStepButtons();
+            };
+            addAndMakeVisible(stepButtons[(size_t)i]);
+        }
+        scaleChoice.addItem("MAJOR", 1);
+        scaleChoice.addItem("NATURAL MINOR", 2);
+        scaleChoice.onChange = [this]
+        {
+            auto parameters = audioProcessor.getMidiGeneratorParameters();
+            parameters.scale = scaleChoice.getSelectedId() == 2 ? 1 : 0;
+            audioProcessor.setMidiGeneratorParameters(parameters);
+        };
+        scaleChoice.setTooltip("Choose the note scale used by the step generator.");
+        addAndMakeVisible(scaleChoice);
+        generatorEnabled.setClickingTogglesState(true);
+        generatorEnabled.setButtonText("GENERATOR OFF");
+        generatorEnabled.onClick = [this]
+        {
+            auto parameters = audioProcessor.getMidiGeneratorParameters();
+            parameters.enabled = generatorEnabled.getToggleState();
+            audioProcessor.setMidiGeneratorParameters(parameters);
+            updateGeneratorButton();
+        };
+        generatorEnabled.setTooltip("Enable or disable generated MIDI events. The internal sound engine is a later stage.");
+        addAndMakeVisible(generatorEnabled);
         for (int i = 0; i < 4; ++i)
         {
             labels[(size_t)i].setJustificationType(juce::Justification::centred);
@@ -101,6 +137,8 @@ public:
             {
                 const auto key = "ui.page." + juce::String(current) + ".control." + juce::String(i);
                 config.setInt(key, static_cast<int>(std::lround(sliders[(size_t)i].getValue())));
+                if (current == 4)
+                    publishMidiSliderParameters();
             };
             addAndMakeVisible(sliders[(size_t)i]);
         }
@@ -200,7 +238,66 @@ public:
                 + " This is a user-interface preview control; it does not change the audio or composition engine yet.");
             labels[slot].setTooltip(helpText[(size_t)current][slot]);
         }
+
+        const bool isMidiPage = current == 4;
+        for (auto& button : stepButtons) button.setVisible(isMidiPage);
+        scaleChoice.setVisible(isMidiPage);
+        generatorEnabled.setVisible(isMidiPage);
+        if (isMidiPage)
+        {
+            auto parameters = audioProcessor.getMidiGeneratorParameters();
+            sliders[0].setRange(30.0, 300.0, 1.0);
+            sliders[1].setRange(36.0, 84.0, 1.0);
+            sliders[2].setRange(0.05, 1.0, 0.01);
+            sliders[3].setRange(1.0, 127.0, 1.0);
+            sliders[0].setValue(parameters.tempoBpm, juce::dontSendNotification);
+            sliders[1].setValue(parameters.rootNote, juce::dontSendNotification);
+            sliders[2].setValue(parameters.gate, juce::dontSendNotification);
+            sliders[3].setValue(parameters.velocity, juce::dontSendNotification);
+            sliders[0].setTextValueSuffix(" BPM");
+            sliders[1].setTextValueSuffix(" MIDI");
+            sliders[2].setTextValueSuffix(" %");
+            sliders[3].setTextValueSuffix("");
+            scaleChoice.setSelectedId(parameters.scale == 1 ? 2 : 1, juce::dontSendNotification);
+            generatorEnabled.setToggleState(parameters.enabled, juce::dontSendNotification);
+            updateGeneratorButton();
+            refreshStepButtons();
+        }
         repaint();
+    }
+
+    void publishMidiSliderParameters()
+    {
+        auto parameters = audioProcessor.getMidiGeneratorParameters();
+        parameters.tempoBpm = static_cast<float>(sliders[0].getValue());
+        parameters.rootNote = static_cast<int>(sliders[1].getValue());
+        parameters.gate = static_cast<float>(sliders[2].getValue());
+        parameters.velocity = static_cast<int>(sliders[3].getValue());
+        audioProcessor.setMidiGeneratorParameters(parameters);
+    }
+
+    void refreshStepButtons()
+    {
+        const auto mask = audioProcessor.getMidiGeneratorParameters().stepMask;
+        for (int i = 0; i < 16; ++i)
+        {
+            const bool active = (mask & static_cast<std::uint16_t>(1u << i)) != 0;
+            stepButtons[(size_t)i].setToggleState(active, juce::dontSendNotification);
+            stepButtons[(size_t)i].setColour(juce::TextButton::buttonColourId,
+                active ? mbp::Theme::sky.withAlpha(0.22f) : mbp::Theme::panelRaised);
+            stepButtons[(size_t)i].setColour(juce::TextButton::textColourOffId,
+                active ? mbp::Theme::ice : mbp::Theme::muted);
+        }
+    }
+
+    void updateGeneratorButton()
+    {
+        const bool active = generatorEnabled.getToggleState();
+        generatorEnabled.setButtonText(active ? "GENERATOR ON" : "GENERATOR OFF");
+        generatorEnabled.setColour(juce::TextButton::buttonColourId,
+            active ? mbp::Theme::sky.withAlpha(0.22f) : mbp::Theme::panelRaised);
+        generatorEnabled.setColour(juce::TextButton::textColourOffId,
+            active ? mbp::Theme::ice : mbp::Theme::muted);
     }
 
     void paint(juce::Graphics& g) override
@@ -234,6 +331,16 @@ public:
             cards.removeFromLeft(gap);
         }
 
+        if (current == 4)
+        {
+            auto midiArea = getLocalBounds().reduced(28);
+            midiArea.removeFromTop(112);
+            g.setColour(mbp::Theme::muted);
+            g.setFont(11.0f);
+            g.drawText("16-STEP PATTERN", midiArea.removeFromTop(20), juce::Justification::centredLeft);
+            g.drawText("GENERATOR SETTINGS", midiArea.removeFromBottom(20), juce::Justification::centredLeft);
+        }
+
         auto footer = getLocalBounds().reduced(28);
         g.setColour(mbp::Theme::muted.withAlpha(0.9f));
         g.setFont(11.0f);
@@ -247,6 +354,37 @@ public:
     {
         auto area = getLocalBounds().reduced(24);
         area.removeFromTop(112);
+        if (current == 4)
+        {
+            auto top = area.removeFromTop(42);
+            scaleChoice.setBounds(top.removeFromLeft(190).reduced(2));
+            top.removeFromLeft(10);
+            generatorEnabled.setBounds(top.removeFromLeft(170).reduced(2));
+            area.removeFromTop(8);
+            auto stepArea = area.removeFromTop(176);
+            const int stepGap = 7;
+            const int stepWidth = (stepArea.getWidth() - stepGap * 7) / 8;
+            for (int i = 0; i < 16; ++i)
+            {
+                const int row = i / 8;
+                const int column = i % 8;
+                auto bounds = juce::Rectangle<int>(stepArea.getX() + column * (stepWidth + stepGap),
+                    stepArea.getY() + row * 76, stepWidth, 62);
+                stepButtons[(size_t)i].setBounds(bounds);
+            }
+            area.removeFromTop(12);
+            const int gap = 12;
+            const int cardWidth = (area.getWidth() - gap * 3) / 4;
+            for (int i = 0; i < 4; ++i)
+            {
+                auto card = area.removeFromLeft(cardWidth);
+                auto content = card.reduced(8);
+                labels[(size_t)i].setBounds(content.removeFromTop(24));
+                sliders[(size_t)i].setBounds(content);
+                area.removeFromLeft(gap);
+            }
+            return;
+        }
         const int gap = 12;
         const int cardWidth = (area.getWidth() - gap * 3) / 4;
         for (int i = 0; i < 4; ++i)
@@ -261,6 +399,10 @@ public:
 
 private:
     mbp::ConfigService& config;
+    MadBoyPrakashAudioProcessor& audioProcessor;
+    std::array<juce::TextButton, 16> stepButtons;
+    juce::ComboBox scaleChoice;
+    juce::TextButton generatorEnabled { "GENERATOR OFF" };
     int current = 0;
     std::array<juce::Label, 4> labels;
     std::array<juce::Slider, 4> sliders;
@@ -312,7 +454,7 @@ MadBoyPrakashAudioProcessorEditor::MadBoyPrakashAudioProcessorEditor(MadBoyPraka
         addAndMakeVisible(*button);
     }
 
-    page = std::make_unique<StudioPage>(*studioLookAndFeel, processor.getConfig());
+    page = std::make_unique<StudioPage>(*studioLookAndFeel, processor);
     addAndMakeVisible(*page);
     showPage(0);
 }
