@@ -62,9 +62,27 @@ void MadBoyPrakashAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     juce::ScopedNoDenormals noDenormals;
     for (int channel = getTotalNumInputChannels(); channel < getTotalNumOutputChannels(); ++channel)
         buffer.clear(channel, 0, buffer.getNumSamples());
-    // Preserve incoming host MIDI and append generated events when explicitly enabled.
-    // Audio input and four output buses are exposed for host/Patcher routing.
-    // Sound generation and per-bus audio processing are not implemented in this stage.
+    // Follow the host transport when the host exposes a valid playhead position.
+    // In Standalone or hosts without position data, the arrangement free-runs.
+    bool hasHostTransport = false;
+    bool hostIsPlaying = true;
+    double hostBpm = 0.0;
+    if (auto* playHead = getPlayHead())
+    {
+        const auto position = playHead->getPosition();
+        if (position.hasValue())
+        {
+            hasHostTransport = true;
+            hostIsPlaying = position->getIsPlaying();
+            const auto bpm = position->getBpm();
+            if (bpm.hasValue())
+                hostBpm = *bpm;
+        }
+    }
+    arrangement.setHostTransport(hasHostTransport, hostIsPlaying, hostBpm);
+
+    // Preserve incoming host MIDI and append generated events when enabled.
+    // Audio generation and independent audio mixer outputs remain separate work.
     midiGenerator.generateMidi(midi, buffer.getNumSamples());
     arrangement.generateMidi(midi, buffer.getNumSamples());
 }

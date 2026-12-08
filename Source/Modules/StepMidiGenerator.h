@@ -34,6 +34,7 @@ public:
     Parameters getParameters() const noexcept;
     void prepare(double sampleRate) noexcept;
     void reset() noexcept;
+    void setHostTransport(bool available, bool playing, double bpm) noexcept;
     void generateMidi(juce::MidiBuffer& destination, int numSamples) override;
 
 private:
@@ -45,6 +46,10 @@ private:
     std::atomic<int> velocity { 100 };
     std::atomic<int> midiChannel { 1 };
     std::atomic<bool> enabled { true };
+    std::atomic<bool> hostTransportAvailable { false };
+    std::atomic<bool> hostTransportPlaying { true };
+    std::atomic<double> hostTempoBpm { 110.0 };
+    bool wasHostTransportPlaying = false;
 
     double currentSampleRate = 44100.0;
     double samplesPerStep = 6000.0;

@@ -149,6 +149,37 @@ public:
         bool sawVolume=false,sawPan=false; juce::MidiBuffer::Iterator controlIt(controlEvents);
         while(controlIt.getNextEvent(message,samplePosition)){if(message.isController()&&message.getChannel()==3&&message.getControllerNumber()==7){sawVolume=true;expectEquals(message.getControllerValue(),64);}if(message.isController()&&message.getChannel()==3&&message.getControllerNumber()==10){sawPan=true;expectEquals(message.getControllerValue(),0);}}
         expect(sawVolume);expect(sawPan);
+        beginTest("Host transport stop releases notes and host tempo controls step timing");
+        mbp::StepMidiGenerator transportGenerator;
+        mbp::StepMidiGenerator::Parameters transportParameters;
+        transportParameters.tempoBpm = 80.0f;
+        transportParameters.stepMask = 0x0001;
+        transportParameters.gate = 0.5f;
+        transportParameters.enabled = true;
+        transportGenerator.setParameters(transportParameters);
+        transportGenerator.prepare(48000.0);
+        transportGenerator.setHostTransport(true, true, 120.0);
+        juce::MidiBuffer transportBlock;
+        transportGenerator.generateMidi(transportBlock, 128);
+        juce::MidiBuffer::Iterator transportIterator(transportBlock);
+        expect(transportIterator.getNextEvent(message, samplePosition));
+        expect(message.isNoteOn());
+        transportGenerator.setHostTransport(true, false, 120.0);
+        juce::MidiBuffer stoppedBlock;
+        transportGenerator.generateMidi(stoppedBlock, 128);
+        juce::MidiBuffer::Iterator stoppedIterator(stoppedBlock);
+        expect(stoppedIterator.getNextEvent(message, samplePosition));
+        expect(message.isNoteOff());
+        expectEquals(samplePosition, 0);
+        expect(!stoppedIterator.getNextEvent(message, samplePosition));
+        transportGenerator.setHostTransport(true, true, 120.0);
+        juce::MidiBuffer restartedBlock;
+        transportGenerator.generateMidi(restartedBlock, 128);
+        juce::MidiBuffer::Iterator restartedIterator(restartedBlock);
+        expect(restartedIterator.getNextEvent(message, samplePosition));
+        expect(message.isNoteOn());
+        expectEquals(samplePosition, 0);
+
         beginTest("Disabling generator releases an already active note");
         mbp::StepMidiGenerator releaseGenerator;
         mbp::StepMidiGenerator::Parameters releaseParameters;

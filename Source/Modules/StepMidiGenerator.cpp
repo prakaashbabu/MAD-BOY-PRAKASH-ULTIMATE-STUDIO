@@ -36,9 +36,18 @@ void StepMidiGenerator::prepare(double sampleRate) noexcept
     reset();
 }
 
+void StepMidiGenerator::setHostTransport(bool available, bool playing, double bpm) noexcept
+{
+    hostTransportAvailable.store(available, std::memory_order_relaxed);
+    hostTransportPlaying.store(playing, std::memory_order_relaxed);
+    if (std::isfinite(bpm) && bpm >= 30.0 && bpm <= 300.0)
+        hostTempoBpm.store(bpm, std::memory_order_relaxed);
+}
+
 void StepMidiGenerator::reset() noexcept
 {
     currentStep = 0;
+    wasHostTransportPlaying = false;
     activeNote = -1;
     activeNoteChannel = 1;
     samplesUntilStep = 0.0;
@@ -61,7 +70,33 @@ void StepMidiGenerator::generateMidi(juce::MidiBuffer& destination, int numSampl
     if (numSamples <= 0)
         return;
 
-    const auto bpm = tempoBpm.load(std::memory_order_relaxed);
+    const bool hasHostTransport = hostTransportAvailable.load(std::memory_order_relaxed);
+    const bool hostIsPlaying = hostTransportPlaying.load(std::memory_order_relaxed);
+    if (hasHostTransport && !hostIsPlaying)
+    {
+        if (activeNote >= 0)
+            destination.addEvent(juce::MidiMessage::noteOff(activeNoteChannel, activeNote), 0);
+        activeNote = -1;
+        samplesUntilNoteOff = -1.0;
+        wasHostTransportPlaying = false;
+        return;
+    }
+
+    if (hasHostTransport && !wasHostTransportPlaying)
+    {
+        currentStep = 0;
+        samplesUntilStep = 0.0;
+        samplesUntilNoteOff = -1.0;
+        wasHostTransportPlaying = true;
+    }
+    else if (!hasHostTransport)
+    {
+        wasHostTransportPlaying = false;
+    }
+
+    const auto bpm = hasHostTransport
+        ? static_cast<float>(hostTempoBpm.load(std::memory_order_relaxed))
+        : tempoBpm.load(std::memory_order_relaxed);
     if (std::abs(bpm - lastTempoBpm) > 0.001f)
     {
         const auto oldStepLength = samplesPerStep;
