@@ -22,6 +22,27 @@ enum class TaskPriority
     Critical = 3
 };
 
+enum class DecisionEventType
+{
+    TaskDelegated,
+    TaskBlocked,
+    TaskDispatched,
+    ReportReceived,
+    RevisionRequested,
+    TaskApproved,
+    PriorityChanged
+};
+
+struct OfficeDecisionRecord
+{
+    std::uint64_t sequence = 0;
+    juce::String timestamp;
+    juce::String taskId;
+    MemberId actor = MemberId::Boss2IntelligentCore;
+    DecisionEventType event = DecisionEventType::TaskDelegated;
+    juce::String note;
+};
+
 struct OfficeTask
 {
     juce::String taskId;
@@ -58,10 +79,19 @@ public:
     const OfficeTask* findTask(const juce::String& taskId) const noexcept;
     std::size_t taskCount() const noexcept { return officeTasks.size(); }
 
+    const std::vector<OfficeDecisionRecord>& decisionLog() const noexcept { return decisions; }
+    const OfficeDecisionRecord* findDecision(std::uint64_t sequence) const noexcept;
+    std::size_t decisionCount() const noexcept { return decisions.size(); }
+
 private:
     bool dispatchTask(OfficeTask& task);
+    void recordDecision(const juce::String& taskId,
+                        DecisionEventType event,
+                        const juce::String& note);
 
     OfficeCore& office;
     std::vector<OfficeTask> officeTasks;
+    std::vector<OfficeDecisionRecord> decisions;
+    std::uint64_t nextDecisionSequence = 1;
 };
 }

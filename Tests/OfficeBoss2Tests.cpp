@@ -111,6 +111,29 @@ public:
         expect(dependencyBoss.delegateTask(MemberId::Boss1Composer,
             "Invalid dependent task", "Cannot start.", TaskPriority::Normal,
             "not-a-real-task").isEmpty());
+
+        beginTest("Decision log records a sequenced audit trail");
+        OfficeCore auditOffice;
+        Boss2IntelligentCore auditBoss(auditOffice);
+        const auto auditTask = auditBoss.delegateTask(MemberId::Boss1Composer,
+            "Audit task", "Perform an auditable task.");
+        expect(auditTask.isNotEmpty());
+        expect(auditBoss.decisionCount() >= 2);
+        expect(auditBoss.findDecision(1) != nullptr);
+        expectEquals(auditBoss.findDecision(1)->taskId, auditTask);
+        expect(auditBoss.findDecision(1)->event == DecisionEventType::TaskDispatched);
+        expect(auditBoss.findDecision(2)->event == DecisionEventType::TaskDelegated);
+        expect(auditBoss.findDecision(1)->timestamp.isNotEmpty());
+        expect(auditOffice.send(MemberId::Boss1Composer, MemberId::Boss2IntelligentCore,
+            MessageKind::Report, "Audit report", "Work complete.", auditTask));
+        expectEquals(auditBoss.collectReports(), 1);
+        expect(auditBoss.reviewTask(auditTask, false, "Please improve the result."));
+        expect(auditBoss.setTaskPriority(auditTask, TaskPriority::High));
+        expect(auditBoss.decisionCount() >= 6);
+        expect(auditBoss.findDecision(auditBoss.decisionCount()) != nullptr);
+        expect(auditBoss.findDecision(999999) == nullptr);
+        expectEquals(auditBoss.findDecision(auditBoss.decisionCount())->note,
+                     juce::String("Task priority changed to 2"));
     }
 };
 

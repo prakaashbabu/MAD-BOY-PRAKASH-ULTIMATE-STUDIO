@@ -9,6 +9,19 @@ Boss2IntelligentCore::Boss2IntelligentCore(OfficeCore& officeCore) noexcept
 {
 }
 
+void Boss2IntelligentCore::recordDecision(const juce::String& taskId,
+                                          DecisionEventType event,
+                                          const juce::String& note)
+{
+    OfficeDecisionRecord record;
+    record.sequence = nextDecisionSequence++;
+    record.timestamp = juce::Time::getCurrentTime().toISO8601(true);
+    record.taskId = taskId;
+    record.event = event;
+    record.note = note;
+    decisions.push_back(std::move(record));
+}
+
 juce::String Boss2IntelligentCore::delegateTask(MemberId assignee,
                                                  const juce::String& title,
                                                  const juce::String& instructions,
@@ -43,6 +56,12 @@ juce::String Boss2IntelligentCore::delegateTask(MemberId assignee,
 
     const auto taskId = task.taskId;
     officeTasks.push_back(std::move(task));
+    recordDecision(taskId, DecisionEventType::TaskDelegated,
+                   "Delegated to Office member: " + title);
+    const auto* createdTask = findTask(taskId);
+    if (createdTask != nullptr && createdTask->status == TaskStatus::Blocked)
+        recordDecision(taskId, DecisionEventType::TaskBlocked,
+                       "Waiting for prerequisite approval: " + prerequisiteTaskId);
     return taskId;
 }
 
@@ -53,6 +72,8 @@ bool Boss2IntelligentCore::dispatchTask(OfficeTask& task)
         return false;
 
     task.status = TaskStatus::Dispatched;
+    recordDecision(task.taskId, DecisionEventType::TaskDispatched,
+                   "Command sent to assigned Office member.");
     return true;
 }
 
@@ -73,6 +94,8 @@ int Boss2IntelligentCore::collectReports()
 
         it->latestReport = message.payload;
         it->status = TaskStatus::AwaitingReview;
+        recordDecision(it->taskId, DecisionEventType::ReportReceived,
+                       "Report received: " + message.subject + " | " + message.payload);
         ++matchedReports;
     }
     return matchedReports;
@@ -92,6 +115,8 @@ bool Boss2IntelligentCore::reviewTask(const juce::String& taskId,
     {
         it->status = TaskStatus::Approved;
         it->reviewNote = reviewNote;
+        recordDecision(taskId, DecisionEventType::TaskApproved,
+                       reviewNote.isNotEmpty() ? reviewNote : "Approved by BOSS-2.");
         dispatchReadyTasks();
         return true;
     }
@@ -106,6 +131,7 @@ bool Boss2IntelligentCore::reviewTask(const juce::String& taskId,
 
     it->reviewNote = reviewNote;
     it->status = TaskStatus::NeedsRevision;
+    recordDecision(taskId, DecisionEventType::RevisionRequested, reviewNote);
     return true;
 }
 
@@ -118,7 +144,12 @@ bool Boss2IntelligentCore::setTaskPriority(const juce::String& taskId,
     if (it == officeTasks.end() || it->status == TaskStatus::Approved)
         return false;
 
+    if (it->priority == priority)
+        return true;
+
     it->priority = priority;
+    recordDecision(taskId, DecisionEventType::PriorityChanged,
+                   "Task priority changed to " + juce::String(static_cast<int>(priority)));
     return true;
 }
 
@@ -151,6 +182,14 @@ int Boss2IntelligentCore::dispatchReadyTasks()
             ++dispatched;
     }
     return dispatched;
+}
+
+const OfficeDecisionRecord* Boss2IntelligentCore::findDecision(std::uint64_t sequence) const noexcept
+{
+    for (const auto& decision : decisions)
+        if (decision.sequence == sequence)
+            return &decision;
+    return nullptr;
 }
 
 const OfficeTask* Boss2IntelligentCore::findTask(const juce::String& taskId) const noexcept
