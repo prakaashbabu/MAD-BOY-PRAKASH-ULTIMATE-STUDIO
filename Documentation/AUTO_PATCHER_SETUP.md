@@ -32,7 +32,7 @@ Automatic Patcher Routing and Patcher Setup Assistant share `PatcherTemplates/st
 - Before apply: preview, explicit confirmation, project/routing snapshot, preserve unrelated state, and rollback on partial failure.
 - The validator runs positive and negative structural tests.
 
-Important: this is not a native .fst preset and cannot be loaded into Patcher. The Setup Assistant remains the fallback until a supported graph-authoring mechanism passes runtime validation.
+Important: this is not a native .fst preset and cannot be loaded into Patcher. The Instrument Rack now contains a five-step Patcher Setup Assistant checklist with saved progress and a reset action. It is a user-confirmed guide only: it does not inspect the graph, create modules/cables, or verify live routing. See `Documentation/PATCHER_SETUP_ASSISTANT.md`. The Setup Assistant remains the fallback until a supported graph-authoring mechanism passes runtime validation.
 
 ## VFX Script
 
