@@ -56,6 +56,16 @@ def validate(data):
     require(all(isinstance(s, int) and not isinstance(s, bool) and minimum <= s <= maximum for s in slots),
             "Instrument slots must be valid positive integers within capacity")
     require(len(set(slots)) == len(slots), "Instrument slots must be unique")
+    track_ids = [node.get("track_id") for node in instruments]
+    midi_channels = [node.get("midi_channel") for node in instruments]
+    require(all(isinstance(x, str) and x for x in track_ids),
+            "Every default instrument slot must map to a named MAD BOY track")
+    require(len(set(track_ids)) == len(track_ids), "Track mappings must be unique")
+    require(all(isinstance(ch, int) and not isinstance(ch, bool) and 1 <= ch <= 16
+                for ch in midi_channels), "MIDI channel filters must be in range 1..16")
+    require(len(set(midi_channels)) == len(midi_channels),
+            "Each default instrument slot must use a unique MIDI channel")
+
     for node in instruments:
         require(node.get("routing_group") in group_ids,
                 "Instrument references an unknown routing group: " + node["id"])
@@ -75,6 +85,8 @@ def validate(data):
                     "Event links must run from host input to instrument")
             require(link.get("from_port") == "events" and link.get("to_port") == "midi_in",
                     "Unexpected logical Event port labels")
+            require(link.get("midi_channel") == target.get("midi_channel"),
+                    "Event link channel must match its instrument slot filter")
             event_targets.add(target["id"])
         elif link.get("kind") == "audio":
             require(source.get("role") == "instrument_slot" and target.get("role") == "fl_studio_output",
@@ -118,6 +130,14 @@ def run_negative_tests(data):
     broken = copy.deepcopy(data)
     broken["links"][-1]["id"] = broken["links"][0]["id"]
     cases.append(("duplicate link ID", broken))
+
+    broken = copy.deepcopy(data)
+    broken["nodes"][-1]["midi_channel"] = broken["nodes"][0].get("midi_channel", 1)
+    cases.append(("duplicate MIDI channel assignment", broken))
+
+    broken = copy.deepcopy(data)
+    broken["links"][0]["midi_channel"] = 16
+    cases.append(("event channel does not match slot filter", broken))
 
     for name, candidate in cases:
         try:

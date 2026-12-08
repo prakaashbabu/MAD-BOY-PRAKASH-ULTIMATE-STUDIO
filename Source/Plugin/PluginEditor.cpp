@@ -192,6 +192,23 @@ public:
             trackNames[(size_t)i].setColour(juce::Label::textColourId, mbp::Theme::text);
             trackNames[(size_t)i].setFont(juce::Font(juce::FontOptions(12.0f, juce::Font::bold)));
             addAndMakeVisible(trackNames[(size_t)i]);
+            auto& instrumentEditor = trackInstrument[(size_t)i];
+            instrumentEditor.setMultiLine(false);
+            instrumentEditor.setReturnKeyStartsNewLine(false);
+            instrumentEditor.setTextToShowWhenEmpty("FL Studio VST name (label only)", mbp::Theme::muted);
+            instrumentEditor.setColour(juce::TextEditor::backgroundColourId, mbp::Theme::panelRaised);
+            instrumentEditor.setColour(juce::TextEditor::textColourId, mbp::Theme::text);
+            instrumentEditor.setColour(juce::TextEditor::outlineColourId, mbp::Theme::panelEdge);
+            instrumentEditor.setTooltip("Record the instrument you manually selected in FL Studio Patcher. This is a saved label and routing note; it does not select or load a plugin.");
+            const auto commitInstrumentLabel = [this, i]
+            {
+                const auto value = trackInstrument[(size_t)i].getText().trim();
+                audioProcessor.getArrangement().setInstrumentName(i, value);
+                config.setString("arrangement.track." + juce::String(i) + ".instrument", value);
+            };
+            instrumentEditor.onReturnKey = commitInstrumentLabel;
+            instrumentEditor.onFocusLost = commitInstrumentLabel;
+            addAndMakeVisible(instrumentEditor);
             const std::array<juce::String, 4> actions { "MUTE", "SOLO", "LOCK", "REGEN" };
             for (int a = 0; a < 4; ++a)
             {
@@ -347,6 +364,9 @@ public:
         for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
         {
             trackNames[(size_t)i].setVisible(isTrackPage);
+            trackInstrument[(size_t)i].setVisible(isTrackPage);
+            trackVolume[(size_t)i].setVisible(isTrackPage);
+            trackPan[(size_t)i].setVisible(isTrackPage);
             for (auto& button : trackButtons[(size_t)i]) button.setVisible(isTrackPage);
         }
         if (isTrackPage) refreshTrackControls();
@@ -426,9 +446,12 @@ public:
         for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
         {
             const auto track = audioProcessor.getArrangement().getTrack(i);
-            trackNames[(size_t)i].setText(track.name + "   •   MIDI CH "
+            trackNames[(size_t)i].setText(track.name + "  •  CH "
                 + juce::String(track.midiChannel).paddedLeft('0', 2)
-                + "   •   " + track.instrument, juce::dontSendNotification);
+                + "  •  SLOT " + juce::String(i + 1).paddedLeft('0', 2),
+                juce::dontSendNotification);
+            if (trackInstrument[(size_t)i].getText() != track.instrument)
+                trackInstrument[(size_t)i].setText(track.instrument, false);
             trackButtons[(size_t)i][0].setToggleState(track.muted, juce::dontSendNotification);
             trackButtons[(size_t)i][1].setToggleState(track.solo, juce::dontSendNotification);
             trackButtons[(size_t)i][2].setToggleState(track.locked, juce::dontSendNotification);
@@ -550,12 +573,14 @@ public:
             for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
             {
                 auto row = area.removeFromTop(66).reduced(2, 3);
-                trackNames[(size_t)i].setBounds(row.removeFromLeft(170)); row.removeFromLeft(5);
-                const int volumeWidth = juce::jmin(150, juce::jmax(82, row.getWidth() / 7));
+                trackNames[(size_t)i].setBounds(row.removeFromLeft(126)); row.removeFromLeft(5);
+                const int instrumentWidth = juce::jmin(170, juce::jmax(105, row.getWidth() / 6));
+                trackInstrument[(size_t)i].setBounds(row.removeFromLeft(instrumentWidth).reduced(2, 15)); row.removeFromLeft(4);
+                const int volumeWidth = juce::jmin(112, juce::jmax(70, row.getWidth() / 10));
                 trackVolume[(size_t)i].setBounds(row.removeFromLeft(volumeWidth).reduced(2, 12)); row.removeFromLeft(4);
-                const int panWidth = juce::jmin(150, juce::jmax(82, row.getWidth() / 7));
+                const int panWidth = juce::jmin(112, juce::jmax(70, row.getWidth() / 10));
                 trackPan[(size_t)i].setBounds(row.removeFromLeft(panWidth).reduced(2, 12)); row.removeFromLeft(4);
-                const int buttonWidth = juce::jmin(76, row.getWidth() / 4);
+                const int buttonWidth = juce::jmin(62, juce::jmax(48, row.getWidth() / 9));
                 for (int a = 0; a < 4; ++a)
                 {
                     trackButtons[(size_t)i][(size_t)a].setBounds(row.removeFromLeft(buttonWidth).reduced(2));
@@ -628,6 +653,7 @@ private:
     MadBoyPrakashAudioProcessor& audioProcessor;
     std::array<juce::TextButton, 16> stepButtons;
     std::array<juce::Label, mbp::MultiTrackArrangement::trackCount> trackNames;
+    std::array<juce::TextEditor, mbp::MultiTrackArrangement::trackCount> trackInstrument;
     std::array<std::array<juce::TextButton, 4>, mbp::MultiTrackArrangement::trackCount> trackButtons;
     std::array<juce::Slider, mbp::MultiTrackArrangement::trackCount> trackVolume, trackPan;
     juce::ComboBox scaleChoice;

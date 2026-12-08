@@ -12,6 +12,7 @@ void MultiTrackArrangement::setMute(int i,bool v)noexcept{if(i>=0&&i<trackCount)
 void MultiTrackArrangement::setSolo(int i,bool v)noexcept{if(i>=0&&i<trackCount)tracks[(size_t)i].solo.store(v);}
 void MultiTrackArrangement::setLock(int i,bool v)noexcept{if(i>=0&&i<trackCount)tracks[(size_t)i].locked.store(v);}
 void MultiTrackArrangement::setVolumePan(int i,float volume,float pan)noexcept{if(i<0||i>=trackCount)return;auto&t=tracks[(size_t)i];t.volume.store(juce::jlimit(0.0f,1.0f,volume));t.pan.store(juce::jlimit(-1.0f,1.0f,pan));}
+void MultiTrackArrangement::setInstrumentName(int i,const juce::String& name)noexcept{if(i<0||i>=trackCount)return;tracks[(size_t)i].instrument=name.substring(0,128).trim();}
 bool MultiTrackArrangement::regenerateTrack(int i,std::uint32_t seed)noexcept{if(i<0||i>=trackCount)return false;auto&t=tracks[(size_t)i];if(t.locked.load())return false;auto p=t.generator.getParameters();int shift=(int)(seed%15u)+1;auto m=(std::uint16_t)p.stepMask;p.stepMask=(std::uint16_t)((m<<shift)|(m>>(16-shift)));if(seed&1u)p.stepMask^=(std::uint16_t)(1u<<((seed>>8u)&15u));p.velocity=juce::jlimit(1,127,p.velocity+(int)((seed>>16u)%17u)-8);t.generator.setParameters(p);return true;}
 void MultiTrackArrangement::regenerateAll(std::uint32_t s)noexcept{for(int i=0;i<trackCount;++i)regenerateTrack(i,s+(std::uint32_t)(i*977));}
 void MultiTrackArrangement::prepare(double sr)noexcept{for(auto&t:tracks)t.generator.prepare(sr);}
