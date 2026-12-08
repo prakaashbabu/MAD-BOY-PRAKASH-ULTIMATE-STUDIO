@@ -56,6 +56,10 @@ target_link_libraries(MadBoyPrakash PRIVATE
            juce::juce_recommended_lto_flags
            juce::juce_recommended_warning_flags)
 
+# The project headers include <JuceHeader.h>. JUCE 8 does not create this
+# umbrella header automatically, so generate it explicitly for the plugin.
+juce_generate_juce_header(MadBoyPrakash)
+
 if(MBP_BUILD_TESTS)
     enable_testing()
     juce_add_console_app(MBP_CoreTests PRODUCT_NAME "MBP Core Tests")
@@ -67,5 +71,7 @@ if(MBP_BUILD_TESTS)
         Source/Core/Logger.cpp)
     target_include_directories(MBP_CoreTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Source")
     target_link_libraries(MBP_CoreTests PRIVATE juce::juce_core juce::juce_events)
+    # Core test sources include project headers that depend on JuceHeader.h too.
+    juce_generate_juce_header(MBP_CoreTests)
     add_test(NAME MBP_CoreTests COMMAND MBP_CoreTests)
 endif()
