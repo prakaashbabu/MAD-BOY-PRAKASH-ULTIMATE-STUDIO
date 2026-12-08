@@ -80,3 +80,16 @@ treat exposed buses as proof of completed multi-channel audio rendering.
 
 The documented Patcher workflow is based on Image-Line's official Patcher manual:
 https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/plugins/Patcher.htm
+
+
+## MIDI channel assignment and destination fan-out
+
+The step generator now tags generated note-on and matching note-off events with a
+user-selectable MIDI channel (1–16). The active note remembers its start channel so
+a channel change cannot send its note-off on a different channel. This provides a
+channel identity for downstream channel-aware routing. The generator still produces
+one MIDI event stream; Patcher is the intended fan-out layer to connect that stream
+to multiple instrument nodes. Use channel-aware routing/filtering where supported by
+the receiving plugin or Patcher event tools. A single stream fan-out duplicates the
+same notes; independent patterns per destination and multiple separately addressable
+MIDI output buses are future work, not claimed as implemented.
