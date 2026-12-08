@@ -12,6 +12,14 @@ jobs:
 
       - uses: microsoft/setup-msbuild@v2
 
+      - name: Set up Python for FL Studio script validation
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Validate FL Studio companion script
+        run: python Tests/validate_fl_studio_script.py
+
       - name: Configure
         run: cmake -S . -B build -A x64 -DMBP_BUILD_TESTS=ON
 
