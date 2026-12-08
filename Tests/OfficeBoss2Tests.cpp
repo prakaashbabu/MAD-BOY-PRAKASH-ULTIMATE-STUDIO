@@ -77,6 +77,40 @@ public:
         expect(!priorityBoss.setTaskPriority("missing", TaskPriority::Critical));
         expect(priorityBoss.nextTaskForAttention() != nullptr);
         expect(priorityBoss.findTask(normalId) != nullptr);
+
+        beginTest("Dependent tasks stay blocked until prerequisite approval");
+        OfficeCore dependencyOffice;
+        Boss2IntelligentCore dependencyBoss(dependencyOffice);
+        const auto researchId = dependencyBoss.delegateTask(MemberId::Boss3Research,
+            "Research instrument", "Confirm the instrument range.");
+        const auto composeId = dependencyBoss.delegateTask(MemberId::Boss1Composer,
+            "Compose with confirmed range", "Write the motif using the research result.",
+            TaskPriority::High, researchId);
+        expect(researchId.isNotEmpty());
+        expect(composeId.isNotEmpty());
+        expectEquals(static_cast<int>(dependencyBoss.findTask(composeId)->status),
+                     static_cast<int>(TaskStatus::Blocked));
+        expectEquals(dependencyBoss.findTask(composeId)->prerequisiteTaskId, researchId);
+        expect(!dependencyBoss.nextTaskForAttention()->taskId.isEmpty()
+               && dependencyBoss.nextTaskForAttention()->taskId == researchId);
+
+        OfficeMessage dependencyCommand;
+        expect(dependencyOffice.tryReceive(MemberId::Boss3Research, dependencyCommand));
+        expect(!dependencyOffice.tryReceive(MemberId::Boss1Composer, dependencyCommand));
+        expect(dependencyOffice.send(MemberId::Boss3Research, MemberId::Boss2IntelligentCore,
+            MessageKind::Report, "Research complete", "Confirmed range: C2-C6.", researchId));
+        expectEquals(dependencyBoss.collectReports(), 1);
+        expect(dependencyBoss.reviewTask(researchId, true, "Research approved."));
+        expectEquals(static_cast<int>(dependencyBoss.findTask(composeId)->status),
+                     static_cast<int>(TaskStatus::Dispatched));
+        expect(dependencyOffice.tryReceive(MemberId::Boss1Composer, dependencyCommand));
+        expectEquals(dependencyCommand.correlationId, composeId);
+        expectEquals(dependencyCommand.subject, juce::String("Compose with confirmed range"));
+
+        beginTest("BOSS-2 rejects unknown prerequisites");
+        expect(dependencyBoss.delegateTask(MemberId::Boss1Composer,
+            "Invalid dependent task", "Cannot start.", TaskPriority::Normal,
+            "not-a-real-task").isEmpty());
     }
 };
 
