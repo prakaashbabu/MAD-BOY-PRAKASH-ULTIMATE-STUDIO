@@ -62,6 +62,9 @@ juce::String Boss2IntelligentCore::delegateTask(MemberId assignee,
     if (createdTask != nullptr && createdTask->status == TaskStatus::Blocked)
         recordDecision(taskId, DecisionEventType::TaskBlocked,
                        "Waiting for prerequisite approval: " + prerequisiteTaskId);
+    else if (createdTask != nullptr)
+        recordDecision(taskId, DecisionEventType::TaskDispatched,
+                       "Command sent to assigned Office member.");
     return taskId;
 }
 
@@ -72,8 +75,6 @@ bool Boss2IntelligentCore::dispatchTask(OfficeTask& task)
         return false;
 
     task.status = TaskStatus::Dispatched;
-    recordDecision(task.taskId, DecisionEventType::TaskDispatched,
-                   "Command sent to assigned Office member.");
     return true;
 }
 
@@ -179,7 +180,11 @@ int Boss2IntelligentCore::dispatchReadyTasks()
         const auto* prerequisite = findTask(task.prerequisiteTaskId);
         if (prerequisite != nullptr && prerequisite->status == TaskStatus::Approved
             && dispatchTask(task))
+        {
+            recordDecision(task.taskId, DecisionEventType::TaskDispatched,
+                           "Prerequisite approved; command sent to assigned Office member.");
             ++dispatched;
+        }
     }
     return dispatched;
 }

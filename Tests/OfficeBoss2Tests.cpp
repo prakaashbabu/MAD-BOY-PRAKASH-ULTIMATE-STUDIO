@@ -121,8 +121,8 @@ public:
         expect(auditBoss.decisionCount() >= 2);
         expect(auditBoss.findDecision(1) != nullptr);
         expectEquals(auditBoss.findDecision(1)->taskId, auditTask);
-        expect(auditBoss.findDecision(1)->event == DecisionEventType::TaskDispatched);
-        expect(auditBoss.findDecision(2)->event == DecisionEventType::TaskDelegated);
+        expect(auditBoss.findDecision(1)->event == DecisionEventType::TaskDelegated);
+        expect(auditBoss.findDecision(2)->event == DecisionEventType::TaskDispatched);
         expect(auditBoss.findDecision(1)->timestamp.isNotEmpty());
         expect(auditOffice.send(MemberId::Boss1Composer, MemberId::Boss2IntelligentCore,
             MessageKind::Report, "Audit report", "Work complete.", auditTask));
