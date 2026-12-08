@@ -21,6 +21,8 @@ public:
         expectEquals(static_cast<int>(model.getTrack(2).notes.size()), 1);
         expect(model.moveNote(2, id, 1440, 67));
         expect(model.resizeNote(2, id, 960));
+        expect(model.setNoteVelocity(2, id, 72));
+        expectEquals(model.getTrack(2).notes.front().velocity, 72);
         const auto moved = model.getTrack(2).notes.front();
         expectEquals(moved.key, 67);
         expectEquals(static_cast<int>(moved.startTick), 1440);
