@@ -38,6 +38,7 @@ public:
         parameters.stepMask = 0x0001;
         parameters.gate = 0.5f;
         parameters.velocity = 96;
+        parameters.midiChannel = 5;
         parameters.enabled = true;
         generator.setParameters(parameters);
         generator.prepare(48000.0);
@@ -48,11 +49,13 @@ public:
         int samplePosition = -1;
         expect(iterator.getNextEvent(message, samplePosition));
         expect(message.isNoteOn());
+        expectEquals(message.getChannel(), 5);
         expectEquals(message.getNoteNumber(), 60);
         expectEquals(message.getVelocity(), static_cast<juce::uint8>(96));
         expectEquals(samplePosition, 0);
         expect(iterator.getNextEvent(message, samplePosition));
         expect(message.isNoteOff());
+        expectEquals(message.getChannel(), 5);
         expectEquals(samplePosition, 3000);
         expect(!iterator.getNextEvent(message, samplePosition));
 
@@ -69,6 +72,7 @@ public:
         mbp::StepMidiGenerator::Parameters releaseParameters;
         releaseParameters.tempoBpm = 120.0f;
         releaseParameters.stepMask = 0x0001;
+        releaseParameters.midiChannel = 7;
         releaseParameters.gate = 1.0f;
         releaseParameters.enabled = true;
         releaseGenerator.setParameters(releaseParameters);
@@ -87,6 +91,7 @@ public:
         juce::MidiBuffer::Iterator releaseIterator(releaseBlock);
         expect(releaseIterator.getNextEvent(message, samplePosition));
         expect(message.isNoteOff());
+        expectEquals(message.getChannel(), 7);
         expectEquals(samplePosition, 0);
         expect(!releaseIterator.getNextEvent(message, samplePosition));
     }
