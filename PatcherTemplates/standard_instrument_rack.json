@@ -1,0 +1,126 @@
+{
+  "format": "mbp-patcher-routing-manifest",
+  "format_version": 1,
+  "template_id": "standard-instrument-rack",
+  "name": "Standard Patcher Instrument Rack",
+  "host_target": {
+    "product": "FL Studio",
+    "minimum_version": "20.7.2"
+  },
+  "status": "logical_blueprint_not_a_native_fst_preset",
+  "notes": [
+    "Logical connector labels only; native Patcher connector identifiers are not encoded.",
+    "Instrument nodes are placeholders. The user supplies and selects actual plugins.",
+    "This manifest does not create, import, or edit a Patcher Map."
+  ],
+  "nodes": [
+    {
+      "id": "host_in",
+      "role": "fl_studio_input",
+      "label": "From FL Studio"
+    },
+    {
+      "id": "host_out",
+      "role": "fl_studio_output",
+      "label": "To FL Studio"
+    },
+    {
+      "id": "instrument_1",
+      "role": "instrument_slot",
+      "slot": 1,
+      "label": "User Instrument 1",
+      "plugin_ref": null
+    },
+    {
+      "id": "instrument_2",
+      "role": "instrument_slot",
+      "slot": 2,
+      "label": "User Instrument 2",
+      "plugin_ref": null
+    },
+    {
+      "id": "instrument_3",
+      "role": "instrument_slot",
+      "slot": 3,
+      "label": "User Instrument 3",
+      "plugin_ref": null
+    },
+    {
+      "id": "instrument_4",
+      "role": "instrument_slot",
+      "slot": 4,
+      "label": "User Instrument 4",
+      "plugin_ref": null
+    }
+  ],
+  "links": [
+    {
+      "id": "event_1",
+      "kind": "event",
+      "from": "host_in",
+      "from_port": "events",
+      "to": "instrument_1",
+      "to_port": "midi_in"
+    },
+    {
+      "id": "event_2",
+      "kind": "event",
+      "from": "host_in",
+      "from_port": "events",
+      "to": "instrument_2",
+      "to_port": "midi_in"
+    },
+    {
+      "id": "event_3",
+      "kind": "event",
+      "from": "host_in",
+      "from_port": "events",
+      "to": "instrument_3",
+      "to_port": "midi_in"
+    },
+    {
+      "id": "event_4",
+      "kind": "event",
+      "from": "host_in",
+      "from_port": "events",
+      "to": "instrument_4",
+      "to_port": "midi_in"
+    },
+    {
+      "id": "audio_1",
+      "kind": "audio",
+      "from": "instrument_1",
+      "from_port": "audio_out",
+      "to": "host_out",
+      "to_port": "audio_in",
+      "mix": "sum"
+    },
+    {
+      "id": "audio_2",
+      "kind": "audio",
+      "from": "instrument_2",
+      "from_port": "audio_out",
+      "to": "host_out",
+      "to_port": "audio_in",
+      "mix": "sum"
+    },
+    {
+      "id": "audio_3",
+      "kind": "audio",
+      "from": "instrument_3",
+      "from_port": "audio_out",
+      "to": "host_out",
+      "to_port": "audio_in",
+      "mix": "sum"
+    },
+    {
+      "id": "audio_4",
+      "kind": "audio",
+      "from": "instrument_4",
+      "from_port": "audio_out",
+      "to": "host_out",
+      "to_port": "audio_in",
+      "mix": "sum"
+    }
+  ]
+}

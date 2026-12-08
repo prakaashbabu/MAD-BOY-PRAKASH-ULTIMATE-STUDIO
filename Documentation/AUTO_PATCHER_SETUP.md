@@ -49,3 +49,14 @@ Do not use fragile blind mouse/keyboard automation as the only solution. Do not 
 - Runtime validation is completed in FL Studio 20.7.2 before release claims.
 
 See `Documentation/FL_STUDIO_AUTOMATION_BRIDGE.md` for the supported companion bridge design and proof-of-concept tests.
+
+
+## Shared logical routing blueprint
+
+Automatic Patcher Routing and Patcher Setup Assistant share a machine-readable logical target at PatcherTemplates/standard_instrument_rack.json. It describes four user-selected instrument slots, Event/MIDI input intent, and Audio return intent. A static validator checks that every instrument slot has both paths.
+
+Important: this manifest is not a native Image-Line .fst preset and cannot be loaded into Patcher. It is a common routing specification for previews, checklists, and future validated adapters. Actual connector availability remains plugin-specific.
+
+## VFX Script
+
+Image-Line's VFX Script can transform incoming MIDI notes/automation and pass the result to connected modules in an existing Patcher graph. It may be useful for MIDI processing in a validated template, but it does not create Patcher modules or cables. See Documentation/PATCHER_PRESET_AUTOMATION_RESEARCH.md.

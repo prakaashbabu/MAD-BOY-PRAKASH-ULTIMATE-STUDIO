@@ -20,6 +20,9 @@ jobs:
       - name: Validate FL Studio companion script
         run: python Tests/validate_fl_studio_script.py
 
+      - name: Validate Patcher routing manifest
+        run: python Tests/validate_patcher_manifest.py
+
       - name: Configure
         run: cmake -S . -B build -A x64 -DMBP_BUILD_TESTS=ON
 
