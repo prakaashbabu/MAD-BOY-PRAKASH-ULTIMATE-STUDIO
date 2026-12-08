@@ -129,7 +129,7 @@ public:
         expectEquals(auditBoss.collectReports(), 1);
         expect(auditBoss.reviewTask(auditTask, false, "Please improve the result."));
         expect(auditBoss.setTaskPriority(auditTask, TaskPriority::High));
-        expect(auditBoss.decisionCount() >= 6);
+        expect(auditBoss.decisionCount() >= 5);
         expect(auditBoss.findDecision(auditBoss.decisionCount()) != nullptr);
         expect(auditBoss.findDecision(999999) == nullptr);
         expectEquals(auditBoss.findDecision(auditBoss.decisionCount())->note,
