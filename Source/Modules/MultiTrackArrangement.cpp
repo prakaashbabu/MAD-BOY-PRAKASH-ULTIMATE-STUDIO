@@ -30,6 +30,11 @@ MultiTrackArrangement::MultiTrackArrangement()
         parameters.enabled = true;
         parameters.stepMask = defaultMasks[static_cast<size_t>(i)];
         parameters.rootNote = i == 0 ? 36 : (i == 4 ? 48 : 60);
+        parameters.grooveProfile = i;
+        const auto grooveDefaults = GrooveEngine::profileDefaults(i);
+        parameters.timingHumanizeMs = grooveDefaults.timingHumanizeMs;
+        parameters.velocityHumanize = grooveDefaults.velocityHumanize;
+        parameters.swingPercent = grooveDefaults.swingPercent;
         track.generator.setParameters(parameters);
     }
     initialiseSectionPatterns();
@@ -257,6 +262,11 @@ void MultiTrackArrangement::saveToConfig(ConfigService& config) const
         config.setInt(key + "tempo", static_cast<int>(std::lround(track.generator.tempoBpm * 100.0f)));
         config.setInt(key + "gate", static_cast<int>(std::lround(track.generator.gate * 1000.0f)));
         config.setInt(key + "division", track.generator.stepDivision);
+        config.setInt(key + "groove.mode", track.generator.grooveMode);
+        config.setInt(key + "groove.profile", track.generator.grooveProfile);
+        config.setInt(key + "groove.timingMs", static_cast<int>(std::lround(track.generator.timingHumanizeMs * 100.0f)));
+        config.setInt(key + "groove.velocity", track.generator.velocityHumanize);
+        config.setInt(key + "groove.swing", track.generator.swingPercent);
     }
 }
 
@@ -280,6 +290,11 @@ void MultiTrackArrangement::loadFromConfig(const ConfigService& config) noexcept
         track.generator.tempoBpm = juce::jlimit(30.0f, 300.0f, config.getInt(key + "tempo", 11000) / 100.0f);
         track.generator.gate = juce::jlimit(0.10f, 1.0f, config.getInt(key + "gate", 780) / 1000.0f);
         track.generator.stepDivision = config.getInt(key + "division", 4);
+        track.generator.grooveMode = juce::jlimit(0, 2, config.getInt(key + "groove.mode", 1));
+        track.generator.grooveProfile = juce::jlimit(0, 7, config.getInt(key + "groove.profile", i));
+        track.generator.timingHumanizeMs = juce::jlimit(0.0f, 25.0f, config.getInt(key + "groove.timingMs", 400) / 100.0f);
+        track.generator.velocityHumanize = juce::jlimit(0, 32, config.getInt(key + "groove.velocity", 8));
+        track.generator.swingPercent = juce::jlimit(50, 75, config.getInt(key + "groove.swing", 50));
         setTrack(i, track);
     }
 

@@ -30,6 +30,27 @@ public:
         expectEquals(restored.getInt("buffer"), 512);
         expectEquals(restored.getInt("ui.page.1.control.2"), 64);
 
+        beginTest("Groove engine preserves machine precision and velocity limits");
+        mbp::GrooveEngine::Settings gs; gs.mode=mbp::GrooveEngine::Machine; gs.velocityHumanize=32;
+        expectEquals(mbp::GrooveEngine::velocityForStep(100,5,gs),100);
+        expectEquals(mbp::GrooveEngine::velocityForStep(127,7,gs),127);
+        beginTest("Hybrid and Human velocity variation is deterministic and bounded");
+        gs.mode=mbp::GrooveEngine::Hybrid; gs.profile=mbp::GrooveEngine::Drums; gs.seed=12345u;
+        const auto v1=mbp::GrooveEngine::velocityForStep(100,3,gs), v2=mbp::GrooveEngine::velocityForStep(100,3,gs);
+        expectEquals(v1,v2); expect(v1>=68 && v1<=127);
+        gs.mode=mbp::GrooveEngine::Human; const auto vh=mbp::GrooveEngine::velocityForStep(100,3,gs);
+        expect(vh>=68 && vh<=127);
+        beginTest("Instrument profiles expose different musical defaults");
+        const auto bass=mbp::GrooveEngine::profileDefaults(mbp::GrooveEngine::Bass);
+        const auto drums=mbp::GrooveEngine::profileDefaults(mbp::GrooveEngine::Drums);
+        const auto pad=mbp::GrooveEngine::profileDefaults(mbp::GrooveEngine::Pad);
+        expect(bass.timingHumanizeMs<drums.timingHumanizeMs); expect(pad.velocityHumanize<drums.velocityHumanize);
+        expect(drums.swingPercent>bass.swingPercent);
+        beginTest("Swing and micro-timing change durations within safe bounds");
+        gs=mbp::GrooveEngine::profileDefaults(mbp::GrooveEngine::Drums);gs.mode=mbp::GrooveEngine::Human;gs.timingHumanizeMs=12;gs.swingPercent=60;
+        const auto longStep=mbp::GrooveEngine::stepDurationSamples(6000,0,48000,gs);
+        const auto shortStep=mbp::GrooveEngine::stepDurationSamples(6000,1,48000,gs);
+        expect(longStep>6000);expect(shortStep<6000);expect(longStep>1500&&longStep<10500);expect(shortStep>1500&&shortStep<10500);
         beginTest("Step MIDI generator emits sample-accurate note events");
         mbp::StepMidiGenerator generator;
         mbp::StepMidiGenerator::Parameters parameters;
@@ -101,6 +122,12 @@ public:
         expectEquals(static_cast<int>(restoredTrack.pan * 1000.0f), -250);
         expect(restoredTrack.muted);
         expect(restoredTrack.locked);
+        assignedTrack.generator.grooveMode=mbp::GrooveEngine::Human;assignedTrack.generator.grooveProfile=mbp::GrooveEngine::Piano;
+        assignedTrack.generator.timingHumanizeMs=11.0f;assignedTrack.generator.velocityHumanize=17;assignedTrack.generator.swingPercent=61;
+        assignmentSource.setTrack(0,assignedTrack);mbp::ConfigService gc;assignmentSource.saveToConfig(gc);
+        mbp::MultiTrackArrangement gr;gr.loadFromConfig(gc);const auto sg=gr.getTrack(0).generator;
+        expectEquals(sg.grooveMode,mbp::GrooveEngine::Human);expectEquals(sg.grooveProfile,mbp::GrooveEngine::Piano);
+        expectEquals(static_cast<int>(sg.timingHumanizeMs*100.0f),1100);expectEquals(sg.velocityHumanize,17);expectEquals(sg.swingPercent,61);
 
         beginTest("All eight tracks keep independent step patterns and musical controls");
         mbp::MultiTrackArrangement independent;
@@ -236,6 +263,13 @@ public:
         expect(message.isNoteOff());
         expectEquals(samplePosition, 6000);
         expectEquals(divisionGenerator.getParameters().stepDivision, 2);
+        beginTest("Generator applies groove velocity to MIDI note-on");
+        mbp::StepMidiGenerator gg; mbp::StepMidiGenerator::Parameters gp;
+        gp.stepMask=1;gp.velocity=100;gp.grooveMode=mbp::GrooveEngine::Human;gp.grooveProfile=mbp::GrooveEngine::Drums;
+        gp.velocityHumanize=20;gp.timingHumanizeMs=0;gp.swingPercent=50;
+        gg.setParameters(gp);gg.prepare(48000);juce::MidiBuffer gb;gg.generateMidi(gb,128);
+        juce::MidiBuffer::Iterator gi(gb);expect(gi.getNextEvent(message,samplePosition));
+        expect(message.isNoteOn());expect(message.getVelocity()>=80&&message.getVelocity()<=120);
 
         beginTest("Host PPQ aligns the pattern to the current beat");
         mbp::StepMidiGenerator ppqGenerator;

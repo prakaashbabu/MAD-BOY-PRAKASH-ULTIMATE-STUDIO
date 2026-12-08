@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../Interfaces/IMidiGenerator.h"
+#include "GrooveEngine.h"
 #include <atomic>
 #include <cstdint>
 
@@ -26,6 +27,11 @@ public:
         int velocity = 100;
         int midiChannel = 1; // 1..16; destinations can filter this channel in the host/Patcher
         int stepDivision = 4; // denominator: 1 = quarter, 2 = eighth, 4 = sixteenth notes
+        int grooveMode = 1;
+        int grooveProfile = 0;
+        float timingHumanizeMs = 4.0f;
+        int velocityHumanize = 8;
+        int swingPercent = 50;
         bool enabled = true;
     };
 
@@ -47,6 +53,11 @@ private:
     std::atomic<int> velocity { 100 };
     std::atomic<int> midiChannel { 1 };
     std::atomic<int> stepDivision { 4 };
+    std::atomic<int> grooveMode { 1 };
+    std::atomic<int> grooveProfile { 0 };
+    std::atomic<float> timingHumanizeMs { 4.0f };
+    std::atomic<int> velocityHumanize { 8 };
+    std::atomic<int> swingPercent { 50 };
     std::atomic<bool> enabled { true };
     std::atomic<bool> hostTransportAvailable { false };
     std::atomic<bool> hostTransportPlaying { true };

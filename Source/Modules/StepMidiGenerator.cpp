@@ -15,6 +15,11 @@ void StepMidiGenerator::setParameters(const Parameters& p) noexcept
     midiChannel.store(juce::jlimit(1, 16, p.midiChannel), std::memory_order_relaxed);
     const auto division = p.stepDivision <= 1 ? 1 : (p.stepDivision <= 2 ? 2 : 4);
     stepDivision.store(division, std::memory_order_relaxed);
+    grooveMode.store(juce::jlimit(0, 2, p.grooveMode), std::memory_order_relaxed);
+    grooveProfile.store(juce::jlimit(0, 7, p.grooveProfile), std::memory_order_relaxed);
+    timingHumanizeMs.store(juce::jlimit(0.0f, 25.0f, p.timingHumanizeMs), std::memory_order_relaxed);
+    velocityHumanize.store(juce::jlimit(0, 32, p.velocityHumanize), std::memory_order_relaxed);
+    swingPercent.store(juce::jlimit(50, 75, p.swingPercent), std::memory_order_relaxed);
     enabled.store(p.enabled, std::memory_order_relaxed);
 }
 
@@ -29,6 +34,11 @@ StepMidiGenerator::Parameters StepMidiGenerator::getParameters() const noexcept
     p.velocity = velocity.load(std::memory_order_relaxed);
     p.midiChannel = midiChannel.load(std::memory_order_relaxed);
     p.stepDivision = stepDivision.load(std::memory_order_relaxed);
+    p.grooveMode = grooveMode.load(std::memory_order_relaxed);
+    p.grooveProfile = grooveProfile.load(std::memory_order_relaxed);
+    p.timingHumanizeMs = timingHumanizeMs.load(std::memory_order_relaxed);
+    p.velocityHumanize = velocityHumanize.load(std::memory_order_relaxed);
+    p.swingPercent = swingPercent.load(std::memory_order_relaxed);
     p.enabled = enabled.load(std::memory_order_relaxed);
     return p;
 }
@@ -129,24 +139,24 @@ void StepMidiGenerator::generateMidi(juce::MidiBuffer& destination, int numSampl
     if (hasPpq)
     {
         const auto ppq = hostPpqPosition.load(std::memory_order_relaxed);
-        const auto beatLength = samplesPerStep;
         const auto blockPpq = static_cast<double>(numSamples) * bpm / (60.0 * currentSampleRate);
-        if (hasLastHostPpqPosition && std::abs(ppq - expectedNextHostPpqPosition)
-                                        > juce::jmax(0.25, blockPpq * 2.0))
+        const bool firstAnchor = !hasLastHostPpqPosition;
+        const bool hostJumped = hasLastHostPpqPosition
+            && std::abs(ppq - expectedNextHostPpqPosition) > juce::jmax(0.25, blockPpq * 2.0);
+        if (firstAnchor || hostJumped)
         {
-            if (activeNote >= 0)
+            if (hostJumped && activeNote >= 0)
                 destination.addEvent(juce::MidiMessage::noteOff(activeNoteChannel, activeNote), 0);
-            activeNote = -1;
-            samplesUntilNoteOff = -1.0;
+            if (hostJumped) { activeNote = -1; samplesUntilNoteOff = -1.0; }
+            const auto division = stepDivision.load(std::memory_order_relaxed);
+            const auto gridPosition = ppq * static_cast<double>(division);
+            const auto wholeGridStep = static_cast<int>(std::floor(gridPosition));
+            const auto phase = gridPosition - std::floor(gridPosition);
+            const auto nextStep = wholeGridStep + (phase > 0.000001 ? 1 : 0);
+            currentStep = ((nextStep % 16) + 16) % 16;
+            samplesUntilStep = phase > 0.000001 ? (1.0 - phase) * samplesPerStep : 0.0;
         }
-
-        const auto division = stepDivision.load(std::memory_order_relaxed);
-        const auto gridPosition = ppq * static_cast<double>(division);
-        const auto wholeGridStep = static_cast<int>(std::floor(gridPosition));
-        const auto phase = gridPosition - std::floor(gridPosition);
-        const auto nextStep = wholeGridStep + (phase > 0.000001 ? 1 : 0);
-        currentStep = ((nextStep % 16) + 16) % 16;
-        samplesUntilStep = phase > 0.000001 ? (1.0 - phase) * beatLength : 0.0;
+        // Preserve the local groove clock between blocks; re-anchoring each block erases swing.
         expectedNextHostPpqPosition = ppq
             + static_cast<double>(numSamples) * bpm / (60.0 * currentSampleRate);
         hasLastHostPpqPosition = true;
@@ -160,6 +170,13 @@ void StepMidiGenerator::generateMidi(juce::MidiBuffer& destination, int numSampl
     const auto scaleType = scale.load(std::memory_order_relaxed);
     const auto mask = stepMask.load(std::memory_order_relaxed);
     const auto noteVelocity = velocity.load(std::memory_order_relaxed);
+    GrooveEngine::Settings groove;
+    groove.mode = grooveMode.load(std::memory_order_relaxed);
+    groove.profile = grooveProfile.load(std::memory_order_relaxed);
+    groove.timingHumanizeMs = timingHumanizeMs.load(std::memory_order_relaxed);
+    groove.velocityHumanize = velocityHumanize.load(std::memory_order_relaxed);
+    groove.swingPercent = swingPercent.load(std::memory_order_relaxed);
+    groove.seed = static_cast<std::uint32_t>(root * 131 + outputChannel * 977);
     const auto outputChannel = midiChannel.load(std::memory_order_relaxed);
     const auto noteGate = static_cast<double>(gate.load(std::memory_order_relaxed));
     const auto isEnabled = enabled.load(std::memory_order_relaxed);
@@ -198,11 +215,14 @@ void StepMidiGenerator::generateMidi(juce::MidiBuffer& destination, int numSampl
             {
                 activeNote = getPitchForStep(step, root, scaleType);
                 activeNoteChannel = outputChannel;
+                const auto variedVelocity = GrooveEngine::velocityForStep(noteVelocity, step, groove);
                 destination.addEvent(juce::MidiMessage::noteOn(
-                    outputChannel, activeNote, static_cast<juce::uint8>(noteVelocity)), cursor);
+                    outputChannel, activeNote, static_cast<juce::uint8>(variedVelocity)), cursor);
                 samplesUntilNoteOff = samplesPerStep * noteGate;
             }
-            samplesUntilStep = samplesPerStep;
+            samplesUntilStep = GrooveEngine::stepDurationSamples(
+                samplesPerStep, currentStep == 0 ? 15 : currentStep - 1,
+                currentSampleRate, groove);
         }
 
         const auto remaining = numSamples - cursor;
