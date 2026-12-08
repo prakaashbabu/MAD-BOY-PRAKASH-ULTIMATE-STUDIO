@@ -53,7 +53,7 @@ Two complementary workflows are requirements and must both remain in scope:
 1. **Automatic Patcher Routing – highest priority:** the user manually selects the FL Studio native/third-party instruments; MAD BOY should automate as much routing setup as a supported host integration safely allows, including MIDI Event links, audio returns, destination labels and reusable setup. Avoid overwriting existing patches and provide preview, confirmation and recovery.
 2. **Patcher Setup Assistant – retained fallback:** if full graph automation is not supported, guide the user through setup, identify missing connections, display the routing plan/checklist and help save a reusable Patcher preset.
 
-A normal VST3 plugin has no standard API for arbitrary control of FL Studio's project, plugin picker, instrument instantiation or Patcher graph. Do not promise direct graph creation from inside the VST3 until a supported mechanism is demonstrated. Investigate an Image-Line-supported integration, companion setup utility, or generated/importable Patcher preset/template; validate it in FL Studio 20.7.2 before calling it verified. The assistant remains available if automatic graph editing cannot be safely delivered.
+A normal VST3 plugin has no standard API for arbitrary control of FL Studio's project, plugin picker, instrument instantiation or Patcher graph. The companion MIDI Scripting API can inspect selected Channel Rack channels, identify plugin names, rename channels and route channels to Mixer Tracks, but it does not document Patcher Map graph editing. Use this supported companion bridge for the Channel Rack/Mixer portion while a separate proof gate investigates Image-Line-supported Patcher graph integration or validated generated/importable presets. See `Documentation/FL_STUDIO_AUTOMATION_BRIDGE.md`. Validate all host operations in FL Studio 20.7.2 before release claims.
 
 ## Verification boundary
 CI verifies compilation and automated core tests. It does not verify runtime routing inside the user's FL Studio 20.7.2 installation. Patcher connector visibility, channel filtering, and audio return paths must be tested in that host before they are described as verified.
@@ -63,3 +63,10 @@ CI verifies compilation and automated core tests. It does not verify runtime rou
 The Preferences workspace stores a `performance.lowCpuMode` boolean in the existing plugin configuration/state. When enabled, the editor suppresses the StudioPage panel's decorative glow treatment. This is a small, local UI optimization only; it does not throttle the host, change audio settings, suspend external instruments, or alter MIDI event timing.
 
 External instrument load is managed in FL Studio/Patcher. Use Patcher's Performance display to identify expensive modules and review FL Studio's multithread and Smart Disable settings with care. See `Documentation/LOW_CPU_MODE.md` for the practical guide and the current implementation boundary.
+
+
+## FL Studio automation bridge
+
+The preferred Patcher workflow now has a documented companion-bridge layer. Image-Line's MIDI Scripting API supports selected Channel Rack channel inspection, plugin-name lookup, channel renaming, channel-to-Mixer routing, Mixer Track labels and undo history points. This may automate Channel Rack/Mixer preparation after the user selects instruments.
+
+The published MIDI Scripting API does not document a Patcher Map object model or functions for inserting arbitrary modules and creating Event/Audio cables. Full Patcher graph automation therefore remains behind a proof gate: validate an Image-Line-supported integration or generated/importable Patcher preset in FL Studio 20.7.2. Keep Patcher Setup Assistant as the fallback. See `Documentation/FL_STUDIO_AUTOMATION_BRIDGE.md`.

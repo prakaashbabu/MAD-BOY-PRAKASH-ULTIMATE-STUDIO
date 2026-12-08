@@ -37,3 +37,10 @@
 - LOW CPU MODE currently suppresses decorative panel glow in this plugin's UI; it does not claim to manage external FL Studio/Patcher instruments.
 - Added a practical FL Studio/Patcher performance guide covering Patcher module CPU inspection, multithreading, Smart Disable cautions, and host-side optimization.
 - Recorded the boundary between implemented UI optimization and future host-aware routing/load management.
+
+
+## FL Studio automation bridge feasibility
+- Added a supported companion-bridge design based on Image-Line MIDI Scripting API.
+- Documented supported Channel Rack inspection, plugin-name lookup, channel naming, Mixer routing, Mixer labels and undo points.
+- Explicitly separated those supported host operations from Patcher Map graph editing, which is not exposed by the documented MIDI Scripting API.
+- Added proof-of-concept and safety acceptance tests; Patcher graph automation remains unverified until tested in FL Studio 20.7.2.

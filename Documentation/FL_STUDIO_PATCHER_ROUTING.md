@@ -30,23 +30,21 @@ This is the documented FL Studio MIDI Out-to-Patcher input route. It is not evid
 
 ## Priority workflow: user selects instruments, MAD BOY automates routing
 
-The product requirement is:
-
 - The user manually chooses which FL Studio native or compatible third-party instruments to use.
-- MAD BOY PRAKASH should perform as much of the subsequent Patcher setup as the host safely permits: discover/confirm selected destinations where possible, prepare the routing graph, connect MIDI Event paths, establish audio return paths, label destinations, and save/reuse the resulting setup.
+- MAD BOY PRAKASH should perform as much of the subsequent Patcher setup as the host safely permits.
 - The user should not have to manually draw every cable for each song.
-- The automation must never silently replace instruments, overwrite a user's existing patch, or change unrelated project routing. Provide a preview/confirmation and a clear undo/recovery path.
+- The automation must never silently replace instruments, overwrite a user's existing patch, or change unrelated project routing. Provide preview/confirmation and a clear undo/recovery path.
+
+### Supported companion bridge
+
+The official FL Studio MIDI Scripting API exposes Channel Rack and Mixer operations, including selected-channel inspection, plugin-name lookup, channel renaming, channel-to-Mixer routing and Mixer Track labels. A one-time MAD BOY controller script can use these operations to reduce repetitive setup for selected Channel Rack instruments.
+
+This is not Patcher Map editing. The documented MIDI Scripting API does not expose a Patcher graph object model or functions for inserting arbitrary modules and creating Event/Audio links. See `Documentation/FL_STUDIO_AUTOMATION_BRIDGE.md`.
 
 ### Two complementary modes (both remain in scope)
 
-1. **Automatic Patcher Routing – highest priority:** after the user selects instruments, MAD BOY creates or applies the appropriate routing setup with minimal manual connection work. Investigate a host-supported integration/companion workflow capable of safely creating or modifying Patcher graphs. Prefer deterministic, reversible operations and reusable templates.
-2. **Patcher Setup Assistant – retained fallback:** when full automation is unavailable, guide the user step by step, identify missing links, show a routing map/checklist, and help the user save a reusable Patcher preset. This mode must remain available; it is not replaced by the automatic mode.
-
-### Technical feasibility boundary
-
-A normal VST3 plugin does not have a standard cross-host API that grants arbitrary control over FL Studio's project, plugin picker, Patcher graph, or instrument instantiation. Patcher exposes a documented interactive Map workflow, Event/Audio/Parameter links, and preset saving; its manual does not document a general external VST3 API for programmatically creating arbitrary Patcher modules and links.
-
-Therefore, do not implement or advertise direct in-plugin graph editing as guaranteed until a supported route is demonstrated. Investigate a companion setup utility, a generated/importable Patcher preset/template, or another Image-Line-supported mechanism. Any generated preset format must be validated in the user's FL Studio 20.7.2 before relying on it. If only a guided workflow is feasible, use the Setup Assistant rather than unsafe UI automation.
+1. **Automatic Patcher Routing – highest priority:** after the user selects instruments, MAD BOY creates or applies the appropriate routing setup with minimal manual connection work. The supported companion bridge may automate Channel Rack/Mixer preparation. Patcher Map graph creation still requires a separately validated host integration or generated/importable preset.
+2. **Patcher Setup Assistant – retained fallback:** when full graph automation is unavailable, guide the user step by step, identify missing links, show a routing map/checklist, and help save a reusable Patcher preset. This mode must remain available.
 
 ## Channel assignment and what it means
 
@@ -70,13 +68,12 @@ Not yet implemented or verified:
 - A verified Patcher project/preset on the user's FL Studio 20.7.2 installation.
 - Automatic channel filtering for every FL native or third-party instrument.
 - Automatic Patcher graph creation from inside the VST3.
-- A verified companion utility or generated Patcher preset workflow.
+- A verified companion controller script or generated Patcher preset workflow.
 
 The exposed audio buses are host connection points only; they do not mean the plugin currently synthesizes or independently renders audio on those buses.
 
 ## Official Image-Line references
 
 - Patcher manual: https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/plugins/Patcher.htm
+- MIDI Scripting API: https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/midi_scripting.htm
 - Channel Rack note/event recording and Patcher Event output: https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/channelrack.htm
-
-Consult the manual for version-specific connector names and behavior.

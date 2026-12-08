@@ -19,10 +19,17 @@ These are complementary modes. The assistant is not to be removed when automatic
 - Preserve existing project state, avoid replacing instruments or overwriting patches, and provide a safe recovery/undo path.
 - Save and reload a reusable Patcher setup.
 
-## Feasibility and research gate
-A regular VST3 plugin cannot assume arbitrary host-project control. The Image-Line Patcher manual documents interactive module insertion, connector activation, Event/Audio/Parameter links, and saving/loading Patcher presets; it does not document a general external VST3 API for constructing arbitrary Patcher graphs.
+## Feasibility and integration layers
 
-Before implementation, investigate and prove one of these paths:
+### Supported FL Studio companion bridge
+Image-Line's MIDI Scripting API can inspect selected Channel Rack channels and plugin names, rename channels, read/assign channel-to-Mixer Track routing, label Mixer Tracks, and create undo history points. A one-time installed MAD BOY controller script can therefore automate a useful part of the host setup after the user selects instruments.
+
+This bridge does not itself create Patcher Map modules or Event/Audio cables. It is a complementary host-control layer, not proof of full Patcher graph automation.
+
+### Patcher graph automation proof gate
+The Patcher manual documents interactive module insertion, connector activation, Event/Audio/Parameter links, and saving/loading Patcher presets. It does not document a general external VST3 or MIDI Scripting API for constructing arbitrary Patcher graphs.
+
+Before claiming or implementing direct graph automation, investigate and prove one of these paths:
 - An Image-Line-supported automation/integration mechanism.
 - A companion setup utility that can safely create or apply the required Patcher setup with explicit user permission.
 - A generated/importable Patcher preset/template, after its format and compatibility are validated in FL Studio 20.7.2.
@@ -33,8 +40,12 @@ Do not use fragile blind mouse/keyboard automation as the only solution. Do not 
 ## Acceptance criteria
 - User manually selects instruments; MAD BOY does not silently choose or replace them.
 - Preferred path completes MIDI and Audio routing with minimal manual cable work.
+- Supported companion bridge can safely inspect and route selected Channel Rack channels where applicable.
+- Patcher graph automation is claimed only after a validated mechanism passes runtime tests.
 - Fallback Setup Assistant remains accessible.
 - Unsupported plugins/connectors are clearly reported rather than silently skipped.
 - Existing project and instrument presets are preserved.
 - Setup can be saved and reused.
 - Runtime validation is completed in FL Studio 20.7.2 before release claims.
+
+See `Documentation/FL_STUDIO_AUTOMATION_BRIDGE.md` for the supported companion bridge design and proof-of-concept tests.
