@@ -5,3 +5,9 @@
 - Added VST3 and Standalone targets.
 - Added module interfaces/registry, configuration, state, logging and error services.
 - Added starter dark/gold editor shell, tests and Windows CI.
+
+## 0.2.0 – Stage 2 interface foundation (in progress)
+- Added eight navigable workspaces with page-specific control labels, ranges and units.
+- Added contextual help text, tooltips and accessibility descriptions for preview controls.
+- Clarified which workspace elements are placeholders pending their engine stages.
+- Added the blue/ice rotary control treatment with a moving illuminated indicator.
