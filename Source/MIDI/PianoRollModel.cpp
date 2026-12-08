@@ -106,6 +106,17 @@ bool PianoRollModel::resizeNote(int track, std::uint64_t noteId,
     return true;
 }
 
+bool PianoRollModel::setNoteVelocity(int track, std::uint64_t noteId, int velocity)
+{
+    if (!validTrack(track)) return false;
+    auto& notes = tracks[static_cast<size_t>(track)].notes;
+    const auto it = std::find_if(notes.begin(), notes.end(),
+        [noteId](const Note& note) { return note.id == noteId; });
+    if (it == notes.end()) return false;
+    it->velocity = juce::jlimit(1, 127, velocity);
+    return true;
+}
+
 bool PianoRollModel::deleteNote(int track, std::uint64_t noteId)
 {
     if (!validTrack(track)) return false;
