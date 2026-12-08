@@ -63,6 +63,32 @@ public:
         generated.clear();
         generator.generateMidi(generated, 6000);
         expect(generated.isEmpty());
+
+        beginTest("Disabling generator releases an already active note");
+        mbp::StepMidiGenerator releaseGenerator;
+        mbp::StepMidiGenerator::Parameters releaseParameters;
+        releaseParameters.tempoBpm = 120.0f;
+        releaseParameters.stepMask = 0x0001;
+        releaseParameters.gate = 1.0f;
+        releaseParameters.enabled = true;
+        releaseGenerator.setParameters(releaseParameters);
+        releaseGenerator.prepare(48000.0);
+        juce::MidiBuffer firstBlock;
+        releaseGenerator.generateMidi(firstBlock, 128);
+        juce::MidiBuffer::Iterator firstIterator(firstBlock);
+        expect(firstIterator.getNextEvent(message, samplePosition));
+        expect(message.isNoteOn());
+        expectEquals(samplePosition, 0);
+
+        releaseParameters.enabled = false;
+        releaseGenerator.setParameters(releaseParameters);
+        juce::MidiBuffer releaseBlock;
+        releaseGenerator.generateMidi(releaseBlock, 128);
+        juce::MidiBuffer::Iterator releaseIterator(releaseBlock);
+        expect(releaseIterator.getNextEvent(message, samplePosition));
+        expect(message.isNoteOff());
+        expectEquals(samplePosition, 0);
+        expect(!releaseIterator.getNextEvent(message, samplePosition));
     }
 };
 static CoreTests coreTests;
