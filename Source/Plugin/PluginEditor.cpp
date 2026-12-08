@@ -81,7 +81,8 @@ public:
 class MadBoyPrakashAudioProcessorEditor::StudioPage final : public juce::Component
 {
 public:
-    explicit StudioPage(StudioLookAndFeel& look)
+    StudioPage(StudioLookAndFeel& look, mbp::ConfigService& settings)
+        : config(settings)
     {
         setLookAndFeel(&look);
         for (int i = 0; i < 4; ++i)
@@ -96,6 +97,11 @@ public:
             sliders[(size_t)i].setRange(0.0, 100.0, 1.0);
             sliders[(size_t)i].setValue(50.0 + i * 7.0, juce::dontSendNotification);
             sliders[(size_t)i].setPopupDisplayEnabled(true, true, this);
+            sliders[(size_t)i].onValueChange = [this, i]
+            {
+                const auto key = "ui.page." + juce::String(current) + ".control." + juce::String(i);
+                config.setInt(key, static_cast<int>(std::lround(sliders[(size_t)i].getValue())));
+            };
             addAndMakeVisible(sliders[(size_t)i]);
         }
     }
@@ -181,7 +187,12 @@ public:
             labels[slot].setText(captions[(size_t)current][slot], juce::dontSendNotification);
             sliders[slot].setRange(minimums[(size_t)current][slot],
                                    maximums[(size_t)current][slot], 1.0);
-            sliders[slot].setValue(defaults[(size_t)current][slot], juce::dontSendNotification);
+            const auto key = "ui.page." + juce::String(current) + ".control." + juce::String(i);
+            const auto savedValue = config.getInt(key, static_cast<int>(defaults[(size_t)current][slot]));
+            sliders[slot].setValue(juce::jlimit(minimums[(size_t)current][slot],
+                                                maximums[(size_t)current][slot],
+                                                static_cast<double>(savedValue)),
+                                   juce::dontSendNotification);
             sliders[slot].setTextValueSuffix(suffixes[(size_t)current][slot]);
             sliders[slot].setName(captions[(size_t)current][slot]);
             sliders[slot].setDescription(helpText[(size_t)current][slot]);
@@ -249,6 +260,7 @@ public:
     }
 
 private:
+    mbp::ConfigService& config;
     int current = 0;
     std::array<juce::Label, 4> labels;
     std::array<juce::Slider, 4> sliders;
@@ -300,7 +312,7 @@ MadBoyPrakashAudioProcessorEditor::MadBoyPrakashAudioProcessorEditor(MadBoyPraka
         addAndMakeVisible(*button);
     }
 
-    page = std::make_unique<StudioPage>(*studioLookAndFeel);
+    page = std::make_unique<StudioPage>(*studioLookAndFeel, processor.getConfig());
     addAndMakeVisible(*page);
     showPage(0);
 }
