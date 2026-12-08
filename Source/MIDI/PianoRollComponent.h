@@ -44,7 +44,7 @@ private:
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
     PianoRollModel& model;
-    juce::ComboBox trackBox, snapBox, lengthBox, scaleBox;
+    juce::ComboBox snapBox, lengthBox;
     juce::TextButton drawButton { "DRAW" }, selectButton { "SELECT" },
         undoButton { "UNDO" }, redoButton { "REDO" }, quantizeButton { "QUANTIZE" },
         importButton { "IMPORT MIDI" }, exportButton { "EXPORT MIDI" },
@@ -62,6 +62,7 @@ private:
     bool drawMode = true;
     bool dragging = false;
     bool resizing = false;
+    bool editingVelocity = false;
     bool editingVelocity = false;
     float dragStartX = 0.0f, dragStartY = 0.0f;
     std::int64_t originalStart = 0, originalLength = 0;
