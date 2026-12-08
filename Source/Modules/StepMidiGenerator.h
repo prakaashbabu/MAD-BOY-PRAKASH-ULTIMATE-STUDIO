@@ -62,6 +62,7 @@ private:
     double samplesUntilStep = 0.0;
     double samplesUntilNoteOff = -1.0;
     float lastTempoBpm = 110.0f;
+    int lastStepDivision = 1;
     int currentStep = 0;
     int activeNote = -1;
     int activeNoteChannel = 1;

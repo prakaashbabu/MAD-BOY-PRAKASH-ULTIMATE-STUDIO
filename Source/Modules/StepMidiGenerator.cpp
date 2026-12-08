@@ -63,8 +63,9 @@ void StepMidiGenerator::reset() noexcept
     samplesUntilStep = 0.0;
     samplesUntilNoteOff = -1.0;
     lastTempoBpm = tempoBpm.load(std::memory_order_relaxed);
+    lastStepDivision = stepDivision.load(std::memory_order_relaxed);
     samplesPerStep = currentSampleRate * 60.0
-        / (static_cast<double>(lastTempoBpm) * 4.0 * stepDivision.load(std::memory_order_relaxed));
+        / (static_cast<double>(lastTempoBpm) * 4.0 * lastStepDivision);
 }
 
 int StepMidiGenerator::getPitchForStep(int step, int root, int scaleType) const noexcept
@@ -110,12 +111,14 @@ void StepMidiGenerator::generateMidi(juce::MidiBuffer& destination, int numSampl
     const auto bpm = hasHostTransport
         ? static_cast<float>(hostTempoBpm.load(std::memory_order_relaxed))
         : tempoBpm.load(std::memory_order_relaxed);
-    if (std::abs(bpm - lastTempoBpm) > 0.001f)
+    const auto currentDivision = stepDivision.load(std::memory_order_relaxed);
+    if (std::abs(bpm - lastTempoBpm) > 0.001f || currentDivision != lastStepDivision)
     {
         const auto oldStepLength = samplesPerStep;
         lastTempoBpm = bpm;
+        lastStepDivision = currentDivision;
         samplesPerStep = currentSampleRate * 60.0
-            / (static_cast<double>(bpm) * 4.0 * stepDivision.load(std::memory_order_relaxed));
+            / (static_cast<double>(bpm) * 4.0 * currentDivision);
         if (oldStepLength > 0.0)
             samplesUntilStep *= samplesPerStep / oldStepLength;
     }
