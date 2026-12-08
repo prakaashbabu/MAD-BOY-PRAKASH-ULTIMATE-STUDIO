@@ -76,8 +76,8 @@ public:
         arrangement.setLock(0,true);
         expect(!arrangement.regenerateTrack(0,1234u));
         expect(arrangement.regenerateTrack(1,1234u));
-        expectEquals(arrangement.getTrack(0).generator.stepMask,(std::uint16_t)1);
-        expect(arrangement.getTrack(1).generator.stepMask!=(std::uint16_t)4);
+        expect(static_cast<int>(arrangement.getTrack(0).generator.stepMask) == 1);
+        expect(static_cast<int>(arrangement.getTrack(1).generator.stepMask) != 4);
         beginTest("Solo routing keeps separate instrument MIDI channels");
         mbp::MultiTrackArrangement mix; auto a=mix.getTrack(0),b=mix.getTrack(1);
         a.generator.stepMask=1;b.generator.stepMask=1;mix.setTrack(0,a);mix.setTrack(1,b);
