@@ -1,13 +1,12 @@
 # Changelog
 
-## 0.1.0 – Stage 1
-- Established JUCE 8.0.4 / C++17 / CMake project foundation.
-- Added VST3 and Standalone targets.
-- Added module interfaces/registry, configuration, state, logging and error services.
-- Added starter dark/gold editor shell, tests and Windows CI.
+## Stage 1 – foundation
+- Established the JUCE 8 / CMake plugin shell and core module lifecycle.
+- Added configuration, state persistence, logging and error reporting services.
+- Added the Windows x64 VST3 and Standalone build workflow.
 
-## 0.2.0 – Stage 2 interface foundation (in progress)
-- Added eight navigable workspaces with page-specific control labels, ranges and units.
+## Stage 2 – interface foundation
+- Added eight navigable studio workspaces with a consistent dark interface.
 - Added contextual help text, tooltips and accessibility descriptions for preview controls.
 - Clarified which workspace elements are placeholders pending their engine stages.
 - Added the blue/ice rotary control treatment with a moving illuminated indicator.
@@ -16,3 +15,9 @@
 - Workspace control values are saved in the plugin configuration tree.
 - Existing plugin-state serialization carries those values into the host state blob.
 - Added a core test for restoring a saved workspace control value.
+
+## Stage 3 – MIDI generation foundation
+- Added a sample-clocked 16-step MIDI phrase generator behind IMidiGenerator.
+- Added tempo, root note, major/minor scale, step mask, gate, velocity and enable parameters.
+- Added tests for note-on/note-off timing, pitch, velocity and disabled operation.
+- Internal synth audition, UI wiring and mixer routing remain follow-on integration tasks.

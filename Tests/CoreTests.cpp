@@ -2,6 +2,7 @@
 #include "../Source/Core/ModuleRegistry.h"
 #include "../Source/Core/ConfigService.h"
 #include "../Source/Modules/FoundationModule.h"
+#include "../Source/Modules/StepMidiGenerator.h"
 
 class CoreTests final : public juce::UnitTest
 {
@@ -27,6 +28,41 @@ public:
         restored.fromValueTree(config.toValueTree());
         expectEquals(restored.getInt("buffer"), 512);
         expectEquals(restored.getInt("ui.page.1.control.2"), 64);
+
+        beginTest("Step MIDI generator emits sample-accurate note events");
+        mbp::StepMidiGenerator generator;
+        mbp::StepMidiGenerator::Parameters parameters;
+        parameters.tempoBpm = 120.0f;
+        parameters.rootNote = 60;
+        parameters.scale = 0;
+        parameters.stepMask = 0x0001;
+        parameters.gate = 0.5f;
+        parameters.velocity = 96;
+        parameters.enabled = true;
+        generator.setParameters(parameters);
+        generator.prepare(48000.0);
+        juce::MidiBuffer generated;
+        generator.generateMidi(generated, 6000);
+        juce::MidiBuffer::Iterator iterator(generated);
+        juce::MidiMessage message;
+        int samplePosition = -1;
+        expect(iterator.getNextEvent(message, samplePosition));
+        expect(message.isNoteOn());
+        expectEquals(message.getNoteNumber(), 60);
+        expectEquals(message.getVelocity(), static_cast<juce::uint8>(96));
+        expectEquals(samplePosition, 0);
+        expect(iterator.getNextEvent(message, samplePosition));
+        expect(message.isNoteOff());
+        expectEquals(samplePosition, 3000);
+        expect(!iterator.getNextEvent(message, samplePosition));
+
+        beginTest("Step MIDI generator can be disabled without producing notes");
+        parameters.enabled = false;
+        generator.setParameters(parameters);
+        generator.reset();
+        generated.clear();
+        generator.generateMidi(generated, 6000);
+        expect(generated.isEmpty());
     }
 };
 static CoreTests coreTests;

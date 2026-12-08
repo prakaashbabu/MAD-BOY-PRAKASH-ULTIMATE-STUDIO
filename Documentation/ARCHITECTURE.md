@@ -36,3 +36,17 @@ Workspace preview-control values are stored under stable `ui.page.<page>.control
 configuration keys. The existing plugin-state serializer includes these values in the
 host state blob, so the editor can restore the user's workspace settings when a project
 or plugin state is reopened. This persistence does not imply audio-engine integration.
+
+## Stage 3 – MIDI generation foundation
+`StepMidiGenerator` is a sample-clocked 16-step MIDI phrase source behind the existing
+`IMidiGenerator` interface. It supports tempo, root note, major/natural-minor scale,
+a 16-step trigger mask, gate length, velocity and an enable switch. Parameters are
+published through atomics so control changes do not require a lock in the generator's
+audio-thread entry point.
+
+The generator writes note-on and note-off events into a caller-owned `juce::MidiBuffer`
+with block-relative sample positions. It is covered by tests for event timing, pitch,
+velocity and the disabled state. This is the MIDI-generation core only: the UI controls
+are not yet connected, and generated notes are not yet routed to an internal audition
+synth. Internal instrument playback and mixer routing remain explicit follow-on work;
+this stage does not use external FL Studio instruments as its audition engine.
