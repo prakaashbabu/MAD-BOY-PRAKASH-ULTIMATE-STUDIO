@@ -158,13 +158,13 @@ public:
         transportParameters.enabled = true;
         transportGenerator.setParameters(transportParameters);
         transportGenerator.prepare(48000.0);
-        transportGenerator.setHostTransport(true, true, 120.0);
+        transportGenerator.setHostTransport(true, true, 120.0, 0.0, false);
         juce::MidiBuffer transportBlock;
         transportGenerator.generateMidi(transportBlock, 128);
         juce::MidiBuffer::Iterator transportIterator(transportBlock);
         expect(transportIterator.getNextEvent(message, samplePosition));
         expect(message.isNoteOn());
-        transportGenerator.setHostTransport(true, false, 120.0);
+        transportGenerator.setHostTransport(true, false, 120.0, 0.0, false);
         juce::MidiBuffer stoppedBlock;
         transportGenerator.generateMidi(stoppedBlock, 128);
         juce::MidiBuffer::Iterator stoppedIterator(stoppedBlock);
@@ -172,7 +172,7 @@ public:
         expect(message.isNoteOff());
         expectEquals(samplePosition, 0);
         expect(!stoppedIterator.getNextEvent(message, samplePosition));
-        transportGenerator.setHostTransport(true, true, 120.0);
+        transportGenerator.setHostTransport(true, true, 120.0, 0.0, false);
         juce::MidiBuffer restartedBlock;
         transportGenerator.generateMidi(restartedBlock, 128);
         juce::MidiBuffer::Iterator restartedIterator(restartedBlock);
@@ -207,6 +207,7 @@ public:
         ppqParameters.tempoBpm = 120.0f;
         ppqParameters.rootNote = 60;
         ppqParameters.stepMask = static_cast<std::uint16_t>(1u << 2);
+        ppqParameters.stepDivision = 1;
         ppqParameters.enabled = true;
         ppqGenerator.setParameters(ppqParameters);
         ppqGenerator.prepare(48000.0);
@@ -225,6 +226,7 @@ public:
         seekParameters.tempoBpm = 120.0f;
         seekParameters.rootNote = 60;
         seekParameters.stepMask = static_cast<std::uint16_t>((1u << 0) | (1u << 4));
+        seekParameters.stepDivision = 1;
         seekParameters.enabled = true;
         seekGenerator.setParameters(seekParameters);
         seekGenerator.prepare(48000.0);

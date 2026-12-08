@@ -65,7 +65,7 @@ void StepMidiGenerator::reset() noexcept
     lastTempoBpm = tempoBpm.load(std::memory_order_relaxed);
     lastStepDivision = stepDivision.load(std::memory_order_relaxed);
     samplesPerStep = currentSampleRate * 60.0
-        / (static_cast<double>(lastTempoBpm) * 4.0 * lastStepDivision);
+        / (static_cast<double>(lastTempoBpm) * lastStepDivision);
 }
 
 int StepMidiGenerator::getPitchForStep(int step, int root, int scaleType) const noexcept
@@ -118,7 +118,7 @@ void StepMidiGenerator::generateMidi(juce::MidiBuffer& destination, int numSampl
         lastTempoBpm = bpm;
         lastStepDivision = currentDivision;
         samplesPerStep = currentSampleRate * 60.0
-            / (static_cast<double>(bpm) * 4.0 * currentDivision);
+            / (static_cast<double>(bpm) * currentDivision);
         if (oldStepLength > 0.0)
             samplesUntilStep *= samplesPerStep / oldStepLength;
     }
@@ -130,9 +130,9 @@ void StepMidiGenerator::generateMidi(juce::MidiBuffer& destination, int numSampl
     {
         const auto ppq = hostPpqPosition.load(std::memory_order_relaxed);
         const auto beatLength = samplesPerStep;
-        const auto blockBeats = static_cast<double>(numSamples) / beatLength;
+        const auto blockPpq = static_cast<double>(numSamples) * bpm / (60.0 * currentSampleRate);
         if (hasLastHostPpqPosition && std::abs(ppq - expectedNextHostPpqPosition)
-                                        > juce::jmax(0.25, blockBeats * 2.0))
+                                        > juce::jmax(0.25, blockPpq * 2.0))
         {
             if (activeNote >= 0)
                 destination.addEvent(juce::MidiMessage::noteOff(activeNoteChannel, activeNote), 0);

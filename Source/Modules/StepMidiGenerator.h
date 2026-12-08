@@ -25,7 +25,7 @@ public:
         float gate = 0.78f;
         int velocity = 100;
         int midiChannel = 1; // 1..16; destinations can filter this channel in the host/Patcher
-        int stepDivision = 1; // 1 = quarter, 2 = eighth, 4 = sixteenth notes
+        int stepDivision = 4; // denominator: 1 = quarter, 2 = eighth, 4 = sixteenth notes
         bool enabled = true;
     };
 
@@ -46,7 +46,7 @@ private:
     std::atomic<float> gate { 0.78f };
     std::atomic<int> velocity { 100 };
     std::atomic<int> midiChannel { 1 };
-    std::atomic<int> stepDivision { 1 };
+    std::atomic<int> stepDivision { 4 };
     std::atomic<bool> enabled { true };
     std::atomic<bool> hostTransportAvailable { false };
     std::atomic<bool> hostTransportPlaying { true };
@@ -62,7 +62,7 @@ private:
     double samplesUntilStep = 0.0;
     double samplesUntilNoteOff = -1.0;
     float lastTempoBpm = 110.0f;
-    int lastStepDivision = 1;
+    int lastStepDivision = 4;
     int currentStep = 0;
     int activeNote = -1;
     int activeNoteChannel = 1;
