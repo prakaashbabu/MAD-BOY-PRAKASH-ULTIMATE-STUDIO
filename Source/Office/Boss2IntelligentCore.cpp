@@ -28,7 +28,9 @@ juce::String Boss2IntelligentCore::delegateTask(MemberId assignee,
                                                  TaskPriority priority,
                                                  const juce::String& prerequisiteTaskId)
 {
-    if (assignee == MemberId::Boss2IntelligentCore
+    if (!office.directory().contains(assignee)
+        || assignee == MemberId::Boss2IntelligentCore
+        || !isValidPriority(priority)
         || title.trim().isEmpty()
         || instructions.trim().isEmpty())
         return {};
@@ -37,7 +39,9 @@ juce::String Boss2IntelligentCore::delegateTask(MemberId assignee,
     if (prerequisiteTaskId.isNotEmpty())
     {
         prerequisite = findTask(prerequisiteTaskId);
-        if (prerequisite == nullptr)
+        if (prerequisite == nullptr
+            || prerequisite->status == TaskStatus::Failed
+            || prerequisite->status == TaskStatus::Cancelled)
             return {};
     }
 
@@ -88,11 +92,19 @@ int Boss2IntelligentCore::collectReports()
             [&message](const OfficeTask& task) { return task.taskId == message.correlationId; });
         if (it == officeTasks.end() || message.sender != it->assignee
             || it->status == TaskStatus::Failed || it->status == TaskStatus::Cancelled
-            || it->status == TaskStatus::Approved)
+            || it->status == TaskStatus::Approved || it->status == TaskStatus::Blocked)
             continue;
 
-        if (message.kind != MessageKind::Report
-            && message.kind != MessageKind::StatusUpdate)
+        if (message.kind == MessageKind::StatusUpdate)
+        {
+            it->latestStatusUpdate = message.payload;
+            recordDecision(it->taskId, DecisionEventType::StatusUpdated,
+                           message.subject + " | " + message.payload);
+            ++matchedReports;
+            continue;
+        }
+
+        if (message.kind != MessageKind::Report)
             continue;
 
         it->latestReport = message.payload;
@@ -102,6 +114,25 @@ int Boss2IntelligentCore::collectReports()
         ++matchedReports;
     }
     return matchedReports;
+}
+
+
+bool Boss2IntelligentCore::requestTaskStatus(const juce::String& taskId)
+{
+    auto it = std::find_if(officeTasks.begin(), officeTasks.end(),
+        [&taskId](const OfficeTask& task) { return task.taskId == taskId; });
+    if (it == officeTasks.end()
+        || (it->status != TaskStatus::Dispatched && it->status != TaskStatus::NeedsRevision))
+        return false;
+
+    if (!office.send(MemberId::Boss2IntelligentCore, it->assignee,
+                     MessageKind::Request, "Status request: " + it->title,
+                     "Send a concise progress update for this task.", it->taskId))
+        return false;
+
+    recordDecision(taskId, DecisionEventType::StatusRequested,
+                   "BOSS-2 requested a progress update from the assigned member.");
+    return true;
 }
 
 bool Boss2IntelligentCore::reviewTask(const juce::String& taskId,
@@ -144,7 +175,8 @@ bool Boss2IntelligentCore::setTaskPriority(const juce::String& taskId,
     auto it = std::find_if(officeTasks.begin(), officeTasks.end(),
         [&taskId](const OfficeTask& task) { return task.taskId == taskId; });
 
-    if (it == officeTasks.end() || it->status == TaskStatus::Approved)
+    if (it == officeTasks.end() || it->status == TaskStatus::Approved
+        || !isValidPriority(priority))
         return false;
 
     if (it->priority == priority)
@@ -213,7 +245,8 @@ bool Boss2IntelligentCore::reassignTask(const juce::String& taskId,
 {
     auto it = std::find_if(officeTasks.begin(), officeTasks.end(),
         [&taskId](const OfficeTask& task) { return task.taskId == taskId; });
-    if (it == officeTasks.end() || newAssignee == MemberId::Boss2IntelligentCore
+    if (it == officeTasks.end() || !office.directory().contains(newAssignee)
+        || newAssignee == MemberId::Boss2IntelligentCore
         || reason.trim().isEmpty() || it->assignee == newAssignee
         || it->status == TaskStatus::Approved || it->status == TaskStatus::Cancelled
         || it->status == TaskStatus::AwaitingReview)
@@ -269,6 +302,26 @@ int Boss2IntelligentCore::dispatchReadyTasks()
         }
     }
     return dispatched;
+}
+
+
+bool Boss2IntelligentCore::isValidPriority(TaskPriority priority) noexcept
+{
+    const auto value = static_cast<int>(priority);
+    return value >= static_cast<int>(TaskPriority::Low)
+        && value <= static_cast<int>(TaskPriority::Critical);
+}
+
+std::size_t Boss2IntelligentCore::taskCountForMember(MemberId member) const noexcept
+{
+    return static_cast<std::size_t>(std::count_if(officeTasks.begin(), officeTasks.end(),
+        [member](const OfficeTask& task) { return task.assignee == member; }));
+}
+
+std::size_t Boss2IntelligentCore::taskCountByStatus(TaskStatus status) const noexcept
+{
+    return static_cast<std::size_t>(std::count_if(officeTasks.begin(), officeTasks.end(),
+        [status](const OfficeTask& task) { return task.status == status; }));
 }
 
 const OfficeDecisionRecord* Boss2IntelligentCore::findDecision(std::uint64_t sequence) const noexcept

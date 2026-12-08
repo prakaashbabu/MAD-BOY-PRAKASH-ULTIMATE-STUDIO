@@ -168,7 +168,50 @@ public:
                                           "Assistant will handle after prerequisite."));
         expect(lifecycleBoss.findTask(blockedId)->assignee == MemberId::ChamberAssistant);
 
-        beginTest("Decision log records a sequenced audit trail");
+
+        beginTest("BOSS-2 requests progress and separates status updates from final reports");
+        OfficeCore statusOffice;
+        Boss2IntelligentCore statusBoss(statusOffice);
+        const auto statusTask = statusBoss.delegateTask(MemberId::Boss3Research,
+            "Progress monitored task", "Research the plugin architecture.");
+        expect(statusTask.isNotEmpty());
+        expect(statusBoss.requestTaskStatus(statusTask));
+        expect(statusOffice.tryReceive(MemberId::Boss3Research, command));
+        expect(command.kind == MessageKind::Request);
+        expectEquals(command.correlationId, statusTask);
+        expect(statusOffice.send(MemberId::Boss3Research, MemberId::Boss2IntelligentCore,
+            MessageKind::StatusUpdate, "Research progress", "About 40 percent complete.",
+            statusTask));
+        expectEquals(statusBoss.collectReports(), 1);
+        expectEquals(static_cast<int>(statusBoss.findTask(statusTask)->status),
+                     static_cast<int>(TaskStatus::Dispatched));
+        expectEquals(statusBoss.findTask(statusTask)->latestStatusUpdate,
+                     juce::String("About 40 percent complete."));
+        expectEquals(statusBoss.taskCountForMember(MemberId::Boss3Research),
+                     static_cast<std::size_t>(1));
+        expectEquals(statusBoss.taskCountByStatus(TaskStatus::Dispatched),
+                     static_cast<std::size_t>(1));
+        expect(statusOffice.send(MemberId::Boss3Research, MemberId::Boss2IntelligentCore,
+            MessageKind::Report, "Research finished", "Architecture report attached.",
+            statusTask));
+        expectEquals(statusBoss.collectReports(), 1);
+        expectEquals(static_cast<int>(statusBoss.findTask(statusTask)->status),
+                     static_cast<int>(TaskStatus::AwaitingReview));
+        expect(!statusBoss.requestTaskStatus(statusTask));
+        expect(statusBoss.reviewTask(statusTask, true, "Research accepted."));
+        expectEquals(statusBoss.taskCountByStatus(TaskStatus::Approved),
+                     static_cast<std::size_t>(1));
+
+        beginTest("BOSS-2 validates member assignments and priority values");
+        OfficeCore validationOffice;
+        Boss2IntelligentCore validationBoss(validationOffice);
+        const auto invalidPriority = static_cast<TaskPriority>(99);
+        expect(validationBoss.delegateTask(MemberId::Boss1Composer, "Bad priority",
+            "Must be rejected.", invalidPriority).isEmpty());
+        expect(!validationBoss.setTaskPriority("missing", invalidPriority));
+        expect(!validationBoss.reassignTask("missing", MemberId::Boss1Composer,
+                                            "No task exists."));
+\n        beginTest("Decision log records a sequenced audit trail");
         OfficeCore auditOffice;
         Boss2IntelligentCore auditBoss(auditOffice);
         const auto auditTask = auditBoss.delegateTask(MemberId::Boss1Composer,

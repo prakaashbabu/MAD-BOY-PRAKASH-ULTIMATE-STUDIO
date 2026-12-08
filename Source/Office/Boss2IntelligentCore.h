@@ -36,7 +36,9 @@ enum class DecisionEventType
     TaskFailed,
     TaskRetried,
     TaskReassigned,
-    TaskCancelled
+    TaskCancelled,
+    StatusRequested,
+    StatusUpdated
 };
 
 struct OfficeDecisionRecord
@@ -59,6 +61,7 @@ struct OfficeTask
     TaskStatus status = TaskStatus::Dispatched;
     TaskPriority priority = TaskPriority::Normal;
     juce::String latestReport;
+    juce::String latestStatusUpdate;
     juce::String reviewNote;
     juce::String failureReason;
 };
@@ -74,6 +77,7 @@ public:
                               TaskPriority priority = TaskPriority::Normal,
                               const juce::String& prerequisiteTaskId = {});
     int collectReports();
+    bool requestTaskStatus(const juce::String& taskId);
     bool reviewTask(const juce::String& taskId,
                     bool approve,
                     const juce::String& reviewNote = {});
@@ -90,6 +94,8 @@ public:
     const std::vector<OfficeTask>& tasks() const noexcept { return officeTasks; }
     const OfficeTask* findTask(const juce::String& taskId) const noexcept;
     std::size_t taskCount() const noexcept { return officeTasks.size(); }
+    std::size_t taskCountForMember(MemberId member) const noexcept;
+    std::size_t taskCountByStatus(TaskStatus status) const noexcept;
 
     const std::vector<OfficeDecisionRecord>& decisionLog() const noexcept { return decisions; }
     const OfficeDecisionRecord* findDecision(std::uint64_t sequence) const noexcept;
@@ -97,6 +103,7 @@ public:
 
 private:
     bool dispatchTask(OfficeTask& task);
+    static bool isValidPriority(TaskPriority priority) noexcept;
     void recordDecision(const juce::String& taskId,
                         DecisionEventType event,
                         const juce::String& note);
