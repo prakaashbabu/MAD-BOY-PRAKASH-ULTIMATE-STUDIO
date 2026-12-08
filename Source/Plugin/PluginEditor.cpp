@@ -1,38 +1,286 @@
 #include "PluginEditor.h"
 
-MadBoyPrakashAudioProcessorEditor::MadBoyPrakashAudioProcessorEditor(MadBoyPrakashAudioProcessor& p)
-    : AudioProcessorEditor(&p), processor(p)
+namespace
 {
-    setSize(920, 620);
-    title.setText("MAD BOY PRAKASH", juce::dontSendNotification);
-    title.setFont(juce::Font(juce::FontOptions(30.0f, juce::Font::bold)));
-    title.setColour(juce::Label::textColourId, mbp::Theme::gold);
-    title.setJustificationType(juce::Justification::centred);
-    addAndMakeVisible(title);
-    subtitle.setText("ULTIMATE STUDIO  •  FOUNDATION BUILD", juce::dontSendNotification);
-    subtitle.setFont(juce::Font(juce::FontOptions(14.0f)));
-    subtitle.setColour(juce::Label::textColourId, juce::Colours::silver);
-    subtitle.setJustificationType(juce::Justification::centred);
-    addAndMakeVisible(subtitle);
+constexpr int pageCount = 8;
+const std::array<juce::String, pageCount> pageNames {
+    "Studio Overview", "Song Composition", "Rhythm & Percussion", "Instrument Rack",
+    "MIDI Generation", "Sound Library", "AI Assistant", "Preferences"
+};
+const std::array<juce::String, pageCount> pageDescriptions {
+    "Your creative command centre. Choose a workspace and shape the next idea.",
+    "Build a song with sections, hooks, melodies and connected arrangement ideas.",
+    "Organise percussion layers, groove ideas and rhythmic building blocks.",
+    "A home for the internal instruments, synths and sample-based sound sources.",
+    "Generate and audition MIDI ideas through the Studio's internal instrument path.",
+    "Browse presets, kits and personal favourites from one organised place.",
+    "Composition assistance, style guidance and intelligent creative tools.",
+    "Interface, workflow, performance and project preferences."
+};
+}
+
+class MadBoyPrakashAudioProcessorEditor::StudioLookAndFeel final : public juce::LookAndFeel_V4
+{
+public:
+    StudioLookAndFeel()
+    {
+        setColour(juce::Slider::textBoxTextColourId, mbp::Theme::text);
+        setColour(juce::Slider::textBoxBackgroundColourId, mbp::Theme::panelRaised);
+        setColour(juce::Slider::textBoxOutlineColourId, mbp::Theme::panelEdge);
+        setColour(juce::TextButton::buttonColourId, mbp::Theme::panelRaised);
+        setColour(juce::TextButton::textColourOffId, mbp::Theme::muted);
+        setColour(juce::TextButton::textColourOnId, mbp::Theme::sky);
+    }
+
+    void drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height,
+                          float sliderPos, float startAngle, float endAngle,
+                          juce::Slider&) override
+    {
+        auto bounds = juce::Rectangle<float>((float)x, (float)y, (float)width, (float)height)
+                          .reduced(9.0f, 7.0f);
+        const auto diameter = juce::jmin(bounds.getWidth(), bounds.getHeight());
+        auto knob = juce::Rectangle<float>(diameter, diameter).withCentre(bounds.getCentre());
+        const auto centre = knob.getCentre();
+        const auto radius = diameter * 0.5f;
+        const auto angle = startAngle + sliderPos * (endAngle - startAngle);
+
+        g.setColour(mbp::Theme::glow.withAlpha(0.10f));
+        g.fillEllipse(knob.expanded(5.0f));
+        g.setColour(mbp::Theme::panelEdge);
+        g.fillEllipse(knob);
+        g.setColour(juce::Colour(0xff26394b));
+        g.drawEllipse(knob.reduced(2.0f), 1.0f);
+
+        juce::Path track;
+        track.addCentredArc(centre.x, centre.y, radius - 5.0f, radius - 5.0f,
+                            0.0f, startAngle, endAngle, true);
+        g.setColour(mbp::Theme::muted.withAlpha(0.40f));
+        g.strokePath(track, juce::PathStrokeType(3.0f, juce::PathStrokeType::curved,
+                                                juce::PathStrokeType::rounded));
+
+        juce::Path active;
+        active.addCentredArc(centre.x, centre.y, radius - 5.0f, radius - 5.0f,
+                             0.0f, startAngle, angle, true);
+        g.setColour(mbp::Theme::glow.withAlpha(0.20f));
+        g.strokePath(active, juce::PathStrokeType(8.0f, juce::PathStrokeType::curved,
+                                                 juce::PathStrokeType::rounded));
+        g.setColour(mbp::Theme::sky);
+        g.strokePath(active, juce::PathStrokeType(3.0f, juce::PathStrokeType::curved,
+                                                  juce::PathStrokeType::rounded));
+
+        const auto pointerLength = radius * 0.57f;
+        juce::Path pointer;
+        pointer.addRoundedRectangle(-1.6f, -pointerLength, 3.2f, pointerLength * 0.55f, 1.5f);
+        g.setColour(mbp::Theme::ice);
+        g.fillPath(pointer, juce::AffineTransform::rotation(angle).translated(centre.x, centre.y));
+        g.setColour(mbp::Theme::sky.withAlpha(0.75f));
+        g.fillEllipse(juce::Rectangle<float>(7.0f, 7.0f).withCentre(centre));
+    }
+};
+
+class MadBoyPrakashAudioProcessorEditor::StudioPage final : public juce::Component
+{
+public:
+    explicit StudioPage(StudioLookAndFeel& look)
+    {
+        setLookAndFeel(&look);
+        for (int i = 0; i < 4; ++i)
+        {
+            labels[(size_t)i].setJustificationType(juce::Justification::centred);
+            labels[(size_t)i].setColour(juce::Label::textColourId, mbp::Theme::muted);
+            labels[(size_t)i].setFont(juce::Font(juce::FontOptions(12.0f, juce::Font::bold)));
+            addAndMakeVisible(labels[(size_t)i]);
+
+            sliders[(size_t)i].setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
+            sliders[(size_t)i].setTextBoxStyle(juce::Slider::TextBoxBelow, false, 68, 20);
+            sliders[(size_t)i].setRange(0.0, 100.0, 1.0);
+            sliders[(size_t)i].setValue(50.0 + i * 7.0, juce::dontSendNotification);
+            sliders[(size_t)i].setPopupDisplayEnabled(true, true, this);
+            addAndMakeVisible(sliders[(size_t)i]);
+        }
+    }
+
+    ~StudioPage() override { setLookAndFeel(nullptr); }
+
+    void setPage(int index)
+    {
+        current = juce::jlimit(0, pageCount - 1, index);
+        repaint();
+    }
+
+    void paint(juce::Graphics& g) override
+    {
+        auto area = getLocalBounds().toFloat();
+        g.setColour(mbp::Theme::panel);
+        g.fillRoundedRectangle(area, 14.0f);
+        g.setColour(mbp::Theme::panelEdge);
+        g.drawRoundedRectangle(area.reduced(0.5f), 14.0f, 1.0f);
+
+        auto header = getLocalBounds().reduced(26, 22);
+        g.setColour(mbp::Theme::sky);
+        g.setFont(juce::Font(juce::FontOptions(22.0f, juce::Font::bold)));
+        g.drawText(pageNames[(size_t)current], header.removeFromTop(36), juce::Justification::centredLeft);
+        g.setColour(mbp::Theme::muted);
+        g.setFont(13.0f);
+        g.drawFittedText(pageDescriptions[(size_t)current], header.removeFromTop(42),
+                         juce::Justification::centredLeft, 2);
+
+        auto cards = getLocalBounds().reduced(24);
+        cards.removeFromTop(112);
+        const int gap = 12;
+        const int cardWidth = (cards.getWidth() - gap * 3) / 4;
+        for (int i = 0; i < 4; ++i)
+        {
+            auto card = cards.removeFromLeft(cardWidth);
+            g.setColour(mbp::Theme::panelRaised);
+            g.fillRoundedRectangle(card.toFloat(), 10.0f);
+            g.setColour(mbp::Theme::panelEdge);
+            g.drawRoundedRectangle(card.toFloat().reduced(0.5f), 10.0f, 1.0f);
+            cards.removeFromLeft(gap);
+        }
+
+        auto footer = getLocalBounds().reduced(28);
+        g.setColour(mbp::Theme::muted.withAlpha(0.9f));
+        g.setFont(11.0f);
+        const juce::String note = current == 0
+            ? "STAGE 2  /  INTERFACE FOUNDATION  /  MODULE ENGINES ARRIVE IN THEIR DEVELOPMENT STAGES"
+            : "INTERACTIVE UI CONTROLS  /  AUDIO ENGINE CONNECTION IS A LATER DEVELOPMENT TASK";
+        g.drawText(note, footer.removeFromBottom(20), juce::Justification::centredLeft);
+    }
+
+    void resized() override
+    {
+        auto area = getLocalBounds().reduced(24);
+        area.removeFromTop(112);
+        const int gap = 12;
+        const int cardWidth = (area.getWidth() - gap * 3) / 4;
+        for (int i = 0; i < 4; ++i)
+        {
+            auto card = area.removeFromLeft(cardWidth);
+            auto content = card.reduced(8);
+            labels[(size_t)i].setBounds(content.removeFromTop(24));
+            sliders[(size_t)i].setBounds(content);
+            area.removeFromLeft(gap);
+        }
+    }
+
+private:
+    int current = 0;
+    std::array<juce::Label, 4> labels;
+    std::array<juce::Slider, 4> sliders;
+};
+
+MadBoyPrakashAudioProcessorEditor::MadBoyPrakashAudioProcessorEditor(MadBoyPrakashAudioProcessor& p)
+    : AudioProcessorEditor(&p), processor(p),
+      studioLookAndFeel(std::make_unique<StudioLookAndFeel>())
+{
+    setLookAndFeel(studioLookAndFeel.get());
+    setResizable(true, true);
+    setResizeLimits(760, 520, 1600, 1100);
+    setSize(1180, 760);
+
+    brand.setText("MAD BOY PRAKASH", juce::dontSendNotification);
+    brand.setFont(juce::Font(juce::FontOptions(22.0f, juce::Font::bold)));
+    brand.setColour(juce::Label::textColourId, mbp::Theme::ice);
+    addAndMakeVisible(brand);
+
+    product.setText("ULTIMATE STUDIO  /  PROFESSIONAL MUSIC WORKSTATION", juce::dontSendNotification);
+    product.setFont(juce::Font(juce::FontOptions(10.5f, juce::Font::bold)));
+    product.setColour(juce::Label::textColourId, mbp::Theme::muted);
+    addAndMakeVisible(product);
+
+    status.setText("AUDIO ENGINE: FOUNDATION  •  MIDI: HOST I/O READY", juce::dontSendNotification);
+    status.setFont(juce::Font(juce::FontOptions(10.0f)));
+    status.setColour(juce::Label::textColourId, mbp::Theme::success);
+    status.setJustificationType(juce::Justification::centredRight);
+    addAndMakeVisible(status);
+
+    pageTitle.setText("WORKSPACE", juce::dontSendNotification);
+    pageTitle.setFont(juce::Font(juce::FontOptions(10.0f, juce::Font::bold)));
+    pageTitle.setColour(juce::Label::textColourId, mbp::Theme::muted);
+    addAndMakeVisible(pageTitle);
+
+    navigation = { &homeButton, &compositionButton, &rhythmButton, &instrumentsButton,
+                   &midiButton, &libraryButton, &aiButton, &settingsButton };
+    const std::array<juce::String, pageCount> navNames {
+        "OVERVIEW", "COMPOSITION", "RHYTHM", "INSTRUMENTS",
+        "MIDI TOOLS", "LIBRARY", "AI ASSIST", "SETTINGS"
+    };
+    for (int i = 0; i < pageCount; ++i)
+    {
+        auto* button = navigation[(size_t)i];
+        button->setButtonText(navNames[(size_t)i]);
+        button->setClickingTogglesState(true);
+        button->setRadioGroupId(7001);
+        button->onClick = [this, i] { showPage(i); };
+        addAndMakeVisible(*button);
+    }
+
+    page = std::make_unique<StudioPage>(*studioLookAndFeel);
+    addAndMakeVisible(*page);
+    showPage(0);
+}
+
+MadBoyPrakashAudioProcessorEditor::~MadBoyPrakashAudioProcessorEditor()
+{
+    page.reset();
+    setLookAndFeel(nullptr);
+}
+
+void MadBoyPrakashAudioProcessorEditor::showPage(int pageIndex)
+{
+    currentPage = juce::jlimit(0, pageCount - 1, pageIndex);
+    page->setPage(currentPage);
+    pageTitle.setText(pageNames[(size_t)currentPage].toUpperCase(), juce::dontSendNotification);
+    updateNavigation();
+    resized();
+}
+
+void MadBoyPrakashAudioProcessorEditor::updateNavigation()
+{
+    for (int i = 0; i < pageCount; ++i)
+    {
+        auto* button = navigation[(size_t)i];
+        button->setToggleState(i == currentPage, juce::dontSendNotification);
+        button->setColour(juce::TextButton::buttonColourId,
+                          i == currentPage ? mbp::Theme::panelRaised : mbp::Theme::panel);
+        button->setColour(juce::TextButton::textColourOffId,
+                          i == currentPage ? mbp::Theme::sky : mbp::Theme::muted);
+    }
 }
 
 void MadBoyPrakashAudioProcessorEditor::paint(juce::Graphics& g)
 {
     g.fillAll(mbp::Theme::background);
-    g.setColour(mbp::Theme::panel);
-    g.fillRoundedRectangle(getLocalBounds().toFloat().reduced(18.0f), 14.0f);
-    g.setColour(mbp::Theme::gold.withAlpha(0.7f));
-    g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(18.0f), 14.0f, 1.5f);
-    g.setColour(juce::Colours::white.withAlpha(0.7f));
-    g.setFont(15.0f);
-    g.drawFittedText("Core architecture is online. Production modules are introduced in the next stages.",
-                     getLocalBounds().reduced(60, 150), juce::Justification::centred, 3);
+    auto bounds = getLocalBounds().toFloat().reduced(10.0f);
+    g.setColour(mbp::Theme::sky.withAlpha(0.06f));
+    g.fillRoundedRectangle(bounds, 16.0f);
+    g.setColour(mbp::Theme::panelEdge.withAlpha(0.8f));
+    g.drawRoundedRectangle(bounds, 16.0f, 1.0f);
+    g.setColour(mbp::Theme::glow.withAlpha(0.13f));
+    g.fillRect(10.0f, 86.0f, (float)getWidth() - 20.0f, 1.0f);
 }
 
 void MadBoyPrakashAudioProcessorEditor::resized()
 {
-    auto area = getLocalBounds().reduced(40);
-    title.setBounds(area.removeFromTop(90));
-    subtitle.setBounds(area.removeFromTop(35));
-    juce::ignoreUnused(processor);
+    auto area = getLocalBounds().reduced(22);
+    auto header = area.removeFromTop(62);
+    brand.setBounds(header.removeFromTop(30));
+    product.setBounds(header);
+    status.setBounds(getWidth() - 390, 25, 345, 24);
+
+    area.removeFromTop(14);
+    auto workspace = area.removeFromTop(34);
+    pageTitle.setBounds(workspace.removeFromLeft(240));
+    area.removeFromTop(8);
+
+    auto content = area;
+    auto navArea = content.removeFromLeft(166);
+    const int navHeight = 39;
+    for (auto* button : navigation)
+    {
+        button->setBounds(navArea.removeFromTop(navHeight).reduced(0, 2));
+    }
+    content.removeFromLeft(14);
+    page->setBounds(content);
 }
