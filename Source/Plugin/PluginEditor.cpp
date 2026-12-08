@@ -491,6 +491,7 @@ public:
             generatorEnabled.setToggleState(parameters.enabled, juce::dontSendNotification);
             updateGeneratorButton();
             refreshStepButtons();
+            refreshSelectedTrackControls();
         }
         repaint();
     }

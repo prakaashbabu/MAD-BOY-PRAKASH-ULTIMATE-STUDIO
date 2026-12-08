@@ -176,8 +176,8 @@ void StepMidiGenerator::generateMidi(juce::MidiBuffer& destination, int numSampl
     groove.timingHumanizeMs = timingHumanizeMs.load(std::memory_order_relaxed);
     groove.velocityHumanize = velocityHumanize.load(std::memory_order_relaxed);
     groove.swingPercent = swingPercent.load(std::memory_order_relaxed);
-    groove.seed = static_cast<std::uint32_t>(root * 131 + outputChannel * 977);
     const auto outputChannel = midiChannel.load(std::memory_order_relaxed);
+    groove.seed = static_cast<std::uint32_t>(root * 131 + outputChannel * 977);
     const auto noteGate = static_cast<double>(gate.load(std::memory_order_relaxed));
     const auto isEnabled = enabled.load(std::memory_order_relaxed);
 
@@ -211,6 +211,8 @@ void StepMidiGenerator::generateMidi(juce::MidiBuffer& destination, int numSampl
 
             const auto step = currentStep;
             currentStep = (currentStep + 1) & 15;
+            const auto stepDuration = GrooveEngine::stepDurationSamples(
+                samplesPerStep, step, currentSampleRate, groove);
             if (isEnabled && (mask & (1u << static_cast<unsigned int>(step))) != 0u)
             {
                 activeNote = getPitchForStep(step, root, scaleType);
@@ -218,11 +220,9 @@ void StepMidiGenerator::generateMidi(juce::MidiBuffer& destination, int numSampl
                 const auto variedVelocity = GrooveEngine::velocityForStep(noteVelocity, step, groove);
                 destination.addEvent(juce::MidiMessage::noteOn(
                     outputChannel, activeNote, static_cast<juce::uint8>(variedVelocity)), cursor);
-                samplesUntilNoteOff = samplesPerStep * noteGate;
+                samplesUntilNoteOff = stepDuration * noteGate;
             }
-            samplesUntilStep = GrooveEngine::stepDurationSamples(
-                samplesPerStep, currentStep == 0 ? 15 : currentStep - 1,
-                currentSampleRate, groove);
+            samplesUntilStep = stepDuration;
         }
 
         const auto remaining = numSamples - cursor;
