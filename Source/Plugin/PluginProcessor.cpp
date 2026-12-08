@@ -105,13 +105,22 @@ void MadBoyPrakashAudioProcessor::getStateInformation(juce::MemoryBlock& destDat
 {
     arrangement.saveToConfig(config);
     state.saveTo(destData, config);
+    std::unique_ptr<juce::XmlElement> xml(juce::AudioProcessor::getXmlFromBinary(destData.getData(), (int)destData.getSize()));
+    if (xml != nullptr) { auto pianoXml = pianoRoll.toValueTree().createXml(); if (pianoXml != nullptr) xml->addChild(pianoXml.release()); juce::AudioProcessor::copyXmlToBinary(*xml, destData); }
 }
 
 void MadBoyPrakashAudioProcessor::setStateInformation(const void* data, int sizeInBytes)
 {
     if (!state.loadFrom(data, sizeInBytes, config))
         mbp::ErrorReporter::report("Plugin state could not be restored");
-    else arrangement.loadFromConfig(config);
+    else
+    {
+        arrangement.loadFromConfig(config);
+        std::unique_ptr<juce::XmlElement> xml(juce::AudioProcessor::getXmlFromBinary(data, sizeInBytes));
+        if (xml != nullptr)
+            forEachXmlChildElement(*xml, child)
+                if (child->hasTagName("PIANO_ROLL")) pianoRoll.fromValueTree(juce::ValueTree::fromXml(*child));
+    }
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
