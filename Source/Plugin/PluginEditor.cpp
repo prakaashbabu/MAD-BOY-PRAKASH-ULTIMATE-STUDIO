@@ -115,8 +115,58 @@ public:
             { "STYLE", "CREATIVITY", "DETAIL", "ASSIST" },
             { "UI SCALE", "GLOW", "ANIMATION", "PERFORMANCE" }
         }};
+        const std::array<std::array<double, 4>, pageCount> minimums {{
+            { 0.0, 40.0, 0.0, 0.0 },
+            { 2.0, 1.0, 0.0, 0.0 },
+            { 0.0, 0.0, 0.0, 0.0 },
+            { 0.0, 1.0, 1.0, 0.0 },
+            { 1.0, 1.0, 0.0, 1.0 },
+            { 0.0, 0.0, 0.0, 0.0 },
+            { 0.0, 0.0, 0.0, 0.0 },
+            { 75.0, 0.0, 0.0, 1.0 }
+        }};
+        const std::array<std::array<double, 4>, pageCount> maximums {{
+            { 100.0, 240.0, 100.0, 100.0 },
+            { 12.0, 8.0, 100.0, 100.0 },
+            { 100.0, 100.0, 100.0, 100.0 },
+            { 100.0, 2000.0, 5000.0, 100.0 },
+            { 32.0, 64.0, 100.0, 127.0 },
+            { 100.0, 100.0, 100.0, 100.0 },
+            { 100.0, 100.0, 100.0, 100.0 },
+            { 150.0, 100.0, 100.0, 4.0 }
+        }};
+        const std::array<std::array<double, 4>, pageCount> defaults {{
+            { 0.0, 104.0, 80.0, 12.0 },
+            { 6.0, 2.0, 55.0, 25.0 },
+            { 72.0, 58.0, 48.0, 32.0 },
+            { 50.0, 120.0, 900.0, 75.0 },
+            { 8.0, 8.0, 12.0, 100.0 },
+            { 50.0, 50.0, 20.0, 10.0 },
+            { 55.0, 50.0, 60.0, 50.0 },
+            { 100.0, 35.0, 25.0, 2.0 }
+        }};
+        const std::array<std::array<juce::String, 4>, pageCount> suffixes {{
+            { "", " BPM", "%", "%" },
+            { "", "", "%", "%" },
+            { "%", "%", "%", "%" },
+            { "%", " ms", " ms", "%" },
+            { "", " bars", "%", "" },
+            { "%", "%", "%", "%" },
+            { "%", "%", "%", "%" },
+            { "%", "%", "%", "" }
+        }};
+
         for (int i = 0; i < 4; ++i)
-            labels[(size_t)i].setText(captions[(size_t)current][(size_t)i], juce::dontSendNotification);
+        {
+            const auto slot = (size_t)i;
+            labels[slot].setText(captions[(size_t)current][slot], juce::dontSendNotification);
+            sliders[slot].setRange(minimums[(size_t)current][slot],
+                                   maximums[(size_t)current][slot], 1.0);
+            sliders[slot].setValue(defaults[(size_t)current][slot], juce::dontSendNotification);
+            sliders[slot].setTextValueSuffix(suffixes[(size_t)current][slot]);
+            sliders[slot].setTooltip(captions[(size_t)current][slot]
+                + " preview control. Engine integration is scheduled for a later development stage.");
+        }
         repaint();
     }
 
