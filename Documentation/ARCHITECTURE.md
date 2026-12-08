@@ -50,3 +50,8 @@ velocity and the disabled state. This is the MIDI-generation core only: the UI c
 are not yet connected, and generated notes are not yet routed to an internal audition
 synth. Internal instrument playback and mixer routing remain explicit follow-on work;
 this stage does not use external FL Studio instruments as its audition engine.
+
+
+### MIDI generator safety refinement
+
+The sample-clocked step generator now sends an immediate note-off at the start of the next processing block when disabled while a generated note is active. This prevents a held/stuck note when the user stops generation. A core unit test covers the active-note release path. Internal instrument audition and mixer routing remain follow-on work; generated MIDI is not yet connected to the internal sound engine.
