@@ -3,15 +3,60 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+
 jobs:
   build:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: microsoft/setup-msbuild@v2
+
       - name: Configure
         run: cmake -S . -B build -A x64 -DMBP_BUILD_TESTS=ON
+
       - name: Build
         run: cmake --build build --config Release --parallel
+
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Package VST3 and Standalone
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $stage = Join-Path $env:RUNNER_TEMP "MBP-Package"
+          $vst3Out = Join-Path $stage "VST3"
+          $standaloneOut = Join-Path $stage "Standalone"
+          New-Item -ItemType Directory -Force -Path $vst3Out, $standaloneOut | Out-Null
+
+          $vst3 = Get-ChildItem -Path build -Directory -Filter "*.vst3" -Recurse |
+            Where-Object { $_.FullName -match "MadBoyPrakash_artefacts" } |
+            Select-Object -First 1
+          if (-not $vst3) {
+            throw "VST3 bundle was not found under the JUCE build artefacts."
+          }
+          Copy-Item -Path $vst3.FullName -Destination $vst3Out -Recurse
+
+          $standalone = Get-ChildItem -Path build -File -Filter "*.exe" -Recurse |
+            Where-Object { $_.FullName -match "MadBoyPrakash_artefacts.*Standalone" } |
+            Select-Object -First 1
+          if (-not $standalone) {
+            throw "Standalone application was not found under the JUCE build artefacts."
+          }
+          Copy-Item -Path $standalone.FullName -Destination $standaloneOut
+
+          $zip = Join-Path $env:RUNNER_TEMP "MAD-BOY-PRAKASH-ULTIMATE-STUDIO-Windows-x64.zip"
+          Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zip -CompressionLevel Optimal
+          if (-not (Test-Path $zip)) {
+            throw "ZIP package was not created."
+          }
+          "PACKAGE_PATH=$zip" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Upload complete Windows package
+        uses: actions/upload-artifact@v4
+        with:
+          name: MAD-BOY-PRAKASH-ULTIMATE-STUDIO-Windows-x64
+          path: ${{ runner.temp }}/MAD-BOY-PRAKASH-ULTIMATE-STUDIO-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 14
