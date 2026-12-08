@@ -75,6 +75,15 @@ void StepMidiGenerator::generateMidi(juce::MidiBuffer& destination, int numSampl
     const auto noteGate = static_cast<double>(gate.load(std::memory_order_relaxed));
     const auto isEnabled = enabled.load(std::memory_order_relaxed);
 
+    // Disabling the generator must release any note it previously started.
+    // Emit the note-off at the first sample of this block to avoid stuck notes.
+    if (!isEnabled && activeNote >= 0)
+    {
+        destination.addEvent(juce::MidiMessage::noteOff(1, activeNote), 0);
+        activeNote = -1;
+        samplesUntilNoteOff = -1.0;
+    }
+
     int cursor = 0;
     while (cursor < numSamples)
     {
