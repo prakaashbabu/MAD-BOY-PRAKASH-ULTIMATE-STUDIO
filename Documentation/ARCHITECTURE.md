@@ -21,3 +21,13 @@ Do not allocate memory, perform file I/O, or block in a module's real-time `proc
 The plugin shell and module system are established here. The internal synthesizer,
 sample engine, live MIDI audition routing, composition modules and full interface
 are later-stage work.
+
+## Stage 2 – interface foundation
+The editor provides eight navigable workspaces: Overview, Composition, Rhythm,
+Instruments, MIDI Tools, Library, AI Assist and Settings. Each workspace currently
+exposes four clearly named preview controls with page-specific ranges, units,
+tooltips and accessibility descriptions.
+
+These controls are presentation scaffolding only. They do not yet alter the audio,
+instrument, MIDI-generation, library or composition engines. Feature modules must
+connect through the Core interfaces rather than coupling engine logic to editor widgets.
