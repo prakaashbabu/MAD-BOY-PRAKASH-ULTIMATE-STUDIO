@@ -141,6 +141,52 @@ public:
         };
         lowCpuModeButton.setTooltip("Reduces this plugin's own visual glow workload. It does not control or suspend external FL Studio/Patcher instruments.");
         addAndMakeVisible(lowCpuModeButton);
+
+        const std::array<juce::String, 5> patcherSteps {
+            "1. Open FL Studio Patcher and keep your existing instruments/presets.",
+            "2. Connect MAD BOY PRAKASH MIDI/Event output to each instrument's Event input.",
+            "3. Connect each instrument Audio output to the Patcher audio output path.",
+            "4. Check MIDI channel filters and confirm each instrument receives the intended notes.",
+            "5. Save the Patcher preset, then reopen it to verify the routing is retained."
+        };
+        for (int i = 0; i < static_cast<int>(patcherChecklist.size()); ++i)
+        {
+            auto& item = patcherChecklist[(size_t)i];
+            item.setButtonText(patcherSteps[(size_t)i]);
+            item.setClickingTogglesState(true);
+            item.setColour(juce::ToggleButton::textColourId, mbp::Theme::text);
+            item.setTooltip("Manual Patcher setup checklist. Checking this item records your progress; it does not create or inspect Patcher cables.");
+            item.onClick = [this, i]
+            {
+                config.setInt("patcher.assistant.step." + juce::String(i),
+                              patcherChecklist[(size_t)i].getToggleState() ? 1 : 0);
+                updatePatcherChecklistStatus();
+            };
+            addAndMakeVisible(item);
+        }
+        patcherAssistantStatus.setColour(juce::Label::textColourId, mbp::Theme::sky);
+        patcherAssistantStatus.setFont(juce::Font(juce::FontOptions(12.0f, juce::Font::bold)));
+        patcherAssistantStatus.setJustificationType(juce::Justification::centredLeft);
+        addAndMakeVisible(patcherAssistantStatus);
+        patcherAssistantNotice.setText(
+            "GUIDED CHECKLIST ONLY  •  Native Patcher modules/cables are not created or inspected automatically.",
+            juce::dontSendNotification);
+        patcherAssistantNotice.setColour(juce::Label::textColourId, mbp::Theme::muted);
+        patcherAssistantNotice.setFont(juce::Font(juce::FontOptions(11.0f)));
+        patcherAssistantNotice.setJustificationType(juce::Justification::centredLeft);
+        patcherAssistantNotice.setMinimumHorizontalScale(0.8f);
+        addAndMakeVisible(patcherAssistantNotice);
+        patcherChecklistReset.setButtonText("RESET CHECKLIST");
+        patcherChecklistReset.onClick = [this]
+        {
+            for (int i = 0; i < static_cast<int>(patcherChecklist.size()); ++i)
+            {
+                patcherChecklist[(size_t)i].setToggleState(false, juce::dontSendNotification);
+                config.setInt("patcher.assistant.step." + juce::String(i), 0);
+            }
+            updatePatcherChecklistStatus();
+        };
+        addAndMakeVisible(patcherChecklistReset);
         for (int i = 0; i < 4; ++i)
         {
             labels[(size_t)i].setJustificationType(juce::Justification::centred);
@@ -259,6 +305,19 @@ public:
             labels[slot].setTooltip(helpText[(size_t)current][slot]);
         }
 
+        const bool isPatcherAssistantPage = current == 3;
+        for (int i = 0; i < static_cast<int>(patcherChecklist.size()); ++i)
+        {
+            patcherChecklist[(size_t)i].setVisible(isPatcherAssistantPage);
+            patcherChecklist[(size_t)i].setToggleState(
+                config.getInt("patcher.assistant.step." + juce::String(i), 0) != 0,
+                juce::dontSendNotification);
+        }
+        patcherAssistantStatus.setVisible(isPatcherAssistantPage);
+        patcherAssistantNotice.setVisible(isPatcherAssistantPage);
+        patcherChecklistReset.setVisible(isPatcherAssistantPage);
+        updatePatcherChecklistStatus();
+
         const bool isSettingsPage = current == 7;
         lowCpuModeButton.setVisible(isSettingsPage);
         lowCpuModeButton.setToggleState(config.getInt("performance.lowCpuMode", 0) != 0,
@@ -318,6 +377,18 @@ public:
         }
     }
 
+    void updatePatcherChecklistStatus()
+    {
+        int completed = 0;
+        for (const auto& item : patcherChecklist)
+            if (item.getToggleState())
+                ++completed;
+        patcherAssistantStatus.setText(
+            "SETUP PROGRESS: " + juce::String(completed) + " / "
+                + juce::String(patcherChecklist.size()) + " STEPS CHECKED",
+            juce::dontSendNotification);
+    }
+
     void updateLowCpuModeButton()
     {
         const bool enabled = lowCpuModeButton.getToggleState();
@@ -374,6 +445,20 @@ public:
             cards.removeFromLeft(gap);
         }
 
+        if (current == 3)
+        {
+            auto assistantArea = getLocalBounds().reduced(28);
+            assistantArea.removeFromTop(112);
+            g.setColour(mbp::Theme::panelRaised);
+            g.fillRoundedRectangle(assistantArea.toFloat(), 10.0f);
+            g.setColour(mbp::Theme::panelEdge);
+            g.drawRoundedRectangle(assistantArea.toFloat().reduced(0.5f), 10.0f, 1.0f);
+            g.setColour(mbp::Theme::sky);
+            g.setFont(juce::Font(juce::FontOptions(14.0f, juce::Font::bold)));
+            g.drawText("PATCHER SETUP ASSISTANT", assistantArea.removeFromTop(30).reduced(12, 0),
+                       juce::Justification::centredLeft);
+        }
+
         if (current == 4)
         {
             auto midiArea = getLocalBounds().reduced(28);
@@ -399,6 +484,20 @@ public:
         area.removeFromTop(112);
         if (current == 7)
             lowCpuModeButton.setBounds(getWidth() - 222, 72, 194, 28);
+        if (current == 3)
+        {
+            area.removeFromTop(8);
+            patcherAssistantStatus.setBounds(area.removeFromTop(26));
+            area.removeFromTop(4);
+            patcherAssistantNotice.setBounds(area.removeFromTop(34));
+            area.removeFromTop(8);
+            for (auto& item : patcherChecklist)
+            {
+                item.setBounds(area.removeFromTop(48).reduced(8, 2));
+            }
+            patcherChecklistReset.setBounds(area.removeFromBottom(34).removeFromRight(170));
+            return;
+        }
         if (current == 4)
         {
             auto top = area.removeFromTop(42);
@@ -452,6 +551,10 @@ private:
     juce::ComboBox midiChannelChoice;
     juce::TextButton generatorEnabled { "GENERATOR OFF" };
     juce::TextButton lowCpuModeButton { "LOW CPU MODE: OFF" };
+    std::array<juce::ToggleButton, 5> patcherChecklist;
+    juce::Label patcherAssistantStatus;
+    juce::Label patcherAssistantNotice;
+    juce::TextButton patcherChecklistReset;
     int current = 0;
     std::array<juce::Label, 4> labels;
     std::array<juce::Slider, 4> sliders;
