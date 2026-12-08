@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "../MIDI/PianoRollComponent.h"
 
 namespace
 {
@@ -85,6 +86,8 @@ public:
         : config(owner.getConfig()), audioProcessor(owner)
     {
         setLookAndFeel(&look);
+        pianoRoll = std::make_unique<mbp::PianoRollComponent>(owner.getPianoRoll());
+        addAndMakeVisible(*pianoRoll);
         for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
         {
             auto track = audioProcessor.getArrangement().getTrack(i);
@@ -310,6 +313,7 @@ public:
     void setPage(int index)
     {
         current = juce::jlimit(0, pageCount - 1, index);
+        if (pianoRoll != nullptr) pianoRoll->setVisible(current == 4);
         const std::array<std::array<juce::String, 4>, pageCount> captions {{
             { "PROJECT", "TEMPO", "OUTPUT", "CPU" },
             { "SECTIONS", "HOOK", "MELODY", "VARIATION" },
@@ -670,6 +674,8 @@ public:
         }
         if (current == 4)
         {
+            pianoRoll->setBounds(area);
+            return;
             auto sectionRow = area.removeFromTop(38);
             sectionChoice.setBounds(sectionRow.removeFromLeft(210).reduced(2));
             sectionRow.removeFromLeft(8);
@@ -723,6 +729,7 @@ public:
 private:
     mbp::ConfigService& config;
     MadBoyPrakashAudioProcessor& audioProcessor;
+    std::unique_ptr<mbp::PianoRollComponent> pianoRoll;
     std::array<juce::TextButton, 16> stepButtons;
     std::array<juce::Label, mbp::MultiTrackArrangement::trackCount> trackNames;
     std::array<juce::TextEditor, mbp::MultiTrackArrangement::trackCount> trackInstrument;
