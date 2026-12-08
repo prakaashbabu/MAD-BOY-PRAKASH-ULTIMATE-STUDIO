@@ -1,127 +1,136 @@
 # FL Studio Native Piano Roll Bridge
 
-## Priority
+## Priority and target host
 
-This feature is the first active development priority for MAD BOY PRAKASH – ULTIMATE STUDIO. Other feature work is paused while this bridge is investigated and implemented.
+This is the first active development priority for MAD BOY PRAKASH – ULTIMATE STUDIO. Other feature work remains paused while this bridge is investigated and implemented.
 
-The goal is to use **FL Studio's real Native Piano Roll**. Do not build a replacement Piano Roll inside MAD BOY.
+The target host remains FL Studio Signature Bundle 20.7.2. Do not require or assume an upgrade to FL Studio 2024+. The user has authorized choosing the most practical supported workaround rather than waiting for a newer host.
 
-## User-approved experience
+The goal is to use FL Studio's actual Native Piano Roll, not to build a replacement Piano Roll inside MAD BOY.
 
-- **SEND TO FL STUDIO PIANO ROLL** — send the selected MAD BOY MIDI part(s) to the corresponding FL Studio instrument/channel Piano Roll.
-- **UPDATE FROM FL STUDIO PIANO ROLL** — retained as a recovery/manual transfer command, not the preferred everyday workflow.
-- **Automatic discovery** — the Bridge and MAD BOY should discover each other when both are running.
-- **Automatic synchronization** — Piano Roll edits should reach MAD BOY without routine manual export/import.
-- **Automatic reconnect** — recover after either side restarts or the IPC connection drops.
-- **SYNC NOW** — always available as a manual recovery/force-sync command.
-- Preserve all eight track identities, MIDI channels, note timing, note length, velocity, note pan/release where supported, and project PPQ.
+## User-approved workflow
+
+- SEND TO FL STUDIO PIANO ROLL — transfer selected MAD BOY MIDI parts into FL Studio's actual Piano Roll workflow.
+- SYNC NOW — one explicit action after editing is an accepted return-sync fallback. Continuous no-action synchronization is not required if the host does not expose a supported edit notification.
+- Avoid routine manual MIDI export/import wherever a tested integration can replace it.
+- Automatically discover FL Studio and MAD BOY when both are running; reconnect after restart or connection loss.
+- Preserve all eight instrument track identities, MIDI channel/track association, PPQ, note start, duration, velocity, and supported note attributes.
 - Keep MAD BOY's internal live MIDI audition and instrument/audio routing intact.
-- Apply incoming changes safely during playback, avoiding stuck notes, clicks, abrupt audio cuts, and audio-thread blocking.
-- Do not silently load, replace, or select user instruments.
+- Apply incoming changes safely during playback; no stuck notes, clicks, abrupt cuts, or audio-thread blocking.
+- Never silently load, replace, or select the user's instruments.
 
-## Important host/API feasibility boundary
+## Verified host facts and API boundary
 
-A normal VST3 plug-in does not own FL Studio's Piano Roll editor and cannot assume it receives a callback for every mouse edit made in that editor.
-
-Image-Line documents a Piano Roll Scripting API that can read/create/modify/delete Piano Roll note data when a Piano Roll script is run. The documented workflow is script-driven; the public reference does not document a general callback fired for every subsequent user edit. FL Studio's separate MIDI Controller Scripting API is event-driven for incoming controller/MIDI events, but its documented modules do not expose a Piano Roll note-change notification stream.
-
-Therefore:
-- Do not claim continuous edit-time Auto Sync is implemented merely because a background process can poll a file.
-- Do not use blind mouse/keyboard automation as the only mechanism.
-- Do not assume the current Piano Roll Scripting API exists in FL Studio 20.7.2. Verify the exact user's installed host version and API availability first.
-- A passing static test or CI build is not proof of runtime interoperability with FL Studio.
+Image-Line's official FL Studio 20.7.2 release notes (18 August 2020) explicitly list MIDI file drag-and-drop import to the Channel Rack and improved MIDI controller scripting. Image-Line's MIDI Controller Scripting documentation states that MIDI scripting was introduced in FL Studio 20.7 onward. Its documented event callbacks include incoming MIDI events, and its Device module can send MIDI messages to a linked output interface.
 
 Official references:
-- Piano Roll Scripting API: https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/pianoroll_scripting_api.htm
+- FL Studio 20.7.2 release notes: https://www.image-line.com/fl-studio-news/fl-studio-20-7-2-released
 - MIDI Controller Scripting API: https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/midi_scripting.htm
+- MIDI Out plugin: https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/plugins/MIDI%20Out.htm
+- MIDI settings: https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/envsettings_midi.htm
+- Piano Roll Scripting API: https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/pianoroll_scripting_api.htm
 
-## Proposed architecture (subject to proof gates)
+Important distinctions:
+- FL Studio 20.7.2 supports MIDI Controller Scripting, but the official 20.7.2 release notes do not establish that the later Piano Roll Scripting API is available in that version. Do not assume it is.
+- The public MIDI Controller Scripting API documents controller/MIDI events and controller/device functions; it does not document a callback that streams every note edit made with the mouse in the Piano Roll.
+- A VST3 plug-in does not own FL Studio's Piano Roll UI and cannot assume direct callbacks for each Piano Roll edit.
+- A virtual MIDI cable and MIDI Out route are a candidate transport for note events, not proof that a static Piano Roll can be read on demand. MIDI events emitted during playback can be captured and reconstructed, but playback capture has timing and routing constraints that must be tested.
+- The host's documented MIDI drag-and-drop import is a supported fallback for sending MIDI into FL Studio; it is not itself a bidirectional bridge.
 
-### A. MAD BOY plug-in side
-- Add a dedicated bridge service outside the audio callback.
-- Publish versioned MIDI snapshots for the eight arrangement tracks.
-- Receive validated snapshots/commands from the companion.
-- Use immutable/double-buffered snapshots or an equivalent lock-free handoff for audio-thread consumption.
-- Never perform disk I/O, IPC waits, unbounded allocations, or mutex waits in processBlock.
-- Validate project/session identity, sequence number, PPQ, track index, note ranges, and payload size.
-- Preserve the current internal generator and live audition path when the bridge is disconnected.
+## Selected workaround strategy for FL Studio 20.7.2
 
-### B. Windows companion
-- Discover the plug-in/session through a local IPC endpoint (candidate: named pipe; final choice after security/reliability tests).
-- Use a per-user endpoint with restrictive ACLs, protocol versioning, heartbeat, timeout, reconnect, and stale-session cleanup.
-- Watch for FL Studio process/session availability; do not infer Piano Roll edits from process presence or project-file timestamps.
-- Do not modify the FL Studio project behind the user's back.
+Use a hybrid file-transfer + virtual-MIDI capture bridge, with a proof gate before full implementation.
 
-### C. FL Studio Piano Roll integration
-- Investigate the supported Piano Roll script format/API available in the target FL Studio version.
-- The script must exchange note snapshots with the companion using a documented, bounded protocol.
-- Preserve channel/pattern association and the selected instrument/channel.
-- Any script invocation that is user-triggered is a valid manual fallback, but it does not satisfy the approved no-action Auto Sync requirement.
-- Continuous Auto Sync is accepted only after proving a supported mechanism that detects actual Piano Roll edits and transfers them without requiring the user to run a script, export, or import.
+### Path A — MAD BOY to FL Studio
 
-### D. Host MIDI input path
-- Separately test whether FL Studio's ordinary Piano Roll playback can feed the MAD BOY plug-in's MIDI input reliably.
-- This can provide immediate playback audition of edited notes when the pattern is played, but it must not be misrepresented as persistent bidirectional arrangement synchronization.
-- Keep incoming host MIDI and MAD BOY-generated MIDI behavior explicit and avoid accidental double-triggering.
+1. MAD BOY exports a standards-compliant temporary multi-track MIDI snapshot to a dedicated bridge staging folder. Preserve PPQ, tempo, eight-track identity, note timing, duration, velocity, and supported attributes.
+2. The companion detects the completed snapshot using an atomic write/rename protocol and validates its manifest/checksum.
+3. Use FL Studio 20.7.2's documented MIDI drag-and-drop import into the Channel Rack as the supported baseline.
+4. Investigate a companion-assisted, window-targeted drag/drop action to reduce this to one user action. Do not use blind coordinate automation or modify the FL project file behind the user's back. If safe targeted delivery cannot be proven, retain the documented manual drag/drop fallback and state that clearly.
+
+### Path B — FL Studio back to MAD BOY
+
+1. Prototype a Windows virtual MIDI loopback route.
+2. Prototype an FL Studio MIDI Out channel/pattern route that sends note-on/note-off messages to the loopback device.
+3. The companion listens on the corresponding virtual MIDI input, records timestamped events, and reconstructs note start, duration, velocity, MIDI channel, and track identity.
+4. SYNC NOW requests a bounded capture session. If reliable note capture requires playback, the UI must explicitly show that requirement and the capture status; it must not pretend to read a silent Piano Roll directly.
+5. Use dedicated MIDI channels or separately mapped ports to distinguish the eight tracks. Validate collisions, repeated notes, overlapping notes, sustain/pedal events, tempo changes, and loop boundaries.
+6. Do not claim this path is complete until a real FL Studio 20.7.2 runtime test proves that MIDI Out events reach the loopback input with correct timestamps and track identity.
+
+### Path C — Native script assistance
+
+Keep a small FL Studio MIDI Controller Script as an optional companion handshake/status/control surface where its documented API helps. It may send/receive controller messages and report connection status. Do not represent it as a Piano Roll note reader or edit-change watcher.
+
+If a later FL Studio version exposes a supported Piano Roll scripting route, it may be added as an optional enhanced adapter; it must not be required for the 20.7.2 baseline.
+
+## Safety and data integrity
+
+- Use a versioned MIDI snapshot protocol with project/session identity, sequence numbers, tempo, PPQ, track IDs, bounded note counts, and checksums.
+- Use a per-user local IPC endpoint with restrictive ACLs, protocol versioning, heartbeat, timeout, reconnect, and stale-session cleanup. A named pipe is a candidate; finalize after reliability/security tests.
+- Never perform disk I/O, IPC waits, unbounded allocations, or mutex waits inside the audio callback.
+- Transfer validated immutable snapshots to the audio thread using double-buffering or an equivalent lock-free handoff.
+- Keep bridge failures isolated from MAD BOY's existing generator, audition, and audio routing.
+- Detect stale or conflicting snapshots; never silently overwrite newer user edits.
+- Never overwrite the FL Studio project or user instrument selections.
 
 ## Development phases and exit criteria
 
-### Phase 0 — Host capability proof (first)
-1. Confirm exact FL Studio 20.7.2 availability for Piano Roll scripting and relevant APIs.
-2. Create a minimal script that reads the selected Piano Roll's note data and writes a bounded snapshot.
-3. Create a minimal script that applies a supplied note snapshot to the selected Piano Roll with an undo point.
-4. Test whether any supported event/notification mechanism detects edits after the script finishes.
-5. Test whether the VST receives Piano Roll MIDI during playback.
-6. Record exact pass/fail evidence. If no supported edit notification exists, report that honestly before choosing a fallback.
+### Phase 0 — Prove FL Studio 20.7.2 capabilities
+1. Confirm the installed host can load a minimal MIDI Controller Script.
+2. Confirm a virtual MIDI loopback device is visible to Windows and FL Studio.
+3. Route a test MIDI Out pattern through the loopback and capture note-on/note-off timestamps in a companion proof app.
+4. Test all eight track identities using distinct MIDI channels or ports.
+5. Test overlapping notes, same-pitch repetitions, tempo changes, loop boundaries, and stop/abort behavior.
+6. Verify the documented MIDI drag-and-drop import behavior and preserve an untouched project backup.
+7. Record exact pass/fail evidence. Do not infer Piano Roll edit notifications from controller-script callbacks.
 
-**Exit:** a verified host capability matrix, not an assumed architecture.
+Exit: a working host capability matrix and a demonstrated return-capture prototype, or a precise documented failure with the least-manual fallback identified.
 
 ### Phase 1 — Transfer protocol
 - Define versioned snapshot format and eight-track identity mapping.
-- Add round-trip tests for PPQ, pitch, start, duration, velocity, note attributes, empty tracks, and large patterns.
+- Add round-trip tests for PPQ, tempo, pitch, start, duration, velocity, note attributes, empty tracks, overlapping notes, and large patterns.
 - Add conflict detection and explicit ownership/version rules.
 
-### Phase 2 — Companion IPC
+### Phase 2 — Companion and IPC
 - Implement discovery, handshake, heartbeat, reconnect, timeout, and shutdown.
-- Add authentication-by-user ACL and reject malformed/stale payloads.
-- Test two simultaneous plug-in instances and stale endpoints.
+- Add per-user ACLs and reject malformed/stale payloads.
+- Test multiple plug-in instances and stale endpoints.
 
 ### Phase 3 — Plug-in integration
-- Add bridge controls/status and SYNC NOW.
+- Add bridge controls/status, SEND TO FL STUDIO, and SYNC NOW.
 - Add safe snapshot handoff into the MIDI engine.
 - Ensure bridge failure cannot interrupt audio or corrupt the project.
 
-### Phase 4 — Piano Roll workflow
-- Implement SEND TO FL STUDIO PIANO ROLL using only host-supported APIs.
-- Implement update/return path.
-- Prove continuous edit-time Auto Sync or explicitly document the host limitation and obtain a user-approved alternative before claiming completion.
+### Phase 4 — FL Studio workflow
+- Implement validated MIDI staging and the safest supported delivery into the actual Native Piano Roll workflow.
+- Implement virtual MIDI capture and note reconstruction if Phase 0 proves it reliable.
+- Clearly display when playback is required for capture.
+- Add a newer Piano Roll scripting adapter only as an optional enhancement if supported and tested.
 
 ### Phase 5 — Validation
 - Static tests and protocol unit tests.
 - Windows x64 build and existing regression tests.
 - Runtime tests in the exact FL Studio 20.7.2 environment.
-- Playback stress tests, reconnect tests, conflict tests, and eight-track round-trip tests.
+- Playback stress, reconnect, conflict, and eight-track round-trip tests.
 - No feature is marked complete until runtime evidence is recorded.
 
 ## Acceptance criteria
 
-The bridge is complete only when all of the following are demonstrated:
-
-1. FL Studio starts and the companion becomes available without manual launch.
-2. MAD BOY discovers the correct FL Studio session/instance.
-3. A generated track opens in the actual FL Studio Native Piano Roll.
-4. User edits are detected and reflected in MAD BOY without running a script or exporting/importing.
-5. SYNC NOW works as a manual force-sync.
-6. Disconnect/restart automatically reconnects without duplicating or losing notes.
-7. Eight tracks retain their identities and musical timing.
-8. Changes during playback are applied safely with no stuck notes, clicks, or abrupt cuts.
-9. No project data or user instrument selection is silently overwritten.
-10. Runtime validation passes in FL Studio 20.7.2.
+The bridge is complete only when demonstrated:
+1. FL Studio and MAD BOY discover the correct session and reconnect after restarts.
+2. Generated MIDI reaches the actual FL Studio Native Piano Roll workflow.
+3. The user can edit notes in FL Studio and return the result with one explicit SYNC NOW action, with a clearly disclosed playback requirement if the capture route needs it.
+4. Eight tracks retain identity, timing, PPQ, velocity, and supported note attributes.
+5. Reconnect does not duplicate or lose notes.
+6. Playback updates are safe, with no stuck notes, clicks, or abrupt cuts.
+7. No project data or instrument selection is silently overwritten.
+8. Runtime validation passes in FL Studio 20.7.2.
 
 ## Current status
 
-- Priority and user-facing workflow approved.
-- Repository contains an existing FL Studio MIDI Controller Script for Channel Rack/Mixer routing; that script is not a Piano Roll bridge and must remain separate.
-- Existing controller script and Patcher routing work must not be repurposed as if they already provide Piano Roll synchronization.
-- Phase 0 host capability proof is the immediate next engineering task.
-- No claim of working Auto Sync is made until the Piano Roll edit-detection mechanism is demonstrated in the target host.
+- User has authorized proceeding with the best practical workaround while retaining FL Studio 20.7.2.
+- User approved one explicit SYNC NOW action as the return-sync fallback.
+- Official 20.7.2 release notes confirm MIDI file drag-and-drop import and MIDI controller scripting.
+- The hybrid staging-file + virtual-MIDI capture approach is a proposed engineering route; it is not yet implemented or runtime-proven.
+- Existing repository FL Studio controller script is for Channel Rack/Mixer routing; it is not a Piano Roll bridge and must remain separate.
+- No working Piano Roll bridge or Auto Sync is currently claimed.
