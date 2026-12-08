@@ -33,7 +33,7 @@ def _selected_channels():
 
 def _build_preview():
     target_track = mixer.trackNumber()
-    if target_track < 0 or target_track >= mixer.getTrackCount():
+    if target_track < 0:
         raise RuntimeError("Select a valid destination Mixer Track first.")
     selected = _selected_channels()
     if not selected:
