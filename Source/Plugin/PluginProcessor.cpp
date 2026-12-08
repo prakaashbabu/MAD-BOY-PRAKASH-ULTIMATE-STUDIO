@@ -106,7 +106,7 @@ void MadBoyPrakashAudioProcessor::getStateInformation(juce::MemoryBlock& destDat
     arrangement.saveToConfig(config);
     state.saveTo(destData, config);
     std::unique_ptr<juce::XmlElement> xml(juce::AudioProcessor::getXmlFromBinary(destData.getData(), (int)destData.getSize()));
-    if (xml != nullptr) { auto pianoXml = pianoRoll.toValueTree().createXml(); if (pianoXml != nullptr) xml->addChild(pianoXml.release()); juce::AudioProcessor::copyXmlToBinary(*xml, destData); }
+    if (xml != nullptr) { auto pianoXml = pianoRoll.toValueTree().createXml(); if (pianoXml != nullptr) xml->addChildElement(pianoXml.release()); juce::AudioProcessor::copyXmlToBinary(*xml, destData); }
 }
 
 void MadBoyPrakashAudioProcessor::setStateInformation(const void* data, int sizeInBytes)
