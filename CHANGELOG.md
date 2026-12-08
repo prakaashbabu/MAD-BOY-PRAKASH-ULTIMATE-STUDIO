@@ -27,3 +27,11 @@
 
 
 - Stage 3 integration: connected the sample-clocked step MIDI generator to the plugin processor's audio-block cycle, preserved incoming MIDI, exposed parameter accessors for the upcoming UI, and made generation default to disabled. Internal instrument rendering and mixer routing remain pending.
+
+
+## Stage 3 – multi-point host I/O foundation
+- Added two optional stereo audio input buses: Main Input and Sidechain Input.
+- Added four stereo audio output buses: Main Output and Output 2–4; unused buses may be disabled by the host.
+- Retained MIDI input acceptance and generated MIDI output.
+- Updated MIDI workspace labels and status copy for FL Studio Patcher multi-destination routing.
+- Documented the distinction between exposed I/O buses and the still-pending per-bus audio processing / host validation.
