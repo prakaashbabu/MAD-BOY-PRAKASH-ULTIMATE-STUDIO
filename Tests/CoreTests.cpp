@@ -180,6 +180,27 @@ public:
         expect(message.isNoteOn());
         expectEquals(samplePosition, 0);
 
+        beginTest("Step division changes quarter, eighth and sixteenth timing");
+        mbp::StepMidiGenerator divisionGenerator;
+        mbp::StepMidiGenerator::Parameters divisionParameters;
+        divisionParameters.tempoBpm = 120.0f;
+        divisionParameters.stepMask = 0x0001;
+        divisionParameters.gate = 0.5f;
+        divisionParameters.stepDivision = 2;
+        divisionParameters.enabled = true;
+        divisionGenerator.setParameters(divisionParameters);
+        divisionGenerator.prepare(48000.0);
+        juce::MidiBuffer divisionEvents;
+        divisionGenerator.generateMidi(divisionEvents, 7000);
+        juce::MidiBuffer::Iterator divisionIterator(divisionEvents);
+        expect(divisionIterator.getNextEvent(message, samplePosition));
+        expect(message.isNoteOn());
+        expectEquals(samplePosition, 0);
+        expect(divisionIterator.getNextEvent(message, samplePosition));
+        expect(message.isNoteOff());
+        expectEquals(samplePosition, 6000);
+        expectEquals(divisionGenerator.getParameters().stepDivision, 2);
+
         beginTest("Host PPQ aligns the pattern to the current beat");
         mbp::StepMidiGenerator ppqGenerator;
         mbp::StepMidiGenerator::Parameters ppqParameters;

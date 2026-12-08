@@ -124,6 +124,18 @@ public:
         };
         scaleChoice.setTooltip("Choose the note scale used by the step generator.");
         addAndMakeVisible(scaleChoice);
+        divisionChoice.addItem("1/4 NOTE", 1);
+        divisionChoice.addItem("1/8 NOTE", 2);
+        divisionChoice.addItem("1/16 NOTE", 4);
+        divisionChoice.setTooltip("Choose how many generated steps fit inside one quarter-note beat.");
+        divisionChoice.onChange = [this]
+        {
+            auto track = audioProcessor.getArrangement().getTrack(selectedTrack);
+            const auto selected = divisionChoice.getSelectedId();
+            track.generator.stepDivision = selected == 2 ? 2 : (selected == 4 ? 4 : 1);
+            audioProcessor.getArrangement().setTrack(selectedTrack, track);
+        };
+        addAndMakeVisible(divisionChoice);
         generatorEnabled.setClickingTogglesState(true);
         generatorEnabled.setButtonText("GENERATOR OFF");
         generatorEnabled.onClick = [this]
@@ -412,6 +424,7 @@ public:
             sliders[2].setTextValueSuffix(" %");
             sliders[3].setTextValueSuffix("");
             scaleChoice.setSelectedId(parameters.scale == 1 ? 2 : 1, juce::dontSendNotification);
+        divisionChoice.setSelectedId(parameters.stepDivision, juce::dontSendNotification);
             trackChoice.setSelectedId(selectedTrack + 1, juce::dontSendNotification);
             generatorEnabled.setToggleState(parameters.enabled, juce::dontSendNotification);
             updateGeneratorButton();
@@ -624,9 +637,11 @@ public:
             auto top = area.removeFromTop(42);
             scaleChoice.setBounds(top.removeFromLeft(170).reduced(2));
             top.removeFromLeft(8);
-            trackChoice.setBounds(top.removeFromLeft(235).reduced(2));
-            top.removeFromLeft(8);
-            generatorEnabled.setBounds(top.removeFromLeft(170).reduced(2));
+            trackChoice.setBounds(top.removeFromLeft(220).reduced(2));
+            top.removeFromLeft(6);
+            divisionChoice.setBounds(top.removeFromLeft(135).reduced(2));
+            top.removeFromLeft(6);
+            generatorEnabled.setBounds(top.removeFromLeft(160).reduced(2));
             area.removeFromTop(8);
             auto stepArea = area.removeFromTop(176);
             const int stepGap = 7;
@@ -674,6 +689,7 @@ private:
     std::array<juce::Slider, mbp::MultiTrackArrangement::trackCount> trackVolume, trackPan;
     juce::ComboBox trackChoice;
     juce::ComboBox scaleChoice;
+    juce::ComboBox divisionChoice;
     int selectedTrack = 0;
     juce::TextButton generatorEnabled { "GENERATOR OFF" };
     juce::TextButton lowCpuModeButton { "LOW CPU MODE: OFF" };

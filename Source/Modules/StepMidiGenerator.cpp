@@ -13,6 +13,8 @@ void StepMidiGenerator::setParameters(const Parameters& p) noexcept
     gate.store(juce::jlimit(0.10f, 1.0f, p.gate), std::memory_order_relaxed);
     velocity.store(juce::jlimit(1, 127, p.velocity), std::memory_order_relaxed);
     midiChannel.store(juce::jlimit(1, 16, p.midiChannel), std::memory_order_relaxed);
+    const auto division = p.stepDivision <= 1 ? 1 : (p.stepDivision <= 2 ? 2 : 4);
+    stepDivision.store(division, std::memory_order_relaxed);
     enabled.store(p.enabled, std::memory_order_relaxed);
 }
 
@@ -26,6 +28,7 @@ StepMidiGenerator::Parameters StepMidiGenerator::getParameters() const noexcept
     p.gate = gate.load(std::memory_order_relaxed);
     p.velocity = velocity.load(std::memory_order_relaxed);
     p.midiChannel = midiChannel.load(std::memory_order_relaxed);
+    p.stepDivision = stepDivision.load(std::memory_order_relaxed);
     p.enabled = enabled.load(std::memory_order_relaxed);
     return p;
 }
@@ -60,7 +63,8 @@ void StepMidiGenerator::reset() noexcept
     samplesUntilStep = 0.0;
     samplesUntilNoteOff = -1.0;
     lastTempoBpm = tempoBpm.load(std::memory_order_relaxed);
-    samplesPerStep = currentSampleRate * 60.0 / (static_cast<double>(lastTempoBpm) * 4.0);
+    samplesPerStep = currentSampleRate * 60.0
+        / (static_cast<double>(lastTempoBpm) * 4.0 * stepDivision.load(std::memory_order_relaxed));
 }
 
 int StepMidiGenerator::getPitchForStep(int step, int root, int scaleType) const noexcept
@@ -110,7 +114,8 @@ void StepMidiGenerator::generateMidi(juce::MidiBuffer& destination, int numSampl
     {
         const auto oldStepLength = samplesPerStep;
         lastTempoBpm = bpm;
-        samplesPerStep = currentSampleRate * 60.0 / (static_cast<double>(bpm) * 4.0);
+        samplesPerStep = currentSampleRate * 60.0
+            / (static_cast<double>(bpm) * 4.0 * stepDivision.load(std::memory_order_relaxed));
         if (oldStepLength > 0.0)
             samplesUntilStep *= samplesPerStep / oldStepLength;
     }
@@ -132,9 +137,11 @@ void StepMidiGenerator::generateMidi(juce::MidiBuffer& destination, int numSampl
             samplesUntilNoteOff = -1.0;
         }
 
-        const auto wholeBeat = static_cast<int>(std::floor(ppq));
-        const auto phase = ppq - std::floor(ppq);
-        const auto nextStep = wholeBeat + (phase > 0.000001 ? 1 : 0);
+        const auto division = stepDivision.load(std::memory_order_relaxed);
+        const auto gridPosition = ppq * static_cast<double>(division);
+        const auto wholeGridStep = static_cast<int>(std::floor(gridPosition));
+        const auto phase = gridPosition - std::floor(gridPosition);
+        const auto nextStep = wholeGridStep + (phase > 0.000001 ? 1 : 0);
         currentStep = ((nextStep % 16) + 16) % 16;
         samplesUntilStep = phase > 0.000001 ? (1.0 - phase) * beatLength : 0.0;
         expectedNextHostPpqPosition = ppq
