@@ -4,6 +4,7 @@
 #include "../Source/Modules/FoundationModule.h"
 #include "../Source/Modules/StepMidiGenerator.h"
 #include "../Source/Modules/MultiTrackArrangement.h"
+#include "../Source/Office/OfficeCore.h"
 
 class CoreTests final : public juce::UnitTest
 {
@@ -11,6 +12,54 @@ public:
     CoreTests() : UnitTest("MBP Core", "Foundation") {}
     void runTest() override
     {
+        beginTest("Office directory defines the four approved members and BOSS-2 as head");
+        mbp::office::OfficeCore office;
+        const auto& members = office.directory().members();
+        expectEquals(static_cast<int>(members.size()), 4);
+        expect(office.directory().contains(mbp::office::MemberId::Boss1Composer));
+        expect(office.directory().contains(mbp::office::MemberId::Boss2IntelligentCore));
+        expect(office.directory().contains(mbp::office::MemberId::Boss3Research));
+        expect(office.directory().contains(mbp::office::MemberId::ChamberAssistant));
+        expect(members[1].isOfficeHead);
+        expect(!members[0].isOfficeHead);
+        expect(office.directory().findByStableId("chamber.assistant") != nullptr);
+
+        beginTest("Only BOSS-2 can issue Office commands; members report through BOSS-2");
+        expect(office.send(mbp::office::MemberId::Boss2IntelligentCore,
+                           mbp::office::MemberId::Boss1Composer,
+                           mbp::office::MessageKind::Command,
+                           "Compose task", "Prepare a musical sketch."));
+        expect(!office.send(mbp::office::MemberId::Boss1Composer,
+                            mbp::office::MemberId::Boss3Research,
+                            mbp::office::MessageKind::Command,
+                            "Independent order", "This route must be rejected."));
+        expect(!office.send(mbp::office::MemberId::ChamberAssistant,
+                            mbp::office::MemberId::Boss1Composer,
+                            mbp::office::MessageKind::Report,
+                            "Wrong route", "Reports go to BOSS-2."));
+        expect(office.send(mbp::office::MemberId::Boss3Research,
+                           mbp::office::MemberId::Boss2IntelligentCore,
+                           mbp::office::MessageKind::Report,
+                           "Research report", "Initial findings are ready."));
+        expectEquals(static_cast<int>(office.pendingMessageCount()), 2);
+
+        beginTest("Office messages are delivered to the intended member and retain correlation");
+        mbp::office::OfficeMessage officeMessage;
+        expect(office.tryReceive(mbp::office::MemberId::Boss1Composer, officeMessage));
+        expectEquals(officeMessage.subject, juce::String("Compose task"));
+        expectEquals(officeMessage.payload, juce::String("Prepare a musical sketch."));
+        expect(officeMessage.messageId.isNotEmpty());
+        expect(!office.tryReceive(mbp::office::MemberId::Boss1Composer, officeMessage));
+        expect(office.tryReceive(mbp::office::MemberId::Boss2IntelligentCore, officeMessage));
+        expectEquals(officeMessage.subject, juce::String("Research report"));
+        expectEquals(officeMessage.sender, mbp::office::MemberId::Boss3Research);
+
+        beginTest("Office rejects incomplete messages and unknown recipients");
+        expect(!office.send(mbp::office::MemberId::Boss2IntelligentCore,
+                            mbp::office::MemberId::ChamberAssistant,
+                            mbp::office::MessageKind::Command, {}, "Missing subject"));
+        expect(!office.tryReceive(static_cast<mbp::office::MemberId>(99), officeMessage));
+
         beginTest("Registry accepts unique module and finds it");
         mbp::ModuleRegistry registry;
         expect(registry.registerModule(std::make_unique<mbp::FoundationModule>()));
