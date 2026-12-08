@@ -20,11 +20,13 @@ public:
         mbp::ConfigService config;
         config.setString("theme", "dark-gold");
         config.setInt("buffer", 512);
+        config.setInt("ui.page.1.control.2", 64);
         expectEquals(config.getString("theme"), juce::String("dark-gold"));
         expectEquals(config.getInt("buffer"), 512);
         mbp::ConfigService restored;
         restored.fromValueTree(config.toValueTree());
         expectEquals(restored.getInt("buffer"), 512);
+        expectEquals(restored.getInt("ui.page.1.control.2"), 64);
     }
 };
 static CoreTests coreTests;
