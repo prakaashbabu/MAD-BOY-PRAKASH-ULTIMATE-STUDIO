@@ -61,7 +61,7 @@ public:
         expect(!office.tryReceive(mbp::office::MemberId::Boss1Composer, officeMessage));
         expect(office.tryReceive(mbp::office::MemberId::Boss2IntelligentCore, officeMessage));
         expectEquals(officeMessage.subject, juce::String("Research report"));
-        expectEquals(officeMessage.sender, mbp::office::MemberId::Boss3Research);
+        expect(officeMessage.sender == mbp::office::MemberId::Boss3Research);
 
         beginTest("Office rejects incomplete messages and unknown recipients");
         expect(!office.send(mbp::office::MemberId::Boss2IntelligentCore,
