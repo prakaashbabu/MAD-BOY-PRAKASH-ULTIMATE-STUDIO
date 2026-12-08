@@ -46,7 +46,8 @@ public:
         const auto saved = model.toValueTree();
         mbp::PianoRollModel restored;
         expect(restored.fromValueTree(saved));
-        expectEquals(restored.getTrack(0).notes.size(), model.getTrack(0).notes.size());
+        expectEquals(static_cast<int>(restored.getTrack(0).notes.size()),
+                     static_cast<int>(model.getTrack(0).notes.size()));
         expectEquals(restored.getTrack(0).midiChannel, 1);
         expectEquals(restored.getTrack(2).name, juce::String("Sambalpuri Lead"));
         expect(!restored.fromValueTree(juce::ValueTree("INVALID")));
