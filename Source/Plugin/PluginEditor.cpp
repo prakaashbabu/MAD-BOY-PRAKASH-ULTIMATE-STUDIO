@@ -105,7 +105,7 @@ public:
         midiChannelChoice.addItem("MIDI CH 01", 1);
         for (int channel = 2; channel <= 16; ++channel)
             midiChannelChoice.addItem("MIDI CH " + juce::String(channel).paddedLeft('0', 2), channel);
-        midiChannelChoice.setTooltip("Choose the MIDI channel for generated notes. Use channel filtering in Patcher/instruments to separate destinations.");
+        midiChannelChoice.setTooltip("Choose the channel tag for generated notes. This is one MIDI stream, not separate outputs; destination separation requires channel-aware Patcher/instrument routing.");
         midiChannelChoice.onChange = [this]
         {
             auto parameters = audioProcessor.getMidiGeneratorParameters();
