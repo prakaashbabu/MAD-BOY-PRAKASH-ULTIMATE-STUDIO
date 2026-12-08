@@ -41,11 +41,11 @@ public:
         gs.mode=mbp::GrooveEngine::Human; const auto vh=mbp::GrooveEngine::velocityForStep(100,3,gs);
         expect(vh>=68 && vh<=127);
         beginTest("Instrument profiles expose different musical defaults");
-        const auto bass=mbp::GrooveEngine::profileDefaults(mbp::GrooveEngine::Bass);
+        const auto bassDefaults=mbp::GrooveEngine::profileDefaults(mbp::GrooveEngine::Bass);
         const auto drums=mbp::GrooveEngine::profileDefaults(mbp::GrooveEngine::Drums);
         const auto pad=mbp::GrooveEngine::profileDefaults(mbp::GrooveEngine::Pad);
-        expect(bass.timingHumanizeMs<drums.timingHumanizeMs); expect(pad.velocityHumanize<drums.velocityHumanize);
-        expect(drums.swingPercent>bass.swingPercent);
+        expect(bassDefaults.timingHumanizeMs<drums.timingHumanizeMs); expect(pad.velocityHumanize<drums.velocityHumanize);
+        expect(drums.swingPercent>bassDefaults.swingPercent);
         beginTest("Swing and micro-timing change durations within safe bounds");
         gs=mbp::GrooveEngine::profileDefaults(mbp::GrooveEngine::Drums);gs.mode=mbp::GrooveEngine::Human;gs.timingHumanizeMs=12;gs.swingPercent=60;
         const auto longStep=mbp::GrooveEngine::stepDurationSamples(6000,0,48000,gs);
@@ -126,7 +126,7 @@ public:
         assignedTrack.generator.timingHumanizeMs=11.0f;assignedTrack.generator.velocityHumanize=17;assignedTrack.generator.swingPercent=61;
         assignmentSource.setTrack(0,assignedTrack);mbp::ConfigService gc;assignmentSource.saveToConfig(gc);
         mbp::MultiTrackArrangement gr;gr.loadFromConfig(gc);const auto sg=gr.getTrack(0).generator;
-        expectEquals(sg.grooveMode,mbp::GrooveEngine::Human);expectEquals(sg.grooveProfile,mbp::GrooveEngine::Piano);
+        expectEquals(sg.grooveMode,static_cast<int>(mbp::GrooveEngine::Human));expectEquals(sg.grooveProfile,static_cast<int>(mbp::GrooveEngine::Piano));
         expectEquals(static_cast<int>(sg.timingHumanizeMs*100.0f),1100);expectEquals(sg.velocityHumanize,17);expectEquals(sg.swingPercent,61);
 
         beginTest("All eight tracks keep independent step patterns and musical controls");
