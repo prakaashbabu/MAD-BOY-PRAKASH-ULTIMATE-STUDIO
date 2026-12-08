@@ -210,7 +210,8 @@ public:
         expect(!validationBoss.setTaskPriority("missing", invalidPriority));
         expect(!validationBoss.reassignTask("missing", MemberId::Boss1Composer,
                                             "No task exists."));
-\n        beginTest("Decision log records a sequenced audit trail");
+
+        beginTest("Decision log records a sequenced audit trail");
         OfficeCore auditOffice;
         Boss2IntelligentCore auditBoss(auditOffice);
         const auto auditTask = auditBoss.delegateTask(MemberId::Boss1Composer,
