@@ -63,7 +63,6 @@ private:
     bool dragging = false;
     bool resizing = false;
     bool editingVelocity = false;
-    bool editingVelocity = false;
     float dragStartX = 0.0f, dragStartY = 0.0f;
     std::int64_t originalStart = 0, originalLength = 0;
     int originalKey = 60;
