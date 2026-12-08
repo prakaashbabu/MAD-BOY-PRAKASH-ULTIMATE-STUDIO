@@ -5,6 +5,7 @@
 #include "../Core/PluginState.h"
 #include "../Core/Logger.h"
 #include "../Core/ErrorReporter.h"
+#include "../Modules/StepMidiGenerator.h"
 
 class MadBoyPrakashAudioProcessor final : public juce::AudioProcessor
 {
@@ -34,10 +35,13 @@ public:
 
     mbp::ModuleRegistry& getModules() noexcept { return modules; }
     mbp::ConfigService& getConfig() noexcept { return config; }
+    void setMidiGeneratorParameters(const mbp::StepMidiGenerator::Parameters& parameters) noexcept;
+    mbp::StepMidiGenerator::Parameters getMidiGeneratorParameters() const noexcept;
 
 private:
     mbp::ModuleRegistry modules;
     mbp::ConfigService config;
     mbp::PluginState state;
+    mbp::StepMidiGenerator midiGenerator;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MadBoyPrakashAudioProcessor)
 };
