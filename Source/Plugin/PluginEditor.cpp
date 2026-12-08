@@ -12,9 +12,9 @@ const std::array<juce::String, pageCount> pageDescriptions {
     "Build a song with sections, hooks, melodies and connected arrangement ideas.",
     "Organise percussion layers, groove ideas and rhythmic building blocks.",
     "A home for the internal instruments, synths and sample-based sound sources.",
-    "Generate and audition MIDI ideas through the Studio's internal instrument path.",
-    "Browse presets, kits and personal favourites from one organised place.",
-    "Composition assistance, style guidance and intelligent creative tools.",
+    "Prepare MIDI ideas for the internal audition workflow planned for a later stage.",
+    "Organise the planned preset, kit and favourites browsing workflow.",
+    "A workspace reserved for composition assistance and future intelligent tools.",
     "Interface, workflow, performance and project preferences."
 };
 }
@@ -115,6 +115,25 @@ public:
             { "STYLE", "CREATIVITY", "DETAIL", "ASSIST" },
             { "UI SCALE", "GLOW", "ANIMATION", "PERFORMANCE" }
         }};
+        const std::array<std::array<juce::String, 4>, pageCount> helpText {{
+            { "Project readiness preview; project actions are not connected yet.",
+              "Tempo preview in beats per minute.", "Output level preview; no audio gain is changed yet.",
+              "Performance placeholder; live CPU metering is not connected." },
+            { "Planned song-section count.", "Hook repetition preview.", "Melody intensity preview.",
+              "Variation amount preview for future arrangement tools." },
+            { "Low percussion layer balance preview.", "Mid percussion layer balance preview.",
+              "High percussion layer balance preview.", "Accent and fill density preview." },
+            { "Instrument tone character preview.", "Attack-time preview in milliseconds.",
+              "Release-time preview in milliseconds.", "Instrument output level preview." },
+            { "MIDI note density preview.", "Generated phrase length preview in bars.",
+              "Timing humanisation preview.", "MIDI velocity preview." },
+            { "Preset browser progress placeholder.", "Drum-kit browser progress placeholder.",
+              "Favourite collection placeholder.", "Recent-items list placeholder." },
+            { "Composition style influence preview.", "Creative variation amount preview.",
+              "Arrangement detail preview.", "Assistant activity preview; no AI request is sent." },
+            { "Interface scale preview.", "Visual glow intensity preview.",
+              "Interface animation amount preview.", "Performance profile selection preview." }
+        }};
         const std::array<std::array<double, 4>, pageCount> minimums {{
             { 0.0, 40.0, 0.0, 0.0 },
             { 2.0, 1.0, 0.0, 0.0 },
@@ -164,8 +183,11 @@ public:
                                    maximums[(size_t)current][slot], 1.0);
             sliders[slot].setValue(defaults[(size_t)current][slot], juce::dontSendNotification);
             sliders[slot].setTextValueSuffix(suffixes[(size_t)current][slot]);
-            sliders[slot].setTooltip(captions[(size_t)current][slot]
-                + " preview control. Engine integration is scheduled for a later development stage.");
+            sliders[slot].setName(captions[(size_t)current][slot]);
+            sliders[slot].setDescription(helpText[(size_t)current][slot]);
+            sliders[slot].setTooltip(helpText[(size_t)current][slot]
+                + " This is a user-interface preview control; it does not change the audio or composition engine yet.");
+            labels[slot].setTooltip(helpText[(size_t)current][slot]);
         }
         repaint();
     }
