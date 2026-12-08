@@ -36,18 +36,25 @@ void StepMidiGenerator::prepare(double sampleRate) noexcept
     reset();
 }
 
-void StepMidiGenerator::setHostTransport(bool available, bool playing, double bpm) noexcept
+void StepMidiGenerator::setHostTransport(bool available, bool playing, double bpm,
+                                          double ppqPosition, bool ppqAvailable) noexcept
 {
     hostTransportAvailable.store(available, std::memory_order_relaxed);
     hostTransportPlaying.store(playing, std::memory_order_relaxed);
     if (std::isfinite(bpm) && bpm >= 30.0 && bpm <= 300.0)
         hostTempoBpm.store(bpm, std::memory_order_relaxed);
+    hostPpqAvailable.store(available && ppqAvailable && std::isfinite(ppqPosition),
+                           std::memory_order_relaxed);
+    if (available && ppqAvailable && std::isfinite(ppqPosition))
+        hostPpqPosition.store(ppqPosition, std::memory_order_relaxed);
 }
 
 void StepMidiGenerator::reset() noexcept
 {
     currentStep = 0;
     wasHostTransportPlaying = false;
+    hasLastHostPpqPosition = false;
+    expectedNextHostPpqPosition = 0.0;
     activeNote = -1;
     activeNoteChannel = 1;
     samplesUntilStep = 0.0;
@@ -79,6 +86,7 @@ void StepMidiGenerator::generateMidi(juce::MidiBuffer& destination, int numSampl
         activeNote = -1;
         samplesUntilNoteOff = -1.0;
         wasHostTransportPlaying = false;
+        hasLastHostPpqPosition = false;
         return;
     }
 
@@ -88,6 +96,7 @@ void StepMidiGenerator::generateMidi(juce::MidiBuffer& destination, int numSampl
         samplesUntilStep = 0.0;
         samplesUntilNoteOff = -1.0;
         wasHostTransportPlaying = true;
+        hasLastHostPpqPosition = false;
     }
     else if (!hasHostTransport)
     {
@@ -104,6 +113,37 @@ void StepMidiGenerator::generateMidi(juce::MidiBuffer& destination, int numSampl
         samplesPerStep = currentSampleRate * 60.0 / (static_cast<double>(bpm) * 4.0);
         if (oldStepLength > 0.0)
             samplesUntilStep *= samplesPerStep / oldStepLength;
+    }
+
+    // Align the step clock to the host's quarter-note position. If the host
+    // jumps (seek/loop), release the old note and re-anchor the pattern.
+    const bool hasPpq = hasHostTransport && hostPpqAvailable.load(std::memory_order_relaxed);
+    if (hasPpq)
+    {
+        const auto ppq = hostPpqPosition.load(std::memory_order_relaxed);
+        const auto beatLength = samplesPerStep;
+        const auto blockBeats = static_cast<double>(numSamples) / beatLength;
+        if (hasLastHostPpqPosition && std::abs(ppq - expectedNextHostPpqPosition)
+                                        > juce::jmax(0.25, blockBeats * 2.0))
+        {
+            if (activeNote >= 0)
+                destination.addEvent(juce::MidiMessage::noteOff(activeNoteChannel, activeNote), 0);
+            activeNote = -1;
+            samplesUntilNoteOff = -1.0;
+        }
+
+        const auto wholeBeat = static_cast<int>(std::floor(ppq));
+        const auto phase = ppq - std::floor(ppq);
+        const auto nextStep = wholeBeat + (phase > 0.000001 ? 1 : 0);
+        currentStep = ((nextStep % 16) + 16) % 16;
+        samplesUntilStep = phase > 0.000001 ? (1.0 - phase) * beatLength : 0.0;
+        expectedNextHostPpqPosition = ppq
+            + static_cast<double>(numSamples) * bpm / (60.0 * currentSampleRate);
+        hasLastHostPpqPosition = true;
+    }
+    else
+    {
+        hasLastHostPpqPosition = false;
     }
 
     const auto root = rootNote.load(std::memory_order_relaxed);

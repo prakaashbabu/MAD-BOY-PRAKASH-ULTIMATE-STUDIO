@@ -180,6 +180,70 @@ public:
         expect(message.isNoteOn());
         expectEquals(samplePosition, 0);
 
+        beginTest("Host PPQ aligns the pattern to the current beat");
+        mbp::StepMidiGenerator ppqGenerator;
+        mbp::StepMidiGenerator::Parameters ppqParameters;
+        ppqParameters.tempoBpm = 120.0f;
+        ppqParameters.rootNote = 60;
+        ppqParameters.stepMask = static_cast<std::uint16_t>(1u << 2);
+        ppqParameters.enabled = true;
+        ppqGenerator.setParameters(ppqParameters);
+        ppqGenerator.prepare(48000.0);
+        ppqGenerator.setHostTransport(true, true, 120.0, 2.0, true);
+        juce::MidiBuffer ppqEvents;
+        ppqGenerator.generateMidi(ppqEvents, 128);
+        juce::MidiBuffer::Iterator ppqIterator(ppqEvents);
+        expect(ppqIterator.getNextEvent(message, samplePosition));
+        expect(message.isNoteOn());
+        expectEquals(message.getNoteNumber(), 62);
+        expectEquals(samplePosition, 0);
+
+        beginTest("Host seek re-anchors step and releases the previous note");
+        mbp::StepMidiGenerator seekGenerator;
+        mbp::StepMidiGenerator::Parameters seekParameters;
+        seekParameters.tempoBpm = 120.0f;
+        seekParameters.rootNote = 60;
+        seekParameters.stepMask = static_cast<std::uint16_t>((1u << 0) | (1u << 4));
+        seekParameters.enabled = true;
+        seekGenerator.setParameters(seekParameters);
+        seekGenerator.prepare(48000.0);
+        seekGenerator.setHostTransport(true, true, 120.0, 0.0, true);
+        juce::MidiBuffer beforeSeek;
+        seekGenerator.generateMidi(beforeSeek, 128);
+        seekGenerator.setHostTransport(true, true, 120.0, 4.0, true);
+        juce::MidiBuffer afterSeek;
+        seekGenerator.generateMidi(afterSeek, 128);
+        juce::MidiBuffer::Iterator seekIterator(afterSeek);
+        expect(seekIterator.getNextEvent(message, samplePosition));
+        expect(message.isNoteOff());
+        expectEquals(samplePosition, 0);
+        expect(seekIterator.getNextEvent(message, samplePosition));
+        expect(message.isNoteOn());
+        expectEquals(message.getNoteNumber(), 62);
+        expectEquals(samplePosition, 0);
+
+        beginTest("Muted tracks do not emit note events while other tracks continue");
+        mbp::MultiTrackArrangement muteMix;
+        auto audible = muteMix.getTrack(0);
+        auto muted = muteMix.getTrack(1);
+        audible.generator.stepMask = 1;
+        muted.generator.stepMask = 1;
+        muteMix.setTrack(0, audible);
+        muteMix.setTrack(1, muted);
+        muteMix.prepare(48000.0);
+        muteMix.setMute(1, true);
+        juce::MidiBuffer muteEvents;
+        muteMix.generateMidi(muteEvents, 128);
+        juce::MidiBuffer::Iterator muteIterator(muteEvents);
+        int audibleNotes = 0;
+        while (muteIterator.getNextEvent(message, samplePosition))
+            if (message.isNoteOn() || message.isNoteOff())
+            {
+                expectEquals(message.getChannel(), 1);
+                ++audibleNotes;
+            }
+        expectEquals(audibleNotes, 1);
+
         beginTest("Disabling generator releases an already active note");
         mbp::StepMidiGenerator releaseGenerator;
         mbp::StepMidiGenerator::Parameters releaseParameters;

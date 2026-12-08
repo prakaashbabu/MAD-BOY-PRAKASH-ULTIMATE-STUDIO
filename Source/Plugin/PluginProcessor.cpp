@@ -67,6 +67,8 @@ void MadBoyPrakashAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     bool hasHostTransport = false;
     bool hostIsPlaying = true;
     double hostBpm = 0.0;
+    double hostPpq = 0.0;
+    bool hasHostPpq = false;
     if (auto* playHead = getPlayHead())
     {
         const auto position = playHead->getPosition();
@@ -77,9 +79,16 @@ void MadBoyPrakashAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
             const auto bpm = position->getBpm();
             if (bpm.hasValue())
                 hostBpm = *bpm;
+            const auto ppq = position->getPpqPosition();
+            if (ppq.hasValue())
+            {
+                hostPpq = *ppq;
+                hasHostPpq = true;
+            }
         }
     }
-    arrangement.setHostTransport(hasHostTransport, hostIsPlaying, hostBpm);
+    arrangement.setHostTransport(hasHostTransport, hostIsPlaying, hostBpm,
+                                 hostPpq, hasHostPpq);
 
     // Preserve incoming host MIDI and append generated events when enabled.
     // Audio generation and independent audio mixer outputs remain separate work.

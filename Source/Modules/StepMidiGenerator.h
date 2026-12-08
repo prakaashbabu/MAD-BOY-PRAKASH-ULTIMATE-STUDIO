@@ -34,7 +34,7 @@ public:
     Parameters getParameters() const noexcept;
     void prepare(double sampleRate) noexcept;
     void reset() noexcept;
-    void setHostTransport(bool available, bool playing, double bpm) noexcept;
+    void setHostTransport(bool available, bool playing, double bpm, double ppqPosition, bool ppqAvailable) noexcept;
     void generateMidi(juce::MidiBuffer& destination, int numSamples) override;
 
 private:
@@ -49,6 +49,10 @@ private:
     std::atomic<bool> hostTransportAvailable { false };
     std::atomic<bool> hostTransportPlaying { true };
     std::atomic<double> hostTempoBpm { 110.0 };
+    std::atomic<double> hostPpqPosition { 0.0 };
+    std::atomic<bool> hostPpqAvailable { false };
+    bool hasLastHostPpqPosition = false;
+    double expectedNextHostPpqPosition = 0.0;
     bool wasHostTransportPlaying = false;
 
     double currentSampleRate = 44100.0;
