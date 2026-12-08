@@ -1,5 +1,7 @@
 #include "PianoRollComponent.h"
 #include <algorithm>
+#include <cmath>
+#include <utility>
 
 namespace mbp
 {
@@ -9,9 +11,11 @@ constexpr int keyHeight = 14;
 constexpr int keyboardWidth = 54;
 constexpr int gridTop = 54;
 constexpr int velocityHeight = 92;
+
 juce::String keyName(int key)
 {
-    static const char* names[] = {"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};
+    static const char* names[] = { "C", "C#", "D", "D#", "E", "F",
+                                   "F#", "G", "G#", "A", "A#", "B" };
     return juce::String(names[key % 12]) + juce::String(key / 12 - 1);
 }
 }
@@ -19,55 +23,165 @@ juce::String keyName(int key)
 PianoRollComponent::PianoRollComponent(PianoRollModel& m) : model(m), grid(*this)
 {
     setOpaque(false);
-    for (int i=0;i<PianoRollModel::trackCount;++i)
-    {
-        const auto t=model.getTrack(i);
-        trackBox.addItem(t.name, i+1);
-    }
-    trackBox.setSelectedId(1);
-    trackBox.onChange=[this]{ selectedTrack=trackBox.getSelectedId()-1; selectedNote=0; refresh(); };
-    addAndMakeVisible(trackBox);
-    for (auto item : { std::pair<const char*,int>{"1/4",960}, {"1/8",480}, {"1/16",240}, {"1/32",120}, {"1/64",60} })
+    setWantsKeyboardFocus(true);
+
+    for (auto item : { std::pair<const char*, int>{ "1/4", 960 },
+                       { "1/8", 480 }, { "1/16", 240 },
+                       { "1/32", 120 }, { "1/64", 60 } })
         snapBox.addItem(item.first, item.second);
     snapBox.setSelectedId(240);
-    snapBox.onChange=[this]{snapTicks=snapBox.getSelectedId();};
+    snapBox.onChange = [this] { snapTicks = snapBox.getSelectedId(); };
     addAndMakeVisible(snapBox);
-    lengthBox.addItem("1/4",1); lengthBox.addItem("1/8",2); lengthBox.addItem("1/16",3); lengthBox.addItem("1/2",4);
+
+    lengthBox.addItem("1/4", 1);
+    lengthBox.addItem("1/8", 2);
+    lengthBox.addItem("1/16", 3);
+    lengthBox.addItem("1/2", 4);
     lengthBox.setSelectedId(2);
-    lengthBox.onChange=[this]{ const int id=lengthBox.getSelectedId(); defaultLength=id==1?960:(id==2?480:(id==3?240:1920)); };
+    lengthBox.onChange = [this]
+    {
+        const int id = lengthBox.getSelectedId();
+        defaultLength = id == 1 ? 960 : (id == 2 ? 480 : (id == 3 ? 240 : 1920));
+    };
     addAndMakeVisible(lengthBox);
-    scaleBox.addItem("CHROMATIC",1); scaleBox.addItem("MAJOR",2); scaleBox.addItem("MINOR",3);
-    scaleBox.setSelectedId(1); addAndMakeVisible(scaleBox);
-    drawButton.setClickingTogglesState(true); drawButton.setToggleState(true,juce::dontSendNotification);
-    drawButton.onClick=[this]{drawMode=true; drawButton.setToggleState(true,juce::dontSendNotification);selectButton.setToggleState(false,juce::dontSendNotification);};
+
+    drawButton.setClickingTogglesState(true);
+    drawButton.setToggleState(true, juce::dontSendNotification);
+    drawButton.onClick = [this]
+    {
+        drawMode = true;
+        drawButton.setToggleState(true, juce::dontSendNotification);
+        selectButton.setToggleState(false, juce::dontSendNotification);
+    };
     selectButton.setClickingTogglesState(true);
-    selectButton.onClick=[this]{drawMode=false;selectButton.setToggleState(true,juce::dontSendNotification);drawButton.setToggleState(false,juce::dontSendNotification);};
-    for(auto* b:{&drawButton,&selectButton,&undoButton,&redoButton,&quantizeButton,&importButton,&exportButton,&clearButton}) addAndMakeVisible(*b);
-    undoButton.onClick=[this]{undo();};
-    redoButton.onClick=[this]{redo();};
-    quantizeButton.onClick=[this]{pushUndo();model.quantizeTrack(selectedTrack,snapTicks);refresh();};
-    clearButton.onClick=[this]{pushUndo();model.clearTrack(selectedTrack);selectedNote=0;refresh();};
-    importButton.onClick=[this]{auto* chooser=new juce::FileChooser("Import MIDI",juce::File{},"*.mid;*.midi");chooser->launchAsync(juce::FileBrowserComponent::openMode|juce::FileBrowserComponent::canSelectFiles,[this,chooser](const juce::FileChooser& c){if(c.getResult().existsAsFile())importMidi(c.getResult());delete chooser;});};
-    exportButton.onClick=[this]{auto* chooser=new juce::FileChooser("Export MIDI",juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("MAD_BOY_PianoRoll.mid"),"*.mid");chooser->launchAsync(juce::FileBrowserComponent::saveMode|juce::FileBrowserComponent::canSelectFiles,[this,chooser](const juce::FileChooser& c){if(c.getResult()!=juce::File{})exportMidi(c.getResult());delete chooser;});};
-    hint.setText("DRAW: click to add • drag note to move • drag right edge to resize • wheel: vertical scroll / Ctrl+wheel: zoom",juce::dontSendNotification);
-    hint.setColour(juce::Label::textColourId,Theme::muted); hint.setFont(juce::Font(11.0f)); addAndMakeVisible(hint);
-    viewport.setViewedComponent(&grid,false); viewport.setScrollBarsShown(true,true); addAndMakeVisible(viewport);
+    selectButton.onClick = [this]
+    {
+        drawMode = false;
+        selectButton.setToggleState(true, juce::dontSendNotification);
+        drawButton.setToggleState(false, juce::dontSendNotification);
+    };
+
+    for (auto* button : { &drawButton, &selectButton, &undoButton, &redoButton,
+                          &quantizeButton, &importButton, &exportButton, &clearButton })
+        addAndMakeVisible(*button);
+
+    undoButton.onClick = [this] { undo(); };
+    redoButton.onClick = [this] { redo(); };
+    quantizeButton.onClick = [this]
+    {
+        pushUndo();
+        model.quantizeTrack(0, snapTicks);
+        refresh();
+    };
+    clearButton.onClick = [this]
+    {
+        pushUndo();
+        model.clearTrack(0);
+        selectedNote = 0;
+        refresh();
+    };
+
+    importButton.onClick = [this]
+    {
+        auto* chooser = new juce::FileChooser("Import MIDI", juce::File{}, "*.mid;*.midi");
+        juce::Component::SafePointer<PianoRollComponent> safeThis(this);
+        chooser->launchAsync(juce::FileBrowserComponent::openMode
+                           | juce::FileBrowserComponent::canSelectFiles,
+            [safeThis, chooser](const juce::FileChooser& c)
+            {
+                if (safeThis != nullptr && c.getResult().existsAsFile())
+                    safeThis->importMidi(c.getResult());
+                delete chooser;
+            });
+    };
+    exportButton.onClick = [this]
+    {
+        auto* chooser = new juce::FileChooser(
+            "Export MIDI",
+            juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
+                .getChildFile("MAD_BOY_PianoRoll.mid"), "*.mid");
+        juce::Component::SafePointer<PianoRollComponent> safeThis(this);
+        chooser->launchAsync(juce::FileBrowserComponent::saveMode
+                           | juce::FileBrowserComponent::canSelectFiles,
+            [safeThis, chooser](const juce::FileChooser& c)
+            {
+                if (safeThis != nullptr && c.getResult() != juce::File{})
+                    safeThis->exportMidi(c.getResult());
+                delete chooser;
+            });
+    };
+
+    hint.setText("DRAW: click to add  |  drag: move  |  right edge: resize  |  right-click: delete  |  velocity: drag bars",
+                 juce::dontSendNotification);
+    hint.setColour(juce::Label::textColourId, Theme::muted);
+    hint.setFont(juce::Font(11.0f));
+    addAndMakeVisible(hint);
+
+    viewport.setViewedComponent(&grid, false);
+    viewport.setScrollBarsShown(true, true);
+    addAndMakeVisible(viewport);
     refresh();
 }
-PianoRollComponent::~PianoRollComponent(){viewport.setViewedComponent(nullptr,false);}
-void PianoRollComponent::pushUndo(){undoStates.push_back(model.toValueTree());if(undoStates.size()>64)undoStates.erase(undoStates.begin());redoStates.clear();}
-void PianoRollComponent::undo(){if(undoStates.empty())return;redoStates.push_back(model.toValueTree());auto s=undoStates.back();undoStates.pop_back();model.fromValueTree(s);refresh();}
-void PianoRollComponent::redo(){if(redoStates.empty())return;undoStates.push_back(model.toValueTree());auto s=redoStates.back();redoStates.pop_back();model.fromValueTree(s);refresh();}
-std::int64_t PianoRollComponent::snap(std::int64_t t) const noexcept{return snapTicks>0?juce::jmax<std::int64_t>(0,((t+snapTicks/2)/snapTicks)*snapTicks):t;}
-std::int64_t PianoRollComponent::tickAt(float x) const noexcept{return viewStart+static_cast<std::int64_t>(juce::jmax(0.0f,x-keyboardWidth)/pixelsPerBeat*960.0);}
-int PianoRollComponent::keyAt(float y) const noexcept{return juce::jlimit(0,127,127-static_cast<int>((y-gridTop)/keyHeight));}
+
+PianoRollComponent::~PianoRollComponent()
+{
+    viewport.setViewedComponent(nullptr, false);
+}
+
+void PianoRollComponent::pushUndo()
+{
+    undoStates.push_back(model.toValueTree());
+    if (undoStates.size() > 64)
+        undoStates.erase(undoStates.begin());
+    redoStates.clear();
+}
+
+void PianoRollComponent::undo()
+{
+    if (undoStates.empty()) return;
+    redoStates.push_back(model.toValueTree());
+    auto state = undoStates.back();
+    undoStates.pop_back();
+    model.fromValueTree(state);
+    refresh();
+}
+
+void PianoRollComponent::redo()
+{
+    if (redoStates.empty()) return;
+    undoStates.push_back(model.toValueTree());
+    auto state = redoStates.back();
+    redoStates.pop_back();
+    model.fromValueTree(state);
+    refresh();
+}
+
+std::int64_t PianoRollComponent::snap(std::int64_t tick) const noexcept
+{
+    return snapTicks > 0
+        ? juce::jmax<std::int64_t>(0, ((tick + snapTicks / 2) / snapTicks) * snapTicks)
+        : tick;
+}
+
+std::int64_t PianoRollComponent::tickAt(float x) const noexcept
+{
+    return viewStart + (std::int64_t) (juce::jmax(0.0f, x - keyboardWidth)
+                                       / pixelsPerBeat * 960.0);
+}
+
+int PianoRollComponent::keyAt(float y) const noexcept
+{
+    return juce::jlimit(0, 127, 127 - (int) ((y - gridTop) / keyHeight));
+}
+
 void PianoRollComponent::refresh()
 {
-    const auto& t=model.getTrack(selectedTrack);
-    const int contentW=keyboardWidth+juce::jmax(240,static_cast<int>(pixelsPerBeat*16.0));
-    grid.setSize(contentW,gridTop+128*keyHeight+velocityHeight);
-    grid.repaint(); repaint();
+    const int contentWidth = keyboardWidth + juce::jmax(240, (int) (pixelsPerBeat * 64.0));
+    grid.setSize(contentWidth, gridTop + 128 * keyHeight + velocityHeight);
+    grid.repaint();
+    repaint();
 }
+
 void PianoRollComponent::paintGrid(juce::Graphics& g)
 {
     const int width = getWidth();
@@ -96,7 +210,7 @@ void PianoRollComponent::paintGrid(juce::Graphics& g)
         g.fillRect(keyboardWidth, y, width - keyboardWidth, keyHeight);
     }
 
-    for (int beat = 0; beat < 64; ++beat)
+    for (int beat = 0; beat < 256; ++beat)
     {
         const float x = keyboardWidth + (float) (beat * pixelsPerBeat);
         if (x >= width) break;
@@ -111,17 +225,18 @@ void PianoRollComponent::paintGrid(juce::Graphics& g)
         }
     }
 
-    const auto notes = model.getTrackSnapshot(selectedTrack).notes;
+    const auto notes = model.getTrackSnapshot(0).notes;
     for (const auto& note : notes)
     {
         const float x = keyboardWidth + (float) ((note.startTick - viewStart) / 960.0 * pixelsPerBeat);
-        const float w = juce::jmax(4.0f, (float) (note.lengthTicks / 960.0 * pixelsPerBeat));
+        const float noteWidth = juce::jmax(4.0f, (float) (note.lengthTicks / 960.0 * pixelsPerBeat));
         const int y = gridTop + (127 - note.key) * keyHeight;
         g.setColour(note.id == selectedNote ? Theme::ice : Theme::sky);
-        g.fillRoundedRectangle(x + 1.0f, (float) y + 1.0f, juce::jmax(2.0f, w - 2.0f),
+        g.fillRoundedRectangle(x + 1.0f, (float) y + 1.0f,
+                               juce::jmax(2.0f, noteWidth - 2.0f),
                                (float) keyHeight - 2.0f, 3.0f);
         g.setColour(Theme::background.withAlpha(0.85f));
-        g.drawVerticalLine((int) (x + w - 4.0f), y + 2, y + keyHeight - 2);
+        g.drawVerticalLine((int) (x + noteWidth - 4.0f), y + 2, y + keyHeight - 2);
     }
 
     const int velocityY = gridTop + 128 * keyHeight;
@@ -139,4 +254,255 @@ void PianoRollComponent::paintGrid(juce::Graphics& g)
                    juce::jmax(3.0f, (float) (pixelsPerBeat * snapTicks / 960.0) - 4.0f),
                    barHeight);
     }
+}
+
+void PianoRollComponent::paint(juce::Graphics& g)
+{
+    g.fillAll(Theme::panel);
+    g.setColour(Theme::panelRaised);
+    g.fillRoundedRectangle(0, 0, (float) getWidth(), 42.0f, 8.0f);
+}
+
+void PianoRollComponent::resized()
+{
+    auto area = getLocalBounds();
+    auto top = area.removeFromTop(42).reduced(4, 3);
+    drawButton.setBounds(top.removeFromLeft(56));
+    selectButton.setBounds(top.removeFromLeft(64));
+    top.removeFromLeft(6);
+    undoButton.setBounds(top.removeFromLeft(52));
+    redoButton.setBounds(top.removeFromLeft(52));
+    top.removeFromLeft(6);
+    snapBox.setBounds(top.removeFromLeft(78));
+    lengthBox.setBounds(top.removeFromLeft(78));
+    top.removeFromLeft(6);
+    quantizeButton.setBounds(top.removeFromLeft(82));
+    importButton.setBounds(top.removeFromLeft(92));
+    exportButton.setBounds(top.removeFromLeft(92));
+    clearButton.setBounds(top.removeFromLeft(94));
+    hint.setBounds(area.removeFromBottom(22).reduced(4, 0));
+    viewport.setBounds(area);
+}
+
+void PianoRollComponent::mouseDown(const juce::MouseEvent& e)
+{
+    const auto p = e.getEventRelativeTo(&grid).position;
+    const auto notes = model.getTrackSnapshot(0).notes;
+    const int velocityTop = gridTop + 128 * keyHeight;
+
+    auto findHit = [&]() -> std::uint64_t
+    {
+        for (auto it = notes.rbegin(); it != notes.rend(); ++it)
+        {
+            const float x = keyboardWidth + (float) ((it->startTick - viewStart) / 960.0 * pixelsPerBeat);
+            const float w = (float) (it->lengthTicks / 960.0 * pixelsPerBeat);
+            const float y = (float) (gridTop + (127 - it->key) * keyHeight);
+            if (p.x >= x && p.x <= x + w
+                && ((p.y >= y && p.y <= y + keyHeight)
+                    || (p.y >= velocityTop && p.y < velocityTop + velocityHeight)))
+                return it->id;
+        }
+        return 0;
+    };
+
+    const auto hit = findHit();
+    if (e.mods.isRightButtonDown())
+    {
+        if (hit != 0)
+        {
+            pushUndo();
+            model.deleteNote(0, hit);
+            if (selectedNote == hit) selectedNote = 0;
+            refresh();
+        }
+        return;
+    }
+
+    if (p.y >= velocityTop && p.y < velocityTop + velocityHeight)
+    {
+        if (hit != 0)
+        {
+            pushUndo();
+            selectedNote = hit;
+            editingVelocity = true;
+            const int velocity = juce::jlimit(1, 127,
+                127 - (int) ((p.y - velocityTop) * 127.0f / (float) velocityHeight));
+            model.setNoteVelocity(0, selectedNote, velocity);
+            refresh();
+        }
+        return;
+    }
+
+    if (p.x < keyboardWidth || p.y < gridTop || p.y >= velocityTop)
+        return;
+
+    if (hit != 0)
+    {
+        selectedNote = hit;
+        for (const auto& note : notes)
+        {
+            if (note.id != hit) continue;
+            const float x = keyboardWidth + (float) ((note.startTick - viewStart) / 960.0 * pixelsPerBeat);
+            const float w = (float) (note.lengthTicks / 960.0 * pixelsPerBeat);
+            selectedKey = note.key;
+            originalKey = note.key;
+            originalStart = note.startTick;
+            originalLength = note.lengthTicks;
+            resizing = p.x >= x + w - 7.0f;
+            break;
+        }
+        pushUndo();
+        dragging = true;
+        dragStartX = p.x;
+        dragStartY = p.y;
+        refresh();
+        return;
+    }
+
+    if (drawMode)
+    {
+        pushUndo();
+        selectedNote = model.addNote(0, keyAt(p.y), snap(tickAt(p.x)), defaultLength);
+        refresh();
+    }
+    else
+    {
+        selectedNote = 0;
+        refresh();
+    }
+}
+
+void PianoRollComponent::mouseDrag(const juce::MouseEvent& e)
+{
+    const auto p = e.getEventRelativeTo(&grid).position;
+    if (editingVelocity && selectedNote != 0)
+    {
+        const int velocityTop = gridTop + 128 * keyHeight;
+        const int velocity = juce::jlimit(1, 127,
+            127 - (int) ((p.y - velocityTop) * 127.0f / (float) velocityHeight));
+        model.setNoteVelocity(0, selectedNote, velocity);
+        refresh();
+        return;
+    }
+    if (!dragging || selectedNote == 0) return;
+
+    const auto delta = (std::int64_t) ((p.x - dragStartX) / pixelsPerBeat * 960.0);
+    if (resizing)
+        model.resizeNote(0, selectedNote,
+            juce::jmax<std::int64_t>(60, snap(originalLength + delta)));
+    else
+        model.moveNote(0, selectedNote,
+            snap(juce::jmax<std::int64_t>(0, originalStart + delta)), keyAt(p.y));
+    refresh();
+}
+
+void PianoRollComponent::mouseUp(const juce::MouseEvent&)
+{
+    dragging = false;
+    resizing = false;
+    editingVelocity = false;
+}
+
+void PianoRollComponent::mouseWheelMove(const juce::MouseEvent& e,
+                                        const juce::MouseWheelDetails& wheel)
+{
+    if (e.mods.isCtrlDown())
+    {
+        pixelsPerBeat = juce::jlimit(24.0, 180.0,
+            pixelsPerBeat * (wheel.deltaY > 0 ? 1.12 : 0.89));
+        refresh();
+    }
+    else
+    {
+        auto& bar = viewport.getVerticalScrollBar();
+        bar.setCurrentRangeStart(bar.getCurrentRangeStart() - wheel.deltaY * 180.0);
+    }
+}
+
+void PianoRollComponent::importMidi(const juce::File& file)
+{
+    juce::FileInputStream input(file);
+    if (!input.openedOk()) return;
+    juce::MidiFile midiFile;
+    if (!midiFile.readFrom(input)) return;
+
+    pushUndo();
+    model.clearTrack(0);
+    const int timeFormat = midiFile.getTimeFormat();
+    const double scale = timeFormat > 0
+        ? (double) PianoRollModel::ticksPerQuarter / (double) timeFormat : 1.0;
+
+    for (int trackIndex = 0; trackIndex < midiFile.getNumTracks(); ++trackIndex)
+    {
+        auto* sequence = midiFile.getTrack(trackIndex);
+        if (sequence == nullptr) continue;
+        for (int eventIndex = 0; eventIndex < sequence->getNumEvents(); ++eventIndex)
+        {
+            const auto& message = sequence->getEventPointer(eventIndex)->message;
+            if (!message.isNoteOn()) continue;
+
+            double endTime = message.getTimeStamp() + (timeFormat > 0 ? timeFormat * 0.5 : 480.0);
+            for (int offIndex = eventIndex + 1; offIndex < sequence->getNumEvents(); ++offIndex)
+            {
+                const auto& off = sequence->getEventPointer(offIndex)->message;
+                if ((off.isNoteOff() || (off.isNoteOn() && off.getVelocity() == 0))
+                    && off.getNoteNumber() == message.getNoteNumber()
+                    && off.getChannel() == message.getChannel())
+                {
+                    endTime = off.getTimeStamp();
+                    break;
+                }
+            }
+
+            const auto startTick = juce::jmax<std::int64_t>(0,
+                (std::int64_t) std::llround(message.getTimeStamp() * scale));
+            const auto endTick = (std::int64_t) std::llround(endTime * scale);
+            model.addNote(0, message.getNoteNumber(), startTick,
+                juce::jmax<std::int64_t>(60, endTick - startTick), message.getVelocity());
+        }
+    }
+
+    selectedNote = 0;
+    refresh();
+}
+
+void PianoRollComponent::exportMidi(const juce::File& file)
+{
+    juce::MidiFile midiFile;
+    midiFile.setTicksPerQuarterNote(PianoRollModel::ticksPerQuarter);
+    juce::MidiMessageSequence sequence;
+
+    for (const auto& note : model.getTrackSnapshot(0).notes)
+    {
+        auto on = juce::MidiMessage::noteOn(1, note.key, (juce::uint8) note.velocity);
+        auto off = juce::MidiMessage::noteOff(1, note.key);
+        on.setTimeStamp((double) note.startTick);
+        off.setTimeStamp((double) (note.startTick + note.lengthTicks));
+        sequence.addEvent(on);
+        sequence.addEvent(off);
+    }
+    sequence.updateMatchedPairs();
+    midiFile.addTrack(sequence);
+
+    juce::FileOutputStream output(file);
+    if (output.openedOk())
+    {
+        midiFile.writeTo(output);
+        output.flush();
+    }
+}
+
+bool PianoRollComponent::isInterestedInFileDrag(const juce::StringArray& files)
+{
+    for (const auto& file : files)
+        if (file.endsWithIgnoreCase(".mid") || file.endsWithIgnoreCase(".midi"))
+            return true;
+    return false;
+}
+
+void PianoRollComponent::filesDropped(const juce::StringArray& files, int, int)
+{
+    if (!files.isEmpty())
+        importMidi(juce::File(files[0]));
+}
 }
