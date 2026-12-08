@@ -11,7 +11,9 @@ enum class TaskStatus
     Blocked,
     AwaitingReview,
     Approved,
-    NeedsRevision
+    NeedsRevision,
+    Failed,
+    Cancelled
 };
 
 enum class TaskPriority
@@ -30,7 +32,11 @@ enum class DecisionEventType
     ReportReceived,
     RevisionRequested,
     TaskApproved,
-    PriorityChanged
+    PriorityChanged,
+    TaskFailed,
+    TaskRetried,
+    TaskReassigned,
+    TaskCancelled
 };
 
 struct OfficeDecisionRecord
@@ -54,6 +60,7 @@ struct OfficeTask
     TaskPriority priority = TaskPriority::Normal;
     juce::String latestReport;
     juce::String reviewNote;
+    juce::String failureReason;
 };
 
 class Boss2IntelligentCore
@@ -72,6 +79,11 @@ public:
                     const juce::String& reviewNote = {});
 
     bool setTaskPriority(const juce::String& taskId, TaskPriority priority);
+    bool markTaskFailed(const juce::String& taskId, const juce::String& reason);
+    bool retryTask(const juce::String& taskId);
+    bool reassignTask(const juce::String& taskId, MemberId newAssignee,
+                      const juce::String& reason);
+    bool cancelTask(const juce::String& taskId, const juce::String& reason);
     const OfficeTask* nextTaskForAttention() const noexcept;
     int dispatchReadyTasks();
 

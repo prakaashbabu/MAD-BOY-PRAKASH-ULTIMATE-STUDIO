@@ -86,7 +86,9 @@ int Boss2IntelligentCore::collectReports()
     {
         auto it = std::find_if(officeTasks.begin(), officeTasks.end(),
             [&message](const OfficeTask& task) { return task.taskId == message.correlationId; });
-        if (it == officeTasks.end() || message.sender != it->assignee)
+        if (it == officeTasks.end() || message.sender != it->assignee
+            || it->status == TaskStatus::Failed || it->status == TaskStatus::Cancelled
+            || it->status == TaskStatus::Approved)
             continue;
 
         if (message.kind != MessageKind::Report
@@ -159,7 +161,8 @@ const OfficeTask* Boss2IntelligentCore::nextTaskForAttention() const noexcept
     const OfficeTask* selected = nullptr;
     for (const auto& task : officeTasks)
     {
-        if (task.status == TaskStatus::Approved || task.status == TaskStatus::Blocked)
+        if (task.status == TaskStatus::Approved || task.status == TaskStatus::Blocked
+            || task.status == TaskStatus::Failed || task.status == TaskStatus::Cancelled)
             continue;
 
         if (selected == nullptr
@@ -167,6 +170,85 @@ const OfficeTask* Boss2IntelligentCore::nextTaskForAttention() const noexcept
             selected = &task;
     }
     return selected;
+}
+
+
+bool Boss2IntelligentCore::markTaskFailed(const juce::String& taskId,
+                                           const juce::String& reason)
+{
+    auto it = std::find_if(officeTasks.begin(), officeTasks.end(),
+        [&taskId](const OfficeTask& task) { return task.taskId == taskId; });
+    if (it == officeTasks.end() || reason.trim().isEmpty()
+        || (it->status != TaskStatus::Dispatched && it->status != TaskStatus::NeedsRevision))
+        return false;
+    it->failureReason = reason;
+    it->status = TaskStatus::Failed;
+    recordDecision(taskId, DecisionEventType::TaskFailed, reason);
+    return true;
+}
+
+bool Boss2IntelligentCore::retryTask(const juce::String& taskId)
+{
+    auto it = std::find_if(officeTasks.begin(), officeTasks.end(),
+        [&taskId](const OfficeTask& task) { return task.taskId == taskId; });
+    if (it == officeTasks.end()
+        || (it->status != TaskStatus::Failed && it->status != TaskStatus::NeedsRevision))
+        return false;
+    const auto retryInstructions = it->status == TaskStatus::NeedsRevision
+        ? it->reviewNote : it->instructions;
+    if (!office.send(MemberId::Boss2IntelligentCore, it->assignee,
+                     MessageKind::Command, "Retry: " + it->title,
+                     retryInstructions, it->taskId))
+        return false;
+    it->status = TaskStatus::Dispatched;
+    it->failureReason.clear();
+    recordDecision(taskId, DecisionEventType::TaskRetried,
+                   "Task retried and command resent to its current assignee.");
+    return true;
+}
+
+bool Boss2IntelligentCore::reassignTask(const juce::String& taskId,
+                                         MemberId newAssignee,
+                                         const juce::String& reason)
+{
+    auto it = std::find_if(officeTasks.begin(), officeTasks.end(),
+        [&taskId](const OfficeTask& task) { return task.taskId == taskId; });
+    if (it == officeTasks.end() || newAssignee == MemberId::Boss2IntelligentCore
+        || reason.trim().isEmpty() || it->assignee == newAssignee
+        || it->status == TaskStatus::Approved || it->status == TaskStatus::Cancelled
+        || it->status == TaskStatus::AwaitingReview)
+        return false;
+    const auto previousAssignee = it->assignee;
+    const bool shouldDispatch = it->status == TaskStatus::Dispatched
+                             || it->status == TaskStatus::NeedsRevision;
+    if (shouldDispatch
+        && !office.send(MemberId::Boss2IntelligentCore, newAssignee,
+                        MessageKind::Command, "Reassigned: " + it->title,
+                        it->status == TaskStatus::NeedsRevision ? it->reviewNote : it->instructions,
+                        it->taskId))
+        return false;
+    it->assignee = newAssignee;
+    if (shouldDispatch)
+        it->status = TaskStatus::Dispatched;
+    recordDecision(taskId, DecisionEventType::TaskReassigned,
+                   reason + " Previous assignee: "
+                   + juce::String(static_cast<int>(previousAssignee))
+                   + "; new assignee: "
+                   + juce::String(static_cast<int>(newAssignee)) + ".");
+    return true;
+}
+
+bool Boss2IntelligentCore::cancelTask(const juce::String& taskId,
+                                       const juce::String& reason)
+{
+    auto it = std::find_if(officeTasks.begin(), officeTasks.end(),
+        [&taskId](const OfficeTask& task) { return task.taskId == taskId; });
+    if (it == officeTasks.end() || reason.trim().isEmpty()
+        || it->status == TaskStatus::Approved || it->status == TaskStatus::Cancelled)
+        return false;
+    it->status = TaskStatus::Cancelled;
+    recordDecision(taskId, DecisionEventType::TaskCancelled, reason);
+    return true;
 }
 
 int Boss2IntelligentCore::dispatchReadyTasks()

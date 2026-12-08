@@ -112,6 +112,62 @@ public:
             "Invalid dependent task", "Cannot start.", TaskPriority::Normal,
             "not-a-real-task").isEmpty());
 
+
+        beginTest("Task lifecycle: failure, retry, reassignment and cancellation");
+        OfficeCore lifecycleOffice;
+        Boss2IntelligentCore lifecycleBoss(lifecycleOffice);
+        const auto failedId = lifecycleBoss.delegateTask(MemberId::Boss1Composer,
+            "Lifecycle retry", "Complete the composition.");
+        expect(failedId.isNotEmpty());
+        expect(!lifecycleBoss.markTaskFailed(failedId, {}));
+        expect(lifecycleBoss.markTaskFailed(failedId, "Composer process failed."));
+        expectEquals(static_cast<int>(lifecycleBoss.findTask(failedId)->status),
+                     static_cast<int>(TaskStatus::Failed));
+        expectEquals(lifecycleBoss.findTask(failedId)->failureReason,
+                     juce::String("Composer process failed."));
+        expect(lifecycleBoss.nextTaskForAttention() == nullptr);
+        expect(!lifecycleBoss.retryTask("unknown-task"));
+        expect(lifecycleBoss.retryTask(failedId));
+        expectEquals(static_cast<int>(lifecycleBoss.findTask(failedId)->status),
+                     static_cast<int>(TaskStatus::Dispatched));
+        expect(lifecycleBoss.findTask(failedId)->failureReason.isEmpty());
+        expect(lifecycleOffice.tryReceive(MemberId::Boss1Composer, command));
+        expectEquals(command.subject, juce::String("Retry: Lifecycle retry"));
+
+        const auto reassignedId = lifecycleBoss.delegateTask(MemberId::Boss1Composer,
+            "Reassign me", "Prepare the first draft.");
+        expect(reassignedId.isNotEmpty());
+        expect(lifecycleBoss.reassignTask(reassignedId, MemberId::Boss3Research,
+                                          "Composer workload balancing."));
+        expect(lifecycleBoss.findTask(reassignedId)->assignee == MemberId::Boss3Research);
+        expect(lifecycleOffice.tryReceive(MemberId::Boss1Composer, command));
+        expect(lifecycleOffice.tryReceive(MemberId::Boss3Research, command));
+        expectEquals(command.subject, juce::String("Reassigned: Reassign me"));
+        expect(!lifecycleBoss.reassignTask(reassignedId, MemberId::Boss2IntelligentCore,
+                                           "Invalid self assignment."));
+        expect(!lifecycleBoss.reassignTask(reassignedId, MemberId::ChamberAssistant, {}));
+
+        const auto cancelledId = lifecycleBoss.delegateTask(MemberId::ChamberAssistant,
+            "Cancel me", "This task is no longer required.");
+        expect(cancelledId.isNotEmpty());
+        expect(lifecycleBoss.cancelTask(cancelledId, "Superseded by a newer plan."));
+        expectEquals(static_cast<int>(lifecycleBoss.findTask(cancelledId)->status),
+                     static_cast<int>(TaskStatus::Cancelled));
+        expect(!lifecycleBoss.cancelTask(cancelledId, "Cancel twice."));
+        expect(!lifecycleBoss.retryTask(cancelledId));
+        expect(!lifecycleBoss.markTaskFailed(cancelledId, "Already cancelled."));
+        expect(lifecycleBoss.decisionLog().back().event == DecisionEventType::TaskCancelled);
+
+        const auto blockedId = lifecycleBoss.delegateTask(MemberId::Boss1Composer,
+            "Blocked reassignment", "Wait for research.", TaskPriority::Normal,
+            reassignedId);
+        expect(blockedId.isNotEmpty());
+        expectEquals(static_cast<int>(lifecycleBoss.findTask(blockedId)->status),
+                     static_cast<int>(TaskStatus::Blocked));
+        expect(lifecycleBoss.reassignTask(blockedId, MemberId::ChamberAssistant,
+                                          "Assistant will handle after prerequisite."));
+        expect(lifecycleBoss.findTask(blockedId)->assignee == MemberId::ChamberAssistant);
+
         beginTest("Decision log records a sequenced audit trail");
         OfficeCore auditOffice;
         Boss2IntelligentCore auditBoss(auditOffice);
