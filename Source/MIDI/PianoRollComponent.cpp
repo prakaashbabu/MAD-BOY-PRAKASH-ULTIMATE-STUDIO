@@ -436,6 +436,7 @@ void PianoRollComponent::importMidi(const juce::File& file)
     {
         auto* sequence = midiFile.getTrack(trackIndex);
         if (sequence == nullptr) continue;
+        std::vector<bool> consumedNoteOffs((size_t) sequence->getNumEvents(), false);
         for (int eventIndex = 0; eventIndex < sequence->getNumEvents(); ++eventIndex)
         {
             const auto& message = sequence->getEventPointer(eventIndex)->message;
@@ -445,11 +446,13 @@ void PianoRollComponent::importMidi(const juce::File& file)
             for (int offIndex = eventIndex + 1; offIndex < sequence->getNumEvents(); ++offIndex)
             {
                 const auto& off = sequence->getEventPointer(offIndex)->message;
-                if ((off.isNoteOff() || (off.isNoteOn() && off.getVelocity() == 0))
+                if (!consumedNoteOffs[(size_t) offIndex]
+                    && (off.isNoteOff() || (off.isNoteOn() && off.getVelocity() == 0))
                     && off.getNoteNumber() == message.getNoteNumber()
                     && off.getChannel() == message.getChannel())
                 {
                     endTime = off.getTimeStamp();
+                    consumedNoteOffs[(size_t) offIndex] = true;
                     break;
                 }
             }
