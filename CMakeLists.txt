@@ -69,7 +69,8 @@ if(MBP_BUILD_TESTS)
         Source/Core/ModuleRegistry.cpp
         Source/Core/ConfigService.cpp
         Source/Core/Logger.cpp
-        Source/Modules/StepMidiGenerator.cpp)
+        Source/Modules/StepMidiGenerator.cpp
+        Source/Modules/MultiTrackArrangement.cpp)
     target_include_directories(MBP_CoreTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Source")
     target_link_libraries(MBP_CoreTests PRIVATE
         juce::juce_core

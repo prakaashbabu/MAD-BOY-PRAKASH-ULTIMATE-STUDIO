@@ -93,7 +93,7 @@ void StepMidiGenerator::generateMidi(juce::MidiBuffer& destination, int numSampl
     {
         if (activeNote >= 0 && samplesUntilNoteOff <= 0.0)
         {
-            destination.addEvent(juce::MidiMessage::noteOff(1, activeNote), cursor);
+            destination.addEvent(juce::MidiMessage::noteOff(activeNoteChannel, activeNote), cursor);
             activeNote = -1;
             samplesUntilNoteOff = -1.0;
         }
@@ -102,7 +102,7 @@ void StepMidiGenerator::generateMidi(juce::MidiBuffer& destination, int numSampl
         {
             if (activeNote >= 0)
             {
-                destination.addEvent(juce::MidiMessage::noteOff(1, activeNote), cursor);
+                destination.addEvent(juce::MidiMessage::noteOff(activeNoteChannel, activeNote), cursor);
                 activeNote = -1;
                 samplesUntilNoteOff = -1.0;
             }

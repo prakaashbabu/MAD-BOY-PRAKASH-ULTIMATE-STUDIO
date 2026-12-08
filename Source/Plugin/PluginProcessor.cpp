@@ -15,6 +15,7 @@ MadBoyPrakashAudioProcessor::MadBoyPrakashAudioProcessor()
     modules.initialiseAll();
     auto generatorParameters = midiGenerator.getParameters();
     generatorParameters.enabled = false;
+    generatorParameters.midiChannel = 16;
     midiGenerator.setParameters(generatorParameters);
     mbp::Logger::info("Plugin processor constructed");
 }
@@ -24,6 +25,7 @@ void MadBoyPrakashAudioProcessor::prepareToPlay(double sampleRate, int samplesPe
     juce::ignoreUnused(samplesPerBlock);
     modules.prepareAll();
     midiGenerator.prepare(sampleRate);
+    arrangement.prepare(sampleRate);
 }
 
 void MadBoyPrakashAudioProcessor::releaseResources()
@@ -64,6 +66,7 @@ void MadBoyPrakashAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     // Audio input and four output buses are exposed for host/Patcher routing.
     // Sound generation and per-bus audio processing are not implemented in this stage.
     midiGenerator.generateMidi(midi, buffer.getNumSamples());
+    arrangement.generateMidi(midi, buffer.getNumSamples());
 }
 
 juce::AudioProcessorEditor* MadBoyPrakashAudioProcessor::createEditor()
@@ -73,6 +76,7 @@ juce::AudioProcessorEditor* MadBoyPrakashAudioProcessor::createEditor()
 
 void MadBoyPrakashAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
+    arrangement.saveToConfig(config);
     state.saveTo(destData, config);
 }
 
@@ -80,6 +84,7 @@ void MadBoyPrakashAudioProcessor::setStateInformation(const void* data, int size
 {
     if (!state.loadFrom(data, sizeInBytes, config))
         mbp::ErrorReporter::report("Plugin state could not be restored");
+    else arrangement.loadFromConfig(config);
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()

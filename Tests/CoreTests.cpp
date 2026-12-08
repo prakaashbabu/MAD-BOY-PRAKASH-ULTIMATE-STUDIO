@@ -3,6 +3,7 @@
 #include "../Source/Core/ConfigService.h"
 #include "../Source/Modules/FoundationModule.h"
 #include "../Source/Modules/StepMidiGenerator.h"
+#include "../Source/Modules/MultiTrackArrangement.h"
 
 class CoreTests final : public juce::UnitTest
 {
@@ -67,6 +68,23 @@ public:
         generator.generateMidi(generated, 6000);
         expect(generated.isEmpty());
 
+        beginTest("Independent instrument tracks and lock protection");
+        mbp::MultiTrackArrangement arrangement;
+        auto bass=arrangement.getTrack(0), pluck=arrangement.getTrack(1);
+        bass.generator.stepMask=1; pluck.generator.stepMask=4;
+        arrangement.setTrack(0,bass); arrangement.setTrack(1,pluck);
+        arrangement.setLock(0,true);
+        expect(!arrangement.regenerateTrack(0,1234u));
+        expect(arrangement.regenerateTrack(1,1234u));
+        expectEquals(arrangement.getTrack(0).generator.stepMask,(std::uint16_t)1);
+        expect(arrangement.getTrack(1).generator.stepMask!=(std::uint16_t)4);
+        beginTest("Solo routing keeps separate instrument MIDI channels");
+        mbp::MultiTrackArrangement mix; auto a=mix.getTrack(0),b=mix.getTrack(1);
+        a.generator.stepMask=1;b.generator.stepMask=1;mix.setTrack(0,a);mix.setTrack(1,b);
+        mix.prepare(48000.0);mix.setSolo(1,true);juce::MidiBuffer events;mix.generateMidi(events,128);
+        juce::MidiBuffer::Iterator ev(events);int count=0;
+        while(ev.getNextEvent(message,samplePosition)){expectEquals(message.getChannel(),2);++count;}
+        expectEquals(count,1);
         beginTest("Disabling generator releases an already active note");
         mbp::StepMidiGenerator releaseGenerator;
         mbp::StepMidiGenerator::Parameters releaseParameters;
