@@ -48,7 +48,7 @@ private:
     juce::TextButton drawButton { "DRAW" }, selectButton { "SELECT" },
         undoButton { "UNDO" }, redoButton { "REDO" }, quantizeButton { "QUANTIZE" },
         importButton { "IMPORT MIDI" }, exportButton { "EXPORT MIDI" },
-        clearButton { "CLEAR TRACK" };
+        clearButton { "CLEAR NOTES" };
     juce::Label hint;
     juce::Viewport viewport;
     GridView grid;
