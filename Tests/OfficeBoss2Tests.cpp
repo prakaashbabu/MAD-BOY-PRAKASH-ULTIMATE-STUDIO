@@ -61,6 +61,22 @@ public:
         expectEquals(static_cast<int>(boss2.findTask(taskId)->status),
                      static_cast<int>(TaskStatus::Approved));
         expect(!boss2.reviewTask("unknown-task", true));
+
+        beginTest("BOSS-2 prioritises urgent work and skips approved tasks");
+        OfficeCore priorityOffice;
+        Boss2IntelligentCore priorityBoss(priorityOffice);
+        const auto lowId = priorityBoss.delegateTask(MemberId::Boss1Composer,
+            "Low priority", "Do this later.", TaskPriority::Low);
+        const auto urgentId = priorityBoss.delegateTask(MemberId::Boss3Research,
+            "Critical research", "Investigate this immediately.", TaskPriority::Critical);
+        const auto normalId = priorityBoss.delegateTask(MemberId::ChamberAssistant,
+            "Normal office task", "Organise project notes.", TaskPriority::Normal);
+        expectEquals(priorityBoss.nextTaskForAttention()->taskId, urgentId);
+        expect(priorityBoss.setTaskPriority(lowId, TaskPriority::High));
+        expectEquals(priorityBoss.nextTaskForAttention()->taskId, lowId);
+        expect(!priorityBoss.setTaskPriority("missing", TaskPriority::Critical));
+        expect(priorityBoss.nextTaskForAttention() != nullptr);
+        expect(priorityBoss.findTask(normalId) != nullptr);
     }
 };
 

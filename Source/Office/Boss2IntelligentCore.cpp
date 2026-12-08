@@ -10,7 +10,8 @@ Boss2IntelligentCore::Boss2IntelligentCore(OfficeCore& officeCore) noexcept
 
 juce::String Boss2IntelligentCore::delegateTask(MemberId assignee,
                                                  const juce::String& title,
-                                                 const juce::String& instructions)
+                                                 const juce::String& instructions,
+                                                 TaskPriority priority)
 {
     if (assignee == MemberId::Boss2IntelligentCore
         || title.trim().isEmpty()
@@ -27,6 +28,7 @@ juce::String Boss2IntelligentCore::delegateTask(MemberId assignee,
     task.assignee = assignee;
     task.title = title;
     task.instructions = instructions;
+    task.priority = priority;
     officeTasks.push_back(std::move(task));
     return taskId;
 }
@@ -81,6 +83,34 @@ bool Boss2IntelligentCore::reviewTask(const juce::String& taskId,
     it->reviewNote = reviewNote;
     it->status = TaskStatus::NeedsRevision;
     return true;
+}
+
+bool Boss2IntelligentCore::setTaskPriority(const juce::String& taskId,
+                                           TaskPriority priority)
+{
+    auto it = std::find_if(officeTasks.begin(), officeTasks.end(),
+        [&taskId](const OfficeTask& task) { return task.taskId == taskId; });
+
+    if (it == officeTasks.end() || it->status == TaskStatus::Approved)
+        return false;
+
+    it->priority = priority;
+    return true;
+}
+
+const OfficeTask* Boss2IntelligentCore::nextTaskForAttention() const noexcept
+{
+    const OfficeTask* selected = nullptr;
+    for (const auto& task : officeTasks)
+    {
+        if (task.status == TaskStatus::Approved)
+            continue;
+
+        if (selected == nullptr
+            || static_cast<int>(task.priority) > static_cast<int>(selected->priority))
+            selected = &task;
+    }
+    return selected;
 }
 
 const OfficeTask* Boss2IntelligentCore::findTask(const juce::String& taskId) const noexcept
