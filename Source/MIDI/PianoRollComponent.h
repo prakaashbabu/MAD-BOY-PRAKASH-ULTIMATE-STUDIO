@@ -17,7 +17,19 @@ public:
     void filesDropped(const juce::StringArray& files, int x, int y) override;
 
 private:
-    class GridView final : public juce::Component\n    {\n    public:\n        explicit GridView(PianoRollComponent& o) : owner(o) {}\n        void paint(juce::Graphics& g) override { owner.paintGrid(g); }\n        void mouseDown(const juce::MouseEvent& e) override { owner.mouseDown(e); }\n        void mouseDrag(const juce::MouseEvent& e) override { owner.mouseDrag(e); }\n        void mouseUp(const juce::MouseEvent& e) override { owner.mouseUp(e); }\n        void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override { owner.mouseWheelMove(e,w); }\n    private: PianoRollComponent& owner;\n    };\n    void paintGrid(juce::Graphics&);\n    void refresh();
+    class GridView final : public juce::Component
+    {
+    public:
+        explicit GridView(PianoRollComponent& o) : owner(o) {}
+        void paint(juce::Graphics& g) override { owner.paintGrid(g); }
+        void mouseDown(const juce::MouseEvent& e) override { owner.mouseDown(e); }
+        void mouseDrag(const juce::MouseEvent& e) override { owner.mouseDrag(e); }
+        void mouseUp(const juce::MouseEvent& e) override { owner.mouseUp(e); }
+        void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override { owner.mouseWheelMove(e,w); }
+    private: PianoRollComponent& owner;
+    };
+    void paintGrid(juce::Graphics&);
+    void refresh();
     void importMidi(const juce::File&);
     void exportMidi(const juce::File&);
     void pushUndo();
