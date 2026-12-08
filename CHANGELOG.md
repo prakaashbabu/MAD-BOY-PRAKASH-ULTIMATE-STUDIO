@@ -35,3 +35,10 @@
 - Retained MIDI input acceptance and generated MIDI output.
 - Updated MIDI workspace labels and status copy for FL Studio Patcher multi-destination routing.
 - Documented the distinction between exposed I/O buses and the still-pending per-bus audio processing / host validation.
+
+
+## Stage 3 – MIDI channel routing
+- Added selectable MIDI output channel 1–16 to the step generator.
+- Generated note-off events retain the channel used by their corresponding note-on.
+- Added MIDI channel selection to the MIDI Generation workspace and a regression test.
+- One MIDI event stream can be fanned out to multiple Patcher instrument nodes; independent per-destination patterns / MIDI buses remain future work.
