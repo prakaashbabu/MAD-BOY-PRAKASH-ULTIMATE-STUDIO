@@ -12,6 +12,7 @@ void StepMidiGenerator::setParameters(const Parameters& p) noexcept
     stepMask.store(static_cast<std::uint32_t>(p.stepMask), std::memory_order_relaxed);
     gate.store(juce::jlimit(0.10f, 1.0f, p.gate), std::memory_order_relaxed);
     velocity.store(juce::jlimit(1, 127, p.velocity), std::memory_order_relaxed);
+    midiChannel.store(juce::jlimit(1, 16, p.midiChannel), std::memory_order_relaxed);
     enabled.store(p.enabled, std::memory_order_relaxed);
 }
 
@@ -24,6 +25,7 @@ StepMidiGenerator::Parameters StepMidiGenerator::getParameters() const noexcept
     p.stepMask = static_cast<std::uint16_t>(stepMask.load(std::memory_order_relaxed));
     p.gate = gate.load(std::memory_order_relaxed);
     p.velocity = velocity.load(std::memory_order_relaxed);
+    p.midiChannel = midiChannel.load(std::memory_order_relaxed);
     p.enabled = enabled.load(std::memory_order_relaxed);
     return p;
 }
@@ -38,6 +40,7 @@ void StepMidiGenerator::reset() noexcept
 {
     currentStep = 0;
     activeNote = -1;
+    activeNoteChannel = 1;
     samplesUntilStep = 0.0;
     samplesUntilNoteOff = -1.0;
     lastTempoBpm = tempoBpm.load(std::memory_order_relaxed);
@@ -72,6 +75,7 @@ void StepMidiGenerator::generateMidi(juce::MidiBuffer& destination, int numSampl
     const auto scaleType = scale.load(std::memory_order_relaxed);
     const auto mask = stepMask.load(std::memory_order_relaxed);
     const auto noteVelocity = velocity.load(std::memory_order_relaxed);
+    const auto outputChannel = midiChannel.load(std::memory_order_relaxed);
     const auto noteGate = static_cast<double>(gate.load(std::memory_order_relaxed));
     const auto isEnabled = enabled.load(std::memory_order_relaxed);
 
@@ -79,7 +83,7 @@ void StepMidiGenerator::generateMidi(juce::MidiBuffer& destination, int numSampl
     // Emit the note-off at the first sample of this block to avoid stuck notes.
     if (!isEnabled && activeNote >= 0)
     {
-        destination.addEvent(juce::MidiMessage::noteOff(1, activeNote), 0);
+        destination.addEvent(juce::MidiMessage::noteOff(activeNoteChannel, activeNote), 0);
         activeNote = -1;
         samplesUntilNoteOff = -1.0;
     }
@@ -108,8 +112,9 @@ void StepMidiGenerator::generateMidi(juce::MidiBuffer& destination, int numSampl
             if (isEnabled && (mask & (1u << static_cast<unsigned int>(step))) != 0u)
             {
                 activeNote = getPitchForStep(step, root, scaleType);
+                activeNoteChannel = outputChannel;
                 destination.addEvent(juce::MidiMessage::noteOn(
-                    1, activeNote, static_cast<juce::uint8>(noteVelocity)), cursor);
+                    outputChannel, activeNote, static_cast<juce::uint8>(noteVelocity)), cursor);
                 samplesUntilNoteOff = samplesPerStep * noteGate;
             }
             samplesUntilStep = samplesPerStep;
