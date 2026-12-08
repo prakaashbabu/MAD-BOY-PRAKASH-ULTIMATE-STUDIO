@@ -7,13 +7,17 @@ MadBoyPrakashAudioProcessor::MadBoyPrakashAudioProcessor()
 {
     modules.registerModule(std::make_unique<mbp::FoundationModule>());
     modules.initialiseAll();
+    auto generatorParameters = midiGenerator.getParameters();
+    generatorParameters.enabled = false;
+    midiGenerator.setParameters(generatorParameters);
     mbp::Logger::info("Plugin processor constructed");
 }
 
 void MadBoyPrakashAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
-    juce::ignoreUnused(sampleRate, samplesPerBlock);
+    juce::ignoreUnused(samplesPerBlock);
     modules.prepareAll();
+    midiGenerator.prepare(sampleRate);
 }
 
 void MadBoyPrakashAudioProcessor::releaseResources()
@@ -32,9 +36,9 @@ void MadBoyPrakashAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     juce::ScopedNoDenormals noDenormals;
     for (int channel = getTotalNumInputChannels(); channel < getTotalNumOutputChannels(); ++channel)
         buffer.clear(channel, 0, buffer.getNumSamples());
-    // Stage 1 intentionally passes MIDI through the architecture boundary.
-    // Sound generation and the internal instrument engine are added in later stages.
-    juce::ignoreUnused(midi);
+    // Preserve incoming host MIDI and append generated events when explicitly enabled.
+    // Internal instrument audition/mixer routing is a later engine integration step.
+    midiGenerator.generateMidi(midi, buffer.getNumSamples());
 }
 
 juce::AudioProcessorEditor* MadBoyPrakashAudioProcessor::createEditor()
@@ -56,4 +60,15 @@ void MadBoyPrakashAudioProcessor::setStateInformation(const void* data, int size
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
     return new MadBoyPrakashAudioProcessor();
+}
+
+void MadBoyPrakashAudioProcessor::setMidiGeneratorParameters(
+    const mbp::StepMidiGenerator::Parameters& parameters) noexcept
+{
+    midiGenerator.setParameters(parameters);
+}
+
+mbp::StepMidiGenerator::Parameters MadBoyPrakashAudioProcessor::getMidiGeneratorParameters() const noexcept
+{
+    return midiGenerator.getParameters();
 }
