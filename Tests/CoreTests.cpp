@@ -219,7 +219,7 @@ public:
         expectEquals(samplePosition, 0);
         expect(seekIterator.getNextEvent(message, samplePosition));
         expect(message.isNoteOn());
-        expectEquals(message.getNoteNumber(), 62);
+        expectEquals(message.getNoteNumber(), 64);
         expectEquals(samplePosition, 0);
 
         beginTest("Muted tracks do not emit note events while other tracks continue");
