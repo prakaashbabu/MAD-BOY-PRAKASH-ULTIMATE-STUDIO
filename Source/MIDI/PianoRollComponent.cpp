@@ -204,10 +204,10 @@ void PianoRollComponent::paintGrid(juce::Graphics& g)
             g.drawText(keyName(key), 2, y, keyboardWidth - 4, keyHeight,
                        juce::Justification::centredLeft);
         }
-        g.setColour(key % 12 == 0 ? juce::Colour(0xff49647b) : juce::Colour(0xff263747));
-        g.drawHorizontalLine(y, 0.0f, (float) width);
         g.setColour(black ? juce::Colour(0xff131f2b) : juce::Colour(0xff202d3a));
         g.fillRect(keyboardWidth, y, width - keyboardWidth, keyHeight);
+        g.setColour(key % 12 == 0 ? juce::Colour(0xff49647b) : juce::Colour(0xff263747));
+        g.drawHorizontalLine(y, 0.0f, (float) width);
     }
 
     for (int beat = 0; beat < 256; ++beat)
