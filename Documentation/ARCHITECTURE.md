@@ -55,3 +55,8 @@ this stage does not use external FL Studio instruments as its audition engine.
 ### MIDI generator safety refinement
 
 The sample-clocked step generator now sends an immediate note-off at the start of the next processing block when disabled while a generated note is active. This prevents a held/stuck note when the user stops generation. A core unit test covers the active-note release path. Internal instrument audition and mixer routing remain follow-on work; generated MIDI is not yet connected to the internal sound engine.
+
+
+### Processor-level MIDI generator integration
+
+The plugin processor now owns the step MIDI generator, prepares it with the active audio sample rate, and invokes it once per audio block. Incoming host MIDI is preserved; generated events are appended only when the generator is explicitly enabled. The processor exposes thread-safe parameter set/get methods for the upcoming MIDI Tools UI. Generation defaults to disabled on plugin construction. This is MIDI event integration only: generated notes are not yet rendered by an internal instrument or routed through an internal mixer, and this step does not claim internal audio audition is complete.
