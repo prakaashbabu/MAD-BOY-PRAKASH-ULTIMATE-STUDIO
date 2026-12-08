@@ -1,0 +1,13 @@
+{
+  "application": "MAD BOY PRAKASH - ULTIMATE STUDIO",
+  "version": "0.1.0",
+  "theme": "dark-gold",
+  "audio": {
+    "defaultOutputChannels": 2,
+    "midiInputEnabled": true,
+    "midiOutputEnabled": true
+  },
+  "modules": {
+    "foundation": true
+  }
+}
