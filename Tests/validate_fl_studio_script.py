@@ -17,7 +17,7 @@ forbidden = {"eval", "exec", "compile", "__import__"}
 for node in ast.walk(tree):
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in forbidden:
         raise SystemExit("Forbidden dynamic execution call: " + node.func.id)
-calls = {node.func.attr for node in ast.walk(tree) if isinstance(node.func, ast.Attribute)}
+calls = {node.func.attr for node in ast.walk(tree) if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)}
 for name in ("selectedChannel", "getChannelType", "getChannelName", "getTargetFxTrack",
              "getPluginName", "trackNumber", "safeToEdit", "saveUndo", "setTargetFxTrack"):
     if name not in calls:
