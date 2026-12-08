@@ -3,7 +3,13 @@
 #include "../Modules/FoundationModule.h"
 
 MadBoyPrakashAudioProcessor::MadBoyPrakashAudioProcessor()
-    : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true))
+    : AudioProcessor(BusesProperties()
+          .withInput("Main Input", juce::AudioChannelSet::stereo(), false)
+          .withInput("Sidechain Input", juce::AudioChannelSet::stereo(), false)
+          .withOutput("Main Output", juce::AudioChannelSet::stereo(), true)
+          .withOutput("Output 2", juce::AudioChannelSet::stereo(), false)
+          .withOutput("Output 3", juce::AudioChannelSet::stereo(), false)
+          .withOutput("Output 4", juce::AudioChannelSet::stereo(), false))
 {
     modules.registerModule(std::make_unique<mbp::FoundationModule>());
     modules.initialiseAll();
@@ -27,8 +33,26 @@ void MadBoyPrakashAudioProcessor::releaseResources()
 
 bool MadBoyPrakashAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
 {
-    return layouts.getMainOutputChannelSet() == juce::AudioChannelSet::mono()
-        || layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
+    const auto isSupportedBus = [](const juce::AudioChannelSet& set, bool required)
+    {
+        if (set.isDisabled())
+            return !required;
+        return set == juce::AudioChannelSet::mono()
+            || set == juce::AudioChannelSet::stereo();
+    };
+
+    if (!isSupportedBus(layouts.getMainOutputChannelSet(), true))
+        return false;
+
+    for (int bus = 0; bus < layouts.inputBuses.size(); ++bus)
+        if (!isSupportedBus(layouts.getChannelSet(true, bus), false))
+            return false;
+
+    for (int bus = 1; bus < layouts.outputBuses.size(); ++bus)
+        if (!isSupportedBus(layouts.getChannelSet(false, bus), false))
+            return false;
+
+    return true;
 }
 
 void MadBoyPrakashAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
@@ -37,7 +61,8 @@ void MadBoyPrakashAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     for (int channel = getTotalNumInputChannels(); channel < getTotalNumOutputChannels(); ++channel)
         buffer.clear(channel, 0, buffer.getNumSamples());
     // Preserve incoming host MIDI and append generated events when explicitly enabled.
-    // Internal instrument audition/mixer routing is a later engine integration step.
+    // Audio input and four output buses are exposed for host/Patcher routing.
+    // Sound generation and per-bus audio processing are not implemented in this stage.
     midiGenerator.generateMidi(midi, buffer.getNumSamples());
 }
 
