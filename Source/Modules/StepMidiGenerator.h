@@ -24,6 +24,7 @@ public:
         std::uint16_t stepMask = 0x1111; // four evenly spaced quarter-note pulses
         float gate = 0.78f;
         int velocity = 100;
+        int midiChannel = 1; // 1..16; destinations can filter this channel in the host/Patcher
         bool enabled = true;
     };
 
@@ -42,6 +43,7 @@ private:
     std::atomic<std::uint32_t> stepMask { 0x1111u };
     std::atomic<float> gate { 0.78f };
     std::atomic<int> velocity { 100 };
+    std::atomic<int> midiChannel { 1 };
     std::atomic<bool> enabled { true };
 
     double currentSampleRate = 44100.0;
@@ -51,6 +53,7 @@ private:
     float lastTempoBpm = 110.0f;
     int currentStep = 0;
     int activeNote = -1;
+    int activeNoteChannel = 1;
 
     int getPitchForStep(int step, int root, int scaleType) const noexcept;
 };
