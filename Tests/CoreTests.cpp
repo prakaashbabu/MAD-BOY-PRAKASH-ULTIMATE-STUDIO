@@ -22,17 +22,25 @@ public:
         expect(office.directory().contains(mbp::office::MemberId::ChamberAssistant));
         expect(members[1].isOfficeHead);
         expect(!members[0].isOfficeHead);
+        expect(!members[2].isOfficeHead);
+        expect(!members[3].isOfficeHead);
         expect(office.directory().findByStableId("chamber.assistant") != nullptr);
+        expect(office.directory().findByStableId("boss2.intelligent-core") == &members[1]);
+        expect(office.directory().findByStableId("unknown.member") == nullptr);
 
         beginTest("Only BOSS-2 can issue Office commands; members report through BOSS-2");
         expect(office.send(mbp::office::MemberId::Boss2IntelligentCore,
                            mbp::office::MemberId::Boss1Composer,
                            mbp::office::MessageKind::Command,
-                           "Compose task", "Prepare a musical sketch."));
+                           "Compose task", "Prepare a musical sketch.", "office-task-001"));
         expect(!office.send(mbp::office::MemberId::Boss1Composer,
                             mbp::office::MemberId::Boss3Research,
                             mbp::office::MessageKind::Command,
                             "Independent order", "This route must be rejected."));
+        expect(!office.send(mbp::office::MemberId::Boss3Research,
+                            mbp::office::MemberId::Boss1Composer,
+                            mbp::office::MessageKind::Command,
+                            "R&D order", "BOSS-3 cannot issue another member an Office command."));
         expect(!office.send(mbp::office::MemberId::ChamberAssistant,
                             mbp::office::MemberId::Boss1Composer,
                             mbp::office::MessageKind::Report,
@@ -49,6 +57,7 @@ public:
         expectEquals(officeMessage.subject, juce::String("Compose task"));
         expectEquals(officeMessage.payload, juce::String("Prepare a musical sketch."));
         expect(officeMessage.messageId.isNotEmpty());
+        expectEquals(officeMessage.correlationId, juce::String("office-task-001"));
         expect(!office.tryReceive(mbp::office::MemberId::Boss1Composer, officeMessage));
         expect(office.tryReceive(mbp::office::MemberId::Boss2IntelligentCore, officeMessage));
         expectEquals(officeMessage.subject, juce::String("Research report"));
@@ -59,6 +68,9 @@ public:
                             mbp::office::MemberId::ChamberAssistant,
                             mbp::office::MessageKind::Command, {}, "Missing subject"));
         expect(!office.tryReceive(static_cast<mbp::office::MemberId>(99), officeMessage));
+        expect(!office.send(mbp::office::MemberId::Boss2IntelligentCore,
+                            mbp::office::MemberId::ChamberAssistant,
+                            mbp::office::MessageKind::Command, "Missing payload", {}));
 
         beginTest("Registry accepts unique module and finds it");
         mbp::ModuleRegistry registry;
