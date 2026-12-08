@@ -16,7 +16,7 @@ juce::String keyName(int key)
 }
 }
 
-PianoRollComponent::PianoRollComponent(PianoRollModel& m) : model(m)
+PianoRollComponent::PianoRollComponent(PianoRollModel& m) : model(m), grid(*this)
 {
     setOpaque(false);
     for (int i=0;i<PianoRollModel::trackCount;++i)
