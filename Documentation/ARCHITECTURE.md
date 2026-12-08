@@ -31,3 +31,8 @@ tooltips and accessibility descriptions.
 These controls are presentation scaffolding only. They do not yet alter the audio,
 instrument, MIDI-generation, library or composition engines. Feature modules must
 connect through the Core interfaces rather than coupling engine logic to editor widgets.
+
+Workspace preview-control values are stored under stable `ui.page.<page>.control.<slot>`
+configuration keys. The existing plugin-state serializer includes these values in the
+host state blob, so the editor can restore the user's workspace settings when a project
+or plugin state is reopened. This persistence does not imply audio-engine integration.
