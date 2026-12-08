@@ -102,6 +102,41 @@ public:
         expect(restoredTrack.muted);
         expect(restoredTrack.locked);
 
+        beginTest("All eight tracks keep independent step patterns and musical controls");
+        mbp::MultiTrackArrangement independent;
+        for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
+        {
+            auto track = independent.getTrack(i);
+            track.generator.stepMask = static_cast<std::uint16_t>(1u << i);
+            track.generator.rootNote = 40 + i;
+            track.generator.velocity = 70 + i;
+            track.generator.scale = i % 2;
+            track.generator.tempoBpm = 90.0f + static_cast<float>(i * 5);
+            track.generator.gate = 0.25f + static_cast<float>(i) * 0.05f;
+            independent.setTrack(i, track);
+        }
+        for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
+        {
+            const auto track = independent.getTrack(i);
+            expectEquals(static_cast<int>(track.generator.stepMask), 1 << i);
+            expectEquals(track.generator.rootNote, 40 + i);
+            expectEquals(track.generator.velocity, 70 + i);
+            expectEquals(track.generator.scale, i % 2);
+            expectEquals(static_cast<int>(track.generator.tempoBpm), 90 + i * 5);
+            expectEquals(track.midiChannel, i + 1);
+        }
+        mbp::ConfigService independentConfig;
+        independent.saveToConfig(independentConfig);
+        mbp::MultiTrackArrangement independentRestored;
+        independentRestored.loadFromConfig(independentConfig);
+        for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
+        {
+            const auto track = independentRestored.getTrack(i);
+            expectEquals(static_cast<int>(track.generator.stepMask), 1 << i);
+            expectEquals(track.generator.rootNote, 40 + i);
+            expectEquals(track.generator.velocity, 70 + i);
+        }
+
         beginTest("Solo routing keeps separate instrument MIDI channels");
         mbp::MultiTrackArrangement mix; auto a=mix.getTrack(0),b=mix.getTrack(1);
         a.generator.stepMask=1;b.generator.stepMask=1;mix.setTrack(0,a);mix.setTrack(1,b);

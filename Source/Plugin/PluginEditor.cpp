@@ -85,6 +85,20 @@ public:
         : config(owner.getConfig()), audioProcessor(owner)
     {
         setLookAndFeel(&look);
+        for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
+        {
+            auto track = audioProcessor.getArrangement().getTrack(i);
+            trackChoice.addItem(track.name + "  •  CH " + juce::String(track.midiChannel).paddedLeft('0', 2), i + 1);
+        }
+        trackChoice.setSelectedId(1, juce::dontSendNotification);
+        trackChoice.setTooltip("Select which independent instrument track you are editing.");
+        trackChoice.onChange = [this]
+        {
+            selectedTrack = juce::jlimit(0, mbp::MultiTrackArrangement::trackCount - 1, trackChoice.getSelectedId() - 1);
+            refreshSelectedTrackControls();
+        };
+        addAndMakeVisible(trackChoice);
+
         for (int i = 0; i < 16; ++i)
         {
             stepButtons[(size_t)i].setButtonText(juce::String(i + 1));
@@ -92,32 +106,21 @@ public:
             stepButtons[(size_t)i].setTooltip("Toggle MIDI step " + juce::String(i + 1));
             stepButtons[(size_t)i].onClick = [this, i]
             {
-                auto parameters = audioProcessor.getMidiGeneratorParameters();
+                auto track = audioProcessor.getArrangement().getTrack(selectedTrack);
                 const auto bit = static_cast<std::uint16_t>(1u << i);
-                parameters.stepMask = static_cast<std::uint16_t>(parameters.stepMask ^ bit);
-                audioProcessor.setMidiGeneratorParameters(parameters);
+                track.generator.stepMask = static_cast<std::uint16_t>(track.generator.stepMask ^ bit);
+                audioProcessor.getArrangement().setTrack(selectedTrack, track);
                 refreshStepButtons();
             };
             addAndMakeVisible(stepButtons[(size_t)i]);
         }
         scaleChoice.addItem("MAJOR", 1);
         scaleChoice.addItem("NATURAL MINOR", 2);
-        midiChannelChoice.addItem("MIDI CH 01", 1);
-        for (int channel = 2; channel <= 16; ++channel)
-            midiChannelChoice.addItem("MIDI CH " + juce::String(channel).paddedLeft('0', 2), channel);
-        midiChannelChoice.setTooltip("Choose the channel tag for generated notes. This is one MIDI stream, not separate outputs; destination separation requires channel-aware Patcher/instrument routing.");
-        midiChannelChoice.onChange = [this]
-        {
-            auto parameters = audioProcessor.getMidiGeneratorParameters();
-            parameters.midiChannel = midiChannelChoice.getSelectedId();
-            audioProcessor.setMidiGeneratorParameters(parameters);
-        };
-        addAndMakeVisible(midiChannelChoice);
         scaleChoice.onChange = [this]
         {
-            auto parameters = audioProcessor.getMidiGeneratorParameters();
-            parameters.scale = scaleChoice.getSelectedId() == 2 ? 1 : 0;
-            audioProcessor.setMidiGeneratorParameters(parameters);
+            auto track = audioProcessor.getArrangement().getTrack(selectedTrack);
+            track.generator.scale = scaleChoice.getSelectedId() == 2 ? 1 : 0;
+            audioProcessor.getArrangement().setTrack(selectedTrack, track);
         };
         scaleChoice.setTooltip("Choose the note scale used by the step generator.");
         addAndMakeVisible(scaleChoice);
@@ -125,9 +128,9 @@ public:
         generatorEnabled.setButtonText("GENERATOR OFF");
         generatorEnabled.onClick = [this]
         {
-            auto parameters = audioProcessor.getMidiGeneratorParameters();
-            parameters.enabled = generatorEnabled.getToggleState();
-            audioProcessor.setMidiGeneratorParameters(parameters);
+            auto track = audioProcessor.getArrangement().getTrack(selectedTrack);
+            track.generator.enabled = generatorEnabled.getToggleState();
+            audioProcessor.getArrangement().setTrack(selectedTrack, track);
             updateGeneratorButton();
         };
         generatorEnabled.setTooltip("Enable or disable generated MIDI events. Route the event output to one or more instrument nodes in FL Studio Patcher.");
@@ -253,7 +256,7 @@ public:
                 const auto key = "ui.page." + juce::String(current) + ".control." + juce::String(i);
                 config.setInt(key, static_cast<int>(std::lround(sliders[(size_t)i].getValue())));
                 if (current == 4)
-                    publishMidiSliderParameters();
+                    publishSelectedTrackParameters();
             };
             addAndMakeVisible(sliders[(size_t)i]);
         }
@@ -391,11 +394,11 @@ public:
         const bool isMidiPage = current == 4;
         for (auto& button : stepButtons) button.setVisible(isMidiPage);
         scaleChoice.setVisible(isMidiPage);
-        midiChannelChoice.setVisible(isMidiPage);
+        trackChoice.setVisible(isMidiPage);
         generatorEnabled.setVisible(isMidiPage);
         if (isMidiPage)
         {
-            auto parameters = audioProcessor.getMidiGeneratorParameters();
+            auto parameters = audioProcessor.getArrangement().getTrack(selectedTrack).generator;
             sliders[0].setRange(30.0, 300.0, 1.0);
             sliders[1].setRange(36.0, 84.0, 1.0);
             sliders[2].setRange(0.05, 1.0, 0.01);
@@ -409,7 +412,7 @@ public:
             sliders[2].setTextValueSuffix(" %");
             sliders[3].setTextValueSuffix("");
             scaleChoice.setSelectedId(parameters.scale == 1 ? 2 : 1, juce::dontSendNotification);
-            midiChannelChoice.setSelectedId(parameters.midiChannel, juce::dontSendNotification);
+            trackChoice.setSelectedId(selectedTrack + 1, juce::dontSendNotification);
             generatorEnabled.setToggleState(parameters.enabled, juce::dontSendNotification);
             updateGeneratorButton();
             refreshStepButtons();
@@ -417,19 +420,32 @@ public:
         repaint();
     }
 
-    void publishMidiSliderParameters()
+    void publishSelectedTrackParameters()
     {
-        auto parameters = audioProcessor.getMidiGeneratorParameters();
-        parameters.tempoBpm = static_cast<float>(sliders[0].getValue());
-        parameters.rootNote = static_cast<int>(sliders[1].getValue());
-        parameters.gate = static_cast<float>(sliders[2].getValue());
-        parameters.velocity = static_cast<int>(sliders[3].getValue());
-        audioProcessor.setMidiGeneratorParameters(parameters);
+        auto track = audioProcessor.getArrangement().getTrack(selectedTrack);
+        track.generator.tempoBpm = static_cast<float>(sliders[0].getValue());
+        track.generator.rootNote = static_cast<int>(sliders[1].getValue());
+        track.generator.gate = static_cast<float>(sliders[2].getValue());
+        track.generator.velocity = static_cast<int>(sliders[3].getValue());
+        audioProcessor.getArrangement().setTrack(selectedTrack, track);
+    }
+
+    void refreshSelectedTrackControls()
+    {
+        const auto parameters = audioProcessor.getArrangement().getTrack(selectedTrack).generator;
+        sliders[0].setValue(parameters.tempoBpm, juce::dontSendNotification);
+        sliders[1].setValue(parameters.rootNote, juce::dontSendNotification);
+        sliders[2].setValue(parameters.gate, juce::dontSendNotification);
+        sliders[3].setValue(parameters.velocity, juce::dontSendNotification);
+        scaleChoice.setSelectedId(parameters.scale == 1 ? 2 : 1, juce::dontSendNotification);
+        generatorEnabled.setToggleState(parameters.enabled, juce::dontSendNotification);
+        updateGeneratorButton();
+        refreshStepButtons();
     }
 
     void refreshStepButtons()
     {
-        const auto mask = audioProcessor.getMidiGeneratorParameters().stepMask;
+        const auto mask = audioProcessor.getArrangement().getTrack(selectedTrack).generator.stepMask;
         for (int i = 0; i < 16; ++i)
         {
             const bool active = (mask & static_cast<std::uint16_t>(1u << i)) != 0;
@@ -608,7 +624,7 @@ public:
             auto top = area.removeFromTop(42);
             scaleChoice.setBounds(top.removeFromLeft(170).reduced(2));
             top.removeFromLeft(8);
-            midiChannelChoice.setBounds(top.removeFromLeft(145).reduced(2));
+            trackChoice.setBounds(top.removeFromLeft(235).reduced(2));
             top.removeFromLeft(8);
             generatorEnabled.setBounds(top.removeFromLeft(170).reduced(2));
             area.removeFromTop(8);
@@ -656,8 +672,9 @@ private:
     std::array<juce::TextEditor, mbp::MultiTrackArrangement::trackCount> trackInstrument;
     std::array<std::array<juce::TextButton, 4>, mbp::MultiTrackArrangement::trackCount> trackButtons;
     std::array<juce::Slider, mbp::MultiTrackArrangement::trackCount> trackVolume, trackPan;
+    juce::ComboBox trackChoice;
     juce::ComboBox scaleChoice;
-    juce::ComboBox midiChannelChoice;
+    int selectedTrack = 0;
     juce::TextButton generatorEnabled { "GENERATOR OFF" };
     juce::TextButton lowCpuModeButton { "LOW CPU MODE: OFF" };
     std::array<juce::ToggleButton, 5> patcherChecklist;
