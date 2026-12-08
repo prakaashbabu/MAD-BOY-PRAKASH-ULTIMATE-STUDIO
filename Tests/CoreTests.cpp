@@ -83,8 +83,13 @@ public:
         a.generator.stepMask=1;b.generator.stepMask=1;mix.setTrack(0,a);mix.setTrack(1,b);
         mix.prepare(48000.0);mix.setSolo(1,true);juce::MidiBuffer events;mix.generateMidi(events,128);
         juce::MidiBuffer::Iterator ev(events);int count=0;
-        while(ev.getNextEvent(message,samplePosition)){expectEquals(message.getChannel(),2);++count;}
+        while(ev.getNextEvent(message,samplePosition)){if(message.isNoteOn()||message.isNoteOff()){expectEquals(message.getChannel(),2);++count;}}
         expectEquals(count,1);
+        beginTest("Per-track volume and pan emit MIDI CC 7 and CC 10");
+        mbp::MultiTrackArrangement controls; controls.setVolumePan(2,0.5f,-1.0f); juce::MidiBuffer controlEvents; controls.generateMidi(controlEvents,64);
+        bool sawVolume=false,sawPan=false; juce::MidiBuffer::Iterator controlIt(controlEvents);
+        while(controlIt.getNextEvent(message,samplePosition)){if(message.isController()&&message.getChannel()==3&&message.getControllerNumber()==7){sawVolume=true;expectEquals(message.getControllerValue(),64);}if(message.isController()&&message.getChannel()==3&&message.getControllerNumber()==10){sawPan=true;expectEquals(message.getControllerValue(),0);}}
+        expect(sawVolume);expect(sawPan);
         beginTest("Disabling generator releases an already active note");
         mbp::StepMidiGenerator releaseGenerator;
         mbp::StepMidiGenerator::Parameters releaseParameters;

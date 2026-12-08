@@ -210,6 +210,15 @@ public:
                 addAndMakeVisible(button);
             }
         }
+        for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
+        {
+            auto& volume = trackVolume[(size_t)i]; auto& pan = trackPan[(size_t)i];
+            volume.setSliderStyle(juce::Slider::LinearHorizontal); volume.setTextBoxStyle(juce::Slider::TextBoxRight, false, 38, 20); volume.setRange(0.0, 100.0, 1.0); volume.setTooltip("Track MIDI Volume (CC 7)");
+            pan.setSliderStyle(juce::Slider::LinearHorizontal); pan.setTextBoxStyle(juce::Slider::TextBoxRight, false, 38, 20); pan.setRange(-100.0, 100.0, 1.0); pan.setTooltip("Track MIDI Pan (CC 10)");
+            volume.onValueChange = [this, i] { auto& a = audioProcessor.getArrangement(); const auto t = a.getTrack(i); a.setVolumePan(i, (float)(trackVolume[(size_t)i].getValue()/100.0), t.pan); };
+            pan.onValueChange = [this, i] { auto& a = audioProcessor.getArrangement(); const auto t = a.getTrack(i); a.setVolumePan(i, t.volume, (float)(trackPan[(size_t)i].getValue()/100.0)); };
+            addAndMakeVisible(volume); addAndMakeVisible(pan);
+        }
         for (int i = 0; i < 4; ++i)
         {
             labels[(size_t)i].setJustificationType(juce::Justification::centred);
@@ -423,6 +432,8 @@ public:
             trackButtons[(size_t)i][0].setToggleState(track.muted, juce::dontSendNotification);
             trackButtons[(size_t)i][1].setToggleState(track.solo, juce::dontSendNotification);
             trackButtons[(size_t)i][2].setToggleState(track.locked, juce::dontSendNotification);
+            trackVolume[(size_t)i].setValue(track.volume * 100.0, juce::dontSendNotification);
+            trackPan[(size_t)i].setValue(track.pan * 100.0, juce::dontSendNotification);
         }
     }
 
@@ -538,9 +549,12 @@ public:
             area.removeFromTop(4);
             for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
             {
-                auto row = area.removeFromTop(52).reduced(2, 3);
-                trackNames[(size_t)i].setBounds(row.removeFromLeft(245));
-                row.removeFromLeft(6);
+                auto row = area.removeFromTop(66).reduced(2, 3);
+                trackNames[(size_t)i].setBounds(row.removeFromLeft(170)); row.removeFromLeft(5);
+                const int volumeWidth = juce::jmin(150, juce::jmax(82, row.getWidth() / 7));
+                trackVolume[(size_t)i].setBounds(row.removeFromLeft(volumeWidth).reduced(2, 12)); row.removeFromLeft(4);
+                const int panWidth = juce::jmin(150, juce::jmax(82, row.getWidth() / 7));
+                trackPan[(size_t)i].setBounds(row.removeFromLeft(panWidth).reduced(2, 12)); row.removeFromLeft(4);
                 const int buttonWidth = juce::jmin(76, row.getWidth() / 4);
                 for (int a = 0; a < 4; ++a)
                 {
@@ -615,6 +629,7 @@ private:
     std::array<juce::TextButton, 16> stepButtons;
     std::array<juce::Label, mbp::MultiTrackArrangement::trackCount> trackNames;
     std::array<std::array<juce::TextButton, 4>, mbp::MultiTrackArrangement::trackCount> trackButtons;
+    std::array<juce::Slider, mbp::MultiTrackArrangement::trackCount> trackVolume, trackPan;
     juce::ComboBox scaleChoice;
     juce::ComboBox midiChannelChoice;
     juce::TextButton generatorEnabled { "GENERATOR OFF" };
