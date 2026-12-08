@@ -105,6 +105,18 @@ public:
     void setPage(int index)
     {
         current = juce::jlimit(0, pageCount - 1, index);
+        const std::array<std::array<juce::String, 4>, pageCount> captions {{
+            { "PROJECT", "TEMPO", "OUTPUT", "CPU" },
+            { "SECTIONS", "HOOK", "MELODY", "VARIATION" },
+            { "LOW", "MID", "HIGH", "ACCENTS" },
+            { "TONE", "ATTACK", "RELEASE", "LEVEL" },
+            { "DENSITY", "LENGTH", "HUMANISE", "VELOCITY" },
+            { "PRESETS", "KITS", "FAVOURITES", "RECENT" },
+            { "STYLE", "CREATIVITY", "DETAIL", "ASSIST" },
+            { "UI SCALE", "GLOW", "ANIMATION", "PERFORMANCE" }
+        }};
+        for (int i = 0; i < 4; ++i)
+            labels[(size_t)i].setText(captions[(size_t)current][(size_t)i], juce::dontSendNotification);
         repaint();
     }
 
