@@ -22,7 +22,8 @@ bool OfficePersistenceStore::appendEvent(const juce::var& event)
     if (stream == nullptr || !stream->openedOk())
         return false;
     stream->setPosition(stream->getTotalLength());
-    stream->writeText(juce::JSON::toString(event, true) + "\n", false, false, "\n");
+    if (!stream->writeText(juce::JSON::toString(event, true) + "\n", false, false, "\n"))
+        return false;
     return stream->flush();
 }
 
@@ -30,17 +31,16 @@ bool OfficePersistenceStore::saveSnapshot(const juce::var& snapshot)
 {
     if (!isReady())
         return false;
-    const auto json = juce::JSON::toString(snapshot, true);
-    return snapshotFile.replaceWithText(json);
+    return snapshotFile.replaceWithText(juce::JSON::toString(snapshot, true));
 }
 
 juce::var OfficePersistenceStore::loadSnapshot() const
 {
     if (!snapshotFile.existsAsFile())
         return {};
-    juce::var parsed;
-    juce::JSON::parse(snapshotFile.loadFileAsString(), parsed);
-    return parsed;
+    juce::Result parseResult;
+    auto parsed = juce::JSON::parse(snapshotFile.loadFileAsString(), &parseResult);
+    return parseResult.wasOk() ? parsed : juce::var();
 }
 
 juce::Array<juce::var> OfficePersistenceStore::loadEvents() const
@@ -54,8 +54,9 @@ juce::Array<juce::var> OfficePersistenceStore::loadEvents() const
     {
         if (line.trim().isEmpty())
             continue;
-        juce::var parsed;
-        if (juce::JSON::parse(line, parsed).wasOk())
+        juce::Result parseResult;
+        auto parsed = juce::JSON::parse(line, &parseResult);
+        if (parseResult.wasOk())
             events.add(parsed);
     }
     return events;

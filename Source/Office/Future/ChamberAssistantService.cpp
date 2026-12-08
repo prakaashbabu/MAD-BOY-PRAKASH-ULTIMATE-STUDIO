@@ -19,10 +19,8 @@ bool ChamberAssistantService::setPermittedRoot(const juce::File& root)
 bool ChamberAssistantService::resolveSafePath(const juce::String& relativePath,
                                                juce::File& result) const
 {
-    if (rootDirectory == juce::File() || relativePath.isEmpty())
-        return false;
-    const juce::File supplied(relativePath);
-    if (supplied.isAbsolutePath())
+    if (rootDirectory == juce::File() || relativePath.isEmpty()
+        || juce::File::isAbsolutePath(relativePath))
         return false;
     juce::StringArray parts;
     parts.addTokens(relativePath.replaceCharacter('\\', '/'), "/", "");
@@ -30,7 +28,7 @@ bool ChamberAssistantService::resolveSafePath(const juce::String& relativePath,
         if (part == ".." || part == "." || part.isEmpty())
             return false;
     result = rootDirectory.getChildFile(relativePath);
-    return result == rootDirectory || result.isAChildOf(rootDirectory);
+    return result.isAChildOf(rootDirectory);
 }
 
 juce::String ChamberAssistantService::listFiles(const juce::String& relativePath) const
@@ -56,10 +54,7 @@ juce::String ChamberAssistantService::readTextFile(const juce::String& relativeP
         return "Rejected: file does not exist or path is outside the permitted folder.";
     if (file.getSize() > 1024 * 1024)
         return "Rejected: text preview is limited to 1 MiB.";
-    juce::String content;
-    if (!file.readFileAsString(content))
-        return "Could not read file.";
-    return content;
+    return file.loadFileAsString();
 }
 
 juce::String ChamberAssistantService::handleCommand(const OfficeMessage& command)
