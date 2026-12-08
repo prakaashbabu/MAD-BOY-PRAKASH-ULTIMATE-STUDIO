@@ -102,6 +102,17 @@ public:
         }
         scaleChoice.addItem("MAJOR", 1);
         scaleChoice.addItem("NATURAL MINOR", 2);
+        midiChannelChoice.addItem("MIDI CH 01", 1);
+        for (int channel = 2; channel <= 16; ++channel)
+            midiChannelChoice.addItem("MIDI CH " + juce::String(channel).paddedLeft('0', 2), channel);
+        midiChannelChoice.setTooltip("Choose the MIDI channel for generated notes. Use channel filtering in Patcher/instruments to separate destinations.");
+        midiChannelChoice.onChange = [this]
+        {
+            auto parameters = audioProcessor.getMidiGeneratorParameters();
+            parameters.midiChannel = midiChannelChoice.getSelectedId();
+            audioProcessor.setMidiGeneratorParameters(parameters);
+        };
+        addAndMakeVisible(midiChannelChoice);
         scaleChoice.onChange = [this]
         {
             auto parameters = audioProcessor.getMidiGeneratorParameters();
@@ -242,6 +253,7 @@ public:
         const bool isMidiPage = current == 4;
         for (auto& button : stepButtons) button.setVisible(isMidiPage);
         scaleChoice.setVisible(isMidiPage);
+        midiChannelChoice.setVisible(isMidiPage);
         generatorEnabled.setVisible(isMidiPage);
         if (isMidiPage)
         {
@@ -259,6 +271,7 @@ public:
             sliders[2].setTextValueSuffix(" %");
             sliders[3].setTextValueSuffix("");
             scaleChoice.setSelectedId(parameters.scale == 1 ? 2 : 1, juce::dontSendNotification);
+            midiChannelChoice.setSelectedId(parameters.midiChannel, juce::dontSendNotification);
             generatorEnabled.setToggleState(parameters.enabled, juce::dontSendNotification);
             updateGeneratorButton();
             refreshStepButtons();
@@ -357,8 +370,10 @@ public:
         if (current == 4)
         {
             auto top = area.removeFromTop(42);
-            scaleChoice.setBounds(top.removeFromLeft(190).reduced(2));
-            top.removeFromLeft(10);
+            scaleChoice.setBounds(top.removeFromLeft(170).reduced(2));
+            top.removeFromLeft(8);
+            midiChannelChoice.setBounds(top.removeFromLeft(145).reduced(2));
+            top.removeFromLeft(8);
             generatorEnabled.setBounds(top.removeFromLeft(170).reduced(2));
             area.removeFromTop(8);
             auto stepArea = area.removeFromTop(176);
@@ -402,6 +417,7 @@ private:
     MadBoyPrakashAudioProcessor& audioProcessor;
     std::array<juce::TextButton, 16> stepButtons;
     juce::ComboBox scaleChoice;
+    juce::ComboBox midiChannelChoice;
     juce::TextButton generatorEnabled { "GENERATOR OFF" };
     int current = 0;
     std::array<juce::Label, 4> labels;
