@@ -70,7 +70,11 @@ if(MBP_BUILD_TESTS)
         Source/Core/ConfigService.cpp
         Source/Core/Logger.cpp)
     target_include_directories(MBP_CoreTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Source")
-    target_link_libraries(MBP_CoreTests PRIVATE juce::juce_core juce::juce_events)
+    target_link_libraries(MBP_CoreTests PRIVATE
+        juce::juce_core
+        juce::juce_events
+        juce::juce_audio_basics
+        juce::juce_data_structures)
     # Core test sources include project headers that depend on JuceHeader.h too.
     juce_generate_juce_header(MBP_CoreTests)
     add_test(NAME MBP_CoreTests COMMAND MBP_CoreTests)
