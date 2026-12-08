@@ -55,6 +55,7 @@ public:
                           std::int64_t lengthTicks, int velocity = defaultVelocity);
     bool moveNote(int track, std::uint64_t noteId, std::int64_t newStartTick, int newKey);
     bool resizeNote(int track, std::uint64_t noteId, std::int64_t newLengthTicks);
+    bool setNoteVelocity(int track, std::uint64_t noteId, int velocity);
     bool deleteNote(int track, std::uint64_t noteId);
     void clearTrack(int track);
 
