@@ -7,6 +7,7 @@
 #include "../Core/ErrorReporter.h"
 #include "../Modules/StepMidiGenerator.h"
 #include "../Modules/MultiTrackArrangement.h"
+#include "../MIDI/PianoRollModel.h"
 
 class MadBoyPrakashAudioProcessor final : public juce::AudioProcessor
 {
@@ -39,6 +40,7 @@ public:
     void setMidiGeneratorParameters(const mbp::StepMidiGenerator::Parameters& parameters) noexcept;
     mbp::StepMidiGenerator::Parameters getMidiGeneratorParameters() const noexcept;
     mbp::MultiTrackArrangement& getArrangement() noexcept { return arrangement; }
+    mbp::PianoRollModel& getPianoRoll() noexcept { return pianoRoll; }
 
 private:
     mbp::ModuleRegistry modules;
@@ -46,5 +48,6 @@ private:
     mbp::PluginState state;
     mbp::StepMidiGenerator midiGenerator;
     mbp::MultiTrackArrangement arrangement;
+    mbp::PianoRollModel pianoRoll;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MadBoyPrakashAudioProcessor)
 };
