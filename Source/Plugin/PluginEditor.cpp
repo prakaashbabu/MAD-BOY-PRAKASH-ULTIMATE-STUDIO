@@ -306,6 +306,11 @@ public:
         }
 
         const bool isPatcherAssistantPage = current == 3;
+        for (int i = 0; i < 4; ++i)
+        {
+            labels[(size_t)i].setVisible(!isPatcherAssistantPage);
+            sliders[(size_t)i].setVisible(!isPatcherAssistantPage);
+        }
         for (int i = 0; i < static_cast<int>(patcherChecklist.size()); ++i)
         {
             patcherChecklist[(size_t)i].setVisible(isPatcherAssistantPage);
@@ -385,7 +390,7 @@ public:
                 ++completed;
         patcherAssistantStatus.setText(
             "SETUP PROGRESS: " + juce::String(completed) + " / "
-                + juce::String(patcherChecklist.size()) + " STEPS CHECKED",
+                + juce::String(static_cast<int>(patcherChecklist.size())) + " STEPS CHECKED",
             juce::dontSendNotification);
     }
 
