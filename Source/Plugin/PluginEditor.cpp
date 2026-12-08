@@ -11,8 +11,8 @@ const std::array<juce::String, pageCount> pageDescriptions {
     "Your creative command centre. Choose a workspace and shape the next idea.",
     "Build a song with sections, hooks, melodies and connected arrangement ideas.",
     "Organise percussion layers, groove ideas and rhythmic building blocks.",
-    "A home for the internal instruments, synths and sample-based sound sources.",
-    "Prepare MIDI ideas for the internal audition workflow planned for a later stage.",
+    "Route generated MIDI to multiple FL Studio instruments through Patcher.",
+    "Generate MIDI and distribute event streams to multiple instrument destinations.",
     "Organise the planned preset, kit and favourites browsing workflow.",
     "A workspace reserved for composition assistance and future intelligent tools.",
     "Interface, workflow, performance and project preferences."
@@ -119,7 +119,7 @@ public:
             audioProcessor.setMidiGeneratorParameters(parameters);
             updateGeneratorButton();
         };
-        generatorEnabled.setTooltip("Enable or disable generated MIDI events. The internal sound engine is a later stage.");
+        generatorEnabled.setTooltip("Enable or disable generated MIDI events. Route the event output to one or more instrument nodes in FL Studio Patcher.");
         addAndMakeVisible(generatorEnabled);
         for (int i = 0; i < 4; ++i)
         {
@@ -154,7 +154,7 @@ public:
             { "SECTIONS", "HOOK", "MELODY", "VARIATION" },
             { "LOW", "MID", "HIGH", "ACCENTS" },
             { "TONE", "ATTACK", "RELEASE", "LEVEL" },
-            { "DENSITY", "LENGTH", "HUMANISE", "VELOCITY" },
+            { "TEMPO", "ROOT NOTE", "GATE", "VELOCITY" },
             { "PRESETS", "KITS", "FAVOURITES", "RECENT" },
             { "STYLE", "CREATIVITY", "DETAIL", "ASSIST" },
             { "UI SCALE", "GLOW", "ANIMATION", "PERFORMANCE" }
@@ -169,8 +169,8 @@ public:
               "High percussion layer balance preview.", "Accent and fill density preview." },
             { "Instrument tone character preview.", "Attack-time preview in milliseconds.",
               "Release-time preview in milliseconds.", "Instrument output level preview." },
-            { "MIDI note density preview.", "Generated phrase length preview in bars.",
-              "Timing humanisation preview.", "MIDI velocity preview." },
+            { "Step generator tempo in beats per minute.", "Root MIDI note used by the selected scale.",
+              "Note gate ratio from short to full step length.", "Velocity of generated MIDI notes." },
             { "Preset browser progress placeholder.", "Drum-kit browser progress placeholder.",
               "Favourite collection placeholder.", "Recent-items list placeholder." },
             { "Composition style influence preview.", "Creative variation amount preview.",
@@ -346,7 +346,7 @@ public:
         g.setFont(11.0f);
         const juce::String note = current == 0
             ? "STAGE 2  /  INTERFACE FOUNDATION  /  MODULE ENGINES ARRIVE IN THEIR DEVELOPMENT STAGES"
-            : "INTERACTIVE UI CONTROLS  /  AUDIO ENGINE CONNECTION IS A LATER DEVELOPMENT TASK";
+            : "MIDI EVENT OUTPUT  /  MULTI-INSTRUMENT ROUTING VIA FL STUDIO PATCHER";
         g.drawText(note, footer.removeFromBottom(20), juce::Justification::centredLeft);
     }
 
@@ -427,7 +427,7 @@ MadBoyPrakashAudioProcessorEditor::MadBoyPrakashAudioProcessorEditor(MadBoyPraka
     product.setColour(juce::Label::textColourId, mbp::Theme::muted);
     addAndMakeVisible(product);
 
-    status.setText("AUDIO ENGINE: FOUNDATION  •  MIDI: HOST I/O READY", juce::dontSendNotification);
+    status.setText("MIDI GENERATOR: READY  •  MULTI-ROUTE: PATCHER SETUP REQUIRED", juce::dontSendNotification);
     status.setFont(juce::Font(juce::FontOptions(10.0f)));
     status.setColour(juce::Label::textColourId, mbp::Theme::success);
     status.setJustificationType(juce::Justification::centredRight);
