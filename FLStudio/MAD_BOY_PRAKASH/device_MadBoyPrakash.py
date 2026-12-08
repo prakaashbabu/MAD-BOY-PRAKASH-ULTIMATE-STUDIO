@@ -21,7 +21,8 @@ def _selected_channels():
     result = []
     offset = 0
     while offset < 256:
-        index = channels.selectedChannel(1, offset, 1)
+        # Use group-relative indices for compatibility with older host APIs.
+        index = channels.selectedChannel(1, offset)
         if index < 0:
             break
         if index not in result:
@@ -40,18 +41,18 @@ def _build_preview():
 
     items, skipped = [], []
     for index in selected:
-        if channels.getChannelType(index, True) not in SUPPORTED_CHANNEL_TYPES:
-            skipped.append(channels.getChannelName(index, True))
+        if channels.getChannelType(index) not in SUPPORTED_CHANNEL_TYPES:
+            skipped.append(channels.getChannelName(index))
             continue
         try:
-            plugin_name = plugins.getPluginName(index, -1, 0, True)
+            plugin_name = plugins.getPluginName(index)
         except Exception:
             plugin_name = "Plugin name unavailable"
         items.append({
             "index": index,
-            "name": channels.getChannelName(index, True),
+            "name": channels.getChannelName(index),
             "plugin": plugin_name,
-            "from_track": channels.getTargetFxTrack(index, True),
+            "from_track": channels.getTargetFxTrack(index),
             "to_track": target_track,
         })
     if not items:
@@ -68,7 +69,7 @@ def _same_preview(preview):
     if _selected_channels() != preview["selected"]:
         return False
     for item in preview["items"]:
-        if channels.getTargetFxTrack(item["index"], True) != item["from_track"]:
+        if channels.getTargetFxTrack(item["index"]) != item["from_track"]:
             return False
     return True
 
@@ -102,6 +103,13 @@ def apply_preview():
         _pending_preview = None
         _log("Preview expired. Preview again; no changes made.")
         return
+    # Older host scripting APIs may not expose the setter/safety guard.
+    if not hasattr(channels, "setTargetFxTrack"):
+        _log("No channel-to-Mixer setter in this host API. Preview only; no changes made.")
+        return
+    if not hasattr(general, "safeToEdit"):
+        _log("No safeToEdit guard in this host API. Preview only; no changes made.")
+        return
     if general.safeToEdit() != 1:
         _log("FL Studio is not currently safe to edit. No changes made.")
         return
@@ -110,12 +118,12 @@ def apply_preview():
     changed = []
     try:
         for item in preview["items"]:
-            channels.setTargetFxTrack(item["index"], item["to_track"], True)
+            channels.setTargetFxTrack(item["index"], item["to_track"])
             changed.append(item)
     except Exception as exc:
         for item in reversed(changed):
             try:
-                channels.setTargetFxTrack(item["index"], item["from_track"], True)
+                channels.setTargetFxTrack(item["index"], item["from_track"])
             except Exception:
                 pass
         _pending_preview = None
@@ -128,8 +136,14 @@ def apply_preview():
 
 
 def OnInit():
-    _log("Loaded. Select instruments and a Mixer destination.")
-    _log("CC 20 = Preview; CC 21 = Apply.")
+    try:
+        api_version = general.getVersion()
+    except Exception:
+        api_version = "unknown"
+    _log("Loaded. MIDI scripting API version: " + str(api_version))
+    _log("Select instruments and a Mixer destination. CC 20 = Preview; CC 21 = Apply.")
+    if not hasattr(channels, "setTargetFxTrack") or not hasattr(general, "safeToEdit"):
+        _log("Host API is inspection-only for this bridge; routing edits are disabled.")
 
 
 def OnDeInit():

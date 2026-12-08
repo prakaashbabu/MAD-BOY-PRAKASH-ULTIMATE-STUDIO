@@ -8,6 +8,10 @@ It can inspect selected Channel Rack channels, read channel/plugin names and cur
 
 It cannot create Patcher modules or Event/Audio cables, load/replace instruments, alter presets, or create Mixer tracks. If FL Studio fails during a setter call, the script attempts best-effort restoration; use Undo History to verify recovery.
 
+## Compatibility and safety gate
+
+FL Studio 20.7.2 introduced MIDI scripting and selectedChannel support. The current Image-Line API reference marks setTargetFxTrack as API version 28 and general.safeToEdit as API version 29. This PoC may therefore run in inspection-only mode on FL Studio 20.7.2: it reports selected instruments and destination but refuses routing edits unless the host exposes both functions. The script prints the detected API version. Do not bypass the safety gate. Full routing automation requires a host/API version exposing both functions and a real runtime test.
+
 ## Install (FL Studio 20.7.2 target; runtime test still required)
 
 1. Back up the FL Studio project.
@@ -36,6 +40,7 @@ The preview expires if selected channels, selected destination Mixer Track, or a
 - Verify CC 21 changes only previewed channels.
 - Use FL Studio Undo once and confirm original Mixer destinations return.
 - Test during playback; if general.safeToEdit() returns false, the script must refuse to edit.
+- On APIs without setTargetFxTrack or safeToEdit, confirm the script stays in inspection-only mode.
 - Test sampler, native generator, and third-party VST instrument channels.
 
 Repository CI checks syntax and static safety expectations only. It cannot emulate FL Studio's embedded API. A passing CI run is not an FL Studio runtime test.
