@@ -11,3 +11,8 @@
 - Added contextual help text, tooltips and accessibility descriptions for preview controls.
 - Clarified which workspace elements are placeholders pending their engine stages.
 - Added the blue/ice rotary control treatment with a moving illuminated indicator.
+
+## Stage 2 – workspace state persistence
+- Workspace control values are saved in the plugin configuration tree.
+- Existing plugin-state serialization carries those values into the host state blob.
+- Added a core test for restoring a saved workspace control value.
