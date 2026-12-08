@@ -21,3 +21,6 @@
 - Added tempo, root note, major/minor scale, step mask, gate, velocity and enable parameters.
 - Added tests for note-on/note-off timing, pitch, velocity and disabled operation.
 - Internal synth audition, UI wiring and mixer routing remain follow-on integration tasks.
+
+
+- MIDI generator safety: disabling generation now releases any active note immediately at the next processing block; added a regression test for the no-stuck-note path.
