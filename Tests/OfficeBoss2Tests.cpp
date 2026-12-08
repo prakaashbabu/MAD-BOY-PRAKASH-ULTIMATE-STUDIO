@@ -175,6 +175,8 @@ public:
         const auto statusTask = statusBoss.delegateTask(MemberId::Boss3Research,
             "Progress monitored task", "Research the plugin architecture.");
         expect(statusTask.isNotEmpty());
+        expect(statusOffice.tryReceive(MemberId::Boss3Research, command));
+        expect(command.kind == MessageKind::Command);
         expect(statusBoss.requestTaskStatus(statusTask));
         expect(statusOffice.tryReceive(MemberId::Boss3Research, command));
         expect(command.kind == MessageKind::Request);
@@ -187,10 +189,8 @@ public:
                      static_cast<int>(TaskStatus::Dispatched));
         expectEquals(statusBoss.findTask(statusTask)->latestStatusUpdate,
                      juce::String("About 40 percent complete."));
-        expectEquals(statusBoss.taskCountForMember(MemberId::Boss3Research),
-                     static_cast<std::size_t>(1));
-        expectEquals(statusBoss.taskCountByStatus(TaskStatus::Dispatched),
-                     static_cast<std::size_t>(1));
+        expect(statusBoss.taskCountForMember(MemberId::Boss3Research) == 1);
+        expect(statusBoss.taskCountByStatus(TaskStatus::Dispatched) == 1);
         expect(statusOffice.send(MemberId::Boss3Research, MemberId::Boss2IntelligentCore,
             MessageKind::Report, "Research finished", "Architecture report attached.",
             statusTask));
@@ -199,8 +199,7 @@ public:
                      static_cast<int>(TaskStatus::AwaitingReview));
         expect(!statusBoss.requestTaskStatus(statusTask));
         expect(statusBoss.reviewTask(statusTask, true, "Research accepted."));
-        expectEquals(statusBoss.taskCountByStatus(TaskStatus::Approved),
-                     static_cast<std::size_t>(1));
+        expect(statusBoss.taskCountByStatus(TaskStatus::Approved) == 1);
 
         beginTest("BOSS-2 validates member assignments and priority values");
         OfficeCore validationOffice;
