@@ -29,7 +29,8 @@ bool OfficePersistenceStore::appendEvent(const juce::var& event)
         return false;
 
     stream->writeText(juce::JSON::toString(event, true) + "\n", false, false, "\n");
-    return stream->flush() && stream->getStatus().wasOk();
+    stream->flush();
+    return stream->getStatus().wasOk();
 }
 
 bool OfficePersistenceStore::saveSnapshot(const juce::var& snapshot)
