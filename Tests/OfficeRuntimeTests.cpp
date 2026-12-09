@@ -78,8 +78,8 @@ public:
         expect(runtime.boss2().reviewTask(unsafeTask, true, "Path rejection verified."));
         expect(runtime.saveOfficeSnapshot());
 
+        // A fresh runtime must recover BOSS-2 state automatically at startup.
         OfficeRuntime restored(assistantRoot, journal);
-        expect(restored.restoreOfficeSnapshot());
         expectEquals(static_cast<int>(restored.boss2().taskCount()), 4);
         const auto* restoredComposer = restored.boss2().findTask(composerTask);
         expect(restoredComposer != nullptr);
