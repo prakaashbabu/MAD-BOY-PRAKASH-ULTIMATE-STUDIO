@@ -76,7 +76,9 @@ bool OfficeRuntime::restoreOfficeSnapshot() {
  if (!store.isReady()) return false;
  const auto snapshot = store.loadSnapshot();
  if (snapshot.isVoid()) return true;
- return intelligentCore.restoreFromSnapshot(snapshot);
+ if (!intelligentCore.restoreFromSnapshot(snapshot)) return false;
+ intelligentCore.resumeOutstandingTasks();
+ return true;
 }
 bool OfficeRuntime::isPersistenceReady() const { return store.isReady(); }
 }
