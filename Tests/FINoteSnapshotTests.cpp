@@ -44,6 +44,35 @@ public:
             publisher.releaseRead(token);
         }
 
+
+        beginTest("A held reader snapshot stays immutable while the writer publishes newer generations");
+        FINoteSnapshot leasedPublisher;
+        const FINoteSnapshot::Note first[] { { 60, 90, 0.0, 0.5 } };
+        const FINoteSnapshot::Note second[] { { 67, 105, 1.0, 0.25 } };
+        expect(leasedPublisher.publishTrack(0, first, 1, 1, true, false, false));
+        int heldToken = -1;
+        const auto* held = leasedPublisher.acquireRead(heldToken);
+        expect(held != nullptr);
+        if (held != nullptr)
+        {
+            const auto heldGeneration = held->generation;
+            expect(leasedPublisher.publishTrack(1, second, 1, 2, true, false, false));
+            expect(leasedPublisher.publishTrack(2, second, 1, 3, true, false, false));
+            expectEquals(held->generation, heldGeneration);
+            expectEquals(held->tracks[0].notes[0].note, 60);
+            expectEquals(static_cast<int>(held->tracks[1].noteCount), 0);
+            leasedPublisher.releaseRead(heldToken);
+        }
+        int latestToken = -1;
+        const auto* latest = leasedPublisher.acquireRead(latestToken);
+        expect(latest != nullptr);
+        if (latest != nullptr)
+        {
+            expectEquals(static_cast<int>(latest->tracks[1].noteCount), 1);
+            expectEquals(static_cast<int>(latest->tracks[2].noteCount), 1);
+            leasedPublisher.releaseRead(latestToken);
+        }
+
         beginTest("Retains independent track snapshots across successive updates");
         const FINoteSnapshot::Note bass[] { { 36, 110, 0.0, 0.25 } };
         expect(publisher.publishTrack(19, bass, 1, 10, true, false, false));
