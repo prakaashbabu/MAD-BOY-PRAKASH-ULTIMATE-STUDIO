@@ -6,7 +6,7 @@
 class OfficeMusicIntegrationTests final : public juce::UnitTest
 {
 public:
-    OfficeMusicIntegrationTests() : UnitTest("Office BOSS and Music Vidya Integration", "Office") {}
+    OfficeMusicIntegrationTests() : UnitTest("Office BOSS and Music Vidya Integration", "Office-Music") {}
     void runTest() override
     {
         using namespace mbp::office;
