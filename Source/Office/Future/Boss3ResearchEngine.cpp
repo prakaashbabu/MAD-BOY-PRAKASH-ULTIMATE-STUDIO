@@ -82,8 +82,8 @@ ResearchFinding Boss3ResearchEngine::inspectPdfFile(const juce::File& file)
 {
     if (!file.existsAsFile() || !file.hasFileExtension(".pdf") || file.getSize() < 8 || file.getSize() > maximumSourceBytes)
         return rejected(file.getFileName(), "PDF must be 8 bytes to 16 MiB");
-    const auto raw=file.loadFileAsData();
-    if (raw.getSize() < 5 || std::memcmp(raw.getData(), "%PDF-", 5) != 0)
+    juce::MemoryBlock raw;
+    if (!file.loadFileAsData(raw) || raw.getSize() < 5 || std::memcmp(raw.getData(), "%PDF-", 5) != 0)
         return rejected(file.getFileName(), "PDF signature is invalid");
     const auto bytes=juce::String::fromUTF8(static_cast<const char*>(raw.getData()), static_cast<int>(raw.getSize()));
     const auto extracted=pdfLiteralText(bytes);
