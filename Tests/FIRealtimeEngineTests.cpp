@@ -1,4 +1,5 @@
 #include <JuceHeader.h>
+#include <memory>
 #include "../Source/FI/FIRealtimeEngine.h"
 
 class FIRealtimeEngineTests final : public juce::UnitTest
@@ -234,10 +235,10 @@ public:
         beginTest("FI office note snapshots schedule sample-accurate note on and off events");
         FIRealtimeEngine noteEngine;
         noteEngine.prepare(48000.0);
-        FINoteSnapshot notePublisher;
+        auto notePublisher = std::make_unique<FINoteSnapshot>();
         const FINoteSnapshot::Note phrase[] { { 72, 105, 0.5, 0.25 } };
-        expect(notePublisher.publishTrack(0, phrase, 1, 3, true, false, false));
-        noteEngine.setNoteSnapshot(&notePublisher);
+        expect(notePublisher->publishTrack(0, phrase, 1, 3, true, false, false));
+        noteEngine.setNoteSnapshot(notePublisher.get());
         auto silent = noteEngine.getParameters(0);
         silent.enabled = true;
         silent.midiChannel = 3;
@@ -264,13 +265,13 @@ public:
         beginTest("FI snapshot preserves explicitly shared MIDI channel routing across composition tracks");
         FIRealtimeEngine routingEngine;
         routingEngine.prepare(48000.0);
-        FINoteSnapshot routingPublisher;
+        auto routingPublisher = std::make_unique<FINoteSnapshot>();
         const FINoteSnapshot::Note sharedPitch[] { { 64, 100, 0.0, 1.0 } };
-        expect(routingPublisher.publishTrack(0, sharedPitch, 1, 1, true, false, false));
-        expect(routingPublisher.publishTrack(1, sharedPitch, 1, 10, true, false, false));
-        expect(routingPublisher.publishTrack(2, sharedPitch, 1, 10, true, false, false));
-        expect(routingPublisher.publishTrack(19, sharedPitch, 1, 16, true, false, false));
-        routingEngine.setNoteSnapshot(&routingPublisher);
+        expect(routingPublisher->publishTrack(0, sharedPitch, 1, 1, true, false, false));
+        expect(routingPublisher->publishTrack(1, sharedPitch, 1, 10, true, false, false));
+        expect(routingPublisher->publishTrack(2, sharedPitch, 1, 10, true, false, false));
+        expect(routingPublisher->publishTrack(19, sharedPitch, 1, 16, true, false, false));
+        routingEngine.setNoteSnapshot(routingPublisher.get());
         routingEngine.setHostTransport(true, true, 120.0, 0.0, true);
         juce::MidiBuffer routedEvents;
         routingEngine.generateMidi(routedEvents, 12000);
@@ -296,10 +297,10 @@ public:
         beginTest("FI snapshot and percussion pad share channel 10 pitch 36 without premature Note-Off");
         FIRealtimeEngine crossProducerEngine;
         crossProducerEngine.prepare(48000.0);
-        FINoteSnapshot crossProducerPublisher;
+        auto crossProducerPublisher = std::make_unique<FINoteSnapshot>();
         const FINoteSnapshot::Note longKick[] { { 36, 100, 0.0, 0.5 } };
-        expect(crossProducerPublisher.publishTrack(0, longKick, 1, 10, true, false, false));
-        crossProducerEngine.setNoteSnapshot(&crossProducerPublisher);
+        expect(crossProducerPublisher->publishTrack(0, longKick, 1, 10, true, false, false));
+        crossProducerEngine.setNoteSnapshot(crossProducerPublisher.get());
         crossProducerEngine.setTrack(0, silent, true, false, false, 0.8f, 0.0f);
         crossProducerEngine.setPad(0, true, false, false, 96, 0x0001);
         crossProducerEngine.setHostTransport(true, true, 120.0, 0.0, true);
@@ -328,7 +329,7 @@ public:
         beginTest("FI snapshot note offs are flushed when host transport stops");
         FIRealtimeEngine stopEngine;
         stopEngine.prepare(48000.0);
-        stopEngine.setNoteSnapshot(&notePublisher);
+        stopEngine.setNoteSnapshot(notePublisher.get());
         stopEngine.setTrack(0, silent, true, false, false, 0.8f, 0.0f);
         stopEngine.setHostTransport(true, true, 120.0, 0.0, true);
         juce::MidiBuffer firstBlock;
@@ -346,14 +347,14 @@ public:
         beginTest("FI snapshot immediately releases a held note when its track is muted");
         FIRealtimeEngine muteEngine;
         muteEngine.prepare(48000.0);
-        FINoteSnapshot mutePublisher;
-        expect(mutePublisher.publishTrack(0, phrase, 1, 3, true, false, false));
-        muteEngine.setNoteSnapshot(&mutePublisher);
+        auto mutePublisher = std::make_unique<FINoteSnapshot>();
+        expect(mutePublisher->publishTrack(0, phrase, 1, 3, true, false, false));
+        muteEngine.setNoteSnapshot(mutePublisher.get());
         muteEngine.setTrack(0, silent, true, false, false, 0.8f, 0.0f);
         muteEngine.setHostTransport(true, true, 120.0, 0.0, true);
         juce::MidiBuffer heldBlock;
         muteEngine.generateMidi(heldBlock, 18000);
-        expect(mutePublisher.publishTrack(0, phrase, 1, 3, true, true, false));
+        expect(mutePublisher->publishTrack(0, phrase, 1, 3, true, true, false));
         muteEngine.setHostTransport(true, true, 120.0, 0.75, true);
         juce::MidiBuffer mutedBlock;
         muteEngine.generateMidi(mutedBlock, 6000);
@@ -369,10 +370,10 @@ public:
         beginTest("FI snapshot immediately releases a held note when its track loses solo eligibility");
         FIRealtimeEngine soloEngine;
         soloEngine.prepare(48000.0);
-        FINoteSnapshot soloPublisher;
-        expect(soloPublisher.publishTrack(0, phrase, 1, 3, true, false, false));
-        expect(soloPublisher.publishTrack(1, nullptr, 0, 4, true, false, false));
-        soloEngine.setNoteSnapshot(&soloPublisher);
+        auto soloPublisher = std::make_unique<FINoteSnapshot>();
+        expect(soloPublisher->publishTrack(0, phrase, 1, 3, true, false, false));
+        expect(soloPublisher->publishTrack(1, nullptr, 0, 4, true, false, false));
+        soloEngine.setNoteSnapshot(soloPublisher.get());
         soloEngine.setTrack(0, silent, true, false, false, 0.8f, 0.0f);
         auto silentSolo = silent;
         silentSolo.enabled = false;
@@ -381,7 +382,7 @@ public:
         soloEngine.setHostTransport(true, true, 120.0, 0.0, true);
         juce::MidiBuffer soloHeldBlock;
         soloEngine.generateMidi(soloHeldBlock, 18000);
-        expect(soloPublisher.publishTrack(1, nullptr, 0, 4, true, false, true));
+        expect(soloPublisher->publishTrack(1, nullptr, 0, 4, true, false, true));
         soloEngine.setTrack(1, silentSolo, true, false, true, 0.8f, 0.0f);
         soloEngine.setHostTransport(true, true, 120.0, 0.75, true);
         juce::MidiBuffer soloChangedBlock;
@@ -398,14 +399,14 @@ public:
         beginTest("FI realtime engine caps pending note offs and skips excess note ons safely");
         FIRealtimeEngine overflowEngine;
         overflowEngine.prepare(48000.0);
-        FINoteSnapshot overflowPublisher;
+        auto overflowPublisher = std::make_unique<FINoteSnapshot>();
         std::array<FINoteSnapshot::Note, FINoteSnapshot::maximumNotesPerTrack> denseNotes {};
         for (std::size_t i = 0; i < denseNotes.size(); ++i)
             denseNotes[i] = { static_cast<int>(i % 128), 90, 0.0, 8.0 };
         for (int track = 0; track < 5; ++track)
-            expect(overflowPublisher.publishTrack(track, denseNotes.data(), denseNotes.size(),
+            expect(overflowPublisher->publishTrack(track, denseNotes.data(), denseNotes.size(),
                                                   (track % 16) + 1, true, false, false));
-        overflowEngine.setNoteSnapshot(&overflowPublisher);
+        overflowEngine.setNoteSnapshot(overflowPublisher.get());
         overflowEngine.setHostTransport(true, true, 120.0, 0.0, true);
         juce::MidiBuffer overflowEvents;
         overflowEngine.generateMidi(overflowEvents, 12000);
@@ -418,7 +419,7 @@ public:
         beginTest("FI snapshot playback recovers an overlapping note after a host seek");
         FIRealtimeEngine seekEngine;
         seekEngine.prepare(48000.0);
-        seekEngine.setNoteSnapshot(&notePublisher);
+        seekEngine.setNoteSnapshot(notePublisher.get());
         seekEngine.setTrack(0, silent, true, false, false, 0.8f, 0.0f);
         seekEngine.setHostTransport(true, true, 120.0, 0.0, true);
         juce::MidiBuffer beforeSeek;
