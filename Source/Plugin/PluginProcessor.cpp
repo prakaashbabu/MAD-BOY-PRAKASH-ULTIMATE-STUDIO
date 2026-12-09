@@ -65,7 +65,6 @@ void MadBoyPrakashAudioProcessor::prepareToPlay(double sampleRate, int samplesPe
     juce::ignoreUnused(samplesPerBlock);
     modules.prepareAll();
     midiGenerator.prepare(sampleRate);
-    arrangement.prepare(sampleRate); // retained for legacy state migration only
     fiRealtime.prepare(sampleRate);
 }
 
@@ -133,7 +132,6 @@ void MadBoyPrakashAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
 
     // Preserve incoming host MIDI and append generated events when enabled.
     // Audio generation and independent audio mixer outputs remain separate work.
-    midiGenerator.generateMidi(midi, buffer.getNumSamples());
     fiRealtime.generateMidi(midi, buffer.getNumSamples());
 }
 
@@ -175,6 +173,16 @@ void MadBoyPrakashAudioProcessor::setStateInformation(const void* data, int size
                     fiOffice->setTrackVolumePan(id, oldTrack.volume, oldTrack.pan);
                     fiRealtime.setTrack(id, oldTrack.generator, true, oldTrack.muted, oldTrack.solo, oldTrack.volume, oldTrack.pan);
                 }
+            }
+        }
+        if (fiOffice != nullptr)
+        {
+            for (int i = 0; i < mbp::fi::FITrackOffice::maximumTracks; ++i)
+            {
+                const auto& track = fiOffice->getTrack(i);
+                auto parameters = fiRealtime.getParameters(i);
+                parameters.midiChannel = track.midiChannel;
+                fiRealtime.setTrack(i, parameters, track.active, track.muted, track.solo, track.volume, track.pan);
             }
         }
     }
