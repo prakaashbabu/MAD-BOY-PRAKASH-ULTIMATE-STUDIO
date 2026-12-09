@@ -65,7 +65,9 @@ if(MBP_BUILD_TESTS)
     juce_add_console_app(MBP_CoreTests PRODUCT_NAME "MBP Core Tests")
     file(GLOB_RECURSE MBP_TEST_SOURCES CONFIGURE_DEPENDS
         "${CMAKE_CURRENT_SOURCE_DIR}/Tests/*.cpp")
-    target_sources(MBP_CoreTests PRIVATE ${MBP_TEST_SOURCES}
+    file(GLOB_RECURSE MBP_OFFICE_FUTURE_SOURCES CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/Source/Office/Future/*.cpp")
+    target_sources(MBP_CoreTests PRIVATE ${MBP_TEST_SOURCES} ${MBP_OFFICE_FUTURE_SOURCES}
         Source/Core/ModuleRegistry.cpp
         Source/Core/ConfigService.cpp
         Source/Core/Logger.cpp

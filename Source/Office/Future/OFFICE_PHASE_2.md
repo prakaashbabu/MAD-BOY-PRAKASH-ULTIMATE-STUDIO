@@ -1,8 +1,10 @@
-# Office Phase 2 – four coordinated upgrades
+# Office Phase 2 – integrated services
 
-- BOSS-1: Boss1MidiComposer exports an offline multi-track Standard MIDI File (tempo/conductor, lead, bass, harmony and percussion). It is deterministic starter material, not AI audio generation.
-- BOSS-2: Boss2WorkflowDashboard reports lifecycle counts, seat workload and the next task needing attention. It is read-only.
-- BOSS-3: Boss3EvidenceRegister persists claims, sources, dates, methods, notes and confidence in versioned JSON. Evidence remains pending human review and is never auto-verified.
-- Chamber: ChamberProjectService lists, reads and creates allow-listed text files under a configured root. Relative paths are confined, payloads are capped at 1 MiB, and CREATE refuses to overwrite. No delete or arbitrary command execution is provided.
+All four Phase 2 services are now reachable through `OfficeRuntime`:
 
-All filesystem operations must run off the audio thread. These services are standalone building blocks; this phase does not wire them into the editor UI or OfficeRuntime. Callers must handle errors and obtain user approval before creating files.
+- **BOSS-1 MIDI composer:** call `exportCompositionMidi(...)` to create an offline multi-track Standard MIDI File (tempo/conductor, lead, bass, harmony and percussion). This is deterministic starter arrangement material, not AI audio generation.
+- **BOSS-2 workflow dashboard:** call `workflowReport()` for a read-only lifecycle, attention and workload report.
+- **BOSS-3 evidence register:** use `evidenceRegister()` to add, save, load and report claims, sources, dates, methods, notes and confidence. Human review remains required; nothing is automatically verified.
+- **Chamber project service:** use `chamberFiles()` to list, read and create allow-listed text files under the configured assistant root. Relative paths are confined, payloads are capped at 1 MiB, and CREATE refuses to overwrite.
+
+The runtime facade is the integration point; callers should invoke filesystem and MIDI export methods from the UI/message thread, never from the audio callback. `Tests/OfficePhase2IntegrationTests.cpp` covers the service connections and core file/MIDI behavior. The editor UI is not yet wired to these APIs.
