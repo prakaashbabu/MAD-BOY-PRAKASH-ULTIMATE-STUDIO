@@ -62,6 +62,43 @@ public:
         expectEquals(fi->getTrack(2).name, juce::String("Drums"));
         expectEquals(fi->totalUsedSlots(), 3);
 
+
+        beginTest("Legacy reserved percussion slot migrates to composition-only FI slots");
+        auto* legacyRoot = new juce::DynamicObject();
+        juce::Array<juce::var> legacyTracks;
+        for (int i = 0; i < FITrackOffice::maximumTracks; ++i)
+        {
+            auto* item = new juce::DynamicObject();
+            item->setProperty("id", i);
+            item->setProperty("name", i == 0 ? "Legacy Percussion" : "Legacy Instrument " + juce::String(i));
+            item->setProperty("instrument", "Legacy label");
+            item->setProperty("channel", (i % 16) + 1);
+            item->setProperty("active", i > 0 && i <= 8);
+            item->setProperty("percussion", i == 0);
+            item->setProperty("notes", juce::Array<juce::var>());
+            legacyTracks.add(juce::var(item));
+        }
+        juce::Array<juce::var> legacyPads;
+        for (int i = 0; i < FITrackOffice::percussionPadCount; ++i)
+        {
+            auto* pad = new juce::DynamicObject();
+            pad->setProperty("enabled", false); pad->setProperty("locked", false);
+            pad->setProperty("velocity", 96); pad->setProperty("mask", 0x1111);
+            pad->setProperty("layer", i / 10);
+            legacyPads.add(juce::var(pad));
+        }
+        legacyRoot->setProperty("schemaVersion", 1);
+        legacyRoot->setProperty("referenceMode", 2);
+        legacyRoot->setProperty("tracks", legacyTracks);
+        legacyRoot->setProperty("pads", legacyPads);
+        ConfigService legacyConfig;
+        legacyConfig.setString("fi.office.state", juce::JSON::toString(juce::var(legacyRoot), false));
+        FITrackOffice legacyFi(runtime.boss2());
+        expect(legacyFi.loadFromConfig(legacyConfig));
+        expectEquals(legacyFi.compositionTrackCount(), 8);
+        expectEquals(legacyFi.getTrack(0).name, juce::String("Legacy Instrument 1"));
+        expect(!legacyFi.getTrack(0).percussion);
+
         beginTest("Reference fallback and explicit external MIDI validation");
         auto referenceFi = std::make_unique<FITrackOffice>(runtime.boss2());
         referenceFi->useVocalMainMelodyReference();

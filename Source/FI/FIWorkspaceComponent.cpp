@@ -295,6 +295,7 @@ void FIWorkspaceComponent::refresh()
         auto& button = padButtons[static_cast<size_t>(i)];
         button.setToggleState(pad.enabled, juce::dontSendNotification);
         button.setEnabled(!pad.locked);
+        button.setVisible(!pianoRollVisible);
         button.setColour(juce::TextButton::buttonColourId,
             pad.enabled ? Theme::sky.withAlpha(0.18f) : Theme::panelRaised);
     }
