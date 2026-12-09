@@ -33,6 +33,7 @@ public:
         {
             expect(midiFile.writeTo(*midiOutput));
             midiOutput->flush();
+            midiOutput.reset();
         }
         expect(referenceFi.setExternalMidiReference(validMidi));
         expectEquals(referenceFi.totalSlotCount(), 20);
@@ -67,7 +68,7 @@ public:
         }
         proposedPads[39].stepMask = static_cast<std::uint16_t>(~lockedPadMask);
         expect(referenceFi.applyApprovedPercussionResult(percussionTask, proposedPads));
-        expectEquals(referenceFi.getPercussionPad(39).stepMask, lockedPadMask);
+        expectEquals(static_cast<int>(referenceFi.getPercussionPad(39).stepMask), static_cast<int>(lockedPadMask));
         expectEquals(referenceFi.percussionHistoryDepth(), 1);
         expect(referenceFi.undoPercussion());
         expectEquals(referenceFi.percussionHistoryDepth(), 0);
