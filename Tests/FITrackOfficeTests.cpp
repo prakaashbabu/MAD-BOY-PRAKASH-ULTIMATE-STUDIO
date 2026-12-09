@@ -18,7 +18,20 @@ public:
             expect(referenceFi.createTrack("Composition " + juce::String(i)) >= 0);
         expectEquals(referenceFi.totalSlotCount(), 19);
         const auto validMidi = root.getChildFile("valid-reference.mid");
-        validMidi.replaceWithText("MThd test fixture");
+        juce::MidiFile midiFile;
+        juce::MidiMessageSequence midiTrack;
+        midiTrack.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(96)), 0.0);
+        midiTrack.addEvent(juce::MidiMessage::noteOff(1, 60), 480.0);
+        midiTrack.updateMatchedPairs();
+        midiFile.addTrack(midiTrack);
+        midiFile.setTicksPerQuarterNote(480);
+        auto midiOutput = validMidi.createOutputStream();
+        expect(midiOutput != nullptr);
+        if (midiOutput != nullptr)
+        {
+            expect(midiFile.writeTo(*midiOutput));
+            midiOutput->flush();
+        }
         expect(referenceFi.setExternalMidiReference(validMidi));
         expectEquals(referenceFi.totalSlotCount(), 20);
         expectEquals(referenceFi.createTrack("Must not overflow"), -1);
