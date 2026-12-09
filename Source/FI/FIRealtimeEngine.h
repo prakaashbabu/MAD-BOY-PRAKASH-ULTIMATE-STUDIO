@@ -19,7 +19,7 @@ public:
     void setSectionBars(int section, int bars) noexcept;
     FIRealtimeEngine() noexcept;
     void prepare(double sampleRate) noexcept;
-    void setNoteSnapshot(const FINoteSnapshot* snapshot) noexcept { noteSnapshot = snapshot; }
+    void setNoteSnapshot(FINoteSnapshot* snapshot) noexcept { noteSnapshot = snapshot; }
     void setHostTransport(bool available, bool playing, double bpm, double ppq, bool ppqAvailable) noexcept;
     void setTrack(int index, const StepMidiGenerator::Parameters& parameters, bool active,
                   bool muted, bool solo, float volume, float pan) noexcept;
@@ -48,7 +48,7 @@ private:
     std::array<std::array<std::uint16_t, maximumTracks>, sectionCount> sectionMasks {};
     std::array<int, sectionCount> sectionBars { 4, 8, 4, 8, 8, 4, 8, 4 };
     int activeSection = 0;
-    const FINoteSnapshot* noteSnapshot = nullptr;
+    FINoteSnapshot* noteSnapshot = nullptr;
     double sampleRateHz = 44100.0;
     double hostBpm = 0.0, hostPpq = 0.0;
     bool hostPlaying = true, hostPpqAvailable = false;
