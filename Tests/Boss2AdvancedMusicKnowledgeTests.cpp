@@ -1,4 +1,5 @@
 #include <JuceHeader.h>
+#include <algorithm>
 #include "../Source/Office/Future/MusicKnowledge/Boss2RagaGrammar.h"
 #include "../Source/Office/Future/MusicKnowledge/Boss2TalaPattern.h"
 #include "../Source/Office/Future/MusicKnowledge/Boss2InstrumentCapabilities.h"
