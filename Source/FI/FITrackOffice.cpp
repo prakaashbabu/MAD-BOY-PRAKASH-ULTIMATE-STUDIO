@@ -402,6 +402,10 @@ bool FITrackOffice::loadFromConfig(const ConfigService& config)
     }
     const int mode = static_cast<int>(parsed.getProperty("referenceMode", 2));
     if (mode < 0 || mode > 2) return false;
+    const int loadedCompositionCount = static_cast<int>(std::count_if(loadedTracks.begin(), loadedTracks.end(),
+        [](const Track& track) { return track.active; }));
+    if (loadedCompositionCount > maximumTracks - (mode == static_cast<int>(ReferenceMode::ExternalMidi) ? 1 : 0))
+        return false;
     tracks = std::move(loadedTracks);
     pads = std::move(loadedPads);
     reference = static_cast<ReferenceMode>(mode);
