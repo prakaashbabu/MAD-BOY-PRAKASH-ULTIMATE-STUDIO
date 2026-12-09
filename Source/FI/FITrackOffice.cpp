@@ -189,7 +189,8 @@ bool FITrackOffice::setTrackVolumePan(int id, float volume, float pan) noexcept
 juce::String FITrackOffice::requestTrackWork(int id, Operation operation,
                                              const juce::String& additional)
 {
-    if (!isValidTrack(id) || tracks[static_cast<size_t>(id)].locked)
+    if (!isValidTrack(id) || tracks[static_cast<size_t>(id)].percussion
+        || tracks[static_cast<size_t>(id)].locked)
         return {};
     const auto& track = tracks[static_cast<size_t>(id)];
     juce::String instructions;
@@ -265,7 +266,12 @@ juce::String FITrackOffice::requestPercussionWork(Operation operation, const juc
                << ':' << p.velocity << ':' << static_cast<int>(p.stepMask) << ':' << (p.locked ? 1 : 0) << '\\n';
     }
     detail << additional.substring(0, 2000);
-    return requestTrackWork(0, operation, detail);
+    const auto taskId = boss2.delegateTask(office::MemberId::Boss1Composer,
+        "FI " + operationName(operation) + " — Percussion 40-Pad Arranger",
+        detail, office::TaskPriority::High);
+    if (taskId.isNotEmpty())
+        requests.push_back({ taskId, 0, operation });
+    return taskId;
 }
 
 bool FITrackOffice::applyApprovedPercussionResult(const juce::String& taskId,
@@ -311,6 +317,7 @@ bool FITrackOffice::applyApprovedResult(const juce::String& taskId,
     const auto request = std::find_if(requests.begin(), requests.end(),
         [&taskId](const WorkRequest& item) { return item.taskId == taskId; });
     if (request == requests.end() || !isValidTrack(request->trackId)
+        || tracks[static_cast<size_t>(request->trackId)].percussion
         || tracks[static_cast<size_t>(request->trackId)].locked || !validateNotes(notes))
         return false;
     const auto* task = boss2.findTask(taskId);
