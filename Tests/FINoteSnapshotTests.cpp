@@ -1,6 +1,7 @@
 #include <JuceHeader.h>
 #include <atomic>
 #include <thread>
+#include <memory>
 #include "../Source/FI/FINoteSnapshot.h"
 
 class FINoteSnapshotTests final : public juce::UnitTest
@@ -10,13 +11,13 @@ public:
     void runTest() override
     {
         using namespace mbp::fi;
-        FINoteSnapshot publisher;
+        auto publisher = std::make_unique<FINoteSnapshot>();
 
         beginTest("Publishes bounded track data as an immutable snapshot");
         const FINoteSnapshot::Note notes[] { { 60, 100, 0.0, 1.0 }, { 64, 92, 1.0, 0.5 } };
-        expect(publisher.publishTrack(4, notes, 2, 7, true, false, true));
+        expect(publisher->publishTrack(4, notes, 2, 7, true, false, true));
         int token = -1;
-        const auto* snapshot = publisher.acquireRead(token);
+        const auto* snapshot = publisher->acquireRead(token);
         expect(snapshot != nullptr);
         if (snapshot != nullptr)
         {
@@ -29,7 +30,7 @@ public:
             expectEquals(track.notes[1].note, 64);
             expectEquals(track.notes[1].velocity, 92);
             expectWithinAbsoluteError(track.notes[1].startBeat, 1.0, 0.000001);
-            publisher.releaseRead(token);
+            publisher->releaseRead(token);
         }
 
         beginTest("Rejects invalid and over-capacity note data without replacing publication");
@@ -48,12 +49,12 @@ public:
 
 
         beginTest("A held reader snapshot stays immutable while the writer publishes newer generations");
-        FINoteSnapshot leasedPublisher;
+        auto leasedPublisher = std::make_unique<FINoteSnapshot>();
         const FINoteSnapshot::Note first[] { { 60, 90, 0.0, 0.5 } };
         const FINoteSnapshot::Note second[] { { 67, 105, 1.0, 0.25 } };
-        expect(leasedPublisher.publishTrack(0, first, 1, 1, true, false, false));
+        expect(leasedPublisher->publishTrack(0, first, 1, 1, true, false, false));
         int heldToken = -1;
-        const auto* held = leasedPublisher.acquireRead(heldToken);
+        const auto* held = leasedPublisher->acquireRead(heldToken);
         expect(held != nullptr);
         if (held != nullptr)
         {
@@ -63,7 +64,7 @@ public:
             expectEquals(held->generation, heldGeneration);
             expectEquals(held->tracks[0].notes[0].note, 60);
             expectEquals(static_cast<int>(held->tracks[1].noteCount), 0);
-            leasedPublisher.releaseRead(heldToken);
+            leasedPublisher->releaseRead(heldToken);
         }
         int latestToken = -1;
         const auto* latest = leasedPublisher.acquireRead(latestToken);
@@ -77,7 +78,7 @@ public:
 
 
         beginTest("Concurrent snapshot publication never exposes a torn track payload");
-        FINoteSnapshot concurrentPublisher;
+        auto concurrentPublisher = std::make_unique<FINoteSnapshot>();
         std::atomic<bool> writerDone { false };
         std::atomic<int> tornReads { 0 };
         std::thread writer([&]()
@@ -90,7 +91,7 @@ public:
                     static_cast<double>(sequence),
                     static_cast<double>((sequence % 10) + 1)
                 };
-                while (!concurrentPublisher.publishTrack(0, &payload, 1, 1, true, false, false))
+                while (!concurrentPublisher->publishTrack(0, &payload, 1, 1, true, false, false))
                     std::this_thread::yield();
             }
             writerDone.store(true, std::memory_order_release);
@@ -98,7 +99,7 @@ public:
         do
         {
             int readToken = -1;
-            if (const auto* current = concurrentPublisher.acquireRead(readToken))
+            if (const auto* current = concurrentPublisher->acquireRead(readToken))
             {
                 const auto& track = current->tracks[0];
                 if (track.noteCount > 1)
@@ -113,7 +114,7 @@ public:
                         || value.lengthBeats != static_cast<double>((sequence % 10) + 1))
                         tornReads.fetch_add(1, std::memory_order_relaxed);
                 }
-                concurrentPublisher.releaseRead(readToken);
+                concurrentPublisher->releaseRead(readToken);
             }
             else
                 std::this_thread::yield();
