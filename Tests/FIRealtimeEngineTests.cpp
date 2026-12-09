@@ -100,7 +100,11 @@ public:
         expect(notePublisher.publishTrack(0, phrase, 1, 3, true, false, false));
         noteEngine.setNoteSnapshot(&notePublisher);
         auto silent = noteEngine.getParameters(0);
-        silent.enabled = false;
+        silent.enabled = true;
+        silent.midiChannel = 3;
+        silent.rootNote = 72;
+        silent.stepMask = 1;
+        silent.tempoBpm = 120.0f;
         noteEngine.setTrack(0, silent, true, false, false, 0.8f, 0.0f);
         noteEngine.setHostTransport(true, true, 120.0, 0.0, true);
         juce::MidiBuffer phraseEvents;
