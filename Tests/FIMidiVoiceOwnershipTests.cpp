@@ -73,6 +73,27 @@ public:
         expectEquals(static_cast<int>(secondRelease), 1);
         expect(!ledger.isActive(1, 41));
 
+
+        beginTest("Typed owner mapping assigns unique stable slots to all FI producers");
+        expectEquals(static_cast<int>(FIMidiVoiceOwnership::snapshotTrackOwner(0)), 0);
+        expectEquals(static_cast<int>(FIMidiVoiceOwnership::snapshotTrackOwner(19)), 19);
+        expectEquals(static_cast<int>(FIMidiVoiceOwnership::stepTrackOwner(0)), 20);
+        expectEquals(static_cast<int>(FIMidiVoiceOwnership::stepTrackOwner(19)), 39);
+        expectEquals(static_cast<int>(FIMidiVoiceOwnership::percussionPadOwner(0)), 40);
+        expectEquals(static_cast<int>(FIMidiVoiceOwnership::percussionPadOwner(39)), 79);
+        expectEquals(static_cast<int>(FIMidiVoiceOwnership::snapshotTrackOwner(20)), 80);
+        expectEquals(static_cast<int>(FIMidiVoiceOwnership::stepTrackOwner(20)), 80);
+        expectEquals(static_cast<int>(FIMidiVoiceOwnership::percussionPadOwner(40)), 80);
+        for (std::size_t track = 0; track < 20; ++track)
+        {
+            expect(FIMidiVoiceOwnership::snapshotTrackOwner(track)
+                   != FIMidiVoiceOwnership::stepTrackOwner(track));
+            expect(FIMidiVoiceOwnership::isValidOwner(FIMidiVoiceOwnership::snapshotTrackOwner(track)));
+            expect(FIMidiVoiceOwnership::isValidOwner(FIMidiVoiceOwnership::stepTrackOwner(track)));
+        }
+        for (std::size_t pad = 0; pad < 40; ++pad)
+            expect(FIMidiVoiceOwnership::isValidOwner(FIMidiVoiceOwnership::percussionPadOwner(pad)));
+
         beginTest("Invalid owners and MIDI values are ignored safely");
         expect(!ledger.noteOn(FIMidiVoiceOwnership::ownerCount, 1, 60));
         expect(!ledger.noteOn(0, 0, 60));
