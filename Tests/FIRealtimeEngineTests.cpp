@@ -199,6 +199,12 @@ public:
         while (sharedOffIt.getNextEvent(message, position))
             if (message.isNoteOff() && message.getChannel() == 10 && message.getNoteNumber() == 64)
                 ++sharedChannelNoteOffs;
+        expectEquals(sharedChannelNoteOffs, 1);
+        int sharedChannelNoteOffs = 0;
+        juce::MidiBuffer::Iterator sharedOffIt(routedEvents);
+        while (sharedOffIt.getNextEvent(message, position))
+            if (message.isNoteOff() && message.getChannel() == 10 && message.getNoteNumber() == 64)
+                ++sharedChannelNoteOffs;
         expectEquals(sharedChannelNoteOffs, 1); // Two snapshot tracks share one sounding channel/pitch voice.
 
         beginTest("FI snapshot note offs are flushed when host transport stops");
