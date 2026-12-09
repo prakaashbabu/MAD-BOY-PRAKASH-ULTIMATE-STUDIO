@@ -1,0 +1,263 @@
+#include "Boss2MusicRuleEngine.h"
+#include <algorithm>
+#include <cmath>
+
+namespace mbp::office {
+namespace {
+juce::String domainName(MusicRuleDomain x) {
+    switch (x) {
+        case MusicRuleDomain::Pitch: return "pitch";
+        case MusicRuleDomain::Melody: return "melody";
+        case MusicRuleDomain::Rhythm: return "rhythm";
+        case MusicRuleDomain::Tala: return "tala";
+        case MusicRuleDomain::Ornament: return "ornament";
+        case MusicRuleDomain::Harmony: return "harmony";
+        case MusicRuleDomain::Form: return "form";
+        case MusicRuleDomain::Style: return "style";
+        case MusicRuleDomain::Arrangement: return "arrangement";
+        case MusicRuleDomain::Mix: return "mix";
+    }
+    return "melody";
+}
+juce::String strengthName(MusicRuleStrength x) {
+    switch (x) {
+        case MusicRuleStrength::Hard: return "hard";
+        case MusicRuleStrength::Strong: return "strong";
+        case MusicRuleStrength::Soft: return "soft";
+        case MusicRuleStrength::Creative: return "creative";
+    }
+    return "soft";
+}
+juce::String styleName(MusicStyleId x) {
+    switch (x) {
+        case MusicStyleId::Hindustani: return "hindustani";
+        case MusicStyleId::Odia: return "odia";
+        case MusicStyleId::Sambalpuri: return "sambalpuri_kosli";
+        case MusicStyleId::HindiFilm: return "hindi_film";
+        case MusicStyleId::Bhajan: return "bhajan";
+        case MusicStyleId::Ghazal: return "ghazal";
+        case MusicStyleId::Custom: return "custom";
+    }
+    return "custom";
+}
+juce::String familyName(PresetFamily x) {
+    switch (x) {
+        case PresetFamily::FolkAcoustic: return "folk_acoustic";
+        case PresetFamily::FolkDance: return "folk_dance";
+        case PresetFamily::Devotional: return "devotional";
+        case PresetFamily::Classical: return "classical";
+        case PresetFamily::Ghazal: return "ghazal";
+        case PresetFamily::Cinematic: return "cinematic";
+        case PresetFamily::Hybrid: return "hybrid";
+    }
+    return "folk_acoustic";
+}
+juce::var ruleToVar(const MusicRule& r) {
+    auto* o = new juce::DynamicObject();
+    o->setProperty("id", r.id); o->setProperty("name", r.name);
+    o->setProperty("description", r.description); o->setProperty("appliesTo", r.appliesTo);
+    o->setProperty("rationale", r.rationale); o->setProperty("domain", domainName(r.domain));
+    o->setProperty("strength", strengthName(r.strength)); o->setProperty("weight", r.weight);
+    o->setProperty("enabled", r.enabled);
+    return juce::var(o);
+}
+}
+
+juce::var MusicPresetProfile::toVar() const {
+    auto* o = new juce::DynamicObject();
+    o->setProperty("id", id); o->setProperty("displayName", displayName);
+    o->setProperty("style", style); o->setProperty("family", family);
+    o->setProperty("description", description); o->setProperty("bpmMin", bpmMin);
+    o->setProperty("bpmMax", bpmMax); o->setProperty("defaultBpm", defaultBpm);
+    o->setProperty("numerator", numerator); o->setProperty("denominator", denominator);
+    o->setProperty("rootPitchClass", rootPitchClass); o->setProperty("scalePitchClasses", scalePitchClasses);
+    o->setProperty("leadRoles", leadRoles); o->setProperty("rhythmRoles", rhythmRoles);
+    o->setProperty("supportRoles", supportRoles); o->setProperty("ornamentTags", ornamentTags);
+    o->setProperty("grooveAmount", grooveAmount); o->setProperty("ornamentDensity", ornamentDensity);
+    o->setProperty("humanizeAmount", humanizeAmount); o->setProperty("lowEndWeight", lowEndWeight);
+    o->setProperty("acousticWeight", acousticWeight); o->setProperty("reverbAmount", reverbAmount);
+    o->setProperty("generationPolicy", generationPolicy);
+    return juce::var(o);
+}
+
+Boss2MusicRuleEngine::Boss2MusicRuleEngine() { buildRules(); }
+
+void Boss2MusicRuleEngine::buildRules() {
+    auto add = [this](const char* id, const char* name, const char* description,
+                      const char* applies, const char* rationale, MusicRuleDomain domain,
+                      MusicRuleStrength strength, double weight) {
+        ruleCatalog.push_back({id, name, description, applies, rationale, domain, strength, weight, true});
+    };
+    add("PIT-001","Pitch-class normalization","Normalize note pitch classes into the 0..11 octave-independent range.","all","Octave changes must not alter pitch-class membership.",MusicRuleDomain::Pitch,MusicRuleStrength::Hard,1.0);
+    add("PIT-002","Configured scale membership","Prefer notes belonging to the selected preset scale; passing notes require explicit creative permission.","scale_based","A scale is a generation constraint, not a universal definition of a raga.",MusicRuleDomain::Pitch,MusicRuleStrength::Strong,0.9);
+    add("MEL-001","Phrase contour","Build phrases with a readable rise, fall, arch or call-response contour.","melody","Contour creates identity and makes phrases memorable.",MusicRuleDomain::Melody,MusicRuleStrength::Soft,0.55);
+    add("MEL-002","Motif recurrence","Reuse a short motif with controlled variation across related phrases.","melody","Recognition plus variation gives coherence without copying a source song.",MusicRuleDomain::Melody,MusicRuleStrength::Soft,0.55);
+    add("MEL-003","Phrase breathing space","Leave phrase gaps where lead instrument or singer needs breath.","vocal_or_wind","Phrase length must respect performer and instrument capabilities.",MusicRuleDomain::Melody,MusicRuleStrength::Strong,0.75);
+    add("RHY-001","Tempo bounds","Generated tempo must remain within the selected preset's declared BPM range.","preset","Preset ranges are starting points and remain user-adjustable.",MusicRuleDomain::Rhythm,MusicRuleStrength::Strong,0.8);
+    add("RHY-002","Grid alignment","Place core rhythmic events on the selected beat/subdivision grid; allow intentional swing offsets.","rhythm","Grid is a timing reference, not a demand for mechanical quantization.",MusicRuleDomain::Rhythm,MusicRuleStrength::Soft,0.5);
+    add("TAL-001","Cycle boundary","Phrase and percussion patterns should resolve or intentionally cross the selected cycle boundary.","metered_music","Cycle awareness helps accents and cadences land musically.",MusicRuleDomain::Tala,MusicRuleStrength::Strong,0.8);
+    add("TAL-002","Accent hierarchy","Keep primary, secondary and weak beats distinguishable.","metered_music","Accent hierarchy creates groove and prevents flat repetition.",MusicRuleDomain::Tala,MusicRuleStrength::Soft,0.5);
+    add("ORN-001","Ornament budget","Ornament density must suit style, tempo and instrument articulation.","ornamented_lead","Too many ornaments can obscure the core melody.",MusicRuleDomain::Ornament,MusicRuleStrength::Soft,0.45);
+    add("ORN-002","Ornament feasibility","Do not generate bends, slides or rapid turns beyond the selected instrument's capabilities.","instrument_aware","Articulation must be playable or mapped to an expressive patch.",MusicRuleDomain::Ornament,MusicRuleStrength::Strong,0.8);
+    add("HAR-001","Harmony supports melody","Chord tones and bass movement should support, not overwrite, the lead phrase.","arrangement","A melody-first arrangement preserves the tune's identity.",MusicRuleDomain::Harmony,MusicRuleStrength::Soft,0.55);
+    add("HAR-002","Drone compatibility","When a drone is selected, avoid bass/chord motion that unintentionally conflicts with its tonal centre.","drone_based","Sustained tonal reference changes the acceptable harmonic tension.",MusicRuleDomain::Harmony,MusicRuleStrength::Strong,0.7);
+    add("FOR-001","Section contrast","Intro, hook, verse, interlude and outro should have deliberate energy contrast.","song_form","Contrast supports listener attention and arrangement development.",MusicRuleDomain::Form,MusicRuleStrength::Soft,0.5);
+    add("STY-001","Style identity","Use style-specific roles, rhythmic feel and articulation as a coordinated profile.","style_profile","A style is a bundle of interacting traits, not one instrument or tempo.",MusicRuleDomain::Style,MusicRuleStrength::Strong,0.8);
+    add("STY-002","Tradition confidence","Mark uncertain regional conventions as configurable hypotheses until verified by a trusted performance corpus.","regional_style","Avoid presenting one local variant as a universal tradition rule.",MusicRuleDomain::Style,MusicRuleStrength::Hard,1.0);
+    add("ARR-001","Role separation","Lead, rhythmic foundation, bass and support layers must have non-conflicting roles.","multitrack","Arrangement clarity improves intelligibility and preset routing.",MusicRuleDomain::Arrangement,MusicRuleStrength::Strong,0.75);
+    add("ARR-002","Dynamic progression","Build or release density across sections rather than keeping every layer at full intensity.","song_form","Dynamic shape gives the arrangement a sense of journey.",MusicRuleDomain::Arrangement,MusicRuleStrength::Soft,0.5);
+    add("MIX-001","Headroom reserve","Keep sufficient peak headroom before final limiting or loudness processing.","mix","Prevent avoidable clipping during later processing.",MusicRuleDomain::Mix,MusicRuleStrength::Strong,0.75);
+    add("CRE-001","Controlled novelty","Allow motif mutation, rhythmic displacement and timbral swaps while preserving selected identity constraints.","creative_generation","Creativity should explore inside declared boundaries and expose its deviations.",MusicRuleDomain::Melody,MusicRuleStrength::Creative,0.35);
+}
+
+std::vector<MusicRule> Boss2MusicRuleEngine::rulesFor(MusicRuleDomain d) const {
+    std::vector<MusicRule> out;
+    for (const auto& r : ruleCatalog) if (r.domain == d && r.enabled) out.push_back(r);
+    return out;
+}
+
+MusicPresetProfile Boss2MusicRuleEngine::buildPreset(const MusicPresetRequest& request) const {
+    MusicPresetProfile p;
+    p.style = styleName(request.style); p.family = familyName(request.family);
+    p.rootPitchClass = ((request.rootPitchClass % 12) + 12) % 12;
+    p.numerator = juce::jlimit(1, 16, request.numerator);
+    p.denominator = (request.denominator == 1 || request.denominator == 2 || request.denominator == 4 || request.denominator == 8 || request.denominator == 16) ? request.denominator : 4;
+    p.scalePitchClasses = {0,2,4,5,7,9,11};
+    p.bpmMin = 80.0; p.bpmMax = 120.0; p.defaultBpm = juce::jlimit(p.bpmMin, p.bpmMax, request.targetBpm);
+    p.leadRoles.add("lead_melody"); p.rhythmRoles.add("primary_percussion");
+    p.supportRoles.add("bass"); p.supportRoles.add("harmonic_support");
+    p.generationPolicy = "Rule-guided generation; regional conventions remain editable and confidence-tagged.";
+
+    if (request.style == MusicStyleId::Sambalpuri) {
+        p.displayName = "Sambalpuri/Kosli";
+        p.description = "Regional folk starting profile; tune groove and instrumentation to the chosen local sub-style.";
+        p.bpmMin = 90.0; p.bpmMax = 125.0;
+        p.leadRoles = {"muhuri_or_vocal", "flute_response"};
+        p.rhythmRoles = {"dhol", "madal", "nishan_optional", "tasha_optional", "gini_jhanjh"};
+        p.supportRoles = {"folk_bass", "drone_or_harmonium", "call_response_vocals"};
+        p.ornamentTags = {"short_turns", "slides_if_patch_supports"};
+        p.grooveAmount = 0.78; p.ornamentDensity = 0.42; p.humanizeAmount = 0.28;
+        p.lowEndWeight = 0.68; p.acousticWeight = 0.78; p.reverbAmount = 0.22;
+    } else if (request.style == MusicStyleId::Odia) {
+        p.displayName = "Odia";
+        p.description = "Odia music profile with configurable devotional, classical and contemporary branches.";
+        p.bpmMin = 65.0; p.bpmMax = 118.0;
+        p.leadRoles = {"vocal", "mardala_or_melodic_lead"};
+        p.rhythmRoles = {"mardala", "regional_percussion"};
+        p.supportRoles = {"harmonium_or_drone", "flute_response", "bass_optional"};
+        p.ornamentTags = {"phrase_ornaments", "style_dependent_gamak"};
+        p.grooveAmount = 0.58; p.ornamentDensity = 0.48; p.acousticWeight = 0.82;
+    } else if (request.style == MusicStyleId::Hindustani) {
+        p.displayName = "Hindustani";
+        p.description = "Raga-aware profile; exact raga grammar must be supplied as a separate validated rule set.";
+        p.bpmMin = 30.0; p.bpmMax = 180.0;
+        p.leadRoles = {"vocal_or_instrumental_alap"};
+        p.rhythmRoles = {"tabla_or_selected_tala"};
+        p.supportRoles = {"tanpura_drone", "harmonium_support"};
+        p.ornamentTags = {"meend", "gamak", "murki", "taan"};
+        p.grooveAmount = 0.3; p.ornamentDensity = 0.72; p.acousticWeight = 0.9; p.reverbAmount = 0.3;
+    } else if (request.style == MusicStyleId::Ghazal) {
+        p.displayName = "Ghazal";
+        p.description = "Lyric-led intimate profile; prosody and vocal phrasing take priority.";
+        p.bpmMin = 55.0; p.bpmMax = 105.0;
+        p.leadRoles = {"expressive_vocal"};
+        p.rhythmRoles = {"tabla_or_light_percussion"};
+        p.supportRoles = {"harmonium", "strings_or_flute", "soft_bass"};
+        p.ornamentTags = {"subtle_meend", "phrase_grace"};
+        p.grooveAmount = 0.35; p.ornamentDensity = 0.38; p.humanizeAmount = 0.32; p.reverbAmount = 0.34;
+    } else if (request.style == MusicStyleId::Bhajan) {
+        p.displayName = "Bhajan";
+        p.description = "Sing-along devotional profile with clear refrain and response arrangement.";
+        p.bpmMin = 65.0; p.bpmMax = 125.0;
+        p.leadRoles = {"lead_vocal", "group_response"};
+        p.rhythmRoles = {"dholak_or_mardala", "manjira_or_gini"};
+        p.supportRoles = {"harmonium", "tanpura_or_drone", "bass_optional"};
+        p.ornamentTags = {"simple_turns", "call_response"};
+        p.grooveAmount = 0.52; p.ornamentDensity = 0.3;
+    } else if (request.style == MusicStyleId::HindiFilm) {
+        p.displayName = "Hindi Film";
+        p.description = "Section-driven cinematic song profile with flexible acoustic and electronic layers.";
+        p.bpmMin = 60.0; p.bpmMax = 150.0;
+        p.leadRoles = {"lead_vocal", "counter_melody"};
+        p.rhythmRoles = {"drum_kit", "hand_percussion"};
+        p.supportRoles = {"chords", "bass", "strings_or_pads"};
+        p.ornamentTags = {"hook_variation", "fills"};
+        p.grooveAmount = 0.62; p.ornamentDensity = 0.35; p.acousticWeight = 0.42; p.reverbAmount = 0.28;
+    } else {
+        p.displayName = "Custom";
+        p.description = "User-defined style profile; no regional convention is assumed.";
+        p.bpmMin = 40.0; p.bpmMax = 200.0;
+    }
+
+    if (request.family == PresetFamily::FolkDance) {
+        p.grooveAmount = juce::jmax(p.grooveAmount, 0.72);
+        p.rhythmRoles.addIfNotAlreadyThere("dance_accent_layer");
+    } else if (request.family == PresetFamily::Devotional) {
+        p.reverbAmount = juce::jmax(p.reverbAmount, 0.28);
+        p.supportRoles.addIfNotAlreadyThere("group_response");
+    } else if (request.family == PresetFamily::Cinematic) {
+        p.acousticWeight = juce::jmin(p.acousticWeight, 0.55);
+        p.supportRoles.addIfNotAlreadyThere("strings_or_pads");
+    } else if (request.family == PresetFamily::Ghazal) {
+        p.ornamentDensity = juce::jmin(p.ornamentDensity, 0.45);
+    }
+    p.defaultBpm = juce::jlimit(p.bpmMin, p.bpmMax, request.targetBpm);
+    p.id = "B2-" + p.style + "-" + p.family + "-" + juce::String(p.numerator) + "x" + juce::String(p.denominator);
+    return p;
+}
+
+MusicEvaluation Boss2MusicRuleEngine::evaluateMelody(const std::vector<MusicNoteEvent>& notes,
+                                                       const MusicPresetProfile& preset) const {
+    MusicEvaluation result;
+    if (notes.empty()) {
+        result.findings.add({ "MEL-EMPTY", "Melody contains no note events.", "Generate or import a non-empty melody.", MusicRuleStrength::Hard, 100.0 });
+        result.compliance = 0.0; result.hardViolation = true; return result;
+    }
+    double penalty = 0.0;
+    for (const auto& n : notes) {
+        const int pc = ((n.midiNote % 12) + 12) % 12;
+        if (n.midiNote < 0 || n.midiNote > 127 || n.durationBeats <= 0.0 || n.beat < 0.0) {
+            result.findings.add({ "PIT-001", "Invalid MIDI note, beat position or duration.", "Keep MIDI note in 0..127, beat >= 0 and duration > 0.", MusicRuleStrength::Hard, 100.0 });
+            result.hardViolation = true; penalty += 100.0; break;
+        }
+        bool inScale = false;
+        for (auto scalePc : preset.scalePitchClasses) {
+            const int expected = ((preset.rootPitchClass + scalePc) % 12 + 12) % 12;
+            if (pc == expected) { inScale = true; break; }
+        }
+        if (!inScale) {
+            result.findings.add({ "PIT-002", "A note falls outside the configured preset scale.", "Confirm the note is intentional; mark it as a passing/expressive note or revise it.", MusicRuleStrength::Strong, 8.0 });
+            penalty += 8.0;
+        }
+    }
+    if (preset.defaultBpm < preset.bpmMin || preset.defaultBpm > preset.bpmMax) {
+        result.findings.add({ "RHY-001", "Preset tempo is outside its declared BPM range.", "Choose a tempo inside the preset range or edit the range.", MusicRuleStrength::Strong, 10.0 });
+        penalty += 10.0;
+    }
+    result.compliance = juce::jlimit(0.0, 100.0, 100.0 - penalty);
+    result.creativityRoom = juce::jlimit(0.0, 1.0, 1.0 - (result.compliance / 200.0));
+    return result;
+}
+
+juce::var Boss2MusicRuleEngine::exportRuleCatalog() const {
+    auto* root = new juce::DynamicObject(); juce::Array<juce::var> rows;
+    for (const auto& r : ruleCatalog) rows.add(ruleToVar(r));
+    root->setProperty("schemaVersion", 1); root->setProperty("engine", "BOSS-2 Music Logic & Creative Rule Engine");
+    root->setProperty("classification", "domain/strength/style-scope/weight");
+    root->setProperty("rules", rows); return juce::var(root);
+}
+juce::var Boss2MusicRuleEngine::exportPreset(const MusicPresetProfile& p) const {
+    auto value = p.toVar(); if (auto* o = value.getDynamicObject()) {
+        o->setProperty("schemaVersion", 1); o->setProperty("presetSource", "BOSS-2 Music Rule Engine");
+    }
+    return value;
+}
+juce::String Boss2MusicRuleEngine::buildRuleReport(const MusicEvaluation& e) const {
+    juce::String out = "BOSS-2 MUSIC RULE REPORT\nCompliance: " + juce::String(e.compliance, 1)
+        + "%\nHard violation: " + juce::String(e.hardViolation ? "YES" : "NO")
+        + "\nFindings: " + juce::String(e.findings.size());
+    for (const auto& f : e.findings)
+        out += "\n[" + f.ruleId + "] " + f.message + " -> " + f.recommendation;
+    return out;
+}
+} // namespace mbp::office
