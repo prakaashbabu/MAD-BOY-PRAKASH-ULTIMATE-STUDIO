@@ -25,6 +25,8 @@ MadBoyPrakashAudioProcessor::MadBoyPrakashAudioProcessor()
     assistantRoot.createDirectory();
     const auto journal = officeRoot.getChildFile("office-events.jsonl");
     officeRuntime = std::make_unique<mbp::office::OfficeRuntime>(assistantRoot, journal);
+    if (!officeRuntime->startupRestoreSucceeded())
+        mbp::Logger::warning("Office snapshot recovery failed; check the Office snapshot file");
     fiOffice = std::make_unique<mbp::fi::FITrackOffice>(officeRuntime->boss2());
     // OfficeRuntime restores its snapshot during construction; do not restore twice,
     // because startup recovery re-dispatches unfinished tasks to the Office workers.
