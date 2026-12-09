@@ -60,6 +60,17 @@ project-file edit is needed to include this test.
 
 **Live integration is now present in source:** `FIRealtimeEngine` collects snapshot, StepMidiGenerator, and percussion-pad Note-On/Note-Off events into one fixed-capacity queue. It sorts by sample offset, then processes Note-Off before Note-On at equal offsets, before consulting the ownership ledger. This avoids applying ownership updates in producer iteration order when event timestamps overlap.
 
+## Lifecycle regression coverage
+
+The FI realtime test suite now also exercises StepMidiGenerator-owned composition voices through the shared ledger:
+
+- Muting an active composition track emits its Note-Off at sample offset 0.
+- Losing solo eligibility releases the previously active track voice.
+- Host transport stop releases an active composition voice.
+- A host PPQ seek releases the old voice before the newly positioned pattern continues.
+
+These are regression tests added to source; they are not represented as passing until the Windows build and test job completes successfully.
+
 ## Integration details
 
 - Snapshot tracks use owner IDs 0–19; StepMidiGenerator tracks use 20–39; pads use 40–79.
