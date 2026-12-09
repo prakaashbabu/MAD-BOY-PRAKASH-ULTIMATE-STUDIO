@@ -5,6 +5,7 @@
 #include "FIMidiVoiceOwnership.h"
 #include <cstdint>
 #include <cstddef>
+#include <memory>
 #include <array>
 #include <atomic>
 namespace mbp::fi
@@ -53,10 +54,10 @@ private:
     std::array<int, sectionCount> sectionBars { 4, 8, 4, 8, 8, 4, 8, 4 };
     int activeSection = 0;
     FINoteSnapshot* noteSnapshot = nullptr;
-    FIMidiVoiceOwnership voiceOwnership;
+    std::unique_ptr<FIMidiVoiceOwnership> voiceOwnership;
     struct VoiceEvent { std::size_t owner = 0; int channel = 1; int pitch = 0; int velocity = 0; int sampleOffset = 0; std::uint32_t order = 0; bool noteOn = false; };
     static constexpr std::size_t maximumVoiceEvents = 32768;
-    std::array<VoiceEvent, maximumVoiceEvents> voiceEvents {};
+    std::unique_ptr<VoiceEvent[]> voiceEvents;
     std::size_t voiceEventCount = 0;
     std::uint32_t nextVoiceEventOrder = 0;
     bool voiceEventOverflow = false;
