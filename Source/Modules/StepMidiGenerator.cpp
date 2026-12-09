@@ -16,6 +16,7 @@ void StepMidiGenerator::setParameters(const Parameters& p) noexcept
     const auto division = p.stepDivision <= 1 ? 1 : (p.stepDivision <= 2 ? 2 : 4);
     stepDivision.store(division, std::memory_order_relaxed);
     enabled.store(p.enabled, std::memory_order_relaxed);
+    fixedPitch.store(p.fixedPitch, std::memory_order_relaxed);
 }
 
 StepMidiGenerator::Parameters StepMidiGenerator::getParameters() const noexcept
@@ -30,6 +31,7 @@ StepMidiGenerator::Parameters StepMidiGenerator::getParameters() const noexcept
     p.midiChannel = midiChannel.load(std::memory_order_relaxed);
     p.stepDivision = stepDivision.load(std::memory_order_relaxed);
     p.enabled = enabled.load(std::memory_order_relaxed);
+    p.fixedPitch = fixedPitch.load(std::memory_order_relaxed);
     return p;
 }
 
@@ -163,6 +165,7 @@ void StepMidiGenerator::generateMidi(juce::MidiBuffer& destination, int numSampl
     const auto outputChannel = midiChannel.load(std::memory_order_relaxed);
     const auto noteGate = static_cast<double>(gate.load(std::memory_order_relaxed));
     const auto isEnabled = enabled.load(std::memory_order_relaxed);
+    const auto useFixedPitch = fixedPitch.load(std::memory_order_relaxed);
 
     // Disabling the generator must release any note it previously started.
     // Emit the note-off at the first sample of this block to avoid stuck notes.
@@ -196,7 +199,7 @@ void StepMidiGenerator::generateMidi(juce::MidiBuffer& destination, int numSampl
             currentStep = (currentStep + 1) & 15;
             if (isEnabled && (mask & (1u << static_cast<unsigned int>(step))) != 0u)
             {
-                activeNote = getPitchForStep(step, root, scaleType);
+                activeNote = useFixedPitch ? root : getPitchForStep(step, root, scaleType);
                 activeNoteChannel = outputChannel;
                 destination.addEvent(juce::MidiMessage::noteOn(
                     outputChannel, activeNote, static_cast<juce::uint8>(noteVelocity)), cursor);
