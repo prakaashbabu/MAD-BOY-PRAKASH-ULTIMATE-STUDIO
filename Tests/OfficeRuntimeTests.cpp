@@ -57,9 +57,9 @@ public:
         const auto* research = runtime.boss2().findTask(researchTask);
         const auto* assistant = runtime.boss2().findTask(assistantTask);
         if (composer != nullptr)
-            expect(composer->latestReport.contains("BOSS-1 COMPOSITION INTAKE"));
+            expect(composer->latestReport.contains("BOSS-1 COMPOSITION RESULT"));
         if (research != nullptr)
-            expect(research->latestReport.contains("BOSS-3 RESEARCH PLAN"));
+            expect(research->latestReport.contains("BOSS-3 RESEARCH INTAKE"));
         if (assistant != nullptr)
             expect(assistant->latestReport.contains("welcome.txt"));
 

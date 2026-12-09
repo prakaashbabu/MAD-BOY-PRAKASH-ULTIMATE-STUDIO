@@ -112,7 +112,10 @@ public:
         expectEquals(referenceFi->totalUsedSlots(), 1);
         expect(!referenceFi->setExternalMidiReference(root.getChildFile("missing.mid")));
         expect(referenceFi->referenceMode() == FITrackOffice::ReferenceMode::VocalMainMelody);
-        expect(!fi->setExternalMidiReference(fakeMidi)); // 20 composition tracks already occupy all slots.
+        FITrackOffice fullReferenceFi(runtime.boss2());
+        for (int i = 0; i < FITrackOffice::maximumTracks; ++i)
+            expectEquals(fullReferenceFi.createTrack("Full slot " + juce::String(i + 1)), i);
+        expect(!fullReferenceFi.setExternalMidiReference(fakeMidi)); // All twenty slots are occupied.
 
         beginTest("Piano Roll note edits are saved, published and lock protected");
         expect(fi->setTrackNotes(0, {{60, 100, 0.0, 0.5}, {64, 92, 0.5, 0.5}}));
@@ -160,6 +163,11 @@ public:
         expect(fi->setTrackLock(1, false));
 
         beginTest("Approved result application preserves versions and supports undo");
+        // BOSS-2 can only review a delivered report, not a task that is still dispatched.
+        expect(runtime.transport().send(office::MemberId::Boss1Composer,
+            office::MemberId::Boss2IntelligentCore, office::MessageKind::Report,
+            "Initial FI proposal", "Initial proposal needs revision.", task));
+        expectEquals(runtime.boss2().collectReports(), 1);
         expect(runtime.boss2().reviewTask(task, false, "Await actual composition plan first."));
         const auto* taskAfterReview = runtime.boss2().findTask(task);
         expect(taskAfterReview != nullptr);

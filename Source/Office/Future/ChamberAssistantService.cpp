@@ -88,7 +88,7 @@ juce::String ChamberAssistantService::writeTextFile(const juce::String& relative
 {
     juce::File file;
     if(!resolveSafePath(relative,file)||!isSupportedTextExtension(file.getFileExtension())||contents.length()>1024*1024||file.exists())
-        return "Rejected: unsafe path, unsupported extension, oversized content or existing destination.";
+        return "Rejected: unsafe path, unsupported extension, oversized content or existing destination; existing files are never overwritten.";
     if(!file.getParentDirectory().createDirectory()) return "Failed to create destination folder.";
     return file.replaceWithText(contents)?"File created: "+relative:"Failed to write file: "+relative;
 }

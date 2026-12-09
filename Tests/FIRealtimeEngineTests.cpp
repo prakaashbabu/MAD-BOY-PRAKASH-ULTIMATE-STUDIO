@@ -287,8 +287,13 @@ public:
         for (int channel = 1; channel <= 16; ++channel)
             routedTotal += routedNoteOns[static_cast<std::size_t>(channel)];
         expectEquals(routedTotal, 3);
+        // The one-beat notes extend beyond the first half-beat block. Advance the host
+        // to beat 1.0 so both track owners release and only one shared Note-Off is emitted.
+        routingEngine.setHostTransport(true, true, 120.0, 1.0, true);
+        juce::MidiBuffer routedRelease;
+        routingEngine.generateMidi(routedRelease, 6000);
         int sharedChannelNoteOffs = 0;
-        juce::MidiBuffer::Iterator sharedOffIt(routedEvents);
+        juce::MidiBuffer::Iterator sharedOffIt(routedRelease);
         while (sharedOffIt.getNextEvent(message, position))
             if (message.isNoteOff() && message.getChannel() == 10 && message.getNoteNumber() == 64)
                 ++sharedChannelNoteOffs;
@@ -414,7 +419,10 @@ public:
         juce::MidiBuffer::Iterator overflowIt(overflowEvents);
         while (overflowIt.getNextEvent(message, position))
             if (message.isNoteOn()) ++overflowNoteOns;
-        expectEquals(overflowNoteOns, 8192);
+        // Five tracks each publish 2048 note records, but pitches repeat 16 times
+        // per channel. Voice ownership emits one Note-On per unique channel/pitch;
+        // the 8192-entry pending-off ceiling admits the first four tracks.
+        expectEquals(overflowNoteOns, 512);
 
         beginTest("FI snapshot playback recovers an overlapping note after a host seek");
         FIRealtimeEngine seekEngine;
