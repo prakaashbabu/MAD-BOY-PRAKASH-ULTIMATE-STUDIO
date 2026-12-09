@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../Interfaces/IMidiGenerator.h"
+#include "../FI/FIMidiVoiceOwnership.h"
 #include <atomic>
 #include <cstdint>
 
@@ -39,6 +40,12 @@ public:
     {
         runtimeSuppressed.store(shouldSuppress, std::memory_order_relaxed);
     }
+    // FI assigns a stable owner slot so shared channel/pitch voices are reference-counted.
+    void setVoiceOwnership(fi::FIMidiVoiceOwnership* ownership, std::size_t owner) noexcept
+    {
+        voiceOwnership = ownership;
+        voiceOwner = owner;
+    }
     void prepare(double sampleRate) noexcept;
     void reset() noexcept;
     void setHostTransport(bool available, bool playing, double bpm, double ppqPosition, bool ppqAvailable) noexcept;
@@ -75,6 +82,10 @@ private:
     int activeNote = -1;
     int activeNoteChannel = 1;
 
+    fi::FIMidiVoiceOwnership* voiceOwnership = nullptr;
+    std::size_t voiceOwner = fi::FIMidiVoiceOwnership::ownerCount;
+    void emitNoteOn(juce::MidiBuffer& destination, int channel, int pitch, int noteVelocity, int sampleOffset);
+    void emitNoteOff(juce::MidiBuffer& destination, int channel, int pitch, int sampleOffset);
     int getPitchForStep(int step, int root, int scaleType) const noexcept;
 };
 }
