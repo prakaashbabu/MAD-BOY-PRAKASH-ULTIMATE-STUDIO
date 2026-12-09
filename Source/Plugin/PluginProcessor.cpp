@@ -158,6 +158,11 @@ void MadBoyPrakashAudioProcessor::setStateInformation(const void* data, int size
         arrangement.loadFromConfig(config);
         const bool hasFIState = config.getString("fi.office.state").isNotEmpty();
         if (fiOffice != nullptr) fiOffice->loadFromConfig(config);
+        // Restore the user's Chamber Assistant folder only after the host state
+        // has populated ConfigService. Keep the first-launch default if the saved
+        // folder is missing or inaccessible; never silently invent a new path.
+        if (officeRuntime != nullptr)
+            officeRuntime->coordinator().assistant().loadRootFromSettings(config);
         fiRealtime.loadFromConfig(config);
         if (!hasFIState && fiOffice != nullptr)
         {
