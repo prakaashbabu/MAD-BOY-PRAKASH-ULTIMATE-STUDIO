@@ -28,6 +28,7 @@ MadBoyPrakashAudioProcessor::MadBoyPrakashAudioProcessor()
     if (!officeRuntime->startupRestoreSucceeded())
         mbp::Logger::warning("Office snapshot recovery failed; check the Office snapshot file");
     fiOffice = std::make_unique<mbp::fi::FITrackOffice>(officeRuntime->boss2());
+    fiRealtime.setNoteSnapshot(&fiOffice->noteSnapshot());
     // OfficeRuntime restores its snapshot during construction; do not restore twice,
     // because startup recovery re-dispatches unfinished tasks to the Office workers.
     mbp::Logger::info("Plugin processor constructed; Office runtime "
