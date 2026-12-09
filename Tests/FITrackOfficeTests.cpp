@@ -70,12 +70,13 @@ public:
         {
             auto* item = new juce::DynamicObject();
             item->setProperty("id", i);
-            item->setProperty("name", i == 0 ? "Legacy Percussion" : "Legacy Instrument " + juce::String(i));
+            item->setProperty("name", i == 0 ? juce::String("Legacy Percussion") : juce::String("Legacy Instrument ") + juce::String(i));
             item->setProperty("instrument", "Legacy label");
             item->setProperty("channel", (i % 16) + 1);
             item->setProperty("active", i > 0 && i <= 8);
             item->setProperty("percussion", i == 0);
-            item->setProperty("notes", juce::Array<juce::var>());
+            juce::Array<juce::var> emptyNotes;
+            item->setProperty("notes", juce::var(emptyNotes));
             legacyTracks.add(juce::var(item));
         }
         juce::Array<juce::var> legacyPads;
@@ -121,6 +122,7 @@ public:
         const auto allMidi = root.getChildFile("all-tracks.mid");
         expect(fi->exportAllTracksMidiFile(allMidi));
         expect(allMidi.existsAsFile() && allMidi.getSize() > exportedMidi.getSize());
+        expect(fi->setTrackNotes(1, {}));
         expectEquals(static_cast<int>(fi->getTrack(0).notes.size()), 2);
         expect(fi->setTrackLock(0, true));
         expect(!fi->setTrackNotes(0, {{67, 100, 1.0, 0.5}}));
