@@ -160,7 +160,7 @@ void FIWorkspaceComponent::refresh()
     scaleChoice.setSelectedId(selectedParameters.scale + 1, juce::dontSendNotification);
     generatorEnabled.setToggleState(selectedParameters.enabled, juce::dontSendNotification);
     for (int i = 0; i < 16; ++i)
-        stepButtons[(size_t)i].setToggleState((selectedParameters.stepMask & (1u << i)) != 0, juce::dontSendNotification);\n    selectedParameters = realtime.getParameters(selectedTrack);\n    realtime.setTrack(selectedTrack,selectedParameters,selected.active,selected.muted,selected.solo,selected.volume,selected.pan);\n    tempo.setValue(selectedParameters.tempoBpm,juce::dontSendNotification);volume.setValue(selected.volume,juce::dontSendNotification);pan.setValue(selected.pan,juce::dontSendNotification);\n    scaleChoice.setSelectedId(selectedParameters.scale+1,juce::dontSendNotification);generatorEnabled.setToggleState(selectedParameters.enabled,juce::dontSendNotification);\n    for(int i=0;i<16;++i)stepButtons[(size_t)i].setToggleState((selectedParameters.stepMask&(1u<<i))!=0,juce::dontSendNotification);
+        stepButtons[(size_t)i].setToggleState((selectedParameters.stepMask & (1u << i)) != 0, juce::dontSendNotification);
     trackChoice.clear(juce::dontSendNotification);
     for (int i = 0; i < FITrackOffice::maximumTracks; ++i)
     {
