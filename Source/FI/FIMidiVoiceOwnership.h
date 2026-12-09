@@ -17,6 +17,31 @@ public:
     static constexpr std::size_t channelCount = 16;
     static constexpr std::size_t noteCount = 128;
     static constexpr std::size_t keyCount = channelCount * noteCount;
+    static constexpr std::size_t snapshotOwnerBase = 0;
+    static constexpr std::size_t stepOwnerBase = 20;
+    static constexpr std::size_t padOwnerBase = 40;
+    static constexpr std::size_t trackOwnerCount = 20;
+    static constexpr std::size_t padOwnerCount = 40;
+
+    static constexpr std::size_t snapshotTrackOwner(std::size_t track) noexcept
+    {
+        return track < trackOwnerCount ? snapshotOwnerBase + track : ownerCount;
+    }
+
+    static constexpr std::size_t stepTrackOwner(std::size_t track) noexcept
+    {
+        return track < trackOwnerCount ? stepOwnerBase + track : ownerCount;
+    }
+
+    static constexpr std::size_t percussionPadOwner(std::size_t pad) noexcept
+    {
+        return pad < padOwnerCount ? padOwnerBase + pad : ownerCount;
+    }
+
+    static constexpr bool isValidOwner(std::size_t owner) noexcept
+    {
+        return owner < ownerCount;
+    }
 
     struct Note
     {
