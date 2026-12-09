@@ -16,7 +16,13 @@ public:
 private:
     void timerCallback() override;
     void refresh();
-    FITrackOffice& fi;\n    FIRealtimeEngine& realtime;\n    std::array<juce::TextButton, 16> stepButtons;\n    juce::Slider tempo, volume, pan;\n    juce::ComboBox scaleChoice;\n    juce::TextButton generatorEnabled { "MIDI OUTPUT" };\n    StepMidiGenerator::Parameters selectedParameters;
+    FITrackOffice& fi;
+    FIRealtimeEngine& realtime;
+    std::array<juce::TextButton, 16> stepButtons;
+    juce::Slider tempo, volume, pan;
+    juce::ComboBox scaleChoice;
+    juce::TextButton generatorEnabled { "MIDI OUTPUT" };
+    StepMidiGenerator::Parameters selectedParameters;
     juce::ComboBox trackChoice, referenceChoice;
     std::unique_ptr<juce::FileChooser> midiChooser;
     juce::TextButton addTrack { "ADD TRACK" }, duplicate { "DUPLICATE" },
