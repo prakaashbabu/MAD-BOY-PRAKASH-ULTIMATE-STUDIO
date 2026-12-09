@@ -72,7 +72,9 @@ private:
     double expectedNextBeat = 0.0, internalBeatPosition = 0.0;
     struct PendingNoteOff { double beat = 0.0; int note = 0; int channel = 1; int track = -1; };
     static constexpr std::size_t maximumPendingNoteOffs = 8192;
-    std::array<PendingNoteOff, maximumPendingNoteOffs> pendingNoteOffs {};
+    // Keep the large fixed-capacity queue off the stack: test hosts and plug-in
+    // wrappers may create several engines on a small Windows thread stack.
+    std::unique_ptr<PendingNoteOff[]> pendingNoteOffs;
     std::size_t pendingNoteOffCount = 0;
     std::array<bool, maximumTracks> snapshotTrackHasNotes {};
     bool snapshotReadSucceeded = false;

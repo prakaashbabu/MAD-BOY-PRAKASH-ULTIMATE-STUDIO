@@ -14,6 +14,7 @@ FIRealtimeEngine::FIRealtimeEngine() noexcept
     : voiceOwnership(new (std::nothrow) FIMidiVoiceOwnership()),
       voiceEvents(new (std::nothrow) VoiceEvent[maximumVoiceEvents])
 {
+    pendingNoteOffs.reset(new (std::nothrow) PendingNoteOff[maximumPendingNoteOffs]);
     static constexpr std::array<std::uint16_t,8> legacyMasks {0x1111,0x2222,0x4444,0x0f0f,0x5555,0x3333,0x8888,0x00ff};
     for(int i=0;i<maximumTracks;++i){auto p=tracks[(size_t)i].generator.getParameters();p.midiChannel=(i%16)+1;p.enabled=true;p.rootNote=i==0?36:60;p.stepMask=i<8?legacyMasks[(size_t)i]:0x1111;tracks[(size_t)i].generator.setParameters(p);}
     for (int section=0; section<sectionCount; ++section)
@@ -123,7 +124,7 @@ void FIRealtimeEngine::generateSnapshotMidi(juce::MidiBuffer& out, int samples)
 {
     snapshotReadSucceeded = false;
     snapshotTrackHasNotes.fill(false);
-    if (noteSnapshot == nullptr || samples <= 0) return;
+    if (noteSnapshot == nullptr || pendingNoteOffs == nullptr || samples <= 0) return;
     int token = -1;
     const auto* snapshot = noteSnapshot->acquireRead(token);
     if (snapshot == nullptr) return;
