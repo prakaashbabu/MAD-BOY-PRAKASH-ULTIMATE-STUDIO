@@ -406,6 +406,7 @@ bool FITrackOffice::setPercussionPad(int index, const Pad& value) noexcept
         return false;
     auto& pad = pads[static_cast<size_t>(index)];
     if (pad.locked) return false;
+    pushPercussionHistory();
     pad.enabled = value.enabled;
     pad.velocity = juce::jlimit(1, 127, value.velocity);
     pad.stepMask = value.stepMask;
