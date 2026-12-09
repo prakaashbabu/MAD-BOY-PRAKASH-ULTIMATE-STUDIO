@@ -5,7 +5,7 @@ namespace mbp::fi
 FIRealtimeEngine::FIRealtimeEngine() noexcept
 {
     static constexpr std::array<std::uint16_t,8> legacyMasks {0x1111,0x2222,0x4444,0x0f0f,0x5555,0x3333,0x8888,0x00ff};
-    for(int i=0;i<maximumTracks;++i){auto p=tracks[(size_t)i].generator.getParameters();p.midiChannel=i+1;p.enabled=true;p.rootNote=i==0?36:60;p.stepMask=i<8?legacyMasks[(size_t)i]:0x1111;tracks[(size_t)i].generator.setParameters(p);}
+    for(int i=0;i<maximumTracks;++i){auto p=tracks[(size_t)i].generator.getParameters();p.midiChannel=(i%16)+1;p.enabled=true;p.rootNote=i==0?36:60;p.stepMask=i<8?legacyMasks[(size_t)i]:0x1111;tracks[(size_t)i].generator.setParameters(p);}
 }
 void FIRealtimeEngine::prepare(double rate) noexcept { for(auto& t:tracks)t.generator.prepare(rate); }
 void FIRealtimeEngine::setHostTransport(bool a,bool p,double b,double q,bool qa) noexcept { for(auto& t:tracks)t.generator.setHostTransport(a,p,b,q,qa); }
