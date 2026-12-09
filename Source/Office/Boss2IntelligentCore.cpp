@@ -251,7 +251,7 @@ void Boss2IntelligentCore::setDecisionObserver(std::function<void(const OfficeDe
 }
 bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
 {
-    if (!snapshot.isObject() || snapshot.getProperty("schemaVersion", 0) != 1) return false;
+    if (!snapshot.isObject() || static_cast<int>(snapshot.getProperty("schemaVersion", 0)) != 1) return false;
     const auto taskArray = snapshot.getProperty("tasks", {});
     const auto decisionArray = snapshot.getProperty("decisions", {});
     if (!taskArray.isArray() || !decisionArray.isArray()) return false;
