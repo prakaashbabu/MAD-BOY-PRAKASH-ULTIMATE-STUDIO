@@ -22,7 +22,7 @@ OfficeRuntime::OfficeRuntime(juce::File assistantRoot, juce::File persistenceFil
  // Restore the last committed office state before the runtime accepts new work.
  // A missing snapshot is a clean first launch; a corrupt snapshot is reported
  // by restoreOfficeSnapshot() and does not prevent the host plug-in from loading.
- restoreOfficeSnapshot();
+ startupRestoreOk = restoreOfficeSnapshot();
 }
 int OfficeRuntime::tick() {
  const auto completed = workers.tick();
