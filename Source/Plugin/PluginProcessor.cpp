@@ -17,7 +17,44 @@ MadBoyPrakashAudioProcessor::MadBoyPrakashAudioProcessor()
     generatorParameters.enabled = false;
     generatorParameters.midiChannel = 16;
     midiGenerator.setParameters(generatorParameters);
-    mbp::Logger::info("Plugin processor constructed");
+    const auto appData = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory);
+    const auto officeRoot = appData.getChildFile("MAD BOY PRAKASH")
+                                    .getChildFile("Ultimate Studio")
+                                    .getChildFile("Office");
+    const auto assistantRoot = officeRoot.getChildFile("Assistant");
+    assistantRoot.createDirectory();
+    const auto journal = officeRoot.getChildFile("office-events.jsonl");
+    officeRuntime = std::make_unique<mbp::office::OfficeRuntime>(assistantRoot, journal);
+    if (!officeRuntime->restoreOfficeSnapshot())
+        mbp::Logger::warning("Office snapshot could not be restored; starting with an empty session");
+    mbp::Logger::info("Plugin processor constructed; Office runtime "
+                      + juce::String(officeRuntime->isPersistenceReady() ? "ready" : "not ready"));
+}
+
+MadBoyPrakashAudioProcessor::~MadBoyPrakashAudioProcessor()
+{
+    saveOfficeRuntime();
+}
+
+int MadBoyPrakashAudioProcessor::tickOfficeRuntime()
+{
+    return officeRuntime != nullptr ? officeRuntime->tick() : 0;
+}
+
+bool MadBoyPrakashAudioProcessor::saveOfficeRuntime()
+{
+    return officeRuntime != nullptr && officeRuntime->saveOfficeSnapshot();
+}
+
+int MadBoyPrakashAudioProcessor::getOfficeTaskCount() const noexcept
+{
+    return officeRuntime != nullptr
+        ? static_cast<int>(officeRuntime->boss2().taskCount()) : 0;
+}
+
+bool MadBoyPrakashAudioProcessor::isOfficeRuntimeReady() const noexcept
+{
+    return officeRuntime != nullptr && officeRuntime->isPersistenceReady();
 }
 
 void MadBoyPrakashAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
