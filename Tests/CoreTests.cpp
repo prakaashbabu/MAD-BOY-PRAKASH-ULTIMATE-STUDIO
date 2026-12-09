@@ -136,8 +136,14 @@ public:
         bass.generator.stepMask=1; pluck.generator.stepMask=4;
         arrangement.setTrack(0,bass); arrangement.setTrack(1,pluck);
         arrangement.setLock(0,true);
-        expect(!arrangement.regenerateTrack(0,1234u), "locked track must reject regeneration");
-        expect(arrangement.regenerateTrack(1,1234u), "unlocked track must accept regeneration");
+        const auto lockedResult = arrangement.regenerateTrack(0,1234u);
+        const auto unlockedResult = arrangement.regenerateTrack(1,1234u);
+        std::cout << "[DIAG TrackLock] lockedResult=" << lockedResult
+                  << " unlockedResult=" << unlockedResult
+                  << " lockedMask=" << arrangement.getTrack(0).generator.stepMask
+                  << " regeneratedMask=" << arrangement.getTrack(1).generator.stepMask << std::endl;
+        expect(!lockedResult, "locked track must reject regeneration");
+        expect(unlockedResult, "unlocked track must accept regeneration");
         expect(static_cast<int>(arrangement.getTrack(0).generator.stepMask) == 1, "locked track pattern must remain unchanged");
         expect(static_cast<int>(arrangement.getTrack(1).generator.stepMask) != 4, "unlocked track pattern must change");
         beginTest("Track instrument labels, controls and patterns survive state save/restore");
@@ -240,12 +246,14 @@ public:
         a.generator.stepMask=1;b.generator.stepMask=1;mix.setTrack(0,a);mix.setTrack(1,b);
         mix.prepare(48000.0);mix.setSolo(1,true);juce::MidiBuffer events;mix.generateMidi(events,128);
         juce::MidiBuffer::Iterator ev(events);int count=0;
-        while(ev.getNextEvent(message,samplePosition)){if(message.isNoteOn()||message.isNoteOff()){expect(message.getChannel() == 2, "solo routing emitted a note event on a non-solo MIDI channel");++count;}}
+        while(ev.getNextEvent(message,samplePosition)){if(message.isNoteOn()||message.isNoteOff()){std::cout << "[DIAG Solo] type=" << (message.isNoteOn() ? "on" : "off") << " channel=" << message.getChannel() << " sample=" << samplePosition << std::endl;expect(message.getChannel() == 2, "solo routing emitted a note event on a non-solo MIDI channel");++count;}}
+        std::cout << "[DIAG Solo] noteEventCount=" << count << std::endl;
         expect(count == 1, "solo routing must emit exactly one note event");
         beginTest("Per-track volume and pan emit MIDI CC 7 and CC 10");
         mbp::MultiTrackArrangement controls; controls.setVolumePan(2,0.5f,-1.0f); juce::MidiBuffer controlEvents; controls.generateMidi(controlEvents,64);
         bool sawVolume=false,sawPan=false; juce::MidiBuffer::Iterator controlIt(controlEvents);
-        while(controlIt.getNextEvent(message,samplePosition)){if(message.isController()&&message.getChannel()==3&&message.getControllerNumber()==7){sawVolume=true;expect(message.getControllerValue() == 64, "track 3 volume CC7 must be 64 for 0.5 gain");}if(message.isController()&&message.getChannel()==3&&message.getControllerNumber()==10){sawPan=true;expect(message.getControllerValue() == 0, "track 3 hard-left pan CC10 must be 0");}}
+        while(controlIt.getNextEvent(message,samplePosition)){if(message.isController()&&message.getChannel()==3&&message.getControllerNumber()==7){sawVolume=true;std::cout << "[DIAG CC] channel=3 CC7 value=" << message.getControllerValue() << std::endl;expect(message.getControllerValue() == 64, "track 3 volume CC7 must be 64 for 0.5 gain");}if(message.isController()&&message.getChannel()==3&&message.getControllerNumber()==10){sawPan=true;std::cout << "[DIAG CC] channel=3 CC10 value=" << message.getControllerValue() << std::endl;expect(message.getControllerValue() == 0, "track 3 hard-left pan CC10 must be 0");}}
+        std::cout << "[DIAG CC] sawVolume=" << sawVolume << " sawPan=" << sawPan << std::endl;
         expect(sawVolume, "track 3 must emit volume CC7");
         expect(sawPan, "track 3 must emit pan CC10");
         beginTest("Host transport stop releases notes and host tempo controls step timing");
