@@ -1,0 +1,97 @@
+#include <JuceHeader.h>
+#include "../Source/Office/Future/OfficeRuntime.h"
+
+class OfficeRuntimeTests final : public juce::UnitTest
+{
+public:
+    OfficeRuntimeTests() : UnitTest("Office Runtime - Four Member Integration", "Office") {}
+
+    void runTest() override
+    {
+        using namespace mbp::office;
+
+        beginTest("All three worker seats accept and report work through BOSS-2");
+        const auto root = juce::File::getSpecialLocation(
+            juce::File::tempDirectory).getChildFile("MBP_OfficeRuntimeTests");
+        root.createDirectory();
+        const auto assistantRoot = root.getChildFile("assistant");
+        assistantRoot.createDirectory();
+        assistantRoot.getChildFile("welcome.txt").replaceWithText("Office assistant test file.");
+
+        const auto journal = root.getChildFile("office-events.jsonl");
+        const auto snapshot = root.getSiblingFile("office-events.snapshot.json");
+        journal.deleteFile();
+        snapshot.deleteFile();
+
+        OfficeRuntime runtime(assistantRoot, journal);
+        expect(runtime.isPersistenceReady());
+
+        const auto composerTask = runtime.boss2().delegateTask(
+            MemberId::Boss1Composer, "Prepare composition brief",
+            "Create an Odia folk arrangement brief at 108 BPM.");
+        const auto researchTask = runtime.boss2().delegateTask(
+            MemberId::Boss3Research, "Research rhythm",
+            "Identify evidence needed to validate a Sambalpuri rhythm.");
+        const auto assistantTask = runtime.boss2().delegateTask(
+            MemberId::ChamberAssistant, "List assistant files", "LIST");
+
+        expect(composerTask.isNotEmpty());
+        expect(researchTask.isNotEmpty());
+        expect(assistantTask.isNotEmpty());
+
+        const auto processed = runtime.tick();
+        expectEquals(processed, 3);
+        expectEquals(runtime.boss2().collectReports(), 0);
+
+        for (const auto* taskId : { &composerTask, &researchTask, &assistantTask })
+        {
+            const auto* task = runtime.boss2().findTask(*taskId);
+            expect(task != nullptr);
+            if (task != nullptr)
+                expect(task->status == TaskStatus::AwaitingReview);
+        }
+
+        const auto* composer = runtime.boss2().findTask(composerTask);
+        const auto* research = runtime.boss2().findTask(researchTask);
+        const auto* assistant = runtime.boss2().findTask(assistantTask);
+        if (composer != nullptr)
+            expect(composer->latestReport.contains("BOSS-1 COMPOSITION INTAKE"));
+        if (research != nullptr)
+            expect(research->latestReport.contains("BOSS-3 RESEARCH PLAN"));
+        if (assistant != nullptr)
+            expect(assistant->latestReport.contains("welcome.txt"));
+
+        beginTest("Chamber Assistant rejects parent traversal");
+        const auto unsafeTask = runtime.boss2().delegateTask(
+            MemberId::ChamberAssistant, "Reject unsafe path", "READ:../outside.txt");
+        expect(unsafeTask.isNotEmpty());
+        expectEquals(runtime.tick(), 1);
+        const auto* unsafe = runtime.boss2().findTask(unsafeTask);
+        expect(unsafe != nullptr);
+        if (unsafe != nullptr)
+            expect(unsafe->latestReport.contains("Rejected"));
+
+        beginTest("BOSS-2 approval releases completed office work and snapshot restores");
+        expect(runtime.boss2().reviewTask(composerTask, true, "Composition brief accepted."));
+        expect(runtime.boss2().reviewTask(researchTask, true, "Research plan accepted."));
+        expect(runtime.boss2().reviewTask(assistantTask, true, "Assistant listing accepted."));
+        expect(runtime.boss2().reviewTask(unsafeTask, true, "Path rejection verified."));
+        expect(runtime.saveOfficeSnapshot());
+
+        OfficeRuntime restored(assistantRoot, journal);
+        expect(restored.restoreOfficeSnapshot());
+        expectEquals(static_cast<int>(restored.boss2().taskCount()), 4);
+        const auto* restoredComposer = restored.boss2().findTask(composerTask);
+        expect(restoredComposer != nullptr);
+        if (restoredComposer != nullptr)
+            expect(restoredComposer->status == TaskStatus::Approved);
+
+        journal.deleteFile();
+        snapshot.deleteFile();
+        assistantRoot.getChildFile("welcome.txt").deleteFile();
+        assistantRoot.deleteRecursively();
+        root.deleteRecursively();
+    }
+};
+
+static OfficeRuntimeTests officeRuntimeTests;
