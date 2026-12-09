@@ -366,7 +366,16 @@ bool FITrackOffice::applyApprovedArrangementReport(const juce::String& taskId)
     if (current != nullptr || roles.size() != 4) return false;
     std::vector<juce::String> names; for (const auto& role : roles) names.push_back(role.name);
     const auto previousTracks = tracks; const auto previousHistory = history;
-    if (!applyApprovedCompositionPlan(taskId, names)) return false;
+    for (int i = 0; i < static_cast<int>(roles.size()); ++i)
+        if (tracks[static_cast<size_t>(i)].active && tracks[static_cast<size_t>(i)].locked)
+            return false;
+    for (int i = 0; i < static_cast<int>(roles.size()); ++i)
+        if (tracks[static_cast<size_t>(i)].active) pushHistory(i);
+    if (!applyApprovedCompositionPlan(taskId, names)) {
+        tracks = previousTracks; history = previousHistory;
+        for (int t = 0; t < maximumTracks; ++t) publishTrackSnapshot(t);
+        return false;
+    }
     for (size_t i = 0; i < roles.size(); ++i) {
         auto& track = tracks[i]; track.midiChannel = roles[i].channel; track.notes = roles[i].notes;
         if (!publishTrackSnapshot(static_cast<int>(i))) {
