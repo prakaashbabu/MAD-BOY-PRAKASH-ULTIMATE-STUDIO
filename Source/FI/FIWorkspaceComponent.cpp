@@ -133,6 +133,7 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngin
             if (pad.locked) { status.setText("Pad is locked.", juce::dontSendNotification); return; }
             pad.enabled = !pad.enabled;
             fi.setPercussionPad(i, pad);
+            realtime.setPad(i, pad.enabled, false, pad.locked, pad.velocity, pad.stepMask);
             refresh();
         };
         addAndMakeVisible(button);
@@ -182,6 +183,7 @@ void FIWorkspaceComponent::refresh()
     for (int i = 0; i < FITrackOffice::percussionPadCount; ++i)
     {
         const auto& pad = fi.getPercussionPad(i);
+        realtime.setPad(i, pad.enabled, false, pad.locked, pad.velocity, pad.stepMask);
         auto& button = padButtons[static_cast<size_t>(i)];
         button.setToggleState(pad.enabled, juce::dontSendNotification);
         button.setEnabled(!pad.locked);
