@@ -1,5 +1,6 @@
 #include "Boss2IntelligentCore.h"
 #include <algorithm>
+#include <unordered_set>
 #include <utility>
 
 namespace mbp::office
@@ -79,7 +80,6 @@ bool Boss2IntelligentCore::dispatchTask(OfficeTask& task)
     if (!office.send(MemberId::Boss2IntelligentCore, task.assignee,
                      MessageKind::Command, task.title, task.instructions, task.taskId))
         return false;
-
     task.status = TaskStatus::Dispatched;
     return true;
 }
@@ -105,7 +105,6 @@ int Boss2IntelligentCore::collectReports()
             ++matchedReports;
             continue;
         }
-
         if (message.kind != MessageKind::Report)
             continue;
 
@@ -118,7 +117,6 @@ int Boss2IntelligentCore::collectReports()
     return matchedReports;
 }
 
-
 bool Boss2IntelligentCore::requestTaskStatus(const juce::String& taskId)
 {
     auto it = std::find_if(officeTasks.begin(), officeTasks.end(),
@@ -126,12 +124,10 @@ bool Boss2IntelligentCore::requestTaskStatus(const juce::String& taskId)
     if (it == officeTasks.end()
         || (it->status != TaskStatus::Dispatched && it->status != TaskStatus::NeedsRevision))
         return false;
-
     if (!office.send(MemberId::Boss2IntelligentCore, it->assignee,
                      MessageKind::Request, "Status request: " + it->title,
                      "Send a concise progress update for this task.", it->taskId))
         return false;
-
     recordDecision(taskId, DecisionEventType::StatusRequested,
                    "BOSS-2 requested a progress update from the assigned member.");
     return true;
@@ -143,7 +139,6 @@ bool Boss2IntelligentCore::reviewTask(const juce::String& taskId,
 {
     auto it = std::find_if(officeTasks.begin(), officeTasks.end(),
         [&taskId](const OfficeTask& task) { return task.taskId == taskId; });
-
     if (it == officeTasks.end() || it->status != TaskStatus::AwaitingReview)
         return false;
 
@@ -156,34 +151,26 @@ bool Boss2IntelligentCore::reviewTask(const juce::String& taskId,
         dispatchReadyTasks();
         return true;
     }
-
     if (reviewNote.trim().isEmpty())
         return false;
-
     if (!office.send(MemberId::Boss2IntelligentCore, it->assignee,
                      MessageKind::Command, "Revision: " + it->title,
                      reviewNote, it->taskId))
         return false;
-
     it->reviewNote = reviewNote;
     it->status = TaskStatus::NeedsRevision;
     recordDecision(taskId, DecisionEventType::RevisionRequested, reviewNote);
     return true;
 }
 
-bool Boss2IntelligentCore::setTaskPriority(const juce::String& taskId,
-                                           TaskPriority priority)
+bool Boss2IntelligentCore::setTaskPriority(const juce::String& taskId, TaskPriority priority)
 {
     auto it = std::find_if(officeTasks.begin(), officeTasks.end(),
         [&taskId](const OfficeTask& task) { return task.taskId == taskId; });
-
-    if (it == officeTasks.end() || it->status == TaskStatus::Approved
-        || !isValidPriority(priority))
+    if (it == officeTasks.end() || it->status == TaskStatus::Approved || !isValidPriority(priority))
         return false;
-
     if (it->priority == priority)
         return true;
-
     it->priority = priority;
     recordDecision(taskId, DecisionEventType::PriorityChanged,
                    "Task priority changed to " + juce::String(static_cast<int>(priority)));
@@ -198,7 +185,6 @@ const OfficeTask* Boss2IntelligentCore::nextTaskForAttention() const noexcept
         if (task.status == TaskStatus::Approved || task.status == TaskStatus::Blocked
             || task.status == TaskStatus::Failed || task.status == TaskStatus::Cancelled)
             continue;
-
         if (selected == nullptr
             || static_cast<int>(task.priority) > static_cast<int>(selected->priority))
             selected = &task;
@@ -206,9 +192,7 @@ const OfficeTask* Boss2IntelligentCore::nextTaskForAttention() const noexcept
     return selected;
 }
 
-
-bool Boss2IntelligentCore::markTaskFailed(const juce::String& taskId,
-                                           const juce::String& reason)
+bool Boss2IntelligentCore::markTaskFailed(const juce::String& taskId, const juce::String& reason)
 {
     auto it = std::find_if(officeTasks.begin(), officeTasks.end(),
         [&taskId](const OfficeTask& task) { return task.taskId == taskId; });
@@ -228,11 +212,9 @@ bool Boss2IntelligentCore::retryTask(const juce::String& taskId)
     if (it == officeTasks.end()
         || (it->status != TaskStatus::Failed && it->status != TaskStatus::NeedsRevision))
         return false;
-    const auto retryInstructions = it->status == TaskStatus::NeedsRevision
-        ? it->reviewNote : it->instructions;
+    const auto retryInstructions = it->status == TaskStatus::NeedsRevision ? it->reviewNote : it->instructions;
     if (!office.send(MemberId::Boss2IntelligentCore, it->assignee,
-                     MessageKind::Command, "Retry: " + it->title,
-                     retryInstructions, it->taskId))
+                     MessageKind::Command, "Retry: " + it->title, retryInstructions, it->taskId))
         return false;
     it->status = TaskStatus::Dispatched;
     it->failureReason.clear();
@@ -248,17 +230,16 @@ bool Boss2IntelligentCore::reassignTask(const juce::String& taskId,
     auto it = std::find_if(officeTasks.begin(), officeTasks.end(),
         [&taskId](const OfficeTask& task) { return task.taskId == taskId; });
     if (it == officeTasks.end() || !office.directory().contains(newAssignee)
-        || newAssignee == MemberId::Boss2IntelligentCore
-        || reason.trim().isEmpty() || it->assignee == newAssignee
-        || it->status == TaskStatus::Approved || it->status == TaskStatus::Cancelled
-        || it->status == TaskStatus::AwaitingReview)
+        || newAssignee == MemberId::Boss2IntelligentCore || reason.trim().isEmpty()
+        || it->assignee == newAssignee || it->status == TaskStatus::Approved
+        || it->status == TaskStatus::Cancelled || it->status == TaskStatus::AwaitingReview)
         return false;
     const auto previousAssignee = it->assignee;
     const bool shouldDispatch = it->status == TaskStatus::Dispatched
                              || it->status == TaskStatus::NeedsRevision;
     if (shouldDispatch
-        && !office.send(MemberId::Boss2IntelligentCore, newAssignee,
-                        MessageKind::Command, "Reassigned: " + it->title,
+        && !office.send(MemberId::Boss2IntelligentCore, newAssignee, MessageKind::Command,
+                        "Reassigned: " + it->title,
                         it->status == TaskStatus::NeedsRevision ? it->reviewNote : it->instructions,
                         it->taskId))
         return false;
@@ -268,13 +249,11 @@ bool Boss2IntelligentCore::reassignTask(const juce::String& taskId,
     recordDecision(taskId, DecisionEventType::TaskReassigned,
                    reason + " Previous assignee: "
                    + juce::String(static_cast<int>(previousAssignee))
-                   + "; new assignee: "
-                   + juce::String(static_cast<int>(newAssignee)) + ".");
+                   + "; new assignee: " + juce::String(static_cast<int>(newAssignee)) + ".");
     return true;
 }
 
-bool Boss2IntelligentCore::cancelTask(const juce::String& taskId,
-                                       const juce::String& reason)
+bool Boss2IntelligentCore::cancelTask(const juce::String& taskId, const juce::String& reason)
 {
     auto it = std::find_if(officeTasks.begin(), officeTasks.end(),
         [&taskId](const OfficeTask& task) { return task.taskId == taskId; });
@@ -293,7 +272,6 @@ int Boss2IntelligentCore::dispatchReadyTasks()
     {
         if (task.status != TaskStatus::Blocked || task.prerequisiteTaskId.isEmpty())
             continue;
-
         const auto* prerequisite = findTask(task.prerequisiteTaskId);
         if (prerequisite != nullptr && prerequisite->status == TaskStatus::Approved
             && dispatchTask(task))
@@ -305,7 +283,6 @@ int Boss2IntelligentCore::dispatchReadyTasks()
     }
     return dispatched;
 }
-
 
 bool Boss2IntelligentCore::isValidPriority(TaskPriority priority) noexcept
 {
@@ -326,7 +303,6 @@ std::size_t Boss2IntelligentCore::taskCountByStatus(TaskStatus status) const noe
         [status](const OfficeTask& task) { return task.status == status; }));
 }
 
-
 void Boss2IntelligentCore::setDecisionObserver(
     std::function<void(const OfficeDecisionRecord&)> observer)
 {
@@ -346,7 +322,9 @@ bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
 
     std::vector<OfficeTask> restoredTasks;
     std::vector<OfficeDecisionRecord> restoredDecisions;
+    std::unordered_set<std::string> taskIds;
     const auto& taskArray = *taskValues.getArray();
+
     for (const auto& value : taskArray)
     {
         auto* item = value.getDynamicObject();
@@ -367,8 +345,12 @@ bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
         task.latestStatusUpdate = item->getProperty("latestStatusUpdate").toString();
         task.reviewNote = item->getProperty("reviewNote").toString();
         task.failureReason = item->getProperty("failureReason").toString();
-        if (task.taskId.isEmpty() || assignee < 0 || assignee > 3
+
+        const auto taskIdUtf8 = task.taskId.toStdString();
+        if (task.taskId.isEmpty() || !taskIds.insert(taskIdUtf8).second
+            || !office.directory().contains(task.assignee)
             || task.assignee == MemberId::Boss2IntelligentCore
+            || task.title.trim().isEmpty() || task.instructions.trim().isEmpty()
             || status < static_cast<int>(TaskStatus::Dispatched)
             || status > static_cast<int>(TaskStatus::Cancelled)
             || !isValidPriority(task.priority))
@@ -376,7 +358,16 @@ bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
         restoredTasks.push_back(std::move(task));
     }
 
+    for (const auto& task : restoredTasks)
+    {
+        if (task.prerequisiteTaskId.isNotEmpty()
+            && (task.prerequisiteTaskId == task.taskId
+                || taskIds.find(task.prerequisiteTaskId.toStdString()) == taskIds.end()))
+            return false;
+    }
+
     std::uint64_t largestSequence = 0;
+    std::unordered_set<std::uint64_t> decisionSequences;
     for (const auto& value : *decisionValues.getArray())
     {
         auto* item = value.getDynamicObject();
@@ -386,7 +377,8 @@ bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
             static_cast<juce::int64>(item->getProperty("sequence")));
         const int actor = static_cast<int>(item->getProperty("actor"));
         const int event = static_cast<int>(item->getProperty("event"));
-        if (sequence == 0 || actor < 0 || actor > 3
+        if (sequence == 0 || !decisionSequences.insert(sequence).second
+            || actor < 0 || actor > 3
             || event < static_cast<int>(DecisionEventType::TaskDelegated)
             || event > static_cast<int>(DecisionEventType::StatusUpdated))
             return false;
@@ -400,6 +392,10 @@ bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
         largestSequence = juce::jmax(largestSequence, sequence);
         restoredDecisions.push_back(std::move(record));
     }
+
+    std::sort(restoredDecisions.begin(), restoredDecisions.end(),
+        [](const OfficeDecisionRecord& a, const OfficeDecisionRecord& b)
+        { return a.sequence < b.sequence; });
 
     officeTasks = std::move(restoredTasks);
     decisions = std::move(restoredDecisions);

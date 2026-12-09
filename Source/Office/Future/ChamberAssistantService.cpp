@@ -1,4 +1,6 @@
 #include "ChamberAssistantService.h"
+#include <algorithm>
+#include <vector>
 
 namespace mbp::office
 {
@@ -22,11 +24,13 @@ bool ChamberAssistantService::resolveSafePath(const juce::String& relativePath,
     if (rootDirectory == juce::File() || relativePath.isEmpty()
         || juce::File::isAbsolutePath(relativePath))
         return false;
+
     juce::StringArray parts;
     parts.addTokens(relativePath.replaceCharacter('\\', '/'), "/", "");
     for (const auto& part : parts)
         if (part == ".." || part == "." || part.isEmpty())
             return false;
+
     result = rootDirectory.getChildFile(relativePath);
     return result.isAChildOf(rootDirectory);
 }
@@ -38,12 +42,29 @@ juce::String ChamberAssistantService::listFiles(const juce::String& relativePath
         return "Rejected: path is outside the permitted Office folder.";
     if (!folder.isDirectory())
         return "Not a directory: " + relativePath;
+
+    std::vector<juce::File> entries;
+    juce::Array<juce::File> found;
+    folder.findChildFiles(found, juce::File::findFilesAndDirectories, false);
+    for (const auto& entry : found)
+        entries.push_back(entry);
+    std::sort(entries.begin(), entries.end(),
+        [](const juce::File& a, const juce::File& b)
+        {
+            if (a.isDirectory() != b.isDirectory())
+                return a.isDirectory();
+            return a.getFileName().compareIgnoreCase(b.getFileName()) < 0;
+        });
+
     juce::String output = "Files in " + folder.getRelativePathFrom(rootDirectory) + ":\n";
-    juce::Array<juce::File> entries;
-    folder.findChildFiles(entries, juce::File::findFilesAndDirectories, false);
-    for (const auto& entry : entries)
-        output << (entry.isDirectory() ? "[DIR] " : "[FILE] ")
-               << entry.getFileName() << "\n";
+    constexpr std::size_t maximumEntries = 250;
+    const auto count = juce::jmin(static_cast<int>(entries.size()),
+                                  static_cast<int>(maximumEntries));
+    for (int i = 0; i < count; ++i)
+        output << (entries[static_cast<std::size_t>(i)].isDirectory() ? "[DIR] " : "[FILE] ")
+               << entries[static_cast<std::size_t>(i)].getFileName() << "\n";
+    if (entries.size() > maximumEntries)
+        output << "... listing capped at " << static_cast<int>(maximumEntries) << " entries.\n";
     return output;
 }
 
@@ -52,7 +73,15 @@ juce::String ChamberAssistantService::readTextFile(const juce::String& relativeP
     juce::File file;
     if (!resolveSafePath(relativePath, file) || !file.existsAsFile())
         return "Rejected: file does not exist or path is outside the permitted folder.";
-    if (file.getSize() > 1024 * 1024)
+
+    const auto extension = file.getFileExtension().toLowerCase();
+    const bool textLike = extension == ".txt" || extension == ".md" || extension == ".csv"
+                       || extension == ".json" || extension == ".xml" || extension == ".yaml"
+                       || extension == ".yml" || extension == ".log" || extension == ".ini";
+    if (!textLike)
+        return "Rejected: preview is limited to known text-file extensions.";
+    constexpr juce::int64 maximumPreviewBytes = 1024 * 1024;
+    if (file.getSize() > maximumPreviewBytes)
         return "Rejected: text preview is limited to 1 MiB.";
     return file.loadFileAsString();
 }
@@ -67,6 +96,6 @@ juce::String ChamberAssistantService::handleCommand(const OfficeMessage& command
     if (request.startsWith("READ:"))
         return readTextFile(request.substring(5).trim());
     return "Supported requests: LIST, LIST:<relative-folder>, READ:<relative-text-file>. "
-           "All paths are restricted to the configured Office folder; write/delete operations are not enabled.";
+           "Paths are restricted to the configured Office folder; write/delete operations are disabled.";
 }
 }
