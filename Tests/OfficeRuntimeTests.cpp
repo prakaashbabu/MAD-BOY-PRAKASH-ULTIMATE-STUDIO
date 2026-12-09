@@ -4,7 +4,7 @@
 class OfficeRuntimeTests final : public juce::UnitTest
 {
 public:
-    OfficeRuntimeTests() : UnitTest("Office Runtime - Four Member Integration", "Office") {}
+    OfficeRuntimeTests() : UnitTest("Office Runtime - Four Member Integration", "Office-Runtime") {}
 
     void runTest() override
     {
