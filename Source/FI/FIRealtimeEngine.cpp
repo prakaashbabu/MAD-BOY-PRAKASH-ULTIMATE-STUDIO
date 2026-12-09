@@ -86,6 +86,10 @@ void FIRealtimeEngine::generateSnapshotMidi(juce::MidiBuffer& out, int samples)
     const bool seek=havePreviousBlock && std::abs(start-expectedNextBeat)>juce::jmax(beatPerSample*4.0, 0.0005);
     const bool starting=!wasPlaying||seek;
 
+    bool solo=false;
+    for(const auto& track:snapshot->tracks)
+        solo=solo||(track.active&&track.solo&&!track.muted);
+
     if(starting)
     {
         for(std::size_t i=0;i<pendingNoteOffCount;++i)
@@ -97,17 +101,19 @@ void FIRealtimeEngine::generateSnapshotMidi(juce::MidiBuffer& out, int samples)
     for(std::size_t i=0;i<pendingNoteOffCount;++i)
     {
         const auto item=pendingNoteOffs[i];
-        if(item.beat<end)
+        const bool trackSuppressed=item.track<0||item.track>=maximumTracks
+            ||!snapshot->tracks[static_cast<std::size_t>(item.track)].active
+            ||snapshot->tracks[static_cast<std::size_t>(item.track)].muted
+            ||(solo&&!snapshot->tracks[static_cast<std::size_t>(item.track)].solo);
+        if(trackSuppressed||item.beat<end)
         {
-            const int offset=juce::jlimit(0,samples-1,static_cast<int>(std::llround((item.beat-start)/beatPerSample)));
+            const int offset=trackSuppressed?0:
+                juce::jlimit(0,samples-1,static_cast<int>(std::llround((item.beat-start)/beatPerSample)));
             out.addEvent(juce::MidiMessage::noteOff(item.channel,item.note),offset);
         }
         else pendingNoteOffs[keep++]=item;
     }
     pendingNoteOffCount=keep;
-
-    bool solo=false;
-    for(const auto& track:snapshot->tracks) solo=solo||(track.active&&track.solo&&!track.muted);
     for(const auto& track:snapshot->tracks)
     {
         if(!track.active||track.muted||(solo&&!track.solo)) continue;
@@ -126,7 +132,7 @@ void FIRealtimeEngine::generateSnapshotMidi(juce::MidiBuffer& out, int samples)
                 const int off=juce::jlimit(0,samples-1,static_cast<int>(std::llround((offBeat-start)/beatPerSample)));
                 out.addEvent(juce::MidiMessage::noteOff(track.midiChannel,note.note),off);
             }
-            else pendingNoteOffs[pendingNoteOffCount++]={offBeat,note.note,track.midiChannel};
+            else pendingNoteOffs[pendingNoteOffCount++]={offBeat,note.note,track.midiChannel,static_cast<int>(&track-snapshot->tracks.data())};
         }
     }
     internalBeatPosition=end; expectedNextBeat=end; havePreviousBlock=true; wasPlaying=true;
