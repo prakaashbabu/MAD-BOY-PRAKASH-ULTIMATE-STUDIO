@@ -7,7 +7,7 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner)
     : fi(owner)
 {
     for (int i = 0; i < FITrackOffice::maximumTracks; ++i)
-        trackChoice.addItem("TRACK " + juce::String(i + 1), i + 1);
+        trackChoice.addItem("COMPOSITION SLOT " + juce::String(i + 1), i + 1);
     trackChoice.onChange = [this] { selectedTrack = trackChoice.getSelectedId() - 1; refresh(); };
     addAndMakeVisible(trackChoice);
 
@@ -41,7 +41,7 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner)
     addAndMakeVisible(mute); addAndMakeVisible(solo); addAndMakeVisible(lock); addAndMakeVisible(undo);
     addTrack.onClick = [this]
     {
-        const int id = fi.createTrack("Instrument " + juce::String(fi.activeTrackCount()), 1);
+        const int id = fi.createTrack("Instrument " + juce::String(fi.compositionTrackCount() + 1), 1);
         if (id >= 0) { selectedTrack = id; refresh(); }
     };
     duplicate.onClick = [this]
@@ -93,8 +93,10 @@ void FIWorkspaceComponent::refresh()
     const auto& track = fi.getTrack(selectedTrack);
     if (!track.active)
     {
-        selectedTrack = fi.percussionTrackId();
-        trackChoice.setSelectedId(selectedTrack + 1, juce::dontSendNotification);
+        selectedTrack = -1;
+        for (int i = 0; i < FITrackOffice::maximumTracks; ++i)
+            if (fi.getTrack(i).active) { selectedTrack = i; break; }
+        if (selectedTrack < 0) selectedTrack = 0;
     }
     const auto& selected = fi.getTrack(selectedTrack);
     trackChoice.clear(juce::dontSendNotification);
@@ -108,8 +110,8 @@ void FIWorkspaceComponent::refresh()
     mute.setButtonText(selected.muted ? "UNMUTE" : "MUTE");
     solo.setButtonText(selected.solo ? "UNSOLO" : "SOLO");
     lock.setButtonText(selected.locked ? "UNLOCK" : "LOCK");
-    duplicate.setEnabled(selected.active && !selected.percussion && fi.activeTrackCount() < FITrackOffice::maximumTracks);
-    addTrack.setEnabled(fi.activeTrackCount() < FITrackOffice::maximumTracks);
+    duplicate.setEnabled(selected.active && fi.activeTrackCount() < fi.availableCompositionTrackCapacity());
+    addTrack.setEnabled(fi.activeTrackCount() < fi.availableCompositionTrackCapacity());
     undo.setEnabled(fi.historyDepth(selectedTrack) > 0 && !selected.locked);
     for (int i = 0; i < FITrackOffice::percussionPadCount; ++i)
     {
@@ -141,7 +143,7 @@ void FIWorkspaceComponent::paint(juce::Graphics& g)
     g.drawText("FI OFFICE  /  TRACK EXECUTION & PERCUSSION", header.removeFromTop(24), juce::Justification::centredLeft);
     g.setColour(Theme::muted);
     g.setFont(11.0f);
-    g.drawText("MAX 20 TRACKS  •  ONE DEDICATED 40-PAD PERCUSSION TRACK  •  BOSS-2 CONTROLLED WORKFLOW",
+    g.drawText("MAX 20 SLOTS (COMPOSITION + OPTIONAL EXTERNAL MIDI)  •  40 PERCUSSION PADS OUTSIDE SLOT COUNT",
         header.removeFromTop(20), juce::Justification::centredLeft);
 }
 
