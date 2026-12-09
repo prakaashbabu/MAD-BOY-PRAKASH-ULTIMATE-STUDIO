@@ -54,3 +54,21 @@ bool OfficeRuntime::saveOfficeSnapshot()
     return store.saveSnapshot(juce::var(root));
 }
 }
+
+namespace mbp::office
+{
+bool OfficeRuntime::restoreOfficeSnapshot()
+{
+    if (!store.isReady())
+        return false;
+    const auto snapshot = store.loadSnapshot();
+    if (snapshot.isVoid())
+        return true;
+    return intelligentCore.restoreFromSnapshot(snapshot);
+}
+
+bool OfficeRuntime::isPersistenceReady() const
+{
+    return store.isReady();
+}
+}

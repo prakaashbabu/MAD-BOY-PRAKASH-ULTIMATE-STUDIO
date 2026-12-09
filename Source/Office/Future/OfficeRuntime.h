@@ -15,6 +15,8 @@ public:
     OfficePersistenceStore& persistence() noexcept { return store; }
     int tick();
     bool saveOfficeSnapshot();
+    bool restoreOfficeSnapshot();
+    bool isPersistenceReady() const;
 
 private:
     OfficeCore office;

@@ -20,6 +20,8 @@ void Boss2IntelligentCore::recordDecision(const juce::String& taskId,
     record.event = event;
     record.note = note;
     decisions.push_back(std::move(record));
+    if (decisionObserver)
+        decisionObserver(decisions.back());
 }
 
 juce::String Boss2IntelligentCore::delegateTask(MemberId assignee,
@@ -322,6 +324,87 @@ std::size_t Boss2IntelligentCore::taskCountByStatus(TaskStatus status) const noe
 {
     return static_cast<std::size_t>(std::count_if(officeTasks.begin(), officeTasks.end(),
         [status](const OfficeTask& task) { return task.status == status; }));
+}
+
+
+void Boss2IntelligentCore::setDecisionObserver(
+    std::function<void(const OfficeDecisionRecord&)> observer)
+{
+    decisionObserver = std::move(observer);
+}
+
+bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
+{
+    auto* root = snapshot.getDynamicObject();
+    if (root == nullptr || static_cast<int>(root->getProperty("schemaVersion")) != 1)
+        return false;
+
+    const auto taskValues = root->getProperty("tasks");
+    const auto decisionValues = root->getProperty("decisions");
+    if (!taskValues.isArray() || !decisionValues.isArray())
+        return false;
+
+    std::vector<OfficeTask> restoredTasks;
+    std::vector<OfficeDecisionRecord> restoredDecisions;
+    const auto& taskArray = *taskValues.getArray();
+    for (const auto& value : taskArray)
+    {
+        auto* item = value.getDynamicObject();
+        if (item == nullptr)
+            return false;
+        const int assignee = static_cast<int>(item->getProperty("assignee"));
+        const int status = static_cast<int>(item->getProperty("status"));
+        const int priority = static_cast<int>(item->getProperty("priority"));
+        OfficeTask task;
+        task.taskId = item->getProperty("taskId").toString();
+        task.assignee = static_cast<MemberId>(assignee);
+        task.title = item->getProperty("title").toString();
+        task.instructions = item->getProperty("instructions").toString();
+        task.prerequisiteTaskId = item->getProperty("prerequisiteTaskId").toString();
+        task.status = static_cast<TaskStatus>(status);
+        task.priority = static_cast<TaskPriority>(priority);
+        task.latestReport = item->getProperty("latestReport").toString();
+        task.latestStatusUpdate = item->getProperty("latestStatusUpdate").toString();
+        task.reviewNote = item->getProperty("reviewNote").toString();
+        task.failureReason = item->getProperty("failureReason").toString();
+        if (task.taskId.isEmpty() || assignee < 0 || assignee > 3
+            || task.assignee == MemberId::Boss2IntelligentCore
+            || status < static_cast<int>(TaskStatus::Dispatched)
+            || status > static_cast<int>(TaskStatus::Cancelled)
+            || !isValidPriority(task.priority))
+            return false;
+        restoredTasks.push_back(std::move(task));
+    }
+
+    std::uint64_t largestSequence = 0;
+    for (const auto& value : *decisionValues.getArray())
+    {
+        auto* item = value.getDynamicObject();
+        if (item == nullptr)
+            return false;
+        const auto sequence = static_cast<std::uint64_t>(
+            static_cast<juce::int64>(item->getProperty("sequence")));
+        const int actor = static_cast<int>(item->getProperty("actor"));
+        const int event = static_cast<int>(item->getProperty("event"));
+        if (sequence == 0 || actor < 0 || actor > 3
+            || event < static_cast<int>(DecisionEventType::TaskDelegated)
+            || event > static_cast<int>(DecisionEventType::StatusUpdated))
+            return false;
+        OfficeDecisionRecord record;
+        record.sequence = sequence;
+        record.timestamp = item->getProperty("timestamp").toString();
+        record.taskId = item->getProperty("taskId").toString();
+        record.actor = static_cast<MemberId>(actor);
+        record.event = static_cast<DecisionEventType>(event);
+        record.note = item->getProperty("note").toString();
+        largestSequence = juce::jmax(largestSequence, sequence);
+        restoredDecisions.push_back(std::move(record));
+    }
+
+    officeTasks = std::move(restoredTasks);
+    decisions = std::move(restoredDecisions);
+    nextDecisionSequence = largestSequence + 1;
+    return true;
 }
 
 const OfficeDecisionRecord* Boss2IntelligentCore::findDecision(std::uint64_t sequence) const noexcept

@@ -2,6 +2,7 @@
 
 #include "OfficeCore.h"
 #include <vector>
+#include <functional>
 
 namespace mbp::office
 {
@@ -99,6 +100,8 @@ public:
 
     const std::vector<OfficeDecisionRecord>& decisionLog() const noexcept { return decisions; }
     const OfficeDecisionRecord* findDecision(std::uint64_t sequence) const noexcept;
+    bool restoreFromSnapshot(const juce::var& snapshot);
+    void setDecisionObserver(std::function<void(const OfficeDecisionRecord&)> observer);
     std::size_t decisionCount() const noexcept { return decisions.size(); }
 
 private:
@@ -112,5 +115,6 @@ private:
     std::vector<OfficeTask> officeTasks;
     std::vector<OfficeDecisionRecord> decisions;
     std::uint64_t nextDecisionSequence = 1;
+    std::function<void(const OfficeDecisionRecord&)> decisionObserver;
 };
 }
