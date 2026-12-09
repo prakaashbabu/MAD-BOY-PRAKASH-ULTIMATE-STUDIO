@@ -75,6 +75,22 @@ public:
         expect(referenceFi->referenceMode() == FITrackOffice::ReferenceMode::VocalMainMelody);
         expect(!fi->setExternalMidiReference(fakeMidi)); // 20 composition tracks already occupy all slots.
 
+        beginTest("Piano Roll note edits are saved, published and lock protected");
+        expect(fi->setTrackNotes(0, {{60, 100, 0.0, 0.5}, {64, 92, 0.5, 0.5}}));
+        const auto exportedMidi = root.getChildFile("selected-track.mid");
+        expect(fi->exportTrackMidiFile(0, exportedMidi));
+        expect(exportedMidi.existsAsFile() && exportedMidi.getSize() > 32);
+        expect(fi->setTrackNotes(1, {{48, 88, 0.0, 1.0}}));
+        const auto allMidi = root.getChildFile("all-tracks.mid");
+        expect(fi->exportAllTracksMidiFile(allMidi));
+        expect(allMidi.existsAsFile() && allMidi.getSize() > exportedMidi.getSize());
+        expectEquals(static_cast<int>(fi->getTrack(0).notes.size()), 2);
+        expect(fi->setTrackLock(0, true));
+        expect(!fi->setTrackNotes(0, {{67, 100, 1.0, 0.5}}));
+        expect(fi->setTrackLock(0, false));
+        expect(fi->setTrackNotes(0, {}));
+        expect(fi->getTrack(0).notes.empty());
+
         beginTest("Forty pads are individually configurable and lock protected");
         expect(!fi->setPercussionPad(40, {}));
         auto pad = fi->getPercussionPad(0);

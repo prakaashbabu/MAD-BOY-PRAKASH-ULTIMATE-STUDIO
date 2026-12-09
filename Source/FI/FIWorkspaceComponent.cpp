@@ -1,8 +1,57 @@
 #include "FIWorkspaceComponent.h"
 #include "../UI/Theme.h"
 #include <memory>
+#include <algorithm>
+#include <cmath>
 namespace mbp::fi
 {
+class FIPianoRollComponent final : public juce::Component
+{
+public:
+    FIPianoRollComponent(FITrackOffice& owner, int& track) : fi(owner), selectedTrack(track) {}
+    void paint(juce::Graphics& g) override
+    {
+        auto area=getLocalBounds().toFloat();
+        g.fillAll(Theme::panel);
+        g.setColour(Theme::panelEdge); g.drawRect(area,1.0f);
+        const float cellW=area.getWidth()/32.0f, cellH=area.getHeight()/24.0f;
+        for(int x=0;x<=32;++x){g.setColour(x%4==0?Theme::panelEdge:Theme::panelEdge.withAlpha(0.35f));g.drawVerticalLine((int)(x*cellW),0.0f,area.getHeight());}
+        for(int y=0;y<=24;++y){g.setColour(y%12==0?Theme::panelEdge:Theme::panelEdge.withAlpha(0.25f));g.drawHorizontalLine((int)(y*cellH),0.0f,area.getWidth());}
+        const auto& track=fi.getTrack(selectedTrack);
+        for(const auto& note:track.notes)
+        {
+            if(note.note<48||note.note>71) continue;
+            const int x=juce::jlimit(0,31,(int)std::floor(note.startBeat*2.0));
+            const int y=71-note.note;
+            const int width=juce::jmax(1,(int)std::ceil(note.lengthBeats*2.0));
+            g.setColour(Theme::sky.withAlpha(0.82f));
+            g.fillRoundedRectangle((float)x*cellW+1.0f,(float)y*cellH+1.0f,
+                juce::jmin(area.getWidth()-((float)x*cellW),(float)width*cellW-2.0f),cellH-2.0f,3.0f);
+        }
+        g.setColour(Theme::muted); g.setFont(10.0f);
+        g.drawText("PIANO ROLL  •  16 BEATS  •  C3–B4 RANGE  •  CLICK TO ADD / REMOVE  •  1/8 GRID",
+            getLocalBounds().removeFromTop(18),juce::Justification::centredLeft);
+    }
+    void mouseDown(const juce::MouseEvent& e) override
+    {
+        if(fi.getTrack(selectedTrack).locked) return;
+        const float w=juce::jmax(1.0f,(float)getWidth());
+        const float h=juce::jmax(1.0f,(float)getHeight()-18.0f);
+        const int step=juce::jlimit(0,31,(int)(e.x/(w/32.0f)));
+        const int pitch=juce::jlimit(48,71,71-(int)((e.y-18.0f)/(h/24.0f)));
+        auto notes=fi.getTrack(selectedTrack).notes;
+        const double beat=step*0.5;
+        auto found=std::find_if(notes.begin(),notes.end(),[&](const FITrackOffice::NoteEvent& n){return n.note==pitch&&std::abs(n.startBeat-beat)<0.001;});
+        if(found!=notes.end()) notes.erase(found);
+        else if(notes.size()<FINoteSnapshot::maximumNotesPerTrack) notes.push_back({pitch,96,beat,0.5});
+        fi.setTrackNotes(selectedTrack,notes);
+        repaint();
+    }
+private:
+    FITrackOffice& fi; int& selectedTrack;
+};
+
+
 FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngine& engine)
     : fi(owner), realtime(engine)
 {
@@ -101,7 +150,7 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngin
         addAndMakeVisible(b);
     }
         addAndMakeVisible(addTrack); addAndMakeVisible(duplicate);
-    addAndMakeVisible(recreate); addAndMakeVisible(regenerate);
+    addAndMakeVisible(recreate); addAndMakeVisible(regenerate); addAndMakeVisible(approveApply);
     addAndMakeVisible(mute); addAndMakeVisible(solo); addAndMakeVisible(lock); addAndMakeVisible(undo);
     addTrack.onClick = [this]
     {
@@ -125,11 +174,54 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngin
         status.setText(task.isNotEmpty() ? "BOSS-2 assigned RE-GENERATE to BOSS-1. Awaiting BOSS-2 review." :
             "Request rejected: track is inactive or locked.", juce::dontSendNotification);
     };
+    approveApply.onClick = [this]
+    {
+        if (fi.pendingRequests().empty()) { status.setText("No pending BOSS-1 proposal.", juce::dontSendNotification); return; }
+        const auto taskId = fi.pendingRequests().back().taskId;
+        const bool applied = fi.approveAndApplyComposerResult(taskId, "Approved by user in FI Workspace.");
+        status.setText(applied ? "BOSS-2 approved and applied BOSS-1 MIDI notes." :
+            "Result not ready or rejected; check BOSS-2 task report.", juce::dontSendNotification);
+        refresh();
+    };
     mute.onClick = [this] { const auto& t=fi.getTrack(selectedTrack); fi.setTrackMute(selectedTrack,!t.muted); refresh(); };
     solo.onClick = [this] { const auto& t=fi.getTrack(selectedTrack); fi.setTrackSolo(selectedTrack,!t.solo); refresh(); };
     lock.onClick = [this] { const auto& t=fi.getTrack(selectedTrack); fi.setTrackLock(selectedTrack,!t.locked); refresh(); };
     undo.onClick = [this] { status.setText(fi.undoTrack(selectedTrack) ? "Previous track version restored." : "No unlocked history version available.", juce::dontSendNotification); refresh(); };
 
+    pianoRoll = std::make_unique<FIPianoRollComponent>(fi, selectedTrack);
+    addAndMakeVisible(*pianoRoll);
+    pianoRoll->setVisible(false);
+    pianoRollToggle.onClick = [this] { pianoRollVisible = !pianoRollVisible; refresh(); };
+    addAndMakeVisible(pianoRollToggle);
+    exportMidi.onClick = [this]
+    {
+        midiExportChooser = std::make_unique<juce::FileChooser>("Export selected FI track as MIDI",
+            juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
+                .getChildFile(fi.getTrack(selectedTrack).name + ".mid"), "*.mid");
+        midiExportChooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
+            [this](const juce::FileChooser& chooser)
+            {
+                const auto destination = chooser.getResult();
+                const bool ok = destination != juce::File() && fi.exportTrackMidiFile(selectedTrack, destination);
+                status.setText(ok ? "MIDI exported: " + destination.getFileName()
+                    : "MIDI export cancelled or rejected; existing files are not overwritten.", juce::dontSendNotification);
+            });
+    };
+    addAndMakeVisible(exportMidi);
+    exportAllMidi.onClick = [this]
+    {
+        midiExportChooser = std::make_unique<juce::FileChooser>("Export all FI composition tracks as one multi-track MIDI",
+            juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("MAD_BOY_FI_Multitrack.mid"), "*.mid");
+        midiExportChooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
+            [this](const juce::FileChooser& chooser)
+            {
+                const auto destination=chooser.getResult();
+                const bool ok=destination!=juce::File()&&fi.exportAllTracksMidiFile(destination);
+                status.setText(ok?"Multi-track MIDI exported: "+destination.getFileName()
+                    :"Multi-track export cancelled or rejected; no note data or destination already exists.",juce::dontSendNotification);
+            });
+    };
+    addAndMakeVisible(exportAllMidi);
     status.setColour(juce::Label::textColourId, Theme::sky);
     status.setJustificationType(juce::Justification::centredLeft);
     addAndMakeVisible(status);
@@ -152,6 +244,8 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngin
     refresh();
     startTimerHz(3);
 }
+
+FIWorkspaceComponent::~FIWorkspaceComponent() = default;
 
 void FIWorkspaceComponent::refresh()
 {
@@ -193,6 +287,7 @@ void FIWorkspaceComponent::refresh()
     duplicate.setEnabled(selected.active && fi.activeTrackCount() < fi.availableCompositionTrackCapacity());
     addTrack.setEnabled(fi.activeTrackCount() < fi.availableCompositionTrackCapacity());
     undo.setEnabled(fi.historyDepth(selectedTrack) > 0 && !selected.locked);
+    approveApply.setEnabled(!fi.pendingRequests().empty());
     for (int i = 0; i < FITrackOffice::percussionPadCount; ++i)
     {
         const auto& pad = fi.getPercussionPad(i);
@@ -203,6 +298,9 @@ void FIWorkspaceComponent::refresh()
         button.setColour(juce::TextButton::buttonColourId,
             pad.enabled ? Theme::sky.withAlpha(0.18f) : Theme::panelRaised);
     }
+    pianoRoll->setVisible(pianoRollVisible);
+    pianoRollToggle.setButtonText(pianoRollVisible ? "SHOW PADS" : "PIANO ROLL");
+    pianoRoll->repaint();
     repaint();
 }
 
@@ -239,9 +337,9 @@ void FIWorkspaceComponent::resized()
     duplicate.setBounds(row.removeFromLeft(100));
     area.removeFromTop(6);
     auto actions = area.removeFromTop(34);
-    juce::Component* controls[] = { &recreate, &regenerate, &mute, &solo, &lock, &undo };
-    const int widths[] = { 104, 112, 76, 76, 76, 76 };
-    for (size_t i=0;i<6;++i) { controls[i]->setBounds(actions.removeFromLeft(widths[i]).reduced(2)); actions.removeFromLeft(4); }
+    juce::Component* controls[] = { &recreate, &regenerate, &approveApply, &mute, &solo, &lock, &undo };
+    const int widths[] = { 104, 112, 124, 76, 76, 76, 76 };
+    for (size_t i=0;i<7;++i) { controls[i]->setBounds(actions.removeFromLeft(widths[i]).reduced(2)); actions.removeFromLeft(4); }
     area.removeFromTop(5);
     auto sectionRow = area.removeFromTop(28);
     sectionChoice.setBounds(sectionRow.removeFromLeft(180)); sectionRow.removeFromLeft(8);
@@ -262,14 +360,21 @@ void FIWorkspaceComponent::resized()
     const int stepWidth = juce::jmax(20, (steps.getWidth() - 30) / 16);
     for (int i = 0; i < 16; ++i) { stepButtons[(size_t)i].setBounds(steps.removeFromLeft(stepWidth).reduced(1)); steps.removeFromLeft(1); }
     area.removeFromTop(3);
-    status.setBounds(area.removeFromTop(22));
+    auto statusRow = area.removeFromTop(26);
+    status.setBounds(statusRow.removeFromLeft(juce::jmax(140,statusRow.getWidth()-354)));
+    exportAllMidi.setBounds(statusRow.removeFromRight(108).reduced(2));
+    exportMidi.setBounds(statusRow.removeFromRight(112).reduced(2));
+    pianoRollToggle.setBounds(statusRow.removeFromRight(126).reduced(2));
     area.removeFromTop(4);
+    pianoRoll->setBounds(area);
+    pianoRoll->setVisible(pianoRollVisible);
     const int gap = 5;
     const int cellW = (area.getWidth() - gap * 9) / 10;
     const int cellH = juce::jmax(26, (area.getHeight() - gap * 3) / 4);
     for (int i=0;i<FITrackOffice::percussionPadCount;++i)
     {
         const int r=i/10, c=i%10;
+        padButtons[static_cast<size_t>(i)].setVisible(!pianoRollVisible);
         padButtons[static_cast<size_t>(i)].setBounds(area.getX()+c*(cellW+gap),
             area.getY()+r*(cellH+gap),cellW,cellH);
     }

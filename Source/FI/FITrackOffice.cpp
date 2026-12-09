@@ -287,6 +287,14 @@ void FITrackOffice::pushHistory(int id)
         versions.erase(versions.begin());
 }
 
+bool FITrackOffice::setTrackNotes(int id, const std::vector<NoteEvent>& notes)
+{
+    if (!isValidTrack(id) || tracks[static_cast<size_t>(id)].locked || notes.size() > FINoteSnapshot::maximumNotesPerTrack || (!notes.empty() && !validateNotes(notes))) return false;
+    pushHistory(id);
+    tracks[static_cast<size_t>(id)].notes = notes;
+    return publishTrackSnapshot(id);
+}
+
 bool FITrackOffice::applyApprovedResult(const juce::String& taskId,
                                         const std::vector<NoteEvent>& notes)
 {
@@ -305,6 +313,85 @@ bool FITrackOffice::applyApprovedResult(const juce::String& taskId,
     publishTrackSnapshot(request->trackId);
     requests.erase(request);
     return true;
+}
+
+bool FITrackOffice::approveAndApplyComposerResult(const juce::String& taskId, const juce::String& reviewNote)
+{
+    const auto* task = boss2.findTask(taskId);
+    if (task == nullptr || task->status != office::TaskStatus::AwaitingReview
+        || task->assignee != office::MemberId::Boss1Composer
+        || !task->latestReport.contains("MIDI_NOTE_DATA_V1")
+        || reviewNote.trim().isEmpty()) return false;
+    if (!boss2.reviewTask(taskId, true, reviewNote)) return false;
+    return applyApprovedComposerReport(taskId);
+}
+
+bool FITrackOffice::applyApprovedComposerReport(const juce::String& taskId)
+{
+    const auto* task = boss2.findTask(taskId);
+    if (task == nullptr || task->assignee != office::MemberId::Boss1Composer || task->status != office::TaskStatus::Approved) return false;
+    juce::StringArray lines; lines.addLines(task->latestReport);
+    int start = -1, end = -1;
+    for (int i = 0; i < lines.size(); ++i) { if (lines[i].trim() == "MIDI_NOTE_DATA_V1") start = i + 1; else if (lines[i].trim() == "MIDI_NOTE_DATA_END") { end = i; break; } }
+    if (start < 0 || end <= start) return false;
+    std::vector<NoteEvent> notes;
+    for (int i = start; i < end; ++i) {
+        juce::StringArray fields; fields.addTokens(lines[i].trim(), ",", "");
+        if (fields.size() != 4) return false;
+        notes.push_back({ fields[0].getIntValue(), fields[1].getIntValue(), fields[2].getDoubleValue(), fields[3].getDoubleValue() });
+    }
+    return applyApprovedResult(taskId, notes);
+}
+
+bool FITrackOffice::exportTrackMidiFile(int id, const juce::File& destination) const
+{
+    if (!isValidTrack(id) || destination == juce::File() || destination.exists()) return false;
+    const auto& track = tracks[static_cast<size_t>(id)];
+    if (track.notes.empty() || track.notes.size() > FINoteSnapshot::maximumNotesPerTrack) return false;
+    juce::MidiMessageSequence sequence;
+    constexpr int ppq = 960;
+    for (const auto& note : track.notes)
+    {
+        if (note.note < 0 || note.note > 127 || note.velocity < 1 || note.velocity > 127
+            || !std::isfinite(note.startBeat) || !std::isfinite(note.lengthBeats)
+            || note.startBeat < 0.0 || note.lengthBeats <= 0.0) return false;
+        auto on = juce::MidiMessage::noteOn(track.midiChannel, note.note, static_cast<juce::uint8>(note.velocity));
+        auto off = juce::MidiMessage::noteOff(track.midiChannel, note.note);
+        on.setTimeStamp(note.startBeat * ppq);
+        off.setTimeStamp((note.startBeat + note.lengthBeats) * ppq);
+        sequence.addEvent(on); sequence.addEvent(off);
+    }
+    sequence.updateMatchedPairs();
+    juce::MidiFile midi; midi.setTicksPerQuarterNote(ppq); midi.addTrack(sequence);
+    auto output = destination.createOutputStream();
+    return output != nullptr && midi.writeTo(*output, 1) && output->flush();
+}
+
+bool FITrackOffice::exportAllTracksMidiFile(const juce::File& destination) const
+{
+    if (destination == juce::File() || destination.exists()) return false;
+    juce::MidiFile midi;
+    midi.setTicksPerQuarterNote(960);
+    int exportedTracks = 0;
+    for (const auto& track : tracks)
+    {
+        if (!track.active || track.notes.empty()) continue;
+        juce::MidiMessageSequence sequence;
+        for (const auto& note : track.notes)
+        {
+            if (note.note < 0 || note.note > 127 || note.velocity < 1 || note.velocity > 127
+                || !std::isfinite(note.startBeat) || !std::isfinite(note.lengthBeats)
+                || note.startBeat < 0.0 || note.lengthBeats <= 0.0) return false;
+            auto on=juce::MidiMessage::noteOn(track.midiChannel,note.note,static_cast<juce::uint8>(note.velocity));
+            auto off=juce::MidiMessage::noteOff(track.midiChannel,note.note);
+            on.setTimeStamp(note.startBeat*960.0); off.setTimeStamp((note.startBeat+note.lengthBeats)*960.0);
+            sequence.addEvent(on); sequence.addEvent(off);
+        }
+        sequence.updateMatchedPairs(); midi.addTrack(sequence); ++exportedTracks;
+    }
+    if (exportedTracks == 0) return false;
+    auto output=destination.createOutputStream();
+    return output != nullptr && midi.writeTo(*output,1) && output->flush();
 }
 
 bool FITrackOffice::rejectResult(const juce::String& taskId, const juce::String& reason)

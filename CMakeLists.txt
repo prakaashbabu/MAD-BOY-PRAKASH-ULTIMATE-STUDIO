@@ -71,7 +71,7 @@ if(MBP_BUILD_TESTS)
         Source/FI/FITrackOffice.cpp Source/FI/FIRealtimeEngine.cpp Source/FI/FINoteSnapshot.cpp)
     target_include_directories(MBP_CoreTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Source")
     target_link_libraries(MBP_CoreTests PRIVATE MBP_MusicVidyaData
-        juce::juce_core juce::juce_events juce::juce_audio_basics juce::juce_data_structures)
+        juce::juce_core juce::juce_events juce::juce_audio_basics juce::juce_audio_formats juce::juce_data_structures)
     juce_generate_juce_header(MBP_CoreTests)
     add_test(NAME MBP_CoreTests COMMAND MBP_CoreTests)
 endif()

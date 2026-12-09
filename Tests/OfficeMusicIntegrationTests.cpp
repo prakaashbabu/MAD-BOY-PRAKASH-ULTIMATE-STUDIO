@@ -2,6 +2,7 @@
 #include "../Source/Office/Boss2IntelligentCore.h"
 #include "../Source/Office/Future/OfficeCoordinator.h"
 #include "../Source/Office/Future/MusicVidyaKnowledgeBase.h"
+#include "../Source/FI/FITrackOffice.h"
 
 class OfficeMusicIntegrationTests final : public juce::UnitTest
 {
@@ -49,6 +50,53 @@ public:
         expect(composerTask != nullptr && composerTask->latestReport.containsIgnoreCase("MUSIC VIDYA CONTEXT USED"));
         expect(composerTask != nullptr && composerTask->instructions.containsIgnoreCase("BOSS-2 MUSIC RULES"));
         expect(boss2.reviewTask(composerId, true, "Composition brief reviewed by BOSS-2."));
+
+
+        beginTest("BOSS-1 generated MIDI proposal reaches FI only after BOSS-2 approval");
+        auto fi = std::make_unique<mbp::fi::FITrackOffice>(boss2);
+        expectEquals(fi->createTrack("Lead", 1), 0);
+        const auto composeTask = fi->requestTrackWork(0, mbp::fi::FITrackOffice::Operation::Regenerate,
+            "Compose a 105 BPM Sambalpuri folk melody in minor, root 60, bars 2.");
+        expect(composeTask.isNotEmpty());
+        expect(workers.tick() > 0);
+        expectEquals(boss2.collectReports(), 1);
+        const auto* proposed = boss2.findTask(composeTask);
+        expect(proposed != nullptr && proposed->latestReport.contains("MIDI_NOTE_DATA_V1"));
+        expect(!fi->applyApprovedComposerReport(composeTask));
+        expect(fi->approveAndApplyComposerResult(composeTask, "BOSS-2 approved the generated MIDI proposal."));
+        expect(fi->getTrack(0).notes.size() > 0);
+        const auto midiOutput = tempRoot.getChildFile("boss1-proposal.mid");
+        expect(Boss1ComposerEngine::writeMidiFile(midiOutput, Boss1ComposerEngine::composeNotes("root 60 bars 2")));
+        expect(midiOutput.existsAsFile() && midiOutput.getSize() > 32);
+
+        beginTest("BOSS-3 ingests bounded text and text-based PDF sources");
+        const auto textSource = tempRoot.getChildFile("lecture-notes.txt");
+        expect(textSource.replaceWithText("Dulduli rhythm\nCall and response"));
+        const auto textFinding = Boss3ResearchEngine::ingestTextFile(textSource);
+        expect(textFinding.methodology.contains("Dulduli rhythm"));
+        const auto pdfSource = tempRoot.getChildFile("music-notes.pdf");
+        expect(pdfSource.replaceWithText("%PDF-1.4\nBT (Dhol rhythm and tala) Tj ET\n%%EOF"));
+        const auto pdfFinding = Boss3ResearchEngine::inspectPdfFile(pdfSource);
+        expect(pdfFinding.methodology.contains("Dhol rhythm"));
+
+        beginTest("Chamber Assistant remembers root and safely imports/exports files");
+        mbp::ConfigService chamberConfig;
+        const auto customRoot = tempRoot.getChildFile("CustomChamber");
+        expect(workers.assistant().setPermittedRoot(customRoot));
+        expect(workers.assistant().saveRootToSettings(chamberConfig));
+        expectEquals(chamberConfig.getString("chamber.rootPath"), customRoot.getFullPathName());
+        ChamberAssistantService restoredAssistant(transport, tempRoot.getChildFile("TemporaryRoot"));
+        expect(restoredAssistant.loadRootFromSettings(chamberConfig));
+        expectEquals(restoredAssistant.permittedRoot().getFullPathName(), customRoot.getFullPathName());
+        const auto external = tempRoot.getChildFile("incoming.txt");
+        expect(external.replaceWithText("import payload"));
+        expect(workers.assistant().importFile(external, "Shared/incoming.txt"));
+        const auto exported = tempRoot.getChildFile("exported.txt");
+        expect(workers.assistant().exportFile("Shared/incoming.txt", exported));
+        expectEquals(exported.loadFileAsString(), juce::String("import payload"));
+        expect(!workers.assistant().importFile(external, "../escape.txt"));
+        expect(!workers.assistant().exportFile("Shared/incoming.txt", exported));
+
 
         beginTest("BOSS-2 music rule engine builds presets and evaluates melody");
         const auto preset = boss2.buildMusicPresetFor("Sambalpuri folk 105 BPM");

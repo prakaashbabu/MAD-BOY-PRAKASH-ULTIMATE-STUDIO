@@ -80,6 +80,11 @@ public:
     juce::String requestTrackWork(int trackId, Operation operation,
                                   const juce::String& additionalInstructions = {});
     bool applyApprovedResult(const juce::String& taskId, const std::vector<NoteEvent>& notes);
+    bool setTrackNotes(int trackId, const std::vector<NoteEvent>& notes);
+    bool applyApprovedComposerReport(const juce::String& taskId);
+    bool approveAndApplyComposerResult(const juce::String& taskId, const juce::String& reviewNote);
+    bool exportTrackMidiFile(int trackId, const juce::File& destination) const;
+    bool exportAllTracksMidiFile(const juce::File& destination) const;
     bool rejectResult(const juce::String& taskId, const juce::String& reason);
     bool undoTrack(int trackId);
     int historyDepth(int trackId) const noexcept;

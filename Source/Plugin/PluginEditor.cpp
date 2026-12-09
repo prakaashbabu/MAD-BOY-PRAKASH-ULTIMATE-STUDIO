@@ -86,6 +86,22 @@ public:
         : config(owner.getConfig()), audioProcessor(owner)
     {
         setLookAndFeel(&look);
+        const bool firstChamberLaunch = config.getString("chamber.rootPath").isEmpty();
+        auto& chamber = audioProcessor.getOfficeRuntime().coordinator().assistant();
+        if (!chamber.loadRootFromSettings(config))
+            chamber.saveRootToSettings(config);
+        chamberRootStatus.setColour(juce::Label::textColourId, mbp::Theme::sky);
+        chamberRootStatus.setText("CHAMBER ROOT: " + chamber.permittedRoot().getFullPathName(), juce::dontSendNotification);
+        addAndMakeVisible(chamberRootStatus);
+        chamberChooseRoot.setButtonText("CHOOSE CHAMBER FOLDER");
+        chamberChooseRoot.onClick = [this] { chooseChamberRoot(); };
+        addAndMakeVisible(chamberChooseRoot);
+        chamberImport.setButtonText("IMPORT FILE");
+        chamberImport.onClick = [this] { importChamberFile(); };
+        addAndMakeVisible(chamberImport);
+        chamberExport.setButtonText("EXPORT FILE");
+        chamberExport.onClick = [this] { exportChamberFile(); };
+        addAndMakeVisible(chamberExport);
         fiWorkspace = std::make_unique<mbp::fi::FIWorkspaceComponent>(audioProcessor.getFIOffice(), audioProcessor.getFIRealtimeEngine());
         addAndMakeVisible(*fiWorkspace);
         for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
@@ -306,6 +322,8 @@ public:
             };
             addAndMakeVisible(sliders[(size_t)i]);
         }
+        if (firstChamberLaunch)
+            juce::MessageManager::callAsync([this] { chooseChamberRoot(); });
     }
 
     ~StudioPage() override { setLookAndFeel(nullptr); }
@@ -434,6 +452,10 @@ public:
         updatePatcherChecklistStatus();
 
         const bool isSettingsPage = current == 7;
+        chamberRootStatus.setVisible(isSettingsPage);
+        chamberChooseRoot.setVisible(isSettingsPage);
+        chamberImport.setVisible(isSettingsPage);
+        chamberExport.setVisible(isSettingsPage);
         lowCpuModeButton.setVisible(isSettingsPage);
         lowCpuModeButton.setToggleState(config.getInt("performance.lowCpuMode", 0) != 0,
                                         juce::dontSendNotification);
@@ -641,7 +663,19 @@ public:
             return;
         }
         if (current == 7)
+        {
             lowCpuModeButton.setBounds(getWidth() - 222, 72, 194, 28);
+            auto settings = area.reduced(8);
+            settings.removeFromTop(12);
+            chamberRootStatus.setBounds(settings.removeFromTop(30));
+            settings.removeFromTop(8);
+            auto actions = settings.removeFromTop(38);
+            chamberChooseRoot.setBounds(actions.removeFromLeft(220).reduced(2));
+            actions.removeFromLeft(8);
+            chamberImport.setBounds(actions.removeFromLeft(130).reduced(2));
+            actions.removeFromLeft(8);
+            chamberExport.setBounds(actions.removeFromLeft(130).reduced(2));
+        }
         if (false && current == 1)
         {
             area.removeFromTop(4);
@@ -731,8 +765,72 @@ public:
     }
 
 private:
+    void chooseChamberRoot()
+    {
+        chamberChooser = std::make_unique<juce::FileChooser>("Choose the Chamber Assistant storage folder",
+            audioProcessor.getOfficeRuntime().coordinator().assistant().permittedRoot(), juce::String());
+        chamberChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+            [this](const juce::FileChooser& chooser)
+            {
+                const auto folder = chooser.getResult();
+                auto& assistant = audioProcessor.getOfficeRuntime().coordinator().assistant();
+                if (folder.isDirectory() && assistant.setPermittedRoot(folder) && assistant.saveRootToSettings(config))
+                    chamberRootStatus.setText("CHAMBER ROOT: " + assistant.permittedRoot().getFullPathName(), juce::dontSendNotification);
+                else if (folder != juce::File())
+                    chamberRootStatus.setText("Folder was not changed; verify access permissions.", juce::dontSendNotification);
+            });
+    }
+
+    void importChamberFile()
+    {
+        chamberChooser = std::make_unique<juce::FileChooser>("Import a file into Chamber Assistant / Shared",
+            juce::File{}, "*");
+        chamberChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+            [this](const juce::FileChooser& chooser)
+            {
+                const auto source = chooser.getResult();
+                if (source.existsAsFile())
+                {
+                    const auto relative = "Shared/" + source.getFileName();
+                    const bool ok = audioProcessor.getOfficeRuntime().coordinator().assistant().importFile(source, relative);
+                    chamberRootStatus.setText(ok ? "IMPORTED: " + relative : "Import rejected (file exists, too large or inaccessible).",
+                                              juce::dontSendNotification);
+                }
+            });
+    }
+
+    void exportChamberFile()
+    {
+        auto& assistant = audioProcessor.getOfficeRuntime().coordinator().assistant();
+        chamberChooser = std::make_unique<juce::FileChooser>("Select a Chamber Assistant file to export",
+            assistant.permittedRoot(), "*");
+        chamberChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+            [this](const juce::FileChooser& chooser)
+            {
+                const auto source = chooser.getResult();
+                auto& assistant = audioProcessor.getOfficeRuntime().coordinator().assistant();
+                if (!source.existsAsFile() || !source.isAChildOf(assistant.permittedRoot()))
+                    return;
+                const auto relative = source.getRelativePathFrom(assistant.permittedRoot());
+                chamberChooser = std::make_unique<juce::FileChooser>("Export Chamber Assistant file",
+                    juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile(source.getFileName()), "*");
+                chamberChooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
+                    [this, relative](const juce::FileChooser& saveChooser)
+                    {
+                        const auto destination = saveChooser.getResult();
+                        const bool ok = destination != juce::File()
+                            && audioProcessor.getOfficeRuntime().coordinator().assistant().exportFile(relative, destination);
+                        chamberRootStatus.setText(ok ? "EXPORTED: " + destination.getFullPathName()
+                            : "Export cancelled or rejected; existing files are not overwritten.", juce::dontSendNotification);
+                    });
+            });
+    }
+
     mbp::ConfigService& config;
     MadBoyPrakashAudioProcessor& audioProcessor;
+    juce::Label chamberRootStatus;
+    juce::TextButton chamberChooseRoot, chamberImport, chamberExport;
+    std::unique_ptr<juce::FileChooser> chamberChooser;
     std::unique_ptr<mbp::fi::FIWorkspaceComponent> fiWorkspace;
     std::array<juce::TextButton, 16> stepButtons;
     std::array<juce::Label, mbp::MultiTrackArrangement::trackCount> trackNames;
