@@ -91,6 +91,35 @@ public:
                 expectEquals(message.getVelocity(), static_cast<juce::uint8>(112));
             }
         expectEquals(restoredDrumNotes, 1);
+
+        beginTest("FI song sections preserve independent patterns and bar lengths across twenty slots");
+        FIRealtimeEngine sections;
+        auto sectionTrack = sections.getParameters(19);
+        sectionTrack.stepMask = 0x0003;
+        sections.setTrack(19, sectionTrack, true, false, false, 0.8f, 0.0f);
+        sections.setSectionBars(0, 4);
+        sections.setActiveSection(3);
+        sectionTrack.stepMask = 0x00f0;
+        sections.setTrack(19, sectionTrack, true, false, false, 0.8f, 0.0f);
+        sections.setSectionBars(3, 8);
+        expectEquals(FIRealtimeEngine::getSectionName(0), juce::String("Intro"));
+        expectEquals(FIRealtimeEngine::getSectionName(7), juce::String("Outro"));
+        expect(FIRealtimeEngine::getSectionName(8).isEmpty());
+        expectEquals(sections.getSectionBars(3), 8);
+        sections.setActiveSection(0);
+        expectEquals(static_cast<int>(sections.getParameters(19).stepMask), 0x0003);
+        sections.setActiveSection(3);
+        expectEquals(static_cast<int>(sections.getParameters(19).stepMask), 0x00f0);
+        ConfigService sectionConfig;
+        sections.saveToConfig(sectionConfig);
+        FIRealtimeEngine restoredSections;
+        restoredSections.loadFromConfig(sectionConfig);
+        expectEquals(restoredSections.getActiveSection(), 3);
+        expectEquals(restoredSections.getSectionBars(0), 4);
+        expectEquals(restoredSections.getSectionBars(3), 8);
+        expectEquals(static_cast<int>(restoredSections.getParameters(19).stepMask), 0x00f0);
+        restoredSections.setActiveSection(0);
+        expectEquals(static_cast<int>(restoredSections.getParameters(19).stepMask), 0x0003);
     }
 };
 static FIRealtimeEngineTests fiRealtimeEngineTests;
