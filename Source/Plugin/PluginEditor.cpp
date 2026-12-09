@@ -6,14 +6,14 @@ namespace
 constexpr int pageCount = 8;
 const std::array<juce::String, pageCount> pageNames {
     "Studio Overview", "Song Composition", "Rhythm & Percussion", "Instrument Rack",
-    "MIDI Generation", "Sound Library", "FI Office", "Preferences"
+    "FI MIDI Chamber", "Sound Library", "FI Office", "Preferences"
 };
 const std::array<juce::String, pageCount> pageDescriptions {
     "Your creative command centre. Choose a workspace and shape the next idea.",
     "Build a song with sections, hooks, melodies and connected arrangement ideas.",
     "Organise percussion layers, groove ideas and rhythmic building blocks.",
     "Route generated MIDI to multiple FL Studio instruments through Patcher.",
-    "Generate MIDI and distribute event streams to multiple instrument destinations.",
+    "Live MIDI generation is managed in the FI Chamber with the composition tracks and percussion pads.",
     "Organise the planned preset, kit and favourites browsing workflow.",
     "FI Office: track execution, BOSS-2 controlled regeneration and dedicated percussion management.",
     "Interface, workflow, performance and project preferences."
@@ -405,7 +405,7 @@ public:
 
         const bool isTrackPage = false;
         const bool isPatcherAssistantPage = current == 3;
-        const bool isFIOfficePage = current == 1 || current == 6;
+        const bool isFIOfficePage = current == 1 || current == 4 || current == 6;
         fiWorkspace->setVisible(isFIOfficePage);
         for (int i = 0; i < 4; ++i)
         {
