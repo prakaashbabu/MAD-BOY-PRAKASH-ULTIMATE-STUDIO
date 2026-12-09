@@ -13,13 +13,14 @@ public:
         beginTest("All three worker seats accept and report work through BOSS-2");
         const auto root = juce::File::getSpecialLocation(
             juce::File::tempDirectory).getChildFile("MBP_OfficeRuntimeTests");
+        root.deleteRecursively();
         root.createDirectory();
         const auto assistantRoot = root.getChildFile("assistant");
         assistantRoot.createDirectory();
         assistantRoot.getChildFile("welcome.txt").replaceWithText("Office assistant test file.");
 
         const auto journal = root.getChildFile("office-events.jsonl");
-        const auto snapshot = root.getSiblingFile("office-events.snapshot.json");
+        const auto snapshot = root.getChildFile("office-events.snapshot.json");
         journal.deleteFile();
         snapshot.deleteFile();
 
