@@ -73,6 +73,7 @@ public:
                 expectEquals(message.getVelocity(), static_cast<juce::uint8>(112));
             }
         expectEquals(drumNotes, 2);
+        expect(!drums.getParameters(0).enabled); // Pad runtime mute is independent of its generator parameter block.
 
         beginTest("FI percussion pad patterns and enable states persist");
         ConfigService drumConfig;
@@ -120,6 +121,7 @@ public:
         expectEquals(noteOnPosition, 12000);
         expectEquals(snapshotNoteOnCount, 1);
         expectEquals(noteOffPosition, 18000);
+        expect(noteEngine.getParameters(0).enabled); // Snapshot takeover must not overwrite the user's enabled setting.
 
         beginTest("FI snapshot note offs are flushed when host transport stops");
         FIRealtimeEngine stopEngine;
