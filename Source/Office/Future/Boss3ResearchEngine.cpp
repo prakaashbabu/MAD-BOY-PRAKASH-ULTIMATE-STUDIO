@@ -1,5 +1,5 @@
 #include "Boss3ResearchEngine.h"
-#include "MusicVidyaKnowledgeBase.h"\n#include <memory>
+#include "MusicVidyaKnowledgeBase.h"
 
 namespace mbp::office
 {
@@ -96,10 +96,10 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
         const auto path = command.payload.substring(12).trim();
         const auto finding = inspectMidiFile(juce::File(path));
         juce::String result;
-        result << "BOSS-3 LOCAL MIDI INTAKE\\n"
-               << "Source: " << finding.question << "\\n"
-               << "Parser result: " << finding.methodology << "\\n"
-               << "Provenance: " << finding.evidenceNeeded << "\\n"
+        result << "BOSS-3 LOCAL MIDI INTAKE\n"
+               << "Source: " << finding.question << "\n"
+               << "Parser result: " << finding.methodology << "\n"
+               << "Provenance: " << finding.evidenceNeeded << "\n"
                << "Limitations: " << finding.limitation;
         return result;
     }
