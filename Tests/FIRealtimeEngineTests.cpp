@@ -161,6 +161,35 @@ public:
                     && message.getNoteNumber() == 72 && position == 0);
         expect(muteReleasedAtBlockStart);
 
+
+        beginTest("FI snapshot immediately releases a held note when its track loses solo eligibility");
+        FIRealtimeEngine soloEngine;
+        soloEngine.prepare(48000.0);
+        FINoteSnapshot soloPublisher;
+        expect(soloPublisher.publishTrack(0, phrase, 1, 3, true, false, false));
+        expect(soloPublisher.publishTrack(1, nullptr, 0, 4, true, false, false));
+        soloEngine.setNoteSnapshot(&soloPublisher);
+        soloEngine.setTrack(0, silent, true, false, false, 0.8f, 0.0f);
+        auto silentSolo = silent;
+        silentSolo.enabled = false;
+        silentSolo.midiChannel = 4;
+        soloEngine.setTrack(1, silentSolo, true, false, false, 0.8f, 0.0f);
+        soloEngine.setHostTransport(true, true, 120.0, 0.0, true);
+        juce::MidiBuffer soloHeldBlock;
+        soloEngine.generateMidi(soloHeldBlock, 18000);
+        expect(soloPublisher.publishTrack(1, nullptr, 0, 4, true, false, true));
+        soloEngine.setTrack(1, silentSolo, true, false, true, 0.8f, 0.0f);
+        soloEngine.setHostTransport(true, true, 120.0, 0.75, true);
+        juce::MidiBuffer soloChangedBlock;
+        soloEngine.generateMidi(soloChangedBlock, 6000);
+        bool soloReleasedAtBlockStart = false;
+        juce::MidiBuffer::Iterator soloChangedIt(soloChangedBlock);
+        while (soloChangedIt.getNextEvent(message, position))
+            soloReleasedAtBlockStart = soloReleasedAtBlockStart
+                || (message.isNoteOff() && message.getChannel() == 3
+                    && message.getNoteNumber() == 72 && position == 0);
+        expect(soloReleasedAtBlockStart);
+
         beginTest("FI snapshot playback recovers an overlapping note after a host seek");
         FIRealtimeEngine seekEngine;
         seekEngine.prepare(48000.0);
