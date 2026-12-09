@@ -58,6 +58,8 @@ private:
     static constexpr std::size_t maximumPendingNoteOffs = 8192;
     std::array<PendingNoteOff, maximumPendingNoteOffs> pendingNoteOffs {};
     std::size_t pendingNoteOffCount = 0;
+    std::array<bool, maximumTracks> snapshotTrackHasNotes {};
+    bool snapshotReadSucceeded = false;
     void generateSnapshotMidi(juce::MidiBuffer& output, int numSamples);
 };
 }
