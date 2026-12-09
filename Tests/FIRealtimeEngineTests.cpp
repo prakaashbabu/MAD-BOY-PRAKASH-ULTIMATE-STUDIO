@@ -134,6 +134,30 @@ public:
                                   && message.getNoteNumber() == 72);
         expect(flushed);
 
+        beginTest("FI snapshot playback recovers an overlapping note after a host seek");
+        FIRealtimeEngine seekEngine;
+        seekEngine.prepare(48000.0);
+        seekEngine.setNoteSnapshot(&notePublisher);
+        seekEngine.setTrack(0, silent, true, false, false, 0.8f, 0.0f);
+        seekEngine.setHostTransport(true, true, 120.0, 0.0, true);
+        juce::MidiBuffer beforeSeek;
+        seekEngine.generateMidi(beforeSeek, 6000);
+        bool earlyNote = false;
+        juce::MidiBuffer::Iterator beforeSeekIt(beforeSeek);
+        while (beforeSeekIt.getNextEvent(message, position))
+            earlyNote = earlyNote || message.isNoteOn();
+        expect(!earlyNote);
+        seekEngine.setHostTransport(true, true, 120.0, 0.625, true);
+        juce::MidiBuffer afterSeek;
+        seekEngine.generateMidi(afterSeek, 6000);
+        int seekNoteOn = -1;
+        juce::MidiBuffer::Iterator afterSeekIt(afterSeek);
+        while (afterSeekIt.getNextEvent(message, position))
+            if (message.isNoteOn() && message.getChannel() == 3
+                && message.getNoteNumber() == 72)
+                seekNoteOn = position;
+        expectEquals(seekNoteOn, 0);
+
         beginTest("FI song sections preserve independent patterns and bar lengths across twenty slots");
         FIRealtimeEngine sections;
         auto sectionTrack = sections.getParameters(19);
