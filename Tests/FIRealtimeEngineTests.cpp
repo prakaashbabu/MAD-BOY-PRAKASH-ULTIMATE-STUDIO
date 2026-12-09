@@ -98,6 +98,29 @@ public:
         expect(padNoteReleased);
         expect(padMuteEngine.getPadParameters(0).enabled);
 
+        beginTest("FI percussion pad releases its active note when host transport stops");
+        FIRealtimeEngine padStopEngine;
+        padStopEngine.prepare(48000.0);
+        padStopEngine.setPad(0, true, false, false, 100, 0x0001);
+        padStopEngine.setHostTransport(true, true, 120.0, 0.0, true);
+        juce::MidiBuffer padPlaying;
+        padStopEngine.generateMidi(padPlaying, 1000);
+        bool padStopNoteOn = false;
+        juce::MidiBuffer::Iterator padPlayingIt(padPlaying);
+        while (padPlayingIt.getNextEvent(message, position))
+            padStopNoteOn = padStopNoteOn || (message.isNoteOn()
+                && message.getChannel() == 10 && message.getNoteNumber() == 36);
+        expect(padStopNoteOn);
+        padStopEngine.setHostTransport(true, false, 120.0, 0.02, true);
+        juce::MidiBuffer padStopped;
+        padStopEngine.generateMidi(padStopped, 1000);
+        bool padStopNoteOff = false;
+        juce::MidiBuffer::Iterator padStoppedIt(padStopped);
+        while (padStoppedIt.getNextEvent(message, position))
+            padStopNoteOff = padStopNoteOff || (message.isNoteOff()
+                && message.getChannel() == 10 && message.getNoteNumber() == 36);
+        expect(padStopNoteOff);
+
         beginTest("FI percussion pad patterns and enable states persist");
         ConfigService drumConfig;
         drums.saveToConfig(drumConfig);
