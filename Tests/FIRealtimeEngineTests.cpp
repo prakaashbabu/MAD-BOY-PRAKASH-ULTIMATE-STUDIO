@@ -139,6 +139,28 @@ public:
                                   && message.getNoteNumber() == 72);
         expect(flushed);
 
+        beginTest("FI snapshot immediately releases a held note when its track is muted");
+        FIRealtimeEngine muteEngine;
+        muteEngine.prepare(48000.0);
+        FINoteSnapshot mutePublisher;
+        expect(mutePublisher.publishTrack(0, phrase, 1, 3, true, false, false));
+        muteEngine.setNoteSnapshot(&mutePublisher);
+        muteEngine.setTrack(0, silent, true, false, false, 0.8f, 0.0f);
+        muteEngine.setHostTransport(true, true, 120.0, 0.0, true);
+        juce::MidiBuffer heldBlock;
+        muteEngine.generateMidi(heldBlock, 18000);
+        expect(mutePublisher.publishTrack(0, phrase, 1, 3, true, true, false));
+        muteEngine.setHostTransport(true, true, 120.0, 0.75, true);
+        juce::MidiBuffer mutedBlock;
+        muteEngine.generateMidi(mutedBlock, 6000);
+        bool muteReleasedAtBlockStart = false;
+        juce::MidiBuffer::Iterator mutedBlockIt(mutedBlock);
+        while (mutedBlockIt.getNextEvent(message, position))
+            muteReleasedAtBlockStart = muteReleasedAtBlockStart
+                || (message.isNoteOff() && message.getChannel() == 3
+                    && message.getNoteNumber() == 72 && position == 0);
+        expect(muteReleasedAtBlockStart);
+
         beginTest("FI snapshot playback recovers an overlapping note after a host seek");
         FIRealtimeEngine seekEngine;
         seekEngine.prepare(48000.0);
