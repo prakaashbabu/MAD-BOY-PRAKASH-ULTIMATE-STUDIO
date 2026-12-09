@@ -73,6 +73,8 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner)
     {
         auto& button = padButtons[static_cast<size_t>(i)];
         button.setButtonText(juce::String(i + 1));
+        const auto layerName = i < 10 ? "LOW" : (i < 20 ? "MID" : (i < 30 ? "HIGH" : "FX"));
+        button.setTooltip(juce::String(layerName) + " percussion pad " + juce::String(i + 1));
         button.setClickingTogglesState(true);
         button.onClick = [this, i]
         {
