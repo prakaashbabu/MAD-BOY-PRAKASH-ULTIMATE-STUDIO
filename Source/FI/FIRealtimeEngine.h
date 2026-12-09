@@ -54,7 +54,7 @@ private:
     bool hostPlaying = true, hostPpqAvailable = false;
     bool wasPlaying = false, havePreviousBlock = false;
     double expectedNextBeat = 0.0, internalBeatPosition = 0.0;
-    struct PendingNoteOff { double beat = 0.0; int note = 0; int channel = 1; };
+    struct PendingNoteOff { double beat = 0.0; int note = 0; int channel = 1; int track = -1; };
     static constexpr std::size_t maximumPendingNoteOffs = 8192;
     std::array<PendingNoteOff, maximumPendingNoteOffs> pendingNoteOffs {};
     std::size_t pendingNoteOffCount = 0;
