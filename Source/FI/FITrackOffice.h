@@ -61,6 +61,10 @@ public:
 
     const Track& getTrack(int trackId) const noexcept;
     int activeTrackCount() const noexcept;
+    int compositionTrackCount() const noexcept { return activeTrackCount(); }
+    int externalReferenceSlotCount() const noexcept { return reference == ReferenceMode::ExternalMidi ? 1 : 0; }
+    int totalUsedSlots() const noexcept { return compositionTrackCount() + externalReferenceSlotCount(); }
+    int availableCompositionTrackCapacity() const noexcept { return maximumTracks - externalReferenceSlotCount(); }
     int createTrack(const juce::String& name, int midiChannel = 1);
     int duplicateTrack(int trackId);
     bool replaceTrack(int targetTrackId, int sourceTrackId);
@@ -86,7 +90,7 @@ public:
     const Pad& getPercussionPad(int padIndex) const noexcept;
     bool setPercussionPad(int padIndex, const Pad& pad) noexcept;
     bool setPercussionPadLock(int padIndex, bool locked) noexcept;
-    int percussionTrackId() const noexcept { return 0; }
+    int percussionTrackId() const noexcept { return -1; } // Percussion is pad-only and never consumes a composition slot.
 
     void saveToConfig(ConfigService& config) const;
     bool loadFromConfig(const ConfigService& config);
