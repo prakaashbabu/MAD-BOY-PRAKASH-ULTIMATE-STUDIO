@@ -46,8 +46,10 @@ to percussion pads. Invalid source indices map to the out-of-range sentinel 80
 rather than aliasing another producer. The ledger keys ownership by MIDI channel and pitch, tracks repeated notes per source,
 emits a Note-Off decision only on the final release, and can release one source
 without disturbing other owners. Bounded source-release draining retains keys
-that could not fit in the caller's output list for a later drain. Its storage is
-statically allocated; it performs no locking or heap allocation.
+that could not fit in the caller's output list for a later drain. The ledger and
+32,768-entry event staging array are allocated once when the FI engine is created;
+the ownership queue and sort do not allocate in the audio callback. JUCE MidiBuffer
+storage may still grow and requires separate profiling.
 
 `Tests/FIMidiVoiceOwnershipTests.cpp` adds isolated unit coverage for shared
 owners, same-source retriggers, independent MIDI channels, source release, all 80 reserved owner identities,
@@ -61,7 +63,7 @@ project-file edit is needed to include this test.
 ## Integration details
 
 - Snapshot tracks use owner IDs 0–19; StepMidiGenerator tracks use 20–39; pads use 40–79.
-- A reusable scratch MidiBuffer captures each generator’s note events; the engine merges those with snapshot events in a fixed-capacity 32,768-event queue.
+- A reusable scratch MidiBuffer captures each generator’s note events; the engine merges those with snapshot events in a fixed-capacity 32,768-event queue allocated once during engine construction.
 - Events are sorted by sample offset and deterministic order. Note-Off is processed before Note-On at an identical offset, allowing seamless same-key retriggers.
 - Original MIDI channels and sample offsets are preserved.
 - Queue overflow triggers All Notes Off on all 16 channels and resets the ledger as a fail-safe. This is intentionally conservative and may cut unrelated MIDI voices on overflow.
