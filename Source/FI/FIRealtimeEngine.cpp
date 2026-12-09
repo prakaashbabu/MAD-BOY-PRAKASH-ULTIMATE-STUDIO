@@ -156,7 +156,7 @@ void FIRealtimeEngine::generateSnapshotMidi(juce::MidiBuffer& out, int samples)
     if(starting)
     {
         for(std::size_t i=0;i<pendingNoteOffCount;++i)
-            emitOwnedNoteOff(out, FIMidiVoiceOwnership::snapshotTrackOwner(static_cast<std::size_t>(pendingNoteOffs[i].track)), pendingNoteOffs[i].channel, pendingNoteOffs[i].note, 0);
+            queueVoiceEvent(FIMidiVoiceOwnership::snapshotTrackOwner(static_cast<std::size_t>(pendingNoteOffs[i].track)), false, pendingNoteOffs[i].channel, pendingNoteOffs[i].note, 0, 0);
         pendingNoteOffCount=0;
     }
 
