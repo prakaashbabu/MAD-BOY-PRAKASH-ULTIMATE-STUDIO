@@ -35,7 +35,7 @@ public:
 
         beginTest("Melody rule evaluation detects scale mismatch");
         std::vector<MusicNoteEvent> notes = {
-            {62, 0.0, 1.0, 90}, {64, 1.0, 1.0, 90}, {66, 2.0, 1.0, 90}
+            {62, 0.0, 1.0, 90}, {64, 1.0, 1.0, 90}, {65, 2.0, 1.0, 90}
         };
         auto evaluation = engine.evaluateMelody(notes, preset);
         expect(evaluation.compliance < 100.0);
