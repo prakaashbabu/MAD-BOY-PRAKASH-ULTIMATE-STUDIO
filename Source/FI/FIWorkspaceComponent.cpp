@@ -76,6 +76,7 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner)
         button.setClickingTogglesState(true);
         button.onClick = [this, i]
         {
+            fi.selectPercussionPad(i);
             auto pad = fi.getPercussionPad(i);
             if (pad.locked) { status.setText("Pad is locked.", juce::dontSendNotification); return; }
             pad.enabled = !pad.enabled;
@@ -108,8 +109,8 @@ void FIWorkspaceComponent::refresh()
     mute.setButtonText(selected.muted ? "UNMUTE" : "MUTE");
     solo.setButtonText(selected.solo ? "UNSOLO" : "SOLO");
     lock.setButtonText(selected.locked ? "UNLOCK" : "LOCK");
-    duplicate.setEnabled(selected.active && !selected.percussion && fi.activeTrackCount() < FITrackOffice::maximumTracks);
-    addTrack.setEnabled(fi.activeTrackCount() < FITrackOffice::maximumTracks);
+    duplicate.setEnabled(selected.active && !selected.percussion && fi.totalSlotCount() < FITrackOffice::maximumTracks);
+    addTrack.setEnabled(fi.totalSlotCount() < FITrackOffice::maximumTracks);
     undo.setEnabled(fi.historyDepth(selectedTrack) > 0 && !selected.locked);
     for (int i = 0; i < FITrackOffice::percussionPadCount; ++i)
     {
@@ -141,7 +142,7 @@ void FIWorkspaceComponent::paint(juce::Graphics& g)
     g.drawText("FI OFFICE  /  TRACK EXECUTION & PERCUSSION", header.removeFromTop(24), juce::Justification::centredLeft);
     g.setColour(Theme::muted);
     g.setFont(11.0f);
-    g.drawText("MAX 20 TRACKS  •  ONE DEDICATED 40-PAD PERCUSSION TRACK  •  BOSS-2 CONTROLLED WORKFLOW",
+    g.drawText("MAX 20 SLOTS (EXTERNAL MIDI COUNTS)  •  PERCUSSION SEPARATE: LOW / MID / HIGH / FX (10 EACH)",
         header.removeFromTop(20), juce::Justification::centredLeft);
 }
 
