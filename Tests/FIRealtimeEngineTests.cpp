@@ -188,12 +188,18 @@ public:
             if (message.isNoteOn() && message.getNoteNumber() == 64)
                 ++routedNoteOns[static_cast<std::size_t>(message.getChannel())];
         expectEquals(routedNoteOns[1], 1);
-        expectEquals(routedNoteOns[10], 2);
+        expectEquals(routedNoteOns[10], 1);
         expectEquals(routedNoteOns[16], 1);
         int routedTotal = 0;
         for (int channel = 1; channel <= 16; ++channel)
             routedTotal += routedNoteOns[static_cast<std::size_t>(channel)];
-        expectEquals(routedTotal, 4);
+        expectEquals(routedTotal, 3);
+        int sharedChannelNoteOffs = 0;
+        juce::MidiBuffer::Iterator sharedOffIt(routedEvents);
+        while (sharedOffIt.getNextEvent(message, position))
+            if (message.isNoteOff() && message.getChannel() == 10 && message.getNoteNumber() == 64)
+                ++sharedChannelNoteOffs;
+        expectEquals(sharedChannelNoteOffs, 1); // Two snapshot tracks share one sounding channel/pitch voice.
 
         beginTest("FI snapshot note offs are flushed when host transport stops");
         FIRealtimeEngine stopEngine;
