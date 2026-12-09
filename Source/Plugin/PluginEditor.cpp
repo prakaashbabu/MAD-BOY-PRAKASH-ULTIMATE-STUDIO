@@ -794,10 +794,13 @@ MadBoyPrakashAudioProcessorEditor::MadBoyPrakashAudioProcessorEditor(MadBoyPraka
     page = std::make_unique<StudioPage>(*studioLookAndFeel, processor);
     addAndMakeVisible(*page);
     showPage(0);
+    startTimerHz(4); // Office work runs on the message thread, never in processBlock().
 }
 
 MadBoyPrakashAudioProcessorEditor::~MadBoyPrakashAudioProcessorEditor()
 {
+    stopTimer();
+    processor.saveOfficeRuntime();
     page.reset();
     setLookAndFeel(nullptr);
 }
@@ -858,4 +861,15 @@ void MadBoyPrakashAudioProcessorEditor::resized()
     }
     content.removeFromLeft(14);
     page->setBounds(content);
+}
+
+void MadBoyPrakashAudioProcessorEditor::timerCallback()
+{
+    processor.tickOfficeRuntime();
+    const auto officeState = processor.isOfficeRuntimeReady() ? "ONLINE" : "STORAGE UNAVAILABLE";
+    status.setText("OFFICE: " + juce::String(officeState)
+        + "  •  TASKS: " + juce::String(processor.getOfficeTaskCount())
+        + "  •  MIDI: READY", juce::dontSendNotification);
+    status.setColour(juce::Label::textColourId,
+        processor.isOfficeRuntimeReady() ? mbp::Theme::success : mbp::Theme::warning);
 }
