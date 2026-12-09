@@ -184,12 +184,14 @@ bool FITrackOffice::publishTrackSnapshot(int id) noexcept
     if (track.notes.size() > FINoteSnapshot::maximumNotesPerTrack)
         return false;
 
-    std::vector<FINoteSnapshot::Note> notes;
-    notes.reserve(track.notes.size());
-    for (const auto& note : track.notes)
-        notes.push_back({ note.note, note.velocity, note.startBeat, note.lengthBeats });
+    std::array<FINoteSnapshot::Note, FINoteSnapshot::maximumNotesPerTrack> notes {};
+    for (size_t i = 0; i < track.notes.size(); ++i)
+    {
+        const auto& note = track.notes[i];
+        notes[i] = { note.note, note.velocity, note.startBeat, note.lengthBeats };
+    }
 
-    return noteSnapshotPublisher.publishTrack(id, notes.data(), notes.size(),
+    return noteSnapshotPublisher.publishTrack(id, notes.data(), track.notes.size(),
         track.midiChannel, track.active, track.muted, track.solo);
 }
 
