@@ -43,15 +43,17 @@ users may deliberately route multiple tracks to the same FL Studio/Patcher input
 ## Implementation preparation added
 
 `Source/FI/FIMidiVoiceOwnership.h` now provides a fixed-capacity, JUCE-independent
-reference-counted ownership primitive with 80 source slots (20 snapshot tracks,
-20 step generators, and 40 pads). It keys ownership by MIDI channel and pitch,
-tracks repeated notes per source, emits a Note-Off decision only on the final
-release, and can release one source without disturbing other owners. Its storage
-is statically allocated; it performs no locking or heap allocation.
+reference-counted ownership primitive with 80 source slots: IDs 0–19 are
+snapshot tracks, 20–39 are step generators, and 40–79 are percussion pads. It
+keys ownership by MIDI channel and pitch, tracks repeated notes per source,
+emits a Note-Off decision only on the final release, and can release one source
+without disturbing other owners. Bounded source-release draining retains keys
+that could not fit in the caller's output list for a later drain. Its storage is
+statically allocated; it performs no locking or heap allocation.
 
 `Tests/FIMidiVoiceOwnershipTests.cpp` adds isolated unit coverage for shared
-owners, same-source retriggers, independent MIDI channels, source release, and
-invalid input handling. CMake already discovers `Tests/*.cpp` recursively, so no
+owners, same-source retriggers, independent MIDI channels, source release, all 80 reserved owner identities,
+bounded source-release draining, and invalid input handling. CMake already discovers `Tests/*.cpp` recursively, so no
 project-file edit is needed to include this test.
 
 **Important integration boundary:** this is a tested-by-design primitive and
