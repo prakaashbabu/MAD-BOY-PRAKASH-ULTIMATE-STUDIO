@@ -41,6 +41,35 @@ CompositionBrief Boss1ComposerEngine::analyseBrief(const juce::String& instructi
     return brief;
 }
 
+ArrangementComposer::Settings Boss1ComposerEngine::settingsFromInstructions(const juce::String& instructions)
+{
+    ArrangementComposer::Settings settings;
+    settings.bpm = readIntegerAfter(instructions, "bpm", 105);
+    settings.rootNote = readIntegerAfter(instructions, "root", 60);
+    settings.barsPerSection = readIntegerAfter(instructions, "bars", 4);
+    settings.sectionCount = readIntegerAfter(instructions, "sections", 8);
+    settings.meterNumerator = readIntegerAfter(instructions, "meter", 4);
+    settings.minor = mentions(instructions, "minor") || mentions(instructions, "raag")
+        || mentions(instructions, "raga");
+    if (mentions(instructions, "sambalpuri") || mentions(instructions, "kosli")
+        || mentions(instructions, "odia") || mentions(instructions, "folk"))
+        settings.style = ArrangementComposer::Style::OdiaSambalpuriFolk;
+    else if (mentions(instructions, "classical") || mentions(instructions, "raag")
+             || mentions(instructions, "raga"))
+        settings.style = ArrangementComposer::Style::IndianClassical;
+    else if (mentions(instructions, "rock") || mentions(instructions, "metal"))
+        settings.style = ArrangementComposer::Style::Rock;
+    else if (mentions(instructions, "electronic") || mentions(instructions, "edm")
+             || mentions(instructions, "dance"))
+        settings.style = ArrangementComposer::Style::Electronic;
+    return settings;
+}
+
+ArrangementComposer::Arrangement Boss1ComposerEngine::composeArrangement(const juce::String& instructions)
+{
+    return ArrangementComposer::compose(settingsFromInstructions(instructions));
+}
+
 std::vector<ComposerNote> Boss1ComposerEngine::composeNotes(const juce::String& instructions, int maximumNotes)
 {
     const int count = juce::jlimit(1, 2048, maximumNotes);
@@ -147,6 +176,25 @@ juce::String Boss1ComposerEngine::handleCommand(const OfficeMessage& command)
                << "," << juce::String(note.lengthBeats, 4) << "\n";
     result << "MIDI_NOTE_DATA_END\nProposed notes: " << static_cast<int>(notes.size())
            << ". This is an offline deterministic seed phrase, not a finished culturally verified arrangement. ";
+    const auto arrangement = composeArrangement(command.payload);
+    if (arrangement.valid)
+    {
+        result << "\nARRANGEMENT_ROLE_DATA_V1\n";
+        for (const auto& track : arrangement.tracks)
+        {
+            result << "ROLE," << static_cast<int>(track.role) << "," << track.midiChannel
+                   << "," << track.name << "\n";
+            for (const auto& note : track.notes)
+                result << "NOTE," << note.pitch << "," << note.velocity << ","
+                       << juce::String(note.startBeat, 4) << ","
+                       << juce::String(note.lengthBeats, 4) << "\n";
+            result << "ROLE_END\n";
+        }
+        result << "ARRANGEMENT_ROLE_DATA_END\nSections: " << arrangement.sections.size()
+               << ", BPM: " << arrangement.settings.bpm << ", style: "
+               << ArrangementComposer::styleName(arrangement.settings.style) << ". ";
+    }
+    else result << "\nARRANGEMENT_ROLE_DATA_ERROR: " << arrangement.validationMessage << ". ";
     if (knowledgeBase != nullptr && knowledgeBase->isReady())
         result << "MUSIC VIDYA CONTEXT USED\n" << knowledgeBase->contextFor(command.payload) << "\n";
     else result << "MUSIC VIDYA: unavailable; regional claims remain unverified.\n";

@@ -71,6 +71,34 @@ public:
         expect(folkDiffersFromRock);
         expect(rockDiffersFromElectronic);
 
+        beginTest("BOSS-1 composes a validated four-role arrangement from the Office brief");
+        const auto fullArrangement = Boss1ComposerEngine::composeArrangement(
+            "105 BPM Sambalpuri folk root 62 bars 4 sections 8 minor");
+        expect(fullArrangement.valid);
+        expectEquals(static_cast<int>(fullArrangement.tracks.size()), 4);
+        expectEquals(static_cast<int>(fullArrangement.sections.size()), 8);
+        expectEquals(fullArrangement.settings.bpm, 105);
+        expectEquals(fullArrangement.tracks[0].midiChannel, 1);
+        expectEquals(fullArrangement.tracks[3].midiChannel, 10);
+        const auto classicalArrangement = Boss1ComposerEngine::composeArrangement(
+            "Indian classical 90 BPM root 60 bars 2 sections 3");
+        expect(classicalArrangement.valid);
+        expect(classicalArrangement.tracks[0].notes.size() > 0);
+        expectEquals(static_cast<int>(classicalArrangement.sections.size()), 3);
+
+        beginTest("BOSS-1 Office report carries both legacy melody data and four-role proposal");
+        const auto roleTask = boss2.delegateTask(MemberId::Boss1Composer,
+            "Full arrangement report", "Compose 105 BPM Sambalpuri folk root 62 bars 4 sections 8.");
+        expect(roleTask.isNotEmpty());
+        expect(workers.tick() > 0);
+        expectEquals(boss2.collectReports(), 1);
+        const auto* roleReport = boss2.findTask(roleTask);
+        expect(roleReport != nullptr);
+        expect(roleReport != nullptr && roleReport->latestReport.contains("MIDI_NOTE_DATA_V1"));
+        expect(roleReport != nullptr && roleReport->latestReport.contains("ARRANGEMENT_ROLE_DATA_V1"));
+        expect(roleReport != nullptr && roleReport->latestReport.contains("ARRANGEMENT_ROLE_DATA_END"));
+        expect(boss2.reviewTask(roleTask, true, "BOSS-2 reviewed the four-role proposal."));
+
         beginTest("BOSS-1 generated MIDI proposal reaches FI only after BOSS-2 approval");
         auto fi = std::make_unique<mbp::fi::FITrackOffice>(boss2);
         expectEquals(fi->createTrack("Lead", 1), 0);
