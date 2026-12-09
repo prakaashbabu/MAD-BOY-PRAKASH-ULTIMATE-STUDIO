@@ -107,11 +107,19 @@ bool FITrackOffice::applyApprovedCompositionPlan(const juce::String& approvedTas
         nextHistory[static_cast<size_t>(i)].clear();
     }
 
+    const auto previousTracks = tracks;
+    const auto previousHistory = history;
     tracks = std::move(nextTracks);
     history = std::move(nextHistory);
     for (int i = 0; i < maximumTracks; ++i)
         if (!publishTrackSnapshot(i))
+        {
+            tracks = previousTracks;
+            history = previousHistory;
+            for (int restore = 0; restore < maximumTracks; ++restore)
+                publishTrackSnapshot(restore);
             return false;
+        }
     return true;
 }
 
@@ -291,9 +299,16 @@ void FITrackOffice::pushHistory(int id)
 bool FITrackOffice::setTrackNotes(int id, const std::vector<NoteEvent>& notes)
 {
     if (!isValidTrack(id) || tracks[static_cast<size_t>(id)].locked || notes.size() > FINoteSnapshot::maximumNotesPerTrack || (!notes.empty() && !validateNotes(notes))) return false;
+    const auto previousTrack = tracks[static_cast<size_t>(id)];
+    const auto previousHistory = history[static_cast<size_t>(id)];
     pushHistory(id);
     tracks[static_cast<size_t>(id)].notes = notes;
-    return publishTrackSnapshot(id);
+    if (publishTrackSnapshot(id))
+        return true;
+    tracks[static_cast<size_t>(id)] = previousTrack;
+    history[static_cast<size_t>(id)] = previousHistory;
+    publishTrackSnapshot(id);
+    return false;
 }
 
 bool FITrackOffice::applyApprovedResult(const juce::String& taskId,
@@ -309,9 +324,18 @@ bool FITrackOffice::applyApprovedResult(const juce::String& taskId,
         || task->status != office::TaskStatus::Approved)
         return false;
 
-    pushHistory(request->trackId);
-    tracks[static_cast<size_t>(request->trackId)].notes = notes;
-    publishTrackSnapshot(request->trackId);
+    const int trackId = request->trackId;
+    const auto previousTrack = tracks[static_cast<size_t>(trackId)];
+    const auto previousHistory = history[static_cast<size_t>(trackId)];
+    pushHistory(trackId);
+    tracks[static_cast<size_t>(trackId)].notes = notes;
+    if (!publishTrackSnapshot(trackId))
+    {
+        tracks[static_cast<size_t>(trackId)] = previousTrack;
+        history[static_cast<size_t>(trackId)] = previousHistory;
+        publishTrackSnapshot(trackId);
+        return false;
+    }
     requests.erase(request);
     return true;
 }
