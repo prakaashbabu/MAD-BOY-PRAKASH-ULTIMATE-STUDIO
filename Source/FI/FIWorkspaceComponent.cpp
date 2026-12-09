@@ -35,6 +35,17 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngin
         refresh();
     };
     addAndMakeVisible(referenceChoice);
+    for (int section=0; section<FIRealtimeEngine::sectionCount; ++section)
+        sectionChoice.addItem(FIRealtimeEngine::getSectionName(section), section+1);
+    sectionChoice.setSelectedId(1);
+    sectionChoice.onChange=[this]{realtime.setActiveSection(sectionChoice.getSelectedId()-1);refresh();};
+    addAndMakeVisible(sectionChoice);
+    sectionBars.setSliderStyle(juce::Slider::LinearHorizontal);
+    sectionBars.setRange(1,64,1);
+    sectionBars.setTextBoxStyle(juce::Slider::TextBoxRight,false,38,22);
+    sectionBars.setTooltip("Section length in bars");
+    sectionBars.onValueChange=[this]{realtime.setSectionBars(realtime.getActiveSection(),(int)sectionBars.getValue());};
+    addAndMakeVisible(sectionBars);
     tempo.setSliderStyle(juce::Slider::LinearHorizontal);
     tempo.setRange(30.0, 300.0, 1.0);
     tempo.setTextBoxStyle(juce::Slider::TextBoxRight, false, 58, 22);
@@ -155,6 +166,8 @@ void FIWorkspaceComponent::refresh()
     const auto& selected = fi.getTrack(selectedTrack);
     selectedParameters = realtime.getParameters(selectedTrack);
     realtime.setTrack(selectedTrack, selectedParameters, selected.active, selected.muted, selected.solo, selected.volume, selected.pan);
+    sectionChoice.setSelectedId(realtime.getActiveSection()+1,juce::dontSendNotification);
+    sectionBars.setValue(realtime.getSectionBars(realtime.getActiveSection()),juce::dontSendNotification);
     tempo.setValue(selectedParameters.tempoBpm, juce::dontSendNotification);
     rootNote.setValue(selectedParameters.rootNote,juce::dontSendNotification);
     velocity.setValue(selectedParameters.velocity,juce::dontSendNotification);
@@ -230,6 +243,10 @@ void FIWorkspaceComponent::resized()
     const int widths[] = { 104, 112, 76, 76, 76, 76 };
     for (size_t i=0;i<6;++i) { controls[i]->setBounds(actions.removeFromLeft(widths[i]).reduced(2)); actions.removeFromLeft(4); }
     area.removeFromTop(5);
+    auto sectionRow = area.removeFromTop(28);
+    sectionChoice.setBounds(sectionRow.removeFromLeft(180)); sectionRow.removeFromLeft(8);
+    sectionBars.setBounds(sectionRow.removeFromLeft(180));
+    area.removeFromTop(4);
     auto generatorRow = area.removeFromTop(28);
     tempo.setBounds(generatorRow.removeFromLeft(170)); generatorRow.removeFromLeft(5);
     scaleChoice.setBounds(generatorRow.removeFromLeft(132)); generatorRow.removeFromLeft(5);
