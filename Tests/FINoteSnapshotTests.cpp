@@ -7,7 +7,7 @@
 class FINoteSnapshotTests final : public juce::UnitTest
 {
 public:
-    FINoteSnapshotTests() : UnitTest("FI Note Snapshot", "FI") {}
+    FINoteSnapshotTests() : UnitTest("FI Note Snapshot", "FI-NoteSnapshot") {}
     void runTest() override
     {
         using namespace mbp::fi;

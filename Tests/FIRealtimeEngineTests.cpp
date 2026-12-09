@@ -4,7 +4,7 @@
 class FIRealtimeEngineTests final : public juce::UnitTest
 {
 public:
-    FIRealtimeEngineTests() : UnitTest("FI Realtime Engine", "FI") {}
+    FIRealtimeEngineTests() : UnitTest("FI Realtime Engine", "FI-RealtimeEngine") {}
     void runTest() override
     {
         using namespace mbp;

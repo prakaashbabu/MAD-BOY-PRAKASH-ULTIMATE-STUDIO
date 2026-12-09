@@ -4,7 +4,7 @@
 class FITrackOfficeTests final : public juce::UnitTest
 {
 public:
-    FITrackOfficeTests() : UnitTest("FI Office - Track and Percussion Management", "FI") {}
+    FITrackOfficeTests() : UnitTest("FI Office - Track and Percussion Management", "FI-TrackOffice") {}
     void runTest() override
     {
         using namespace mbp;

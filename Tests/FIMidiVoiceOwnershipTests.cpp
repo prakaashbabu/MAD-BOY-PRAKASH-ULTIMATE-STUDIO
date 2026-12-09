@@ -4,7 +4,7 @@
 class FIMidiVoiceOwnershipTests final : public juce::UnitTest
 {
 public:
-    FIMidiVoiceOwnershipTests() : UnitTest("FI MIDI Voice Ownership", "FI") {}
+    FIMidiVoiceOwnershipTests() : UnitTest("FI MIDI Voice Ownership", "FI-MidiVoice") {}
 
     void runTest() override
     {
