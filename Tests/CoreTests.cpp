@@ -398,8 +398,12 @@ static CoreTests coreTests;
 
 int main()
 {
-    juce::ScopedJuceInitialiser_GUI initialiseJuce;
+    // This is a headless console test runner. Initialising JUCE's GUI subsystem
+    // here is unnecessary and can crash on Windows CI agents without an
+    // interactive desktop. UnitTestRunner and the tested modules only require
+    // JUCE core/events/audio primitives.
     juce::UnitTestRunner runner;
+    std::cout << "MBP_CoreTests: starting registered unit tests..." << std::endl;
     runner.runAllTests();
 
     // A test executable must fail CI when any JUCE assertion fails.
