@@ -50,6 +50,7 @@ void FIRealtimeEngine::setTrack(int i,const StepMidiGenerator::Parameters& p,boo
  t.volume.store(juce::jlimit(0.0f,1.0f,volume),std::memory_order_relaxed);t.pan.store(juce::jlimit(-1.0f,1.0f,pan),std::memory_order_relaxed);
 }
 StepMidiGenerator::Parameters FIRealtimeEngine::getParameters(int i) const noexcept { return i>=0&&i<maximumTracks?tracks[(size_t)i].generator.getParameters():StepMidiGenerator::Parameters{}; }
+StepMidiGenerator::Parameters FIRealtimeEngine::getPadParameters(int i) const noexcept { return i>=0&&i<40?percussionPads[(size_t)i].generator.getParameters():StepMidiGenerator::Parameters{}; }
 void FIRealtimeEngine::setPad(int index,bool enabled,bool muted,bool locked,int velocity,std::uint16_t mask) noexcept
 {
  juce::ignoreUnused(locked);
