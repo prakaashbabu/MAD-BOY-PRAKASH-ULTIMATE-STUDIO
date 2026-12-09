@@ -1,11 +1,12 @@
 #include "PluginEditor.h"
+#include "../Office/Future/OfficeRuntime.h"
 
 namespace
 {
-constexpr int pageCount = 8;
+constexpr int pageCount = 9;
 const std::array<juce::String, pageCount> pageNames {
     "Studio Overview", "Song Composition", "Rhythm & Percussion", "Instrument Rack",
-    "MIDI Generation", "Sound Library", "AI Assistant", "Preferences"
+    "MIDI Generation", "Sound Library", "AI Assistant", "Preferences", "Office Command Centre"
 };
 const std::array<juce::String, pageCount> pageDescriptions {
     "Your creative command centre. Choose a workspace and shape the next idea.",
@@ -15,7 +16,8 @@ const std::array<juce::String, pageCount> pageDescriptions {
     "Generate MIDI and distribute event streams to multiple instrument destinations.",
     "Organise the planned preset, kit and favourites browsing workflow.",
     "A workspace reserved for composition assistance and future intelligent tools.",
-    "Interface, workflow, performance and project preferences."
+    "Interface, workflow, performance and project preferences.",
+    "Operate BOSS-1, BOSS-2, BOSS-3 and Chamber services from one dashboard."
 };
 }
 
@@ -78,6 +80,273 @@ public:
     }
 };
 
+class OfficeDashboard final : public juce::Component
+{
+public:
+    OfficeDashboard()
+        : runtime(getOfficeRoot(), getOfficeRoot().getChildFile("office-snapshot.json"))
+    {
+        configureEditor(taskTitle, "Task title");
+        configureEditor(taskInstructions, "Describe the task for the selected office worker");
+        configureEditor(evidenceClaim, "Evidence claim");
+        configureEditor(evidenceSource, "Source / URL / document");
+        configureEditor(evidenceMethod, "Verification method");
+        runtime.evidenceRegister().load(getOfficeRoot().getChildFile("evidence-register.json"));
+        configureEditor(chamberPath, "Relative path e.g. notes.txt");
+        chamberContents.setMultiLine(true);
+        chamberContents.setReturnKeyStartsNewLine(true);
+        chamberContents.setTextToShowWhenEmpty("Text to create in the Chamber project folder", mbp::Theme::muted);
+        chamberContents.setColour(juce::TextEditor::backgroundColourId, mbp::Theme::panelRaised);
+        chamberContents.setColour(juce::TextEditor::textColourId, mbp::Theme::text);
+        chamberContents.setColour(juce::TextEditor::outlineColourId, mbp::Theme::panelEdge);
+
+        taskMember.addItem("BOSS-1 Composer", 1);
+        taskMember.addItem("BOSS-3 Research", 2);
+        taskMember.addItem("Chamber Assistant", 3);
+        taskMember.setSelectedId(1);
+        addAndMakeVisible(taskMember);
+
+        exportMidi.setButtonText("BOSS-1  •  EXPORT MIDI");
+        addAndMakeVisible(exportMidi);
+        exportMidi.onClick = [this] { exportMidiFile(); };
+
+        delegateTask.setButtonText("BOSS-2  •  DELEGATE TASK");
+        addAndMakeVisible(delegateTask);
+        delegateTask.onClick = [this] { createTask(); };
+
+        runOffice.setButtonText("RUN OFFICE TICK");
+        addAndMakeVisible(runOffice);
+        runOffice.onClick = [this]
+        {
+            const int completed = runtime.tick();
+            setStatus("Office tick completed. Worker reports collected: " + juce::String(completed));
+            refreshReport();
+        };
+
+        refresh.setButtonText("REFRESH");
+        addAndMakeVisible(refresh);
+        refresh.onClick = [this] { refreshReport(); };
+
+        addAndMakeVisible(taskTitle);
+        addAndMakeVisible(taskInstructions);
+        addAndMakeVisible(report);
+        report.setMultiLine(true);
+        report.setReadOnly(true);
+        report.setScrollbarsShown(true);
+        report.setColour(juce::TextEditor::backgroundColourId, mbp::Theme::panelRaised);
+        report.setColour(juce::TextEditor::textColourId, mbp::Theme::text);
+        report.setColour(juce::TextEditor::outlineColourId, mbp::Theme::panelEdge);
+
+        addAndMakeVisible(evidenceClaim);
+        addAndMakeVisible(evidenceSource);
+        addAndMakeVisible(evidenceMethod);
+        evidenceAdd.setButtonText("BOSS-3  •  ADD EVIDENCE");
+        evidenceSave.setButtonText("SAVE REGISTER");
+        addAndMakeVisible(evidenceAdd);
+        addAndMakeVisible(evidenceSave);
+        evidenceAdd.onClick = [this] { addEvidence(); };
+        evidenceSave.onClick = [this]
+        {
+            const auto file = getOfficeRoot().getChildFile("evidence-register.json");
+            setStatus(runtime.evidenceRegister().save(file)
+                ? "Evidence register saved: " + file.getFullPathName()
+                : "Could not save the evidence register.");
+        };
+
+        addAndMakeVisible(chamberPath);
+        addAndMakeVisible(chamberContents);
+        chamberList.setButtonText("CHAMBER  •  LIST");
+        chamberRead.setButtonText("READ");
+        chamberCreate.setButtonText("CREATE FILE");
+        addAndMakeVisible(chamberList);
+        addAndMakeVisible(chamberRead);
+        addAndMakeVisible(chamberCreate);
+        chamberList.onClick = [this] { report.setText(runtime.chamberFiles().list(), juce::dontSendNotification); setStatus("Chamber project folder listing refreshed."); };
+        chamberRead.onClick = [this]
+        {
+            report.setText(runtime.chamberFiles().read(chamberPath.getText().trim()), juce::dontSendNotification);
+            setStatus("Chamber read request completed.");
+        };
+        chamberCreate.onClick = [this]
+        {
+            juce::String error;
+            const bool ok = runtime.chamberFiles().create(chamberPath.getText().trim(),
+                                                           chamberContents.getText(), &error);
+            setStatus(ok ? "Chamber file created." : error);
+        };
+
+        status.setColour(juce::Label::textColourId, mbp::Theme::sky);
+        status.setFont(juce::Font(juce::FontOptions(11.0f)));
+        status.setJustificationType(juce::Justification::centredLeft);
+        addAndMakeVisible(status);
+        refreshReport();
+    }
+
+    void paint(juce::Graphics& g) override
+    {
+        g.setColour(mbp::Theme::panel);
+        g.fillRoundedRectangle(getLocalBounds().toFloat(), 14.0f);
+        g.setColour(mbp::Theme::panelEdge);
+        g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(0.5f), 14.0f, 1.0f);
+        g.setColour(mbp::Theme::sky);
+        g.setFont(juce::Font(juce::FontOptions(14.0f, juce::Font::bold)));
+        g.drawText("OFFICE COMMAND CENTRE", 18, 10, getWidth() - 36, 24,
+                   juce::Justification::centredLeft);
+        g.setColour(mbp::Theme::muted);
+        g.setFont(10.5f);
+        g.drawText("BOSS-1 MIDI  /  BOSS-2 TASK CONTROL  /  BOSS-3 EVIDENCE  /  CHAMBER FILES",
+                   18, 34, getWidth() - 36, 20, juce::Justification::centredLeft);
+    }
+
+    void resized() override
+    {
+        auto a = getLocalBounds().reduced(16);
+        a.removeFromTop(54);
+        auto row = a.removeFromTop(32);
+        exportMidi.setBounds(row.removeFromLeft(190).reduced(2));
+        row.removeFromLeft(6);
+        delegateTask.setBounds(row.removeFromLeft(190).reduced(2));
+        row.removeFromLeft(6);
+        runOffice.setBounds(row.removeFromLeft(150).reduced(2));
+        row.removeFromLeft(6);
+        refresh.setBounds(row.removeFromLeft(100).reduced(2));
+
+        a.removeFromTop(5);
+        row = a.removeFromTop(34);
+        taskMember.setBounds(row.removeFromLeft(155).reduced(2));
+        row.removeFromLeft(6);
+        taskTitle.setBounds(row.removeFromLeft(205).reduced(2));
+        row.removeFromLeft(6);
+        taskInstructions.setBounds(row.reduced(2));
+
+        a.removeFromTop(5);
+        report.setBounds(a.removeFromTop(112).reduced(2));
+
+        a.removeFromTop(6);
+        row = a.removeFromTop(32);
+        const int evidenceFieldWidth = row.getWidth() / 3;
+        evidenceClaim.setBounds(row.removeFromLeft(evidenceFieldWidth).reduced(2));
+        evidenceSource.setBounds(row.removeFromLeft(evidenceFieldWidth).reduced(2));
+        evidenceMethod.setBounds(row.reduced(2));
+        a.removeFromTop(3);
+        row = a.removeFromTop(30);
+        evidenceAdd.setBounds(row.removeFromLeft(175).reduced(2));
+        row.removeFromLeft(6);
+        evidenceSave.setBounds(row.removeFromLeft(145).reduced(2));
+
+        a.removeFromTop(5);
+        row = a.removeFromTop(32);
+        chamberPath.setBounds(row.removeFromLeft(230).reduced(2));
+        row.removeFromLeft(6);
+        chamberList.setBounds(row.removeFromLeft(145).reduced(2));
+        row.removeFromLeft(5);
+        chamberRead.setBounds(row.removeFromLeft(90).reduced(2));
+        row.removeFromLeft(5);
+        chamberCreate.setBounds(row.removeFromLeft(140).reduced(2));
+        a.removeFromTop(4);
+        chamberContents.setBounds(a.removeFromTop(75).reduced(2));
+        a.removeFromTop(4);
+        status.setBounds(a.removeFromTop(32));
+    }
+
+private:
+    static juce::File getOfficeRoot()
+    {
+        auto root = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+                        .getChildFile("MAD BOY PRAKASH").getChildFile("Office");
+        if (!root.isDirectory())
+            root.createDirectory();
+        return root;
+    }
+
+    static void configureEditor(juce::TextEditor& editor, const juce::String& hint)
+    {
+        editor.setMultiLine(false);
+        editor.setReturnKeyStartsNewLine(false);
+        editor.setTextToShowWhenEmpty(hint, mbp::Theme::muted);
+        editor.setColour(juce::TextEditor::backgroundColourId, mbp::Theme::panelRaised);
+        editor.setColour(juce::TextEditor::textColourId, mbp::Theme::text);
+        editor.setColour(juce::TextEditor::outlineColourId, mbp::Theme::panelEdge);
+    }
+
+    void setStatus(const juce::String& message)
+    {
+        status.setText(message, juce::dontSendNotification);
+    }
+
+    void refreshReport()
+    {
+        report.setText(runtime.workflowReport() + "\n\n" +
+                       runtime.evidenceRegister().makeReport() + "\n" +
+                       runtime.chamberFiles().list(), juce::dontSendNotification);
+        setStatus("Office runtime ready. Persistence: " +
+                  juce::String(runtime.isPersistenceReady() ? "available" : "not available"));
+    }
+
+    void exportMidiFile()
+    {
+        mbp::office::CompositionBrief brief;
+        brief.objective = "Offline starter arrangement exported from the Office dashboard";
+        brief.style = "folk";
+        brief.tempo = "108 BPM";
+        brief.key = "C major";
+        brief.meter = "4/4";
+        brief.deliverable = "Multi-track Standard MIDI file";
+        mbp::office::Boss1MidiComposer::Options options;
+        options.bars = 8;
+        const auto file = getOfficeRoot().getChildFile("BOSS1-Office-Arrangement.mid");
+        juce::String error;
+        setStatus(runtime.exportCompositionMidi(brief, file, options, &error)
+            ? "BOSS-1 MIDI exported: " + file.getFullPathName()
+            : "MIDI export failed: " + error);
+    }
+
+    void createTask()
+    {
+        using namespace mbp::office;
+        const int selected = taskMember.getSelectedId();
+        const MemberId member = selected == 2 ? MemberId::Boss3Research
+                                : selected == 3 ? MemberId::ChamberAssistant
+                                                : MemberId::Boss1Composer;
+        const auto title = taskTitle.getText().trim();
+        const auto instructions = taskInstructions.getText().trim();
+        if (title.isEmpty() || instructions.isEmpty())
+        {
+            setStatus("Enter both a task title and task instructions before delegating.");
+            return;
+        }
+        const auto id = runtime.boss2().delegateTask(member, title, instructions, TaskPriority::Normal);
+        setStatus(id.isNotEmpty() ? "Task delegated. ID: " + id : "Task could not be delegated.");
+        refreshReport();
+    }
+
+    void addEvidence()
+    {
+        mbp::office::EvidenceEntry entry;
+        entry.claim = evidenceClaim.getText().trim();
+        entry.source = evidenceSource.getText().trim();
+        entry.method = evidenceMethod.getText().trim();
+        entry.confidence = mbp::office::EvidenceConfidence::Unrated;
+        if (!runtime.evidenceRegister().add(std::move(entry)))
+        {
+            setStatus("Evidence needs a claim, source and verification method.");
+            return;
+        }
+        setStatus("Evidence entry added. Human review is still required.");
+        refreshReport();
+    }
+
+    mbp::office::OfficeRuntime runtime;
+    juce::TextButton exportMidi, delegateTask, runOffice, refresh;
+    juce::ComboBox taskMember;
+    juce::TextEditor taskTitle, taskInstructions, report;
+    juce::TextEditor evidenceClaim, evidenceSource, evidenceMethod;
+    juce::TextButton evidenceAdd, evidenceSave;
+    juce::TextEditor chamberPath, chamberContents;
+    juce::TextButton chamberList, chamberRead, chamberCreate;
+    juce::Label status;
+};
+
 class MadBoyPrakashAudioProcessorEditor::StudioPage final : public juce::Component
 {
 public:
@@ -85,6 +354,8 @@ public:
         : config(owner.getConfig()), audioProcessor(owner)
     {
         setLookAndFeel(&look);
+        addAndMakeVisible(officeDashboard);
+        officeDashboard.setVisible(false);
         for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
         {
             auto track = audioProcessor.getArrangement().getTrack(i);
@@ -310,6 +581,7 @@ public:
     void setPage(int index)
     {
         current = juce::jlimit(0, pageCount - 1, index);
+        officeDashboard.setVisible(current == 8);
         const std::array<std::array<juce::String, 4>, pageCount> captions {{
             { "PROJECT", "TEMPO", "OUTPUT", "CPU" },
             { "SECTIONS", "HOOK", "MELODY", "VARIATION" },
@@ -404,8 +676,8 @@ public:
         const bool isPatcherAssistantPage = current == 3;
         for (int i = 0; i < 4; ++i)
         {
-            labels[(size_t)i].setVisible(!isPatcherAssistantPage && !isTrackPage);
-            sliders[(size_t)i].setVisible(!isPatcherAssistantPage && !isTrackPage);
+            labels[(size_t)i].setVisible(!isPatcherAssistantPage && !isTrackPage && current != 8);
+            sliders[(size_t)i].setVisible(!isPatcherAssistantPage && !isTrackPage && current != 8);
         }
         for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
         {
@@ -430,6 +702,7 @@ public:
 
         const bool isSettingsPage = current == 7;
         lowCpuModeButton.setVisible(isSettingsPage);
+        officeDashboard.setVisible(current == 8);
         lowCpuModeButton.setToggleState(config.getInt("performance.lowCpuMode", 0) != 0,
                                         juce::dontSendNotification);
         updateLowCpuModeButton();
@@ -437,6 +710,9 @@ public:
         const bool isMidiPage = current == 4;
         for (auto& button : stepButtons) button.setVisible(isMidiPage);
         scaleChoice.setVisible(isMidiPage);
+        divisionChoice.setVisible(isMidiPage);
+        sectionChoice.setVisible(isMidiPage);
+        sectionBarsChoice.setVisible(isMidiPage);
         trackChoice.setVisible(isMidiPage);
         generatorEnabled.setVisible(isMidiPage);
         if (isMidiPage)
@@ -632,6 +908,11 @@ public:
         area.removeFromTop(112);
         if (current == 7)
             lowCpuModeButton.setBounds(getWidth() - 222, 72, 194, 28);
+        if (current == 8)
+        {
+            officeDashboard.setBounds(getLocalBounds().reduced(2));
+            return;
+        }
         if (current == 1)
         {
             area.removeFromTop(4);
@@ -723,6 +1004,7 @@ public:
 private:
     mbp::ConfigService& config;
     MadBoyPrakashAudioProcessor& audioProcessor;
+    OfficeDashboard officeDashboard;
     std::array<juce::TextButton, 16> stepButtons;
     std::array<juce::Label, mbp::MultiTrackArrangement::trackCount> trackNames;
     std::array<juce::TextEditor, mbp::MultiTrackArrangement::trackCount> trackInstrument;
@@ -776,10 +1058,10 @@ MadBoyPrakashAudioProcessorEditor::MadBoyPrakashAudioProcessorEditor(MadBoyPraka
     addAndMakeVisible(pageTitle);
 
     navigation = { &homeButton, &compositionButton, &rhythmButton, &instrumentsButton,
-                   &midiButton, &libraryButton, &aiButton, &settingsButton };
+                   &midiButton, &libraryButton, &aiButton, &settingsButton, &officeButton };
     const std::array<juce::String, pageCount> navNames {
         "OVERVIEW", "COMPOSITION", "RHYTHM", "INSTRUMENTS",
-        "MIDI TOOLS", "LIBRARY", "AI ASSIST", "SETTINGS"
+        "MIDI TOOLS", "LIBRARY", "AI ASSIST", "SETTINGS", "OFFICE"
     };
     for (int i = 0; i < pageCount; ++i)
     {
