@@ -635,14 +635,14 @@ public:
     {
         auto area = getLocalBounds().reduced(24);
         area.removeFromTop(112);
-        if (current == 6)
+        if (current == 1 || current == 6)
         {
             fiWorkspace->setBounds(area);
             return;
         }
         if (current == 7)
             lowCpuModeButton.setBounds(getWidth() - 222, 72, 194, 28);
-        if (current == 1)
+        if (false && current == 1)
         {
             area.removeFromTop(4);
             for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
