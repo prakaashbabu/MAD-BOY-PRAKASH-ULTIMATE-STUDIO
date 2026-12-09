@@ -10,6 +10,12 @@ class FIRealtimeEngine final
 {
 public:
     static constexpr int maximumTracks = 20;
+    static constexpr int sectionCount = 8;
+    static juce::String getSectionName(int section);
+    void setActiveSection(int section) noexcept;
+    int getActiveSection() const noexcept { return activeSection; }
+    int getSectionBars(int section) const noexcept;
+    void setSectionBars(int section, int bars) noexcept;
     FIRealtimeEngine() noexcept;
     void prepare(double sampleRate) noexcept;
     void setHostTransport(bool available, bool playing, double bpm, double ppq, bool ppqAvailable) noexcept;
@@ -37,5 +43,8 @@ private:
     };
     std::array<Track, maximumTracks> tracks;
     std::array<PadVoice, 40> percussionPads;
+    std::array<std::array<std::uint16_t, maximumTracks>, sectionCount> sectionMasks {};
+    std::array<int, sectionCount> sectionBars { 4, 8, 4, 8, 8, 4, 8, 4 };
+    int activeSection = 0;
 };
 }
