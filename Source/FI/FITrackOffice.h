@@ -1,6 +1,7 @@
 #pragma once
 #include "../Office/Future/OfficeRuntime.h"
 #include "../Core/ConfigService.h"
+#include "FINoteSnapshot.h"
 #include <array>
 #include <vector>
 
@@ -60,6 +61,8 @@ public:
     explicit FITrackOffice(office::Boss2IntelligentCore& boss2);
 
     const Track& getTrack(int trackId) const noexcept;
+    FINoteSnapshot& noteSnapshot() noexcept { return noteSnapshotPublisher; }
+    const FINoteSnapshot& noteSnapshot() const noexcept { return noteSnapshotPublisher; }
     int activeTrackCount() const noexcept;
     int compositionTrackCount() const noexcept { return activeTrackCount(); }
     int externalReferenceSlotCount() const noexcept { return reference == ReferenceMode::ExternalMidi ? 1 : 0; }
@@ -97,10 +100,12 @@ public:
 
 private:
     bool isValidTrack(int trackId) const noexcept;
+    bool publishTrackSnapshot(int trackId) noexcept;
     void pushHistory(int trackId);
     static bool validateNotes(const std::vector<NoteEvent>& notes) noexcept;
 
     office::Boss2IntelligentCore& boss2;
+    FINoteSnapshot noteSnapshotPublisher;
     std::array<Track, maximumTracks> tracks {};
     std::array<Pad, percussionPadCount> pads {};
     std::array<std::vector<Track>, maximumTracks> history;
