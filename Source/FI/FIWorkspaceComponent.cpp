@@ -136,7 +136,7 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngin
     for (int i = 0; i < FITrackOffice::percussionPadCount; ++i)
     {
         auto& button = padButtons[static_cast<size_t>(i)];
-        button.setButtonText((i < 10 ? "LOW " : (i < 20 ? "MID " : (i < 30 ? "HIGH " : "FX ")) + juce::String((i % 10) + 1));
+        button.setButtonText((i < 10 ? "LOW " : (i < 20 ? "MID " : (i < 30 ? "HIGH " : "FX "))) + juce::String((i % 10) + 1));
         button.setClickingTogglesState(true);
         button.onClick = [this, i]
         {
