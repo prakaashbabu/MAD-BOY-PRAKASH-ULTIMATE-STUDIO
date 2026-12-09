@@ -3,6 +3,7 @@
 #include "../Core/ConfigService.h"
 #include "FINoteSnapshot.h"
 #include "FIMidiVoiceOwnership.h"
+#include <cstdint>
 #include <array>
 #include <atomic>
 namespace mbp::fi
@@ -52,8 +53,16 @@ private:
     int activeSection = 0;
     FINoteSnapshot* noteSnapshot = nullptr;
     FIMidiVoiceOwnership voiceOwnership;
-    void emitOwnedNoteOn(juce::MidiBuffer& output, std::size_t owner, int channel, int pitch, int velocity, int sampleOffset);
-    void emitOwnedNoteOff(juce::MidiBuffer& output, std::size_t owner, int channel, int pitch, int sampleOffset);
+    struct VoiceEvent { std::size_t owner = 0; int channel = 1; int pitch = 0; int velocity = 0; int sampleOffset = 0; std::uint32_t order = 0; bool noteOn = false; };
+    static constexpr std::size_t maximumVoiceEvents = 32768;
+    std::array<VoiceEvent, maximumVoiceEvents> voiceEvents {};
+    std::size_t voiceEventCount = 0;
+    std::uint32_t nextVoiceEventOrder = 0;
+    bool voiceEventOverflow = false;
+    juce::MidiBuffer generatorScratch;
+    void queueVoiceEvent(std::size_t owner, bool noteOn, int channel, int pitch, int velocity, int sampleOffset) noexcept;
+    void collectGeneratorEvents(std::size_t owner);
+    void flushOwnedVoiceEvents(juce::MidiBuffer& output);
     double sampleRateHz = 44100.0;
     double hostBpm = 0.0, hostPpq = 0.0;
     bool hostPlaying = true, hostPpqAvailable = false;
