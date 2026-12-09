@@ -3,6 +3,22 @@
 #include "../Source/FI/FITrackOffice.h"
 #include "../Source/Office/Future/OfficeRuntime.h"
 
+namespace
+{
+bool writeValidReferenceMidi(const juce::File& file)
+{
+    juce::MidiMessageSequence sequence;
+    auto on = juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(96));
+    auto off = juce::MidiMessage::noteOff(1, 60);
+    on.setTimeStamp(0.0); off.setTimeStamp(480.0);
+    sequence.addEvent(on); sequence.addEvent(off); sequence.updateMatchedPairs();
+    juce::MidiFile midi; midi.setTicksPerQuarterNote(960); midi.addTrack(sequence);
+    auto output = file.createOutputStream();
+    if (output == nullptr || !midi.writeTo(*output, 1)) return false;
+    output->flush(); return output->getStatus().wasOk();
+}
+}
+
 class FITrackOfficeTests final : public juce::UnitTest
 {
 public:
@@ -29,7 +45,7 @@ public:
         expectEquals(fi->activeTrackCount(), 19);
         expectEquals(last, 18);
         const auto capacityMidi = root.getChildFile("capacity.mid");
-        capacityMidi.replaceWithText("MIDI placeholder");
+        expect(writeValidReferenceMidi(capacityMidi));
         expect(fi->setExternalMidiReference(capacityMidi));
         expectEquals(fi->externalReferenceSlotCount(), 1);
         expectEquals(fi->totalUsedSlots(), 20);
@@ -106,7 +122,7 @@ public:
         referenceFi->useVocalMainMelodyReference();
         expect(referenceFi->referenceDescription().contains("Vocal/Main Melody"));
         const auto fakeMidi = root.getChildFile("reference.mid");
-        fakeMidi.replaceWithText("not a real MIDI file");
+        expect(writeValidReferenceMidi(fakeMidi));
         expect(referenceFi->setExternalMidiReference(fakeMidi));
         expect(referenceFi->referenceMode() == FITrackOffice::ReferenceMode::ExternalMidi);
         expectEquals(referenceFi->totalUsedSlots(), 1);

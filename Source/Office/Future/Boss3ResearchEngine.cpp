@@ -1,5 +1,6 @@
 #include "Boss3ResearchEngine.h"
 #include "MusicVidyaKnowledgeBase.h"
+#include "ResearchEvidenceLedger.h"
 #include <algorithm>
 #include <cstring>
 
@@ -118,18 +119,66 @@ ResearchFinding Boss3ResearchEngine::inspectAudioLecture(const juce::File& file)
 }
 juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
 {
-    const auto request=command.payload.trim();
+    const auto request = command.payload.trim();
     ResearchFinding finding;
-    if (request.startsWithIgnoreCase("INGEST_MIDI:")) finding=inspectMidiFile(juce::File(request.substring(12).trim()));
-    else if (request.startsWithIgnoreCase("INGEST_TEXT:")) finding=ingestTextFile(juce::File(request.substring(12).trim()));
-    else if (request.startsWithIgnoreCase("INGEST_PDF:")) { const juce::File f(request.substring(11).trim()); finding=inspectPdfFile(f); if(extractionProvider){juce::String t,p;if(extractionProvider->extractPdfText(f,t,p)&&t.isNotEmpty()){finding.methodology << "\nProvider OCR (" << p << "):\n" << t.substring(0,24000);finding.limitation="OCR supplied by provider; verify page references and language accuracy.";}} }
-    else if (request.startsWithIgnoreCase("INGEST_AUDIO:")) { const juce::File f(request.substring(13).trim()); finding=inspectAudioLecture(f); if(extractionProvider){juce::String t,l,p;if(extractionProvider->transcribeAudio(f,t,l,p)&&t.isNotEmpty()){finding.methodology << "\nASR transcript (" << l << ", " << p << "):\n" << t.substring(0,24000);finding.limitation="Transcription supplied by provider; verify names, lyrics and specialist terms.";}} }
-    else finding=prepareResearch(request);
+    juce::File sourceFile;
+    juce::String sourceType, extractionMethod;
+    if (request.startsWithIgnoreCase("INGEST_MIDI:"))
+    {
+        sourceFile = juce::File(request.substring(12).trim()); sourceType = "MIDI";
+        extractionMethod = "JUCE Standard MIDI File structural inspection"; finding = inspectMidiFile(sourceFile);
+    }
+    else if (request.startsWithIgnoreCase("INGEST_TEXT:"))
+    {
+        sourceFile = juce::File(request.substring(12).trim()); sourceType = "TEXT";
+        extractionMethod = "UTF-8 text extraction"; finding = ingestTextFile(sourceFile);
+    }
+    else if (request.startsWithIgnoreCase("INGEST_PDF:"))
+    {
+        sourceFile = juce::File(request.substring(11).trim()); sourceType = "PDF";
+        extractionMethod = "Best-effort PDF literal text extraction"; finding = inspectPdfFile(sourceFile);
+        if (extractionProvider)
+        {
+            juce::String extracted, provider;
+            if (extractionProvider->extractPdfText(sourceFile, extracted, provider) && extracted.isNotEmpty())
+            {
+                finding.methodology << "\nProvider OCR (" << provider << "):\n" << extracted.substring(0, 24000);
+                finding.limitation = "OCR supplied by provider; verify page references and language accuracy.";
+                extractionMethod = "PDF OCR provider: " + provider;
+            }
+        }
+    }
+    else if (request.startsWithIgnoreCase("INGEST_AUDIO:"))
+    {
+        sourceFile = juce::File(request.substring(13).trim()); sourceType = "AUDIO";
+        extractionMethod = "Audio metadata inspection; no speech transcription backend configured";
+        finding = inspectAudioLecture(sourceFile);
+        if (extractionProvider)
+        {
+            juce::String transcript, language, provider;
+            if (extractionProvider->transcribeAudio(sourceFile, transcript, language, provider) && transcript.isNotEmpty())
+            {
+                finding.methodology << "\nASR transcript (" << language << ", " << provider << "):\n" << transcript.substring(0, 24000);
+                finding.limitation = "Transcription supplied by provider; verify names, lyrics and specialist terms.";
+                extractionMethod = "Audio speech-to-text provider: " + provider + " (" + language + ")";
+            }
+        }
+    }
+    else finding = prepareResearch(request);
+
     juce::String result;
     result << "BOSS-3 RESEARCH INTAKE\nQuestion: " << finding.question << "\nMethod: " << finding.methodology
            << "\nProvenance: " << finding.evidenceNeeded << "\nLimitations: " << finding.limitation;
     if (knowledgeBase != nullptr && knowledgeBase->isReady())
         result << "\nMUSIC VIDYA DATA REVIEWED\n" << knowledgeBase->contextFor(request);
+    if (evidenceLedger != nullptr && sourceFile.existsAsFile() && sourceType.isNotEmpty()
+        && !finding.methodology.startsWith("Source rejected:"))
+    {
+        ResearchEvidenceRecord record;
+        if (evidenceLedger->recordSource(sourceFile, sourceType, extractionMethod, finding.methodology, finding.limitation, &record))
+            result << "\nEVIDENCE_LEDGER_ID: " << record.evidenceId;
+        else result << "\nEVIDENCE_LEDGER: source could not be recorded.";
+    }
     result << "\nVerification: BOSS-2 review required; never promote an unverified extraction to VERIFIED.";
     return result;
 }

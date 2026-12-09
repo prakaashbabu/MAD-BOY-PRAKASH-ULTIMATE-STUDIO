@@ -5,8 +5,12 @@
 namespace mbp::office {
 OfficeCoordinator::OfficeCoordinator(OfficeCore& office, juce::File assistantRoot,
                                      const MusicVidyaKnowledgeBase* knowledge)
- : composer(office, knowledge), research(office, knowledge),
-   chamberAssistant(office, std::move(assistantRoot)) {}
+ : composer(office, knowledge),
+   evidenceLedgerStore(assistantRoot.getChildFile("BOSS3").getChildFile("research-evidence.jsonl")),
+   research(office, knowledge), chamberAssistant(office, std::move(assistantRoot))
+{
+ research.setEvidenceLedger(&evidenceLedgerStore);
+}
 int OfficeCoordinator::tick(int maximumPerMember) {
  if (maximumPerMember <= 0) return 0;
  std::array<OfficeWorker*, 3> members {{ &composer, &research, &chamberAssistant }};

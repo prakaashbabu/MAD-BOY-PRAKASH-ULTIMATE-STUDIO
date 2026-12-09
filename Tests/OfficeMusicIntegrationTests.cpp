@@ -133,6 +133,16 @@ public:
         expect(textSource.replaceWithText("Dulduli rhythm\nCall and response"));
         const auto textFinding = Boss3ResearchEngine::ingestTextFile(textSource);
         expect(textFinding.methodology.contains("Dulduli rhythm"));
+
+        const auto ingestTaskId = boss2.delegateTask(MemberId::Boss3Research,
+            "Ingest lecture notes", "INGEST_TEXT:" + textSource.getFullPathName());
+        expect(ingestTaskId.isNotEmpty());
+        expect(workers.tick() > 0);
+        expectEquals(boss2.collectReports(), 1);
+        const auto* ingestTask = boss2.findTask(ingestTaskId);
+        expect(ingestTask != nullptr && ingestTask->latestReport.contains("EVIDENCE_LEDGER_ID:"));
+        expect(workers.evidenceLedger().loadRecords().size() > 0);
+        expect(boss2.reviewTask(ingestTaskId, true, "BOSS-2 reviewed the source provenance record."));
         const auto pdfSource = tempRoot.getChildFile("music-notes.pdf");
         expect(pdfSource.replaceWithText("%PDF-1.4\nBT (Dhol rhythm and tala) Tj ET\n%%EOF"));
         const auto pdfFinding = Boss3ResearchEngine::inspectPdfFile(pdfSource);

@@ -50,7 +50,7 @@ target_include_directories(MadBoyPrakash PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/So
 target_compile_definitions(MadBoyPrakash PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0 MBP_VERSION="${PROJECT_VERSION}")
 target_link_libraries(MadBoyPrakash PRIVATE MBP_MusicVidyaData
-    juce::juce_audio_utils juce::juce_audio_processors juce::juce_gui_extra juce::juce_dsp
+    juce::juce_cryptography juce::juce_audio_utils juce::juce_audio_processors juce::juce_gui_extra juce::juce_dsp
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags
            juce::juce_recommended_warning_flags)
 juce_generate_juce_header(MadBoyPrakash)
@@ -72,7 +72,7 @@ if(MBP_BUILD_TESTS)
         Source/FI/FITrackOffice.cpp Source/FI/FIRealtimeEngine.cpp Source/FI/FINoteSnapshot.cpp)
     target_include_directories(MBP_CoreTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Source")
     target_link_libraries(MBP_CoreTests PRIVATE MBP_MusicVidyaData
-        juce::juce_core juce::juce_events juce::juce_audio_basics juce::juce_audio_formats juce::juce_data_structures)
+        juce::juce_cryptography juce::juce_core juce::juce_events juce::juce_audio_basics juce::juce_audio_formats juce::juce_data_structures)
     juce_generate_juce_header(MBP_CoreTests)
     add_test(NAME MBP_CoreTests COMMAND MBP_CoreTests)
 endif()

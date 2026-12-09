@@ -344,6 +344,80 @@ bool FITrackOffice::applyApprovedComposerReport(const juce::String& taskId)
     return applyApprovedResult(taskId, notes);
 }
 
+
+bool FITrackOffice::applyApprovedArrangementReport(const juce::String& taskId)
+{
+    const auto* task = boss2.findTask(taskId);
+    if (task == nullptr || task->assignee != office::MemberId::Boss1Composer
+        || task->status != office::TaskStatus::Approved
+        || !task->latestReport.contains("ARRANGEMENT_ROLE_DATA_V1")
+        || 4 > availableCompositionTrackCapacity())
+        return false;
+    struct RoleData { juce::String name; int channel = 1; std::vector<NoteEvent> notes; };
+    std::array<RoleData, 4> roles {};
+    std::array<bool, 4> seen {};
+    juce::StringArray lines; lines.addLines(task->latestReport);
+    bool inBlock = false, foundEnd = false;
+    int currentRole = -1, completedRoles = 0;
+    for (const auto& rawLine : lines)
+    {
+        const auto line = rawLine.trim();
+        if (line == "ARRANGEMENT_ROLE_DATA_V1") { if (inBlock) return false; inBlock = true; continue; }
+        if (!inBlock) continue;
+        if (line == "ARRANGEMENT_ROLE_DATA_END") { if (currentRole != -1) return false; foundEnd = true; break; }
+        if (line.startsWith("ROLE,"))
+        {
+            if (currentRole != -1) return false;
+            juce::StringArray fields; fields.addTokens(line, ",", "");
+            if (fields.size() != 4) return false;
+            const int role = fields[1].getIntValue(), channel = fields[2].getIntValue();
+            if (role < 0 || role >= 4 || seen[static_cast<size_t>(role)] || channel < 1 || channel > 16 || fields[3].trim().isEmpty()) return false;
+            currentRole = role; seen[static_cast<size_t>(role)] = true;
+            roles[static_cast<size_t>(role)].name = fields[3].trim().substring(0, 64);
+            roles[static_cast<size_t>(role)].channel = channel;
+            continue;
+        }
+        if (line.startsWith("NOTE,"))
+        {
+            if (currentRole < 0) return false;
+            juce::StringArray fields; fields.addTokens(line, ",", "");
+            if (fields.size() != 5) return false;
+            auto& notes = roles[static_cast<size_t>(currentRole)].notes;
+            if (notes.size() >= FINoteSnapshot::maximumNotesPerTrack) return false;
+            notes.push_back({ fields[1].getIntValue(), fields[2].getIntValue(), fields[3].getDoubleValue(), fields[4].getDoubleValue() });
+            continue;
+        }
+        if (line == "ROLE_END") { if (currentRole < 0) return false; currentRole = -1; ++completedRoles; }
+    }
+    if (!foundEnd || completedRoles != 4 || std::find(seen.begin(), seen.end(), false) != seen.end()) return false;
+    for (const auto& role : roles) if (role.name.isEmpty() || !validateNotes(role.notes)) return false;
+    for (const auto& track : tracks) if (track.active && track.locked) return false;
+
+    auto nextTracks = tracks; auto nextHistory = history;
+    for (int i = 0; i < 4; ++i)
+    {
+        auto& versions = nextHistory[static_cast<size_t>(i)];
+        versions.push_back(tracks[static_cast<size_t>(i)]);
+        if (static_cast<int>(versions.size()) > maximumHistory) versions.erase(versions.begin());
+        Track replacement; replacement.id = i; replacement.name = roles[static_cast<size_t>(i)].name;
+        replacement.instrumentLabel = "Assign in FL Studio"; replacement.midiChannel = roles[static_cast<size_t>(i)].channel;
+        replacement.active = true; replacement.notes = roles[static_cast<size_t>(i)].notes;
+        nextTracks[static_cast<size_t>(i)] = std::move(replacement);
+    }
+    for (int i = 4; i < maximumTracks; ++i) { Track empty; empty.id = i; nextTracks[static_cast<size_t>(i)] = std::move(empty); nextHistory[static_cast<size_t>(i)].clear(); }
+    const auto previousTracks = tracks; const auto previousHistory = history;
+    tracks = std::move(nextTracks); history = std::move(nextHistory);
+    for (int i = 0; i < maximumTracks; ++i)
+        if (!publishTrackSnapshot(i))
+        {
+            tracks = previousTracks; history = previousHistory;
+            for (int restore = 0; restore < maximumTracks; ++restore) publishTrackSnapshot(restore);
+            return false;
+        }
+    requests.erase(std::remove_if(requests.begin(), requests.end(), [&taskId](const WorkRequest& request) { return request.taskId == taskId; }), requests.end());
+    return true;
+}
+
 bool FITrackOffice::exportTrackMidiFile(int id, const juce::File& destination) const
 {
     if (!isValidTrack(id) || destination == juce::File() || destination.exists()) return false;
@@ -437,7 +511,15 @@ bool FITrackOffice::setExternalMidiReference(const juce::File& file)
     // An external reference occupies one of the twenty shared slots.
     if (activeTrackCount() >= maximumTracks)
         return false;
-    if (!file.existsAsFile() || !(file.hasFileExtension(".mid") || file.hasFileExtension(".midi")))
+    if (!file.existsAsFile() || !(file.hasFileExtension(".mid") || file.hasFileExtension(".midi"))
+        || file.getSize() <= 0 || file.getSize() > 64 * 1024 * 1024)
+    {
+        useVocalMainMelodyReference();
+        return false;
+    }
+    juce::FileInputStream input(file);
+    juce::MidiFile parsedMidi;
+    if (!input.openedOk() || !parsedMidi.readFrom(input) || parsedMidi.getNumTracks() <= 0)
     {
         useVocalMainMelodyReference();
         return false;
@@ -601,8 +683,12 @@ bool FITrackOffice::loadFromConfig(const ConfigService& config)
     pads = std::move(loadedPads);
     reference = static_cast<ReferenceMode>(mode);
     externalMidiPath = parsed.getProperty("externalMidiPath", {}).toString();
-    if (reference == ReferenceMode::ExternalMidi && !juce::File(externalMidiPath).existsAsFile())
-        useVocalMainMelodyReference();
+    if (reference == ReferenceMode::ExternalMidi)
+    {
+        const juce::File referenceFile(externalMidiPath);
+        if (!setExternalMidiReference(referenceFile))
+            useVocalMainMelodyReference();
+    }
     for (auto& versions : history) versions.clear();
     requests.clear();
     for (int i = 0; i < maximumTracks; ++i)
