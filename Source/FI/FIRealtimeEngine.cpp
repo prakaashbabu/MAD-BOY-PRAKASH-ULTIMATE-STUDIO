@@ -1,5 +1,6 @@
 #include "FIRealtimeEngine.h"
 #include <cmath>
+#include <algorithm>
 namespace mbp::fi
 {
 namespace
@@ -11,7 +12,7 @@ const std::array<const char*, FIRealtimeEngine::sectionCount> sectionNames {
 FIRealtimeEngine::FIRealtimeEngine() noexcept
 {
     static constexpr std::array<std::uint16_t,8> legacyMasks {0x1111,0x2222,0x4444,0x0f0f,0x5555,0x3333,0x8888,0x00ff};
-    for(int i=0;i<maximumTracks;++i){tracks[(size_t)i].generator.setVoiceOwnership(&voiceOwnership, FIMidiVoiceOwnership::stepTrackOwner(static_cast<std::size_t>(i)));auto p=tracks[(size_t)i].generator.getParameters();p.midiChannel=(i%16)+1;p.enabled=true;p.rootNote=i==0?36:60;p.stepMask=i<8?legacyMasks[(size_t)i]:0x1111;tracks[(size_t)i].generator.setParameters(p);}
+    for(int i=0;i<maximumTracks;++i){auto p=tracks[(size_t)i].generator.getParameters();p.midiChannel=(i%16)+1;p.enabled=true;p.rootNote=i==0?36:60;p.stepMask=i<8?legacyMasks[(size_t)i]:0x1111;tracks[(size_t)i].generator.setParameters(p);}
     for (int section=0; section<sectionCount; ++section)
         for (int track=0; track<maximumTracks; ++track) {
             const auto base=tracks[(size_t)track].generator.getParameters().stepMask;
@@ -19,7 +20,6 @@ FIRealtimeEngine::FIRealtimeEngine() noexcept
             sectionMasks[(size_t)section][(size_t)track]=shift==0?base:static_cast<std::uint16_t>((base<<shift)|(base>>(16u-shift)));
         }
     for (int i=0; i<40; ++i) {
-        percussionPads[(size_t)i].generator.setVoiceOwnership(&voiceOwnership, FIMidiVoiceOwnership::percussionPadOwner(static_cast<std::size_t>(i)));
         auto p=percussionPads[(size_t)i].generator.getParameters();
         p.midiChannel=10; p.rootNote=36+i; p.fixedPitch=true; p.velocity=96; p.stepMask=static_cast<std::uint16_t>(1u<<(i%16));
         p.enabled=false; percussionPads[(size_t)i].enabled.store(false); percussionPads[(size_t)i].generator.setParameters(p);
@@ -32,6 +32,9 @@ void FIRealtimeEngine::prepare(double rate) noexcept
     for (auto& t : tracks) t.generator.prepare(sampleRateHz);
     for (auto& p : percussionPads) p.generator.prepare(sampleRateHz);
     pendingNoteOffCount = 0;
+    voiceEventCount = 0;
+    voiceEventOverflow = false;
+    generatorScratch.clear();
     internalBeatPosition = 0.0;
     havePreviousBlock = false;
     wasPlaying = false;
@@ -64,16 +67,53 @@ void FIRealtimeEngine::setPad(int index,bool enabled,bool muted,bool locked,int 
  pad.stepMask.store(mask,std::memory_order_relaxed);
  auto p=pad.generator.getParameters();p.enabled=true;p.velocity=juce::jlimit(1,127,velocity);p.stepMask=mask;p.rootNote=36+index;p.fixedPitch=true;p.midiChannel=10;pad.generator.setParameters(p);
 }
-void FIRealtimeEngine::emitOwnedNoteOn(juce::MidiBuffer& out, std::size_t owner, int channel, int pitch, int velocity, int sampleOffset)
+void FIRealtimeEngine::queueVoiceEvent(std::size_t owner, bool isNoteOn, int channel, int pitch, int velocity, int sampleOffset) noexcept
 {
-    if (voiceOwnership.noteOn(owner, channel, pitch))
-        out.addEvent(juce::MidiMessage::noteOn(channel, pitch, static_cast<juce::uint8>(velocity)), sampleOffset);
+    if (voiceEventCount >= maximumVoiceEvents) { voiceEventOverflow = true; return; }
+    voiceEvents[voiceEventCount++] = { owner, channel, pitch, velocity, sampleOffset, nextVoiceEventOrder++, isNoteOn };
 }
 
-void FIRealtimeEngine::emitOwnedNoteOff(juce::MidiBuffer& out, std::size_t owner, int channel, int pitch, int sampleOffset)
+void FIRealtimeEngine::collectGeneratorEvents(std::size_t owner)
 {
-    if (voiceOwnership.noteOff(owner, channel, pitch))
-        out.addEvent(juce::MidiMessage::noteOff(channel, pitch), sampleOffset);
+    juce::MidiBuffer::Iterator it(generatorScratch);
+    juce::MidiMessage message; int sampleOffset = 0;
+    while (it.getNextEvent(message, sampleOffset))
+    {
+        if (message.isNoteOn()) queueVoiceEvent(owner, true, message.getChannel(), message.getNoteNumber(), message.getVelocity(), sampleOffset);
+        else if (message.isNoteOff()) queueVoiceEvent(owner, false, message.getChannel(), message.getNoteNumber(), 0, sampleOffset);
+    }
+}
+
+void FIRealtimeEngine::flushOwnedVoiceEvents(juce::MidiBuffer& output)
+{
+    if (voiceEventOverflow)
+    {
+        // Fail safe on pathological blocks: silence all MIDI channels rather than leave a ledger voice stuck.
+        for (int channel = 1; channel <= 16; ++channel)
+            output.addEvent(juce::MidiMessage::allNotesOff(channel), 0);
+        voiceOwnership.reset();
+        voiceEventCount = 0;
+        return;
+    }
+    std::sort(voiceEvents.begin(), voiceEvents.begin() + static_cast<std::ptrdiff_t>(voiceEventCount),
+        [](const VoiceEvent& a, const VoiceEvent& b)
+        {
+            if (a.sampleOffset != b.sampleOffset) return a.sampleOffset < b.sampleOffset;
+            if (a.noteOn != b.noteOn) return !a.noteOn; // Note-Off before Note-On at the same sample.
+            return a.order < b.order;
+        });
+    for (std::size_t i = 0; i < voiceEventCount; ++i)
+    {
+        const auto& event = voiceEvents[i];
+        if (event.noteOn)
+        {
+            if (voiceOwnership.noteOn(event.owner, event.channel, event.pitch))
+                output.addEvent(juce::MidiMessage::noteOn(event.channel, event.pitch, static_cast<juce::uint8>(event.velocity)), event.sampleOffset);
+        }
+        else if (voiceOwnership.noteOff(event.owner, event.channel, event.pitch))
+            output.addEvent(juce::MidiMessage::noteOff(event.channel, event.pitch), event.sampleOffset);
+    }
+    voiceEventCount = 0;
 }
 
 void FIRealtimeEngine::generateSnapshotMidi(juce::MidiBuffer& out, int samples)
@@ -94,7 +134,7 @@ void FIRealtimeEngine::generateSnapshotMidi(juce::MidiBuffer& out, int samples)
     if (!hostPlaying)
     {
         for (std::size_t i=0; i<pendingNoteOffCount; ++i)
-            emitOwnedNoteOff(out, FIMidiVoiceOwnership::snapshotTrackOwner(static_cast<std::size_t>(pendingNoteOffs[i].track)), pendingNoteOffs[i].channel, pendingNoteOffs[i].note, 0);
+            queueVoiceEvent(FIMidiVoiceOwnership::snapshotTrackOwner(static_cast<std::size_t>(pendingNoteOffs[i].track)), false, pendingNoteOffs[i].channel, pendingNoteOffs[i].note, 0, 0);
         pendingNoteOffCount=0; wasPlaying=false; havePreviousBlock=false;
         if (hostPpqAvailable) internalBeatPosition=hostPpq;
         noteSnapshot->releaseRead(token);
@@ -132,7 +172,7 @@ void FIRealtimeEngine::generateSnapshotMidi(juce::MidiBuffer& out, int samples)
         {
             const int offset=trackSuppressed?0:
                 juce::jlimit(0,samples-1,static_cast<int>(std::llround((item.beat-start)/beatPerSample)));
-            emitOwnedNoteOff(out, FIMidiVoiceOwnership::snapshotTrackOwner(static_cast<std::size_t>(item.track)), item.channel, item.note, offset);
+            queueVoiceEvent(FIMidiVoiceOwnership::snapshotTrackOwner(static_cast<std::size_t>(item.track)), false, item.channel, item.note, 0, offset);
         }
         else pendingNoteOffs[keep++]=item;
     }
@@ -150,11 +190,11 @@ void FIRealtimeEngine::generateSnapshotMidi(juce::MidiBuffer& out, int samples)
             if(!startsHere&&!overlapsStart) continue;
             if(pendingNoteOffCount>=maximumPendingNoteOffs) continue;
             const int on=startsHere?juce::jlimit(0,samples-1,static_cast<int>(std::llround((note.startBeat-start)/beatPerSample))):0;
-            emitOwnedNoteOn(out, FIMidiVoiceOwnership::snapshotTrackOwner(static_cast<std::size_t>(trackIndex)), track.midiChannel, note.note, note.velocity, on);
+            queueVoiceEvent(FIMidiVoiceOwnership::snapshotTrackOwner(static_cast<std::size_t>(trackIndex)), true, track.midiChannel, note.note, note.velocity, on);
             if(offBeat<end)
             {
                 const int off=juce::jlimit(0,samples-1,static_cast<int>(std::llround((offBeat-start)/beatPerSample)));
-                emitOwnedNoteOff(out, FIMidiVoiceOwnership::snapshotTrackOwner(static_cast<std::size_t>(trackIndex)), track.midiChannel, note.note, off);
+                queueVoiceEvent(FIMidiVoiceOwnership::snapshotTrackOwner(static_cast<std::size_t>(trackIndex)), false, track.midiChannel, note.note, 0, off);
             }
             else pendingNoteOffs[pendingNoteOffCount++] = { offBeat, note.note, track.midiChannel, trackIndex };
         }
@@ -165,6 +205,7 @@ void FIRealtimeEngine::generateSnapshotMidi(juce::MidiBuffer& out, int samples)
 
 void FIRealtimeEngine::generateMidi(juce::MidiBuffer& out,int samples)
 {
+ voiceEventCount = 0; nextVoiceEventOrder = 0; voiceEventOverflow = false;
  generateSnapshotMidi(out,samples);
  bool anySolo=false;for(const auto& t:tracks)anySolo=anySolo||(t.active.load(std::memory_order_relaxed)&&t.solo.load(std::memory_order_relaxed));
  for(int i=0;i<maximumTracks;++i){auto& t=tracks[(size_t)i];const bool active=t.active.load(std::memory_order_relaxed);
@@ -179,15 +220,20 @@ void FIRealtimeEngine::generateMidi(juce::MidiBuffer& out,int samples)
       || t.muted.load(std::memory_order_relaxed)
       || (anySolo && !t.solo.load(std::memory_order_relaxed));
   t.generator.setRuntimeSuppressed(suppressed);
-  t.generator.generateMidi(out, samples);
+  generatorScratch.clear();
+  t.generator.generateMidi(generatorScratch, samples);
+  collectGeneratorEvents(FIMidiVoiceOwnership::stepTrackOwner(static_cast<std::size_t>(i)));
  }
  for(int i=0;i<40;++i){
   auto& pad=percussionPads[(size_t)i];
   const bool suppressed = !pad.enabled.load(std::memory_order_relaxed)
       || pad.muted.load(std::memory_order_relaxed);
   pad.generator.setRuntimeSuppressed(suppressed);
-  pad.generator.generateMidi(out,samples);
+  generatorScratch.clear();
+  pad.generator.generateMidi(generatorScratch,samples);
+  collectGeneratorEvents(FIMidiVoiceOwnership::percussionPadOwner(static_cast<std::size_t>(i)));
  }
+ flushOwnedVoiceEvents(out);
 }
 juce::String FIRealtimeEngine::getSectionName(int section)
 {
