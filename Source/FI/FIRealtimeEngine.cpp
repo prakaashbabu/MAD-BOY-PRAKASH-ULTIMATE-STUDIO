@@ -9,7 +9,7 @@ FIRealtimeEngine::FIRealtimeEngine() noexcept
     for (int i=0; i<40; ++i) {
         auto p=percussionPads[(size_t)i].generator.getParameters();
         p.midiChannel=10; p.rootNote=36+i; p.velocity=96; p.stepMask=static_cast<std::uint16_t>(1u<<(i%16));
-        p.enabled=true; percussionPads[(size_t)i].generator.setParameters(p);
+        p.enabled=false; percussionPads[(size_t)i].enabled.store(false); percussionPads[(size_t)i].generator.setParameters(p);
     }
 }
 void FIRealtimeEngine::prepare(double rate) noexcept { for(auto& t:tracks)t.generator.prepare(rate); for(auto& p:percussionPads)p.generator.prepare(rate); }
@@ -59,7 +59,7 @@ void FIRealtimeEngine::saveToConfig(ConfigService& c) const
 }
 void FIRealtimeEngine::loadFromConfig(const ConfigService& c) noexcept
 {
- for(int i=0;i<40;++i){const auto k="fi.realtime.pad."+juce::String(i)+".";const int velocity=juce::jlimit(1,127,c.getInt(k+"velocity",96));const auto mask=static_cast<std::uint16_t>(c.getInt(k+"mask",1u<<(i%16)));setPad(i,c.getInt(k+"enabled",1)!=0,false,false,velocity,mask);}
+ for(int i=0;i<40;++i){const auto k="fi.realtime.pad."+juce::String(i)+".";const int velocity=juce::jlimit(1,127,c.getInt(k+"velocity",96));const auto mask=static_cast<std::uint16_t>(c.getInt(k+"mask",1u<<(i%16)));setPad(i,c.getInt(k+"enabled",0)!=0,false,false,velocity,mask);}
  for(int i=0;i<maximumTracks;++i){const auto k="fi.realtime.track."+juce::String(i)+".";auto p=getParameters(i);
   p.stepMask=(std::uint16_t)c.getInt(k+"mask",p.stepMask);p.rootNote=juce::jlimit(0,127,c.getInt(k+"root",p.rootNote));
   p.scale=juce::jlimit(0,1,c.getInt(k+"scale",p.scale));p.velocity=juce::jlimit(1,127,c.getInt(k+"velocity",p.velocity));
