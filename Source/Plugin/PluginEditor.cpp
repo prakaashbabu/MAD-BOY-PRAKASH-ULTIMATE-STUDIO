@@ -635,7 +635,7 @@ public:
     {
         auto area = getLocalBounds().reduced(24);
         area.removeFromTop(112);
-        if (current == 1 || current == 6)
+        if (current == 1 || current == 4 || current == 6)
         {
             fiWorkspace->setBounds(area);
             return;
