@@ -1,40 +1,51 @@
 #include "Boss1ComposerEngine.h"
-
-namespace mbp::office
-{
-Boss1ComposerEngine::Boss1ComposerEngine(OfficeCore& office) noexcept
-    : OfficeWorker(office, MemberId::Boss1Composer) {}
-
-CompositionBrief Boss1ComposerEngine::analyseBrief(const juce::String& instructions)
-{
-    CompositionBrief brief;
-    brief.objective = instructions.trim();
-    brief.style = "Not specified - request clarification during creative review.";
-    brief.constraints = "Preserve user-provided tempo, key, meter and instrumentation constraints.";
-    brief.deliverable = "Composition plan, section map, arrangement notes and MIDI-generation requirements.";
-    const auto lower = instructions.toLowerCase();
-    if (lower.contains("sambalpuri") || lower.contains("odia"))
-        brief.style = "Odia/Sambalpuri folk context detected; confirm regional rhythm and instruments.";
-    else if (lower.contains("classical") || lower.contains("raga"))
-        brief.style = "Indian classical context detected; confirm raga, tala and laya.";
-    return brief;
+namespace mbp::office {
+namespace {
+juce::String valueAfter(const juce::String& source, const juce::String& marker, const juce::String& fallback) {
+ const auto position = source.toLowerCase().indexOf(marker.toLowerCase());
+ if (position < 0) return fallback;
+ auto tail = source.substring(position + marker.length()).trimStart();
+ juce::String value;
+ for (int i=0; i<tail.length(); ++i) {
+  const auto c=tail[i];
+  if (c==' ' || c==':' || c=='=' || c=='-') { if (value.isNotEmpty()) break; continue; }
+  if (!juce::CharacterFunctions::isLetterOrDigit(c) && c!='/' && c!='#') break;
+  value += c; if (value.length()>=12) break;
+ }
+ return value.isNotEmpty()?value:fallback;
 }
-
-juce::String Boss1ComposerEngine::handleCommand(const OfficeMessage& command)
-{
-    const auto brief = analyseBrief(command.payload);
-    juce::String result;
-    result << "BOSS-1 COMPOSITION INTAKE\n"
-           << "Objective: " << brief.objective << "\n"
-           << "Style assessment: " << brief.style << "\n"
-           << "Constraints: " << brief.constraints << "\n"
-           << "Planned deliverable: " << brief.deliverable << "\n"
-           << "Stage: structured brief prepared; actual generative composition/MIDI engine must be connected.";
-    return result;
 }
-
-juce::String Boss1ComposerEngine::reportSubject(const OfficeMessage& command) const
-{
-    return "Composer brief prepared: " + command.subject;
+Boss1ComposerEngine::Boss1ComposerEngine(OfficeCore& office) noexcept : OfficeWorker(office, MemberId::Boss1Composer) {}
+CompositionBrief Boss1ComposerEngine::analyseBrief(const juce::String& instructions) {
+ CompositionBrief b; b.objective=instructions.trim();
+ const auto lower=instructions.toLowerCase();
+ b.style="Unclassified; retain the stated genre and clarify when needed.";
+ if (lower.contains("sambalpuri") || lower.contains("odia")) b.style="Odia/Sambalpuri folk: prioritise regional groove, call-and-response phrasing and folk timbres.";
+ else if (lower.contains("classical") || lower.contains("raga") || lower.contains("tala")) b.style="Indian classical: preserve raga identity, tala cycle and requested laya.";
+ else if (lower.contains("rock") || lower.contains("metal")) b.style="Rock-oriented arrangement: establish a clear rhythm-section foundation.";
+ else if (lower.contains("hip-hop") || lower.contains("hip hop") || lower.contains("rap")) b.style="Hip-hop arrangement: prioritise pocket, bass relationship and vocal space.";
+ b.tempo=valueAfter(instructions,"bpm","Not specified");
+ b.key=valueAfter(instructions,"key","Not specified");
+ b.meter=valueAfter(instructions,"meter",valueAfter(instructions,"time signature","Not specified"));
+ b.constraints="Preserve explicit tempo, key, meter, language, instrument and duration constraints.";
+ b.deliverable="Section map, instrumentation roles, transition notes and MIDI implementation checklist.";
+ b.arrangementSections.add("Intro"); b.arrangementSections.add("Main theme / hook");
+ b.arrangementSections.add("A section / verse"); b.arrangementSections.add("Hook return");
+ b.arrangementSections.add("B section / contrast"); b.arrangementSections.add("Final hook and outro");
+ if (lower.contains("instrumental") || lower.contains("no vocal")) b.arrangementSections.removeString("A section / verse");
+ return b;
 }
+juce::String Boss1ComposerEngine::buildArrangementPlan(const CompositionBrief& b) {
+ juce::String r; r << "BOSS-1 ARRANGEMENT BLUEPRINT\nObjective: "<<b.objective<<"\nStyle: "<<b.style
+ <<"\nTempo: "<<b.tempo<<" BPM\nKey: "<<b.key<<"\nMeter: "<<b.meter<<"\nArrangement map:\n";
+ for(int i=0;i<b.arrangementSections.size();++i) r<<juce::String(i+1)<<". "<<b.arrangementSections[i]<<"\n";
+ r << "Track roles:\n- Rhythm: define groove and section energy; use requested folk percussion where appropriate.\n"
+ "- Bass: support root movement and lock to percussion.\n- Harmony: support chords/raga without masking the lead.\n"
+ "- Lead: carry the hook and leave vocal space.\n- Vocal: mark phrases, breaths, pickups and response gaps.\n"
+ "Production checklist: set tempo/meter, create labelled tracks, add section markers, write instrument-specific MIDI, audition transitions and export a review mix.\n"
+ "Capability boundary: deterministic arrangement planning only; no finished MIDI notes or audio are generated by this module yet.";
+ return r;
+}
+juce::String Boss1ComposerEngine::handleCommand(const OfficeMessage& c) { return buildArrangementPlan(analyseBrief(c.payload)); }
+juce::String Boss1ComposerEngine::reportSubject(const OfficeMessage& c) const { return "Composer arrangement blueprint: "+c.subject; }
 }

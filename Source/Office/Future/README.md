@@ -1,23 +1,18 @@
-# MAD BOY PRAKASH – Office Future Modules
-
-This folder is the next Office expansion pack and is designed to sit beside the existing
-`Source/Office` BOSS-2 core. CMake already discovers `Source/**/*.cpp` recursively.
+# MAD BOY PRAKASH – Office Phase 1–4
+Integrated Office seats around the existing BOSS-2 task manager.
 
 ## Included
-- OfficeWorker: common command/report lifecycle for worker seats.
-- Boss1ComposerEngine: composition-brief intake and structured planning scaffold.
-- Boss3ResearchEngine: research-question decomposition and evidence planning scaffold.
-- ChamberAssistantService: restricted local-folder listing and text preview.
-- OfficePersistenceStore: JSON event journal and atomic snapshot file.
-- OfficeCoordinator / OfficeRuntime: worker orchestration and BOSS-2 snapshot capture.
+- BOSS-1 Composer: deterministic composition brief analysis; broad genre detection; BPM/key/meter hints; section map, track-role plan and production checklist.
+- BOSS-2 Intelligent Core: task delegation, correlated reports, review/revision, sequenced decisions and task snapshots.
+- BOSS-3 R&D: decomposes research requests into claims and produces an evidence/verification worksheet. Claims remain NOT VERIFIED until evidence is supplied.
+- Chamber Assistant: read-only HELP, STATUS, LIST, LIST:<relative-folder> and READ:<relative-text-file> commands within its configured root. Preview cap: 1 MiB.
+- Office Runtime: restores the last valid BOSS-2 snapshot at startup; appends a JSONL decision event and saves a snapshot after each BOSS-2 decision.
+- Coordinator: processes worker commands on the control/message thread and returns reports to BOSS-2.
 
-## Important implementation boundaries
-- BOSS-1 and BOSS-3 are deterministic scaffolds, not connected generative-AI or web-research services.
-- Chamber Assistant is read-only. It rejects absolute paths and parent traversal and limits text previews to 1 MiB.
-- OfficeRuntime saves BOSS-2 tasks and decisions to a snapshot. Automatic restoration into BOSS-2 is intentionally not exposed yet; that requires validated restore APIs and migration handling.
-- The persistence store is not yet wired into every BOSS-2 decision mutation. The runtime snapshot is explicitly saved by calling `saveOfficeSnapshot()`.
-- The application must call `OfficeRuntime::tick()` from its non-audio control/message thread. Do not call filesystem operations from the audio callback.
-- No GitHub Actions workflow was started by this delivery. Build and test status remains unverified until you run the repository's workflow.
+## Boundaries
+BOSS-1 currently produces an arrangement blueprint; it does not yet generate finished MIDI or audio. BOSS-3 structures research but does not browse or run external experiments. Chamber Assistant is read-only. Filesystem persistence must run on a non-audio thread; never call OfficeRuntime::tick() or snapshot writes from the audio callback.
 
-## Basic wiring
-Create one `OfficeRuntime` owned by the application-level controller, pass a dedicated assistant folder and a persistence JSON path, delegate tasks through `runtime.boss2()`, and periodically call `runtime.tick()`. Call `runtime.saveOfficeSnapshot()` during a controlled shutdown or explicit save.
+## Wiring
+Own one OfficeRuntime at application/controller scope. Supply a dedicated assistant folder and a persistence JSON path under the application's user-data directory. Delegate through runtime.boss2(), call runtime.tick() from the message/control thread, and use runtime.saveOfficeSnapshot() for a clean-shutdown checkpoint. Startup restoration is automatic.
+
+The configured JSON path stores the append-only decision journal; a sibling .snapshot.json file stores the latest restorable task/decision snapshot. Schema version: 1.
