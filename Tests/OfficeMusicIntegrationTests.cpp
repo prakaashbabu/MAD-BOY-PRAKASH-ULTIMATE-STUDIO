@@ -1,0 +1,64 @@
+#include <JuceHeader.h>
+#include "../Source/Office/Boss2IntelligentCore.h"
+#include "../Source/Office/Future/OfficeCoordinator.h"
+#include "../Source/Office/Future/MusicVidyaKnowledgeBase.h"
+
+class OfficeMusicIntegrationTests final : public juce::UnitTest
+{
+public:
+    OfficeMusicIntegrationTests() : UnitTest("Office BOSS and Music Vidya Integration", "Office") {}
+    void runTest() override
+    {
+        using namespace mbp::office;
+        beginTest("All three offline curriculum datasets load and are shared");
+        MusicVidyaKnowledgeBase knowledge;
+        expect(knowledge.isReady());
+        expectEquals(knowledge.datasetCount(), 3);
+        expect(knowledge.hasLanguage("Hindi"));
+        expect(knowledge.hasLanguage("Odia"));
+        expect(knowledge.hasLanguage("Sambalpuri"));
+        expect(knowledge.contextFor("Sambalpuri folk song").containsIgnoreCase("Dulduli"));
+
+        beginTest("BOSS-3 research -> BOSS-2 review -> BOSS-1 composition relay");
+        OfficeCore transport;
+        Boss2IntelligentCore boss2(transport, &knowledge);
+        juce::File tempRoot = juce::File::getSpecialLocation(juce::File::tempDirectory)
+            .getChildFile("MBP-Office-Music-Integration-Test");
+        tempRoot.createDirectory();
+        OfficeCoordinator workers(transport, tempRoot, &knowledge);
+
+        const auto researchId = boss2.delegateTask(MemberId::Boss3Research,
+            "Research Sambalpuri rhythm", "Research Sambalpuri Dulduli ensemble, instruments and rhythm.");
+        expect(researchId.isNotEmpty());
+        expect(workers.tick() > 0);
+        expectEquals(boss2.collectReports(), 1);
+        const auto* researchTask = boss2.findTask(researchId);
+        expect(researchTask != nullptr);
+        expect(researchTask != nullptr && researchTask->latestReport.containsIgnoreCase("MUSIC VIDYA DATA REVIEWED"));
+        expect(boss2.reviewTask(researchId, true, "BOSS-2 accepts research protocol and passes findings to composition."));
+
+        const auto composerId = boss2.delegateTask(MemberId::Boss1Composer,
+            "Compose Sambalpuri folk brief",
+            "Create a 105 BPM Sambalpuri folk arrangement with Dhol, Madal, Muhuri, Nishan and call-and-response.",
+            TaskPriority::High, researchId);
+        expect(composerId.isNotEmpty());
+        expect(workers.tick() > 0);
+        expectEquals(boss2.collectReports(), 1);
+        const auto* composerTask = boss2.findTask(composerId);
+        expect(composerTask != nullptr);
+        expect(composerTask != nullptr && composerTask->latestReport.containsIgnoreCase("MUSIC VIDYA CONTEXT USED"));
+        expect(composerTask != nullptr && composerTask->instructions.containsIgnoreCase("BOSS-2 MUSIC RULES"));
+        expect(boss2.reviewTask(composerId, true, "Composition brief reviewed by BOSS-2."));
+
+        beginTest("BOSS-2 music rule engine builds presets and evaluates melody");
+        const auto preset = boss2.buildMusicPresetFor("Sambalpuri folk 105 BPM");
+        expectEquals(preset.style, juce::String("sambalpuri_kosli"));
+        expect(preset.rhythmRoles.contains("dhol"));
+        std::vector<MusicNoteEvent> notes {{60, 0.0, 1.0, 100}, {62, 1.0, 1.0, 95}, {64, 2.0, 1.0, 90}};
+        const auto evaluation = boss2.evaluateMusicMelody(notes, preset);
+        expect(evaluation.compliance >= 0.0 && evaluation.compliance <= 100.0);
+        expect(boss2.exportMusicRuleCatalog().isArray());
+        tempRoot.deleteRecursively();
+    }
+};
+static OfficeMusicIntegrationTests officeMusicIntegrationTests;

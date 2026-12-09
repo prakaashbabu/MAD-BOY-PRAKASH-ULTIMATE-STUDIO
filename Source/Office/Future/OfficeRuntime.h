@@ -1,6 +1,7 @@
 #pragma once
 #include "OfficeCoordinator.h"
 #include "OfficePersistenceStore.h"
+#include "MusicVidyaKnowledgeBase.h"
 #include "../Boss2IntelligentCore.h"
 
 namespace mbp::office
@@ -13,13 +14,14 @@ public:
     Boss2IntelligentCore& boss2() noexcept { return intelligentCore; }
     OfficeCoordinator& coordinator() noexcept { return workers; }
     OfficePersistenceStore& persistence() noexcept { return store; }
+    MusicVidyaKnowledgeBase& musicKnowledge() noexcept { return knowledge; }
     int tick();
     bool saveOfficeSnapshot();
     bool restoreOfficeSnapshot();
     bool isPersistenceReady() const;
-
 private:
     OfficeCore office;
+    MusicVidyaKnowledgeBase knowledge;
     Boss2IntelligentCore intelligentCore;
     OfficeCoordinator workers;
     OfficePersistenceStore store;

@@ -4,9 +4,10 @@
 #include "ChamberAssistantService.h"
 #include <cstddef>
 namespace mbp::office {
+class MusicVidyaKnowledgeBase;
 class OfficeCoordinator {
 public:
- OfficeCoordinator(OfficeCore& office, juce::File assistantRoot);
+ OfficeCoordinator(OfficeCore& office, juce::File assistantRoot, const MusicVidyaKnowledgeBase* knowledge = nullptr);
  int tick(int maximumPerMember = 16);
  Boss1ComposerEngine& boss1() noexcept { return composer; }
  Boss3ResearchEngine& boss3() noexcept { return research; }

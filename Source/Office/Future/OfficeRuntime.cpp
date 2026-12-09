@@ -14,8 +14,8 @@ juce::var makeDecisionEvent(const OfficeDecisionRecord& decision) {
 }
 }
 OfficeRuntime::OfficeRuntime(juce::File assistantRoot, juce::File persistenceFile)
- : intelligentCore(office), workers(office, std::move(assistantRoot)), store(std::move(persistenceFile)) {
- // Every BOSS-2 decision is persisted as an append-only audit event.
+ : intelligentCore(office, &knowledge), workers(office, std::move(assistantRoot), &knowledge),
+   store(std::move(persistenceFile)) {
  intelligentCore.setDecisionObserver([this](const OfficeDecisionRecord& decision) {
   store.appendEvent(makeDecisionEvent(decision));
  });
@@ -56,8 +56,7 @@ bool OfficeRuntime::saveOfficeSnapshot() {
  }
  root->setProperty("schemaVersion", 1);
  root->setProperty("savedAt", juce::Time::getCurrentTime().toISO8601(true));
- root->setProperty("tasks", tasks);
- root->setProperty("decisions", decisions);
+ root->setProperty("tasks", tasks); root->setProperty("decisions", decisions);
  const bool saved = store.saveSnapshot(juce::var(root));
  if (saved) {
   auto* event = new juce::DynamicObject();

@@ -1,56 +1,22 @@
-# MAD BOY PRAKASH – Office Runtime Layer
+# MAD BOY PRAKASH – Office Runtime and Music Knowledge Integration
 
-This layer connects the four Office seats through one command path controlled by
-BOSS-2. It contains the worker base class, coordinator, persistence store and
-application-level runtime.
+## BOSS communication path
+BOSS-2 remains the sole dispatcher and reviewer. BOSS-3 research work is submitted as a correlated report to BOSS-2. After BOSS-2 approves it, a dependent BOSS-1 composition task is dispatched with the accepted research context. Reports return to BOSS-2 for review. This is an auditable BOSS-3 -> BOSS-2 -> BOSS-1 workflow, not an unmediated peer-to-peer bypass.
+
+## Shared Music Vidya
+The Hindi, Odia and Sambalpuri curriculum JSON files and manifest are embedded into the VST3/Standalone and test binaries through JUCE BinaryData. The runtime is offline-capable and passes the same read-only knowledge base to BOSS-1 and BOSS-3; BOSS-2 owns the dispatch policy and adds relevant knowledge context to work orders. Dataset claims remain bounded by the source and research-confidence notes in the JSON.
+
+## BOSS-2 music rules
+BOSS-2 owns Boss2MusicRuleEngine and exposes preset construction, melody evaluation and rule-catalog export. Composer work orders include the selected preset and rule catalog. Melody evaluation is an explicit API; it does not imply that the current composer scaffold has generated audio or MIDI.
 
 ## Runtime services
-
-- **OfficeWorker** accepts executable commands only from BOSS-2, returns reports
-  with the original correlation ID, and answers BOSS-2 status requests with a
-  separate StatusUpdate message.
-- **OfficeCoordinator** services BOSS-1, BOSS-3 and Chamber Assistant with a
-  rotating first-seat order and a configurable per-member command budget.
-- **OfficePersistenceStore** maintains an append-only JSON-lines event journal
-  and a replaceable JSON snapshot.
-- **OfficeRuntime** wires BOSS-2's decision observer to the journal, ticks the
-  worker seats, collects their reports, and saves/restores validated snapshots.
+- OfficeWorker accepts executable instructions only from BOSS-2 and returns correlated reports.
+- OfficeCoordinator services BOSS-1, BOSS-3 and Chamber Assistant with a rotating first-seat order.
+- OfficePersistenceStore maintains an append-only JSON-lines journal and validated snapshot.
+- OfficeRuntime wires the decision observer, worker tick, report collection, snapshot save/restore and shared knowledge service.
 
 ## Boundaries
-
-- BOSS-1 and BOSS-3 remain deterministic planning scaffolds; neither is a
-  generative-AI service or an automatic web researcher yet.
+- BOSS-1 and BOSS-3 are deterministic planning/research scaffolds, not generative-AI or automatic web-browsing services.
 - Chamber Assistant remains read-only and restricted to its configured folder.
-- The event journal is an audit trail. Recovery currently uses the latest
-  validated snapshot; it does not replay journal events into task state.
-- Call OfficeRuntime::tick() from the application's control/message thread.
-  Never perform Office filesystem operations from the audio callback.
-- GitHub Actions is user-triggered. A successful source upload does not itself
-  mean the Windows build or tests have passed.
-
-## Plugin integration
-
-The JUCE plugin processor now owns one OfficeRuntime instance. Its persistent
-files are stored beneath the platform's user application-data directory:
-
-`MAD BOY PRAKASH/Ultimate Studio/Office/office-events.jsonl`
-
-The read-only Chamber Assistant root is the sibling `Assistant` folder. The
-plugin editor services the runtime with a 4 Hz JUCE message-thread timer and
-updates the header with storage readiness and the current task count. The timer
-is stopped before the editor saves a snapshot during close. The processor also
-saves a final snapshot during destruction.
-
-This keeps Office scheduling and filesystem access out of `processBlock()`.
-When adding another application frontend, retain the same rule: call
-`OfficeRuntime::tick()` and snapshot methods only from a controlled
-non-audio thread.
-
-## Basic wiring
-
-For a non-plugin frontend, own one OfficeRuntime in the application-level
-controller, provide a dedicated assistant folder and persistence JSON path,
-delegate work through runtime.boss2(), and periodically call runtime.tick().
-Call runtime.saveOfficeSnapshot() during a controlled shutdown or explicit
-save. runtime.restoreOfficeSnapshot() restores the most recent validated
-snapshot.
+- The journal is an audit trail; recovery uses the latest validated snapshot, not journal replay.
+- Call OfficeRuntime::tick() and filesystem methods only from a controlled non-audio thread. Never use them in processBlock().

@@ -21,6 +21,14 @@ else()
     find_package(JUCE CONFIG REQUIRED)
 endif()
 
+# Embed the shared curriculum in both the plug-in and test executable so it
+# remains available offline after installation.
+juce_add_binary_data(MBP_MusicVidyaData SOURCES
+    Source/Data/MusicVidya/music_vidya_manifest.json
+    Source/Data/MusicVidya/hindi_music_curriculum.json
+    Source/Data/MusicVidya/odia_music_curriculum.json
+    Source/Data/MusicVidya/sambalpuri_music_curriculum.json)
+
 juce_add_plugin(MadBoyPrakash
     COMPANY_NAME "Mad Boy Prakash"
     BUNDLE_ID "in.madboyprakash.ultimatestudio"
@@ -36,59 +44,33 @@ juce_add_plugin(MadBoyPrakash
     EDITOR_WANTS_KEYBOARD_FOCUS TRUE
     COPY_PLUGIN_AFTER_BUILD FALSE)
 
-file(GLOB_RECURSE MBP_SOURCES CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/Source/*.cpp")
+file(GLOB_RECURSE MBP_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Source/*.cpp")
 target_sources(MadBoyPrakash PRIVATE ${MBP_SOURCES})
 target_include_directories(MadBoyPrakash PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Source")
-
-target_compile_definitions(MadBoyPrakash PUBLIC
-    JUCE_WEB_BROWSER=0
-    JUCE_USE_CURL=0
-    JUCE_VST3_CAN_REPLACE_VST2=0
-    MBP_VERSION="${PROJECT_VERSION}")
-
-target_link_libraries(MadBoyPrakash PRIVATE
-    juce::juce_audio_utils
-    juce::juce_audio_processors
-    juce::juce_gui_extra
-    juce::juce_dsp
-    PUBLIC juce::juce_recommended_config_flags
-           juce::juce_recommended_lto_flags
+target_compile_definitions(MadBoyPrakash PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
+    JUCE_VST3_CAN_REPLACE_VST2=0 MBP_VERSION="${PROJECT_VERSION}")
+target_link_libraries(MadBoyPrakash PRIVATE MBP_MusicVidyaData
+    juce::juce_audio_utils juce::juce_audio_processors juce::juce_gui_extra juce::juce_dsp
+    PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags
            juce::juce_recommended_warning_flags)
-
-# The project headers include <JuceHeader.h>. JUCE 8 does not create this
-# umbrella header automatically, so generate it explicitly for the plugin.
 juce_generate_juce_header(MadBoyPrakash)
 
 if(MBP_BUILD_TESTS)
     enable_testing()
     juce_add_console_app(MBP_CoreTests PRODUCT_NAME "MBP Core Tests")
-    file(GLOB_RECURSE MBP_TEST_SOURCES CONFIGURE_DEPENDS
-        "${CMAKE_CURRENT_SOURCE_DIR}/Tests/*.cpp")
+    file(GLOB_RECURSE MBP_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Tests/*.cpp")
     target_sources(MBP_CoreTests PRIVATE ${MBP_TEST_SOURCES}
-        Source/Core/ModuleRegistry.cpp
-        Source/Core/ConfigService.cpp
-        Source/Core/Logger.cpp
-        Source/Modules/StepMidiGenerator.cpp
-        Source/Modules/MultiTrackArrangement.cpp
-        Source/Office/OfficeDirectory.cpp
-        Source/Office/OfficeMessageBus.cpp
-        Source/Office/OfficeCore.cpp
-        Source/Office/Boss2IntelligentCore.cpp
-        Source/Office/Future/OfficeWorker.cpp
-        Source/Office/Future/Boss1ComposerEngine.cpp
-        Source/Office/Future/Boss3ResearchEngine.cpp
-        Source/Office/Future/ChamberAssistantService.cpp
-        Source/Office/Future/OfficeCoordinator.cpp
-        Source/Office/Future/OfficePersistenceStore.cpp
-        Source/Office/Future/OfficeRuntime.cpp)
+        Source/Core/ModuleRegistry.cpp Source/Core/ConfigService.cpp Source/Core/Logger.cpp
+        Source/Modules/StepMidiGenerator.cpp Source/Modules/MultiTrackArrangement.cpp
+        Source/Office/OfficeDirectory.cpp Source/Office/OfficeMessageBus.cpp Source/Office/OfficeCore.cpp
+        Source/Office/Boss2IntelligentCore.cpp Source/Office/Future/OfficeWorker.cpp
+        Source/Office/Future/Boss1ComposerEngine.cpp Source/Office/Future/Boss2MusicRuleEngine.cpp
+        Source/Office/Future/Boss3ResearchEngine.cpp Source/Office/Future/MusicVidyaKnowledgeBase.cpp
+        Source/Office/Future/ChamberAssistantService.cpp Source/Office/Future/OfficeCoordinator.cpp
+        Source/Office/Future/OfficePersistenceStore.cpp Source/Office/Future/OfficeRuntime.cpp)
     target_include_directories(MBP_CoreTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Source")
-    target_link_libraries(MBP_CoreTests PRIVATE
-        juce::juce_core
-        juce::juce_events
-        juce::juce_audio_basics
-        juce::juce_data_structures)
-    # Core test sources include project headers that depend on JuceHeader.h too.
+    target_link_libraries(MBP_CoreTests PRIVATE MBP_MusicVidyaData
+        juce::juce_core juce::juce_events juce::juce_audio_basics juce::juce_data_structures)
     juce_generate_juce_header(MBP_CoreTests)
     add_test(NAME MBP_CoreTests COMMAND MBP_CoreTests)
 endif()

@@ -3,6 +3,7 @@
 
 namespace mbp::office
 {
+class MusicVidyaKnowledgeBase;
 struct ResearchFinding
 {
     juce::String question;
@@ -14,11 +15,14 @@ struct ResearchFinding
 class Boss3ResearchEngine final : public OfficeWorker
 {
 public:
-    explicit Boss3ResearchEngine(OfficeCore& office) noexcept;
+    explicit Boss3ResearchEngine(OfficeCore& office, const MusicVidyaKnowledgeBase* knowledge = nullptr) noexcept;
     static ResearchFinding prepareResearch(const juce::String& question);
 
 protected:
     juce::String handleCommand(const OfficeMessage& command) override;
     juce::String reportSubject(const OfficeMessage& command) const override;
+
+private:
+    const MusicVidyaKnowledgeBase* knowledgeBase;
 };
 }

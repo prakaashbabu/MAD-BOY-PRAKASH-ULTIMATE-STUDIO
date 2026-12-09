@@ -1,9 +1,12 @@
 #include "OfficeCoordinator.h"
+#include "MusicVidyaKnowledgeBase.h"
 #include <array>
 #include <utility>
 namespace mbp::office {
-OfficeCoordinator::OfficeCoordinator(OfficeCore& office, juce::File assistantRoot)
- : composer(office), research(office), chamberAssistant(office, std::move(assistantRoot)) {}
+OfficeCoordinator::OfficeCoordinator(OfficeCore& office, juce::File assistantRoot,
+                                     const MusicVidyaKnowledgeBase* knowledge)
+ : composer(office, knowledge), research(office, knowledge),
+   chamberAssistant(office, std::move(assistantRoot)) {}
 int OfficeCoordinator::tick(int maximumPerMember) {
  if (maximumPerMember <= 0) return 0;
  std::array<OfficeWorker*, 3> members {{ &composer, &research, &chamberAssistant }};
