@@ -128,8 +128,8 @@ void MadBoyPrakashAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
             }
         }
     }
-    arrangement.setHostTransport(hasHostTransport, hostIsPlaying, hostBpm,
-                                 hostPpq, hasHostPpq);
+    fiRealtime.setHostTransport(hasHostTransport, hostIsPlaying, hostBpm,
+                                hostPpq, hasHostPpq);
 
     // Preserve incoming host MIDI and append generated events when enabled.
     // Audio generation and independent audio mixer outputs remain separate work.
@@ -144,7 +144,8 @@ juce::AudioProcessorEditor* MadBoyPrakashAudioProcessor::createEditor()
 
 void MadBoyPrakashAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
-    arrangement.saveToConfig(config); // legacy compatibility snapshot\n    fiRealtime.saveToConfig(config);
+    arrangement.saveToConfig(config); // legacy compatibility snapshot
+    fiRealtime.saveToConfig(config);
     if (fiOffice != nullptr) fiOffice->saveToConfig(config);
     state.saveTo(destData, config);
 }
@@ -156,7 +157,26 @@ void MadBoyPrakashAudioProcessor::setStateInformation(const void* data, int size
     else
     {
         arrangement.loadFromConfig(config);
+        const bool hasFIState = config.getString("fi.office.state").isNotEmpty();
         if (fiOffice != nullptr) fiOffice->loadFromConfig(config);
+        fiRealtime.loadFromConfig(config);
+        if (!hasFIState && fiOffice != nullptr)
+        {
+            // One-time migration of the legacy eight named tracks into FI's dynamic slots.
+            for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
+            {
+                const auto oldTrack = arrangement.getTrack(i);
+                const int id = fiOffice->createTrack(oldTrack.name, oldTrack.midiChannel);
+                if (id >= 0)
+                {
+                    fiOffice->setTrackRouting(id, oldTrack.midiChannel, oldTrack.instrument);
+                    fiOffice->setTrackMute(id, oldTrack.muted);
+                    fiOffice->setTrackSolo(id, oldTrack.solo);
+                    fiOffice->setTrackVolumePan(id, oldTrack.volume, oldTrack.pan);
+                    fiRealtime.setTrack(id, oldTrack.generator, true, oldTrack.muted, oldTrack.solo, oldTrack.volume, oldTrack.pan);
+                }
+            }
+        }
     }
 }
 
