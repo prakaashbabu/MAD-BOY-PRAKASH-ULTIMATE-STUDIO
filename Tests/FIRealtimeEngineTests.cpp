@@ -73,7 +73,30 @@ public:
                 expectEquals(message.getVelocity(), static_cast<juce::uint8>(112));
             }
         expectEquals(drumNotes, 2);
-        expect(drums.getParameters(0).enabled); // Runtime mute must not overwrite the pad generator's stored parameters.
+        expect(drums.getPadParameters(39).enabled); // Runtime suppression must not overwrite the pad's stored enabled setting.
+
+        beginTest("FI percussion pad mute releases an active note without changing its enabled setting");
+        FIRealtimeEngine padMuteEngine;
+        padMuteEngine.prepare(48000.0);
+        padMuteEngine.setPad(0, true, false, false, 100, 0x0001);
+        juce::MidiBuffer padStarted;
+        padMuteEngine.generateMidi(padStarted, 1000);
+        bool padNoteStarted = false;
+        juce::MidiBuffer::Iterator padStartedIt(padStarted);
+        while (padStartedIt.getNextEvent(message, position))
+            padNoteStarted = padNoteStarted || message.isNoteOn();
+        expect(padNoteStarted);
+        padMuteEngine.setPad(0, true, true, false, 100, 0x0001);
+        juce::MidiBuffer padMuted;
+        padMuteEngine.generateMidi(padMuted, 1000);
+        bool padNoteReleased = false;
+        juce::MidiBuffer::Iterator padMutedIt(padMuted);
+        while (padMutedIt.getNextEvent(message, position))
+            padNoteReleased = padNoteReleased
+                || (message.isNoteOff() && message.getChannel() == 10
+                    && message.getNoteNumber() == 36 && position == 0);
+        expect(padNoteReleased);
+        expect(padMuteEngine.getPadParameters(0).enabled);
 
         beginTest("FI percussion pad patterns and enable states persist");
         ConfigService drumConfig;
