@@ -1,6 +1,7 @@
 #include "FIRealtimeEngine.h"
 #include <cmath>
 #include <algorithm>
+#include <new>
 namespace mbp::fi
 {
 namespace
@@ -10,6 +11,8 @@ const std::array<const char*, FIRealtimeEngine::sectionCount> sectionNames {
 };
 }
 FIRealtimeEngine::FIRealtimeEngine() noexcept
+    : voiceOwnership(new (std::nothrow) FIMidiVoiceOwnership()),
+      voiceEvents(new (std::nothrow) VoiceEvent[maximumVoiceEvents])
 {
     static constexpr std::array<std::uint16_t,8> legacyMasks {0x1111,0x2222,0x4444,0x0f0f,0x5555,0x3333,0x8888,0x00ff};
     for(int i=0;i<maximumTracks;++i){auto p=tracks[(size_t)i].generator.getParameters();p.midiChannel=(i%16)+1;p.enabled=true;p.rootNote=i==0?36:60;p.stepMask=i<8?legacyMasks[(size_t)i]:0x1111;tracks[(size_t)i].generator.setParameters(p);}
@@ -28,7 +31,7 @@ FIRealtimeEngine::FIRealtimeEngine() noexcept
 void FIRealtimeEngine::prepare(double rate) noexcept
 {
     sampleRateHz = std::isfinite(rate) && rate > 0.0 ? rate : 44100.0;
-    voiceOwnership.reset();
+    if (voiceOwnership) voiceOwnership->reset();
     for (auto& t : tracks) t.generator.prepare(sampleRateHz);
     for (auto& p : percussionPads) p.generator.prepare(sampleRateHz);
     pendingNoteOffCount = 0;
@@ -69,7 +72,7 @@ void FIRealtimeEngine::setPad(int index,bool enabled,bool muted,bool locked,int 
 }
 void FIRealtimeEngine::queueVoiceEvent(std::size_t owner, bool isNoteOn, int channel, int pitch, int velocity, int sampleOffset) noexcept
 {
-    if (voiceEventCount >= maximumVoiceEvents) { voiceEventOverflow = true; return; }
+    if (voiceEvents == nullptr || voiceEventCount >= maximumVoiceEvents) { voiceEventOverflow = true; return; }
     voiceEvents[voiceEventCount++] = { owner, channel, pitch, velocity, sampleOffset, nextVoiceEventOrder++, isNoteOn };
 }
 
@@ -86,16 +89,16 @@ void FIRealtimeEngine::collectGeneratorEvents(std::size_t owner)
 
 void FIRealtimeEngine::flushOwnedVoiceEvents(juce::MidiBuffer& output)
 {
-    if (voiceEventOverflow)
+    if (voiceEventOverflow || voiceOwnership == nullptr || voiceEvents == nullptr)
     {
         // Fail safe on pathological blocks: silence all MIDI channels rather than leave a ledger voice stuck.
         for (int channel = 1; channel <= 16; ++channel)
             output.addEvent(juce::MidiMessage::allNotesOff(channel), 0);
-        voiceOwnership.reset();
+        if (voiceOwnership) voiceOwnership->reset();
         voiceEventCount = 0;
         return;
     }
-    std::sort(voiceEvents.begin(), voiceEvents.begin() + static_cast<std::ptrdiff_t>(voiceEventCount),
+    std::sort(voiceEvents.get(), voiceEvents.get() + voiceEventCount,
         [](const VoiceEvent& a, const VoiceEvent& b)
         {
             if (a.sampleOffset != b.sampleOffset) return a.sampleOffset < b.sampleOffset;
@@ -107,10 +110,10 @@ void FIRealtimeEngine::flushOwnedVoiceEvents(juce::MidiBuffer& output)
         const auto& event = voiceEvents[i];
         if (event.noteOn)
         {
-            if (voiceOwnership.noteOn(event.owner, event.channel, event.pitch))
+            if (voiceOwnership->noteOn(event.owner, event.channel, event.pitch))
                 output.addEvent(juce::MidiMessage::noteOn(event.channel, event.pitch, static_cast<juce::uint8>(event.velocity)), event.sampleOffset);
         }
-        else if (voiceOwnership.noteOff(event.owner, event.channel, event.pitch))
+        else if (voiceOwnership->noteOff(event.owner, event.channel, event.pitch))
             output.addEvent(juce::MidiMessage::noteOff(event.channel, event.pitch), event.sampleOffset);
     }
     voiceEventCount = 0;
