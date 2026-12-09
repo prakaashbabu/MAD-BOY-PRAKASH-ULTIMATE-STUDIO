@@ -39,7 +39,9 @@ public:
         expect(snapshot.getProperty("governance", {}).isObject());
 
         beginTest("Knowledge gateway exposes validators without writable catalog handles");
-        expect(access.ragaValidator().validateDefinition(RagaDefinition{}, *new std::vector<RagaGrammarFinding>()) == false);
+        RagaDefinition invalidDefinition;
+        std::vector<RagaGrammarFinding> findings;
+        expect(!access.ragaValidator().validateDefinition(invalidDefinition, findings));
         expect(access.schemaName() == "mbp.boss2.music-knowledge");
     }
 };
