@@ -1,0 +1,32 @@
+#pragma once
+#include "../Modules/StepMidiGenerator.h"
+#include "../Core/ConfigService.h"
+#include <array>
+#include <atomic>
+namespace mbp::fi
+{
+// Audio-thread-safe FI MIDI engine. Mutable FI note vectors are never accessed here.
+class FIRealtimeEngine final
+{
+public:
+    static constexpr int maximumTracks = 20;
+    FIRealtimeEngine() noexcept;
+    void prepare(double sampleRate) noexcept;
+    void setHostTransport(bool available, bool playing, double bpm, double ppq, bool ppqAvailable) noexcept;
+    void setTrack(int index, const StepMidiGenerator::Parameters& parameters, bool active,
+                  bool muted, bool solo, float volume, float pan) noexcept;
+    StepMidiGenerator::Parameters getParameters(int index) const noexcept;
+    void generateMidi(juce::MidiBuffer& output, int numSamples);
+    void saveToConfig(ConfigService& config) const;
+    void loadFromConfig(const ConfigService& config) noexcept;
+private:
+    struct Track
+    {
+        StepMidiGenerator generator;
+        std::atomic<bool> active { false }, muted { false }, solo { false };
+        std::atomic<int> lastVolumeCC { -1 }, lastPanCC { -1 };
+        std::atomic<float> volume { 0.8f }, pan { 0.0f };
+    };
+    std::array<Track, maximumTracks> tracks;
+};
+}
