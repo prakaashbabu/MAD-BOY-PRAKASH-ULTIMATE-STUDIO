@@ -235,7 +235,8 @@ void FITrackOffice::pushHistory(int id)
 bool FITrackOffice::setTrackNotes(int id, const std::vector<NoteEvent>& notes)
 {
     if (!isValidTrack(id) || tracks[static_cast<size_t>(id)].percussion
-        || tracks[static_cast<size_t>(id)].locked || !validateNotes(notes))
+        || tracks[static_cast<size_t>(id)].locked || notes.size() > 100000
+        || (!notes.empty() && !validateNotes(notes)))
         return false;
     pushHistory(id);
     tracks[static_cast<size_t>(id)].notes = notes;
