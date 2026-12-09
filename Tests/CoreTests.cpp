@@ -405,7 +405,7 @@ int main()
     juce::UnitTestRunner runner;
     // Run categories separately so the last printed category identifies a
     // crashing test group on headless Windows CI agents.
-    const juce::String categories[] { "Foundation", "FI-MidiVoice", "FI-NoteSnapshot", "FI-RealtimeEngine", "FI-TrackOffice", "Office", "Office BOSS-2", "Office Music", "Office Runtime" };
+    const juce::String categories[] { "Foundation", "FI-MidiVoice", "FI-NoteSnapshot", "FI-RealtimeEngine", "FI-TrackOffice", "Office-BOSS2", "Office-Music", "Office-Runtime" };
     for (const auto& category : categories)
     {
         std::cout << "MBP_CoreTests: starting category [" << category << "]..." << std::endl;
