@@ -89,18 +89,7 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngin
         };
         addAndMakeVisible(b);
     }
-    tempo.setSliderStyle(juce::Slider::LinearHorizontal); tempo.setRange(30.0,300.0,1.0); tempo.setTextBoxStyle(juce::Slider::TextBoxRight,false,58,22); tempo.setTextValueSuffix(" BPM");
-    tempo.onValueChange=[this]{selectedParameters.tempoBpm=(float)tempo.getValue();const auto& t=fi.getTrack(selectedTrack);realtime.setTrack(selectedTrack,selectedParameters,t.active,t.muted,t.solo,t.volume,t.pan);}; addAndMakeVisible(tempo);
-    volume.setSliderStyle(juce::Slider::LinearHorizontal);volume.setRange(0.0,1.0,0.01);volume.setTextBoxStyle(juce::Slider::TextBoxRight,false,42,22);
-    pan.setSliderStyle(juce::Slider::LinearHorizontal);pan.setRange(-1.0,1.0,0.01);pan.setTextBoxStyle(juce::Slider::TextBoxRight,false,42,22);
-    volume.onValueChange=[this]{fi.setTrackVolumePan(selectedTrack,(float)volume.getValue(),(float)pan.getValue());refresh();};
-    pan.onValueChange=[this]{fi.setTrackVolumePan(selectedTrack,(float)volume.getValue(),(float)pan.getValue());refresh();};
-    addAndMakeVisible(volume);addAndMakeVisible(pan);
-    scaleChoice.addItem("MAJOR",1);scaleChoice.addItem("NATURAL MINOR",2);scaleChoice.onChange=[this]{selectedParameters.scale=scaleChoice.getSelectedId()==2?1:0;const auto& t=fi.getTrack(selectedTrack);realtime.setTrack(selectedTrack,selectedParameters,t.active,t.muted,t.solo,t.volume,t.pan);};addAndMakeVisible(scaleChoice);
-    generatorEnabled.setClickingTogglesState(true);generatorEnabled.onClick=[this]{selectedParameters.enabled=generatorEnabled.getToggleState();const auto& t=fi.getTrack(selectedTrack);realtime.setTrack(selectedTrack,selectedParameters,t.active,t.muted,t.solo,t.volume,t.pan);};addAndMakeVisible(generatorEnabled);
-    for(int i=0;i<16;++i){auto& b=stepButtons[(size_t)i];b.setButtonText(juce::String(i+1));b.setClickingTogglesState(true);b.onClick=[this,i]{selectedParameters.stepMask=(std::uint16_t)(selectedParameters.stepMask^(1u<<i));const auto& t=fi.getTrack(selectedTrack);realtime.setTrack(selectedTrack,selectedParameters,t.active,t.muted,t.solo,t.volume,t.pan);};addAndMakeVisible(b);}
-
-    addAndMakeVisible(addTrack); addAndMakeVisible(duplicate);
+        addAndMakeVisible(addTrack); addAndMakeVisible(duplicate);
     addAndMakeVisible(recreate); addAndMakeVisible(regenerate);
     addAndMakeVisible(mute); addAndMakeVisible(solo); addAndMakeVisible(lock); addAndMakeVisible(undo);
     addTrack.onClick = [this]
