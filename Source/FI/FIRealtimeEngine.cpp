@@ -24,8 +24,25 @@ FIRealtimeEngine::FIRealtimeEngine() noexcept
         p.enabled=false; percussionPads[(size_t)i].enabled.store(false); percussionPads[(size_t)i].generator.setParameters(p);
     }
 }
-void FIRealtimeEngine::prepare(double rate) noexcept { for(auto& t:tracks)t.generator.prepare(rate); for(auto& p:percussionPads)p.generator.prepare(rate); }
-void FIRealtimeEngine::setHostTransport(bool a,bool p,double b,double q,bool qa) noexcept { for(auto& t:tracks)t.generator.setHostTransport(a,p,b,q,qa); for(auto& pad:percussionPads)pad.generator.setHostTransport(a,p,b,q,qa); }
+void FIRealtimeEngine::prepare(double rate) noexcept
+{
+    sampleRateHz = std::isfinite(rate) && rate > 0.0 ? rate : 44100.0;
+    for (auto& t : tracks) t.generator.prepare(sampleRateHz);
+    for (auto& p : percussionPads) p.generator.prepare(sampleRateHz);
+    pendingNoteOffCount = 0;
+    internalBeatPosition = 0.0;
+    havePreviousBlock = false;
+    wasPlaying = false;
+}
+void FIRealtimeEngine::setHostTransport(bool available,bool playing,double bpm,double ppq,bool ppqAvailable) noexcept
+{
+    hostPlaying = !available || playing;
+    hostBpm = std::isfinite(bpm) && bpm > 0.0 ? bpm : 0.0;
+    hostPpq = std::isfinite(ppq) ? ppq : 0.0;
+    hostPpqAvailable = available && ppqAvailable && std::isfinite(ppq);
+    for (auto& t : tracks) t.generator.setHostTransport(available,playing,bpm,ppq,ppqAvailable);
+    for (auto& pad : percussionPads) pad.generator.setHostTransport(available,playing,bpm,ppq,ppqAvailable);
+}
 void FIRealtimeEngine::setTrack(int i,const StepMidiGenerator::Parameters& p,bool active,bool muted,bool solo,float volume,float pan) noexcept
 {
  if(i<0||i>=maximumTracks)return;auto& t=tracks[(size_t)i];auto safe=p; safe.midiChannel=juce::jlimit(1,16,p.midiChannel);
@@ -44,6 +61,78 @@ void FIRealtimeEngine::setPad(int index,bool enabled,bool muted,bool locked,int 
  pad.stepMask.store(mask,std::memory_order_relaxed);
  auto p=pad.generator.getParameters();p.enabled=true;p.velocity=juce::jlimit(1,127,velocity);p.stepMask=mask;p.rootNote=36+index;p.fixedPitch=true;p.midiChannel=10;pad.generator.setParameters(p);
 }
+void FIRealtimeEngine::generateSnapshotMidi(juce::MidiBuffer& out, int samples)
+{
+    if (noteSnapshot == nullptr || samples <= 0) return;
+    int token = -1;
+    const auto* snapshot = noteSnapshot->acquireRead(token);
+    if (snapshot == nullptr) return;
+
+    if (!hostPlaying)
+    {
+        for (std::size_t i=0; i<pendingNoteOffCount; ++i)
+            out.addEvent(juce::MidiMessage::noteOff(pendingNoteOffs[i].channel,pendingNoteOffs[i].note),0);
+        pendingNoteOffCount=0; wasPlaying=false; havePreviousBlock=false;
+        if (hostPpqAvailable) internalBeatPosition=hostPpq;
+        noteSnapshot->releaseRead(token);
+        return;
+    }
+
+    double bpm=hostBpm>0.0?hostBpm:tracks[0].generator.getParameters().tempoBpm;
+    bpm=juce::jlimit(30.0,300.0,bpm);
+    const double beatPerSample=bpm/(60.0*sampleRateHz);
+    const double start=hostPpqAvailable?hostPpq:internalBeatPosition;
+    const double end=start+beatPerSample*static_cast<double>(samples);
+    const bool seek=havePreviousBlock && std::abs(start-expectedNextBeat)>(beatPerSample*4.0+0.001);
+    const bool starting=!wasPlaying||seek;
+
+    if(starting)
+    {
+        for(std::size_t i=0;i<pendingNoteOffCount;++i)
+            out.addEvent(juce::MidiMessage::noteOff(pendingNoteOffs[i].channel,pendingNoteOffs[i].note),0);
+        pendingNoteOffCount=0;
+    }
+
+    std::size_t keep=0;
+    for(std::size_t i=0;i<pendingNoteOffCount;++i)
+    {
+        const auto item=pendingNoteOffs[i];
+        if(item.beat<end)
+        {
+            const int offset=juce::jlimit(0,samples-1,static_cast<int>(std::llround((item.beat-start)/beatPerSample)));
+            out.addEvent(juce::MidiMessage::noteOff(item.channel,item.note),offset);
+        }
+        else pendingNoteOffs[keep++]=item;
+    }
+    pendingNoteOffCount=keep;
+
+    bool solo=false;
+    for(const auto& track:snapshot->tracks) solo=solo||(track.active&&track.solo&&!track.muted);
+    for(const auto& track:snapshot->tracks)
+    {
+        if(!track.active||track.muted||(solo&&!track.solo)) continue;
+        for(std::size_t n=0;n<track.noteCount;++n)
+        {
+            const auto& note=track.notes[n];
+            const double offBeat=note.startBeat+note.lengthBeats;
+            const bool startsHere=note.startBeat>=start&&note.startBeat<end;
+            const bool overlapsStart=starting&&note.startBeat<start&&offBeat>start;
+            if(!startsHere&&!overlapsStart) continue;
+            if(pendingNoteOffCount>=maximumPendingNoteOffs) continue;
+            const int on=startsHere?juce::jlimit(0,samples-1,static_cast<int>(std::llround((note.startBeat-start)/beatPerSample))):0;
+            out.addEvent(juce::MidiMessage::noteOn(track.midiChannel,note.note,static_cast<juce::uint8>(note.velocity)),on);
+            if(offBeat<end)
+            {
+                const int off=juce::jlimit(0,samples-1,static_cast<int>(std::llround((offBeat-start)/beatPerSample)));
+                out.addEvent(juce::MidiMessage::noteOff(track.midiChannel,note.note),off);
+            }
+            else pendingNoteOffs[pendingNoteOffCount++]={offBeat,note.note,track.midiChannel};
+        }
+    }
+    internalBeatPosition=end; expectedNextBeat=end; havePreviousBlock=true; wasPlaying=true;
+    noteSnapshot->releaseRead(token);
+}
+
 void FIRealtimeEngine::generateMidi(juce::MidiBuffer& out,int samples)
 {
  bool anySolo=false;for(const auto& t:tracks)anySolo=anySolo||(t.active.load(std::memory_order_relaxed)&&t.solo.load(std::memory_order_relaxed));
@@ -53,7 +142,10 @@ void FIRealtimeEngine::generateMidi(juce::MidiBuffer& out,int samples)
   const int pan=juce::jlimit(0,127,(int)std::lround((t.pan.load(std::memory_order_relaxed)+1.0f)*63.5f));
   if(active&&t.lastVolumeCC.exchange(vol)!=vol)out.addEvent(juce::MidiMessage::controllerEvent(ch,7,vol),0);
   if(active&&t.lastPanCC.exchange(pan)!=pan)out.addEvent(juce::MidiMessage::controllerEvent(ch,10,pan),0);
-  auto p=p0;const bool requested=p.enabled;p.enabled=requested&&active&&!t.muted.load(std::memory_order_relaxed)&&(!anySolo||t.solo.load(std::memory_order_relaxed));
+  auto p=p0;const bool requested=p.enabled;
+  bool snapshotHasNotes=false;
+  if(noteSnapshot!=nullptr){int readToken=-1;if(const auto* snap=noteSnapshot->acquireRead(readToken)){const auto& st=snap->tracks[(size_t)i];snapshotHasNotes=st.active&&st.noteCount>0;noteSnapshot->releaseRead(readToken);}}
+  p.enabled=requested&&active&&!snapshotHasNotes&&!t.muted.load(std::memory_order_relaxed)&&(!anySolo||t.solo.load(std::memory_order_relaxed));
   t.generator.setParameters(p);t.generator.generateMidi(out,samples);if(p.enabled!=requested){p.enabled=requested;t.generator.setParameters(p);}
  }
  for(int i=0;i<40;++i){
