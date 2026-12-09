@@ -4,6 +4,13 @@ namespace {
 juce::String valueAfter(const juce::String& source, const juce::String& marker, const juce::String& fallback) {
  const auto position = source.toLowerCase().indexOf(marker.toLowerCase());
  if (position < 0) return fallback;
+ if (marker.equalsIgnoreCase("bpm")) {
+  const auto head = source.substring(0, position).trimEnd();
+  int end = head.length(), start = end;
+  while (start > 0 && head[start - 1] >= '0' && head[start - 1] <= '9') --start;
+  if (start < end) return head.substring(start, end);
+  return fallback;
+ }
  auto tail = source.substring(position + marker.length()).trimStart();
  juce::String value;
  for (int i=0; i<tail.length(); ++i) {
