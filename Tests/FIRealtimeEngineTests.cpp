@@ -73,7 +73,7 @@ public:
                 expectEquals(message.getVelocity(), static_cast<juce::uint8>(112));
             }
         expectEquals(drumNotes, 2);
-        expect(!drums.getParameters(0).enabled); // Pad runtime mute is independent of its generator parameter block.
+        expect(drums.getParameters(0).enabled); // Runtime mute must not overwrite the pad generator's stored parameters.
 
         beginTest("FI percussion pad patterns and enable states persist");
         ConfigService drumConfig;
