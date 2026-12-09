@@ -68,7 +68,7 @@ public:
     int externalReferenceSlotCount() const noexcept { return reference == ReferenceMode::ExternalMidi ? 1 : 0; }
     int totalUsedSlots() const noexcept { return compositionTrackCount() + externalReferenceSlotCount(); }
     int availableCompositionTrackCapacity() const noexcept { return maximumTracks - externalReferenceSlotCount(); }
-    int createTrack(const juce::String& name, int midiChannel = 1);
+    // Apply a complete role/count plan only after BOSS-2 approves the associated BOSS-1 task.\n    // The operation is atomic: invalid plans or locked tracks leave the current project unchanged.\n    bool applyApprovedCompositionPlan(const juce::String& approvedTaskId,\n                                      const std::vector<juce::String>& trackRoles);\n    int createTrack(const juce::String& name, int midiChannel = 1);
     int duplicateTrack(int trackId);
     bool replaceTrack(int targetTrackId, int sourceTrackId);
     bool setTrackMute(int trackId, bool value) noexcept;

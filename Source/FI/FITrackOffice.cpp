@@ -43,6 +43,77 @@ int FITrackOffice::activeTrackCount() const noexcept
         [](const Track& track) { return track.active; }));
 }
 
+bool FITrackOffice::applyApprovedCompositionPlan(const juce::String& approvedTaskId,
+                                                    const std::vector<juce::String>& roles)
+{
+    const auto* task = boss2.findTask(approvedTaskId);
+    if (task == nullptr || task->assignee != office::MemberId::Boss1Composer
+        || task->status != office::TaskStatus::Approved
+        || roles.empty() || roles.size() > static_cast<size_t>(availableCompositionTrackCapacity()))
+        return false;
+
+    // Validate every role before touching project state.
+    std::vector<juce::String> validated;
+    validated.reserve(roles.size());
+    for (const auto& role : roles)
+    {
+        const auto name = role.trim().substring(0, 64);
+        if (name.isEmpty())
+            return false;
+        for (const auto& previous : validated)
+            if (previous.equalsIgnoreCase(name))
+                return false;
+        validated.push_back(name);
+    }
+
+    const auto desiredCount = static_cast<int>(validated.size());
+    // Shrinking across a locked track is rejected rather than silently deleting it.
+    for (int i = desiredCount; i < maximumTracks; ++i)
+        if (tracks[static_cast<size_t>(i)].active && tracks[static_cast<size_t>(i)].locked)
+            return false;
+
+    // Work on a copy first. Only commit after every precondition has passed.
+    auto nextTracks = tracks;
+    auto nextHistory = history;
+    int nextChannel = 1;
+    for (int i = 0; i < desiredCount; ++i)
+    {
+        auto& track = nextTracks[static_cast<size_t>(i)];
+        if (!track.active)
+        {
+            track = {};
+            track.id = i;
+            track.active = true;
+            track.midiChannel = nextChannel;
+            track.instrumentLabel = "Assign in FL Studio";
+            Track initial; initial.id = i;
+            nextHistory[static_cast<size_t>(i)].clear();
+            nextHistory[static_cast<size_t>(i)].push_back(std::move(initial));
+        }
+        else if (track.locked)
+        {
+            // A locked track may retain its content and role only.
+            if (!track.name.equalsIgnoreCase(validated[static_cast<size_t>(i)]))
+                return false;
+        }
+        track.name = validated[static_cast<size_t>(i)];
+        nextChannel = (track.midiChannel % 16) + 1;
+    }
+    for (int i = desiredCount; i < maximumTracks; ++i)
+    {
+        nextTracks[static_cast<size_t>(i)] = {};
+        nextTracks[static_cast<size_t>(i)].id = i;
+        nextHistory[static_cast<size_t>(i)].clear();
+    }
+
+    tracks = std::move(nextTracks);
+    history = std::move(nextHistory);
+    for (int i = 0; i < maximumTracks; ++i)
+        if (!publishTrackSnapshot(i))
+            return false;
+    return true;
+}
+
 int FITrackOffice::createTrack(const juce::String& name, int midiChannel)
 {
     if (name.trim().isEmpty() || activeTrackCount() >= availableCompositionTrackCapacity())

@@ -40,6 +40,28 @@ public:
         expectEquals(fi->compositionTrackCount(), 20);
         expectEquals(fi->createTrack("Overflow"), -1);
 
+        beginTest("Composition plan requires BOSS-2 approval and applies atomically");
+        const auto planTask = runtime.boss2().delegateTask(office::MemberId::Boss1Composer,
+            "Approve FI composition layout", "Prepare a three-track composition plan.");
+        expect(planTask.isNotEmpty());
+        expect(!fi->applyApprovedCompositionPlan(planTask, { "Lead", "Bass", "Drums" }));
+        expectEquals(fi->compositionTrackCount(), 20);
+        expect(runtime.transport().send(office::MemberId::Boss1Composer,
+            office::MemberId::Boss2IntelligentCore, office::MessageKind::Report,
+            "Three-track plan", "Proposed roles: Lead, Bass, Drums.", planTask));
+        expectEquals(runtime.boss2().collectReports(), 1);
+        expect(runtime.boss2().reviewTask(planTask, true, "BOSS-2 approves the three-role layout."));
+        expect(!fi->applyApprovedCompositionPlan(planTask, { "Lead", "", "Drums" }));
+        expectEquals(fi->compositionTrackCount(), 20);
+        expect(!fi->applyApprovedCompositionPlan(planTask, { "Lead", "Bass", "Lead" }));
+        expectEquals(fi->compositionTrackCount(), 20);
+        expect(fi->applyApprovedCompositionPlan(planTask, { "Lead", "Bass", "Drums" }));
+        expectEquals(fi->compositionTrackCount(), 3);
+        expectEquals(fi->getTrack(0).name, juce::String("Lead"));
+        expectEquals(fi->getTrack(1).name, juce::String("Bass"));
+        expectEquals(fi->getTrack(2).name, juce::String("Drums"));
+        expectEquals(fi->totalUsedSlots(), 3);
+
         beginTest("Reference fallback and explicit external MIDI validation");
         auto referenceFi = std::make_unique<FITrackOffice>(runtime.boss2());
         referenceFi->useVocalMainMelodyReference();
