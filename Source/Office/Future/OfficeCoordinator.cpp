@@ -1,16 +1,18 @@
 #include "OfficeCoordinator.h"
-
-namespace mbp::office
-{
+#include <array>
+#include <utility>
+namespace mbp::office {
 OfficeCoordinator::OfficeCoordinator(OfficeCore& office, juce::File assistantRoot)
-    : composer(office), research(office), chamberAssistant(office, std::move(assistantRoot))
-{
-}
-
-int OfficeCoordinator::tick(int maximumPerMember)
-{
-    return composer.processPendingCommands(maximumPerMember)
-         + research.processPendingCommands(maximumPerMember)
-         + chamberAssistant.processPendingCommands(maximumPerMember);
+ : composer(office), research(office), chamberAssistant(office, std::move(assistantRoot)) {}
+int OfficeCoordinator::tick(int maximumPerMember) {
+ if (maximumPerMember <= 0) return 0;
+ std::array<OfficeWorker*, 3> members {{ &composer, &research, &chamberAssistant }};
+ int totalProcessed = 0;
+ for (std::size_t offset = 0; offset < members.size(); ++offset) {
+  const auto index = (nextFirstWorker + offset) % members.size();
+  totalProcessed += members[index]->processPendingCommands(maximumPerMember);
+ }
+ nextFirstWorker = (nextFirstWorker + 1) % members.size();
+ return totalProcessed;
 }
 }
