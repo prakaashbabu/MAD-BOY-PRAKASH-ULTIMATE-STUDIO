@@ -60,9 +60,9 @@ public:
         FIRealtimeEngine drums;
         drums.prepare(48000.0);
         drums.setPad(0, false, false, false, 96, 1);
-        drums.setPad(39, true, false, true, 112, 1); // A locked pad remains audible; lock only prevents editing.
+        drums.setPad(39, true, false, true, 112, 0x0003); // A locked pad remains audible; lock only prevents editing.
         juce::MidiBuffer drumEvents;
-        drums.generateMidi(drumEvents, 6000);
+        drums.generateMidi(drumEvents, 12000);
         int drumNotes = 0;
         juce::MidiBuffer::Iterator drumIt(drumEvents);
         while (drumIt.getNextEvent(message, position))
@@ -72,7 +72,7 @@ public:
                 expectEquals(message.getNoteNumber(), 75);
                 expectEquals(message.getVelocity(), static_cast<juce::uint8>(112));
             }
-        expectEquals(drumNotes, 1);
+        expectEquals(drumNotes, 2);
 
         beginTest("FI percussion pad patterns and enable states persist");
         ConfigService drumConfig;
@@ -81,7 +81,7 @@ public:
         restoredDrums.prepare(48000.0);
         restoredDrums.loadFromConfig(drumConfig);
         juce::MidiBuffer restoredDrumEvents;
-        restoredDrums.generateMidi(restoredDrumEvents, 6000);
+        restoredDrums.generateMidi(restoredDrumEvents, 12000);
         int restoredDrumNotes = 0;
         juce::MidiBuffer::Iterator restoredDrumIt(restoredDrumEvents);
         while (restoredDrumIt.getNextEvent(message, position))
@@ -90,7 +90,7 @@ public:
                 expectEquals(message.getNoteNumber(), 75);
                 expectEquals(message.getVelocity(), static_cast<juce::uint8>(112));
             }
-        expectEquals(restoredDrumNotes, 1);
+        expectEquals(restoredDrumNotes, 2);
 
         beginTest("FI song sections preserve independent patterns and bar lengths across twenty slots");
         FIRealtimeEngine sections;
