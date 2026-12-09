@@ -97,3 +97,8 @@ primitive in isolation, but the live MIDI engine is not yet integrated with it;
 therefore end-to-end collision-safe Note-Off behavior is not established. Build,
 automated test execution, and FL Studio/Patcher playback validation remain
 required.
+
+
+## Live routing integration update
+
+FIRealtimeEngine now gathers note lifecycle events from snapshot tracks, StepMidiGenerator composition tracks, and all 40 percussion pads into a fixed-capacity event queue. It sorts events by sample offset (Note-Off before Note-On at the same offset) before applying the 80-owner ledger, preserving the original MIDI channels and sample offsets while avoiding producer-order-dependent ownership updates. A pathological queue overflow emits All Notes Off on all 16 channels and resets the ledger as a fail-safe. This is bounded event staging, not a claim that JUCE MidiBuffer operations are allocation-free end-to-end; build and runtime validation are still pending.
