@@ -61,6 +61,11 @@ public:
 
     const Track& getTrack(int trackId) const noexcept;
     int activeTrackCount() const noexcept;
+    int totalSlotCount() const noexcept;
+    int compositionTrackCount() const noexcept;
+    static PadLayer layerForPadIndex(int padIndex) noexcept;
+    bool selectPercussionPad(int padIndex) noexcept;
+    int selectedPercussionPad() const noexcept { return selectedPad; }
     int createTrack(const juce::String& name, int midiChannel = 1);
     int duplicateTrack(int trackId);
     bool replaceTrack(int targetTrackId, int sourceTrackId);
@@ -73,9 +78,14 @@ public:
     juce::String requestTrackWork(int trackId, Operation operation,
                                   const juce::String& additionalInstructions = {});
     bool applyApprovedResult(const juce::String& taskId, const std::vector<NoteEvent>& notes);
+    bool setTrackNotes(int trackId, const std::vector<NoteEvent>& notes);
     bool rejectResult(const juce::String& taskId, const juce::String& reason);
     bool undoTrack(int trackId);
     int historyDepth(int trackId) const noexcept;
+    juce::String requestPercussionWork(Operation operation, const juce::String& additionalInstructions = {});
+    bool applyApprovedPercussionResult(const juce::String& taskId, const std::array<Pad, percussionPadCount>& proposedPads);
+    bool undoPercussion();
+    int percussionHistoryDepth() const noexcept { return static_cast<int>(percussionHistory.size()); }
     const std::vector<WorkRequest>& pendingRequests() const noexcept { return requests; }
 
     bool setExternalMidiReference(const juce::File& midiFile);
@@ -94,11 +104,14 @@ public:
 private:
     bool isValidTrack(int trackId) const noexcept;
     void pushHistory(int trackId);
+    void pushPercussionHistory();
     static bool validateNotes(const std::vector<NoteEvent>& notes) noexcept;
 
     office::Boss2IntelligentCore& boss2;
     std::array<Track, maximumTracks> tracks {};
     std::array<Pad, percussionPadCount> pads {};
+    std::vector<std::array<Pad, percussionPadCount>> percussionHistory;
+    int selectedPad = 0;
     std::array<std::vector<Track>, maximumTracks> history;
     std::vector<WorkRequest> requests;
     ReferenceMode reference = ReferenceMode::VocalMainMelody;
