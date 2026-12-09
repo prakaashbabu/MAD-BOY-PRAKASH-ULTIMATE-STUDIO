@@ -7,12 +7,13 @@
 #include "../Core/ErrorReporter.h"
 #include "../Modules/StepMidiGenerator.h"
 #include "../Modules/MultiTrackArrangement.h"
+#include "../Office/Future/OfficeRuntime.h"
 
 class MadBoyPrakashAudioProcessor final : public juce::AudioProcessor
 {
 public:
     MadBoyPrakashAudioProcessor();
-    ~MadBoyPrakashAudioProcessor() override = default;
+    ~MadBoyPrakashAudioProcessor() override;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;
@@ -39,6 +40,10 @@ public:
     void setMidiGeneratorParameters(const mbp::StepMidiGenerator::Parameters& parameters) noexcept;
     mbp::StepMidiGenerator::Parameters getMidiGeneratorParameters() const noexcept;
     mbp::MultiTrackArrangement& getArrangement() noexcept { return arrangement; }
+    int tickOfficeRuntime();
+    bool saveOfficeRuntime();
+    int getOfficeTaskCount() const noexcept;
+    bool isOfficeRuntimeReady() const noexcept;
 
 private:
     mbp::ModuleRegistry modules;
@@ -46,5 +51,6 @@ private:
     mbp::PluginState state;
     mbp::StepMidiGenerator midiGenerator;
     mbp::MultiTrackArrangement arrangement;
+    std::unique_ptr<mbp::office::OfficeRuntime> officeRuntime;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MadBoyPrakashAudioProcessor)
 };
