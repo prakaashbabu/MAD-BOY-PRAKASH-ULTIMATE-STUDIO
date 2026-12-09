@@ -20,7 +20,7 @@ FIRealtimeEngine::FIRealtimeEngine() noexcept
         }
     for (int i=0; i<40; ++i) {
         auto p=percussionPads[(size_t)i].generator.getParameters();
-        p.midiChannel=10; p.rootNote=36+i; p.velocity=96; p.stepMask=static_cast<std::uint16_t>(1u<<(i%16));
+        p.midiChannel=10; p.rootNote=36+i; p.fixedPitch=true; p.velocity=96; p.stepMask=static_cast<std::uint16_t>(1u<<(i%16));
         p.enabled=false; percussionPads[(size_t)i].enabled.store(false); percussionPads[(size_t)i].generator.setParameters(p);
     }
 }
@@ -41,7 +41,7 @@ void FIRealtimeEngine::setPad(int index,bool enabled,bool muted,bool locked,int 
  pad.muted.store(muted,std::memory_order_relaxed);
  pad.velocity.store(juce::jlimit(1,127,velocity),std::memory_order_relaxed);
  pad.stepMask.store(mask,std::memory_order_relaxed);
- auto p=pad.generator.getParameters();p.enabled=true;p.velocity=juce::jlimit(1,127,velocity);p.stepMask=mask;p.rootNote=36+index;p.midiChannel=10;pad.generator.setParameters(p);
+ auto p=pad.generator.getParameters();p.enabled=true;p.velocity=juce::jlimit(1,127,velocity);p.stepMask=mask;p.rootNote=36+index;p.fixedPitch=true;p.midiChannel=10;pad.generator.setParameters(p);
 }
 void FIRealtimeEngine::generateMidi(juce::MidiBuffer& out,int samples)
 {
