@@ -40,14 +40,17 @@ public:
         expectEquals(fi.createTrack("Overflow"), -1);
 
         beginTest("Reference fallback and explicit external MIDI validation");
-        fi.useVocalMainMelodyReference();
-        expect(fi.referenceDescription().contains("Vocal/Main Melody"));
+        FITrackOffice referenceFi(runtime.boss2());
+        referenceFi.useVocalMainMelodyReference();
+        expect(referenceFi.referenceDescription().contains("Vocal/Main Melody"));
         const auto fakeMidi = root.getChildFile("reference.mid");
         fakeMidi.replaceWithText("not a real MIDI file");
-        expect(fi.setExternalMidiReference(fakeMidi));
-        expect(fi.referenceMode() == FITrackOffice::ReferenceMode::ExternalMidi);
-        expect(!fi.setExternalMidiReference(root.getChildFile("missing.mid")));
-        expect(fi.referenceMode() == FITrackOffice::ReferenceMode::VocalMainMelody);
+        expect(referenceFi.setExternalMidiReference(fakeMidi));
+        expect(referenceFi.referenceMode() == FITrackOffice::ReferenceMode::ExternalMidi);
+        expectEquals(referenceFi.totalUsedSlots(), 1);
+        expect(!referenceFi.setExternalMidiReference(root.getChildFile("missing.mid")));
+        expect(referenceFi.referenceMode() == FITrackOffice::ReferenceMode::VocalMainMelody);
+        expect(!fi.setExternalMidiReference(fakeMidi)); // 20 composition tracks already occupy all slots.
 
         beginTest("Forty pads are individually configurable and lock protected");
         expect(!fi.setPercussionPad(40, {}));
