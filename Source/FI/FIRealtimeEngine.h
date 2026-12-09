@@ -24,6 +24,7 @@ public:
     void setTrack(int index, const StepMidiGenerator::Parameters& parameters, bool active,
                   bool muted, bool solo, float volume, float pan) noexcept;
     StepMidiGenerator::Parameters getParameters(int index) const noexcept;
+    StepMidiGenerator::Parameters getPadParameters(int index) const noexcept;
     void setPad(int index, bool enabled, bool muted, bool locked, int velocity, std::uint16_t stepMask) noexcept;
     void generateMidi(juce::MidiBuffer& output, int numSamples);
     void saveToConfig(ConfigService& config) const;
