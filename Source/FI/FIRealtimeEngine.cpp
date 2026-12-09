@@ -83,7 +83,7 @@ void FIRealtimeEngine::generateSnapshotMidi(juce::MidiBuffer& out, int samples)
     const double beatPerSample=bpm/(60.0*sampleRateHz);
     const double start=hostPpqAvailable?hostPpq:internalBeatPosition;
     const double end=start+beatPerSample*static_cast<double>(samples);
-    const bool seek=havePreviousBlock && std::abs(start-expectedNextBeat)>(beatPerSample*4.0+0.001);
+    const bool seek=havePreviousBlock && std::abs(start-expectedNextBeat)>juce::jmax(beatPerSample*4.0, 0.0005);
     const bool starting=!wasPlaying||seek;
 
     if(starting)
