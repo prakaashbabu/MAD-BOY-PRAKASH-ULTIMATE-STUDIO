@@ -2,10 +2,7 @@
 
 ## Status
 
-Design note for the FI realtime MIDI scheduler. This document records a verified
-routing capability and an unresolved same-key overlap hazard. It does not claim
-that overlap handling has been implemented or that the plugin has passed runtime
-validation.
+Design and implementation note for the FI realtime MIDI scheduler. The source now stages events from all FI MIDI producers and resolves shared-key ownership in sample-time order. Build, automated test execution, and host playback validation are still pending.
 
 ## Current behavior confirmed in source
 
@@ -59,21 +56,18 @@ boundaries, and a three-producer shared-key case spanning snapshot, Step Generat
 and percussion-pad owner ranges. CMake already discovers `Tests/*.cpp` recursively, so no
 project-file edit is needed to include this test.
 
-**Important integration boundary:** this is a tested-by-design primitive and
-regression-test source, not yet wired into `FIRealtimeEngine` or the individual
-MIDI producers. Existing emitted MIDI can still exhibit the shared-key collision
-until the integration layer routes every Note-On/Note-Off through this ledger.
+**Live integration is now present in source:** `FIRealtimeEngine` collects snapshot, StepMidiGenerator, and percussion-pad Note-On/Note-Off events into one fixed-capacity queue. It sorts by sample offset, then processes Note-Off before Note-On at equal offsets, before consulting the ownership ledger. This avoids applying ownership updates in producer iteration order when event timestamps overlap.
 
-## Integration direction
+## Integration details
 
-Next, wire one ledger into the FI realtime MIDI path and use the typed mapping
-helpers for snapshot tracks, step generators, and percussion pads. Route all note
-lifecycle events through it, including mute/solo/stop/seek cleanup. Preserve
-explicit MIDI channel routing. Queue exhaustion must fail safely without
-creating an unmatched Note-On.
+- Snapshot tracks use owner IDs 0–19; StepMidiGenerator tracks use 20–39; pads use 40–79.
+- A reusable scratch MidiBuffer captures each generator’s note events; the engine merges those with snapshot events in a fixed-capacity 32,768-event queue.
+- Events are sorted by sample offset and deterministic order. Note-Off is processed before Note-On at an identical offset, allowing seamless same-key retriggers.
+- Original MIDI channels and sample offsets are preserved.
+- Queue overflow triggers All Notes Off on all 16 channels and resets the ledger as a fail-safe. This is intentionally conservative and may cut unrelated MIDI voices on overflow.
+- This staging does not prove end-to-end allocation freedom: JUCE MidiBuffer may grow storage, and the scratch buffer capacity has not yet been profiled.
 
-Do not implement a snapshot-only workaround: it would leave collisions between
-snapshot tracks, legacy step generators, and percussion pads unresolved.
+Do not replace this with a snapshot-only workaround; all three producer families must continue through the same chronological merge.
 
 ## Acceptance tests
 
@@ -91,12 +85,7 @@ snapshot tracks, legacy step generators, and percussion pads unresolved.
 
 ## Validation boundary
 
-The current source inspection and existing routing tests establish channel
-preservation and shared-channel use. The new ledger tests exercise the ownership
-primitive in isolation, but the live MIDI engine is not yet integrated with it;
-therefore end-to-end collision-safe Note-Off behavior is not established. Build,
-automated test execution, and FL Studio/Patcher playback validation remain
-required.
+The source now includes chronological live routing and regression coverage for two snapshot tracks sharing channel 10/pitch 64, plus a snapshot track and percussion pad sharing channel 10/pitch 36 with different note lengths. These tests are authored but not yet compiled or run. Build, automated test execution, overflow stress testing, and FL Studio/Patcher playback validation remain required.
 
 
 ## Live routing integration update
