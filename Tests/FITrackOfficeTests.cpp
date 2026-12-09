@@ -11,6 +11,7 @@ public:
         using namespace mbp::fi;
         juce::File root = juce::File::getSpecialLocation(juce::File::tempDirectory)
             .getChildFile("MBP-FI-Office-Test");
+        root.deleteRecursively();
         root.createDirectory();
         office::OfficeRuntime runtime(root, root.getChildFile("events.jsonl"));
         FITrackOffice fi(runtime.boss2());
