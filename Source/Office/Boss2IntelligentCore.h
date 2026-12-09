@@ -51,6 +51,7 @@ public:
     bool cancelTask(const juce::String& taskId, const juce::String& reason);
     const OfficeTask* nextTaskForAttention() const noexcept;
     int dispatchReadyTasks();
+    int resumeOutstandingTasks();
     MusicPresetProfile buildMusicPresetFor(const juce::String& brief) const;
     MusicEvaluation evaluateMusicMelody(const std::vector<MusicNoteEvent>& notes,
                                         const MusicPresetProfile& preset) const;
