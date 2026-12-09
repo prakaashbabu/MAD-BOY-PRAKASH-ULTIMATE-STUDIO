@@ -3,7 +3,7 @@
 #include "PluginProcessor.h"
 #include "../UI/Theme.h"
 
-class MadBoyPrakashAudioProcessorEditor final : public juce::AudioProcessorEditor
+class MadBoyPrakashAudioProcessorEditor final : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
     explicit MadBoyPrakashAudioProcessorEditor(MadBoyPrakashAudioProcessor&);
@@ -16,6 +16,7 @@ private:
     class StudioPage;
     void showPage(int pageIndex);
     void updateNavigation();
+    void timerCallback() override;
 
     MadBoyPrakashAudioProcessor& processor;
     std::unique_ptr<StudioLookAndFeel> studioLookAndFeel;
