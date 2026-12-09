@@ -28,10 +28,29 @@ application-level runtime.
 - GitHub Actions is user-triggered. A successful source upload does not itself
   mean the Windows build or tests have passed.
 
+## Plugin integration
+
+The JUCE plugin processor now owns one OfficeRuntime instance. Its persistent
+files are stored beneath the platform's user application-data directory:
+
+`MAD BOY PRAKASH/Ultimate Studio/Office/office-events.jsonl`
+
+The read-only Chamber Assistant root is the sibling `Assistant` folder. The
+plugin editor services the runtime with a 4 Hz JUCE message-thread timer and
+updates the header with storage readiness and the current task count. The timer
+is stopped before the editor saves a snapshot during close. The processor also
+saves a final snapshot during destruction.
+
+This keeps Office scheduling and filesystem access out of `processBlock()`.
+When adding another application frontend, retain the same rule: call
+`OfficeRuntime::tick()` and snapshot methods only from a controlled
+non-audio thread.
+
 ## Basic wiring
 
-Own one OfficeRuntime in the application-level controller, provide a dedicated
-assistant folder and persistence JSON path, delegate work through runtime.boss2(),
-and periodically call runtime.tick(). Call runtime.saveOfficeSnapshot() during
-a controlled shutdown or explicit save. runtime.restoreOfficeSnapshot() restores
-the most recent validated snapshot.
+For a non-plugin frontend, own one OfficeRuntime in the application-level
+controller, provide a dedicated assistant folder and persistence JSON path,
+delegate work through runtime.boss2(), and periodically call runtime.tick().
+Call runtime.saveOfficeSnapshot() during a controlled shutdown or explicit
+save. runtime.restoreOfficeSnapshot() restores the most recent validated
+snapshot.
