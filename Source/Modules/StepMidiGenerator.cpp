@@ -79,18 +79,6 @@ int StepMidiGenerator::getPitchForStep(int step, int root, int scaleType) const 
     return juce::jlimit(0, 127, root + interval);
 }
 
-void StepMidiGenerator::emitNoteOn(juce::MidiBuffer& destination, int channel, int pitch, int noteVelocity, int sampleOffset)
-{
-    if (voiceOwnership == nullptr || voiceOwnership->noteOn(voiceOwner, channel, pitch))
-        destination.addEvent(juce::MidiMessage::noteOn(channel, pitch, static_cast<juce::uint8>(noteVelocity)), sampleOffset);
-}
-
-void StepMidiGenerator::emitNoteOff(juce::MidiBuffer& destination, int channel, int pitch, int sampleOffset)
-{
-    if (voiceOwnership == nullptr || voiceOwnership->noteOff(voiceOwner, channel, pitch))
-        destination.addEvent(juce::MidiMessage::noteOff(channel, pitch), sampleOffset);
-}
-
 void StepMidiGenerator::generateMidi(juce::MidiBuffer& destination, int numSamples)
 {
     if (numSamples <= 0)
@@ -101,7 +89,7 @@ void StepMidiGenerator::generateMidi(juce::MidiBuffer& destination, int numSampl
     if (hasHostTransport && !hostIsPlaying)
     {
         if (activeNote >= 0)
-            emitNoteOff(destination, activeNoteChannel, activeNote, 0);
+            destination.addEvent(juce::MidiMessage::noteOff(activeNoteChannel, activeNote), 0);
         activeNote = -1;
         samplesUntilNoteOff = -1.0;
         wasHostTransportPlaying = false;
@@ -149,7 +137,7 @@ void StepMidiGenerator::generateMidi(juce::MidiBuffer& destination, int numSampl
                                         > juce::jmax(0.25, blockPpq * 2.0))
         {
             if (activeNote >= 0)
-                emitNoteOff(destination, activeNoteChannel, activeNote, 0);
+                destination.addEvent(juce::MidiMessage::noteOff(activeNoteChannel, activeNote), 0);
             activeNote = -1;
             samplesUntilNoteOff = -1.0;
         }
@@ -184,7 +172,7 @@ void StepMidiGenerator::generateMidi(juce::MidiBuffer& destination, int numSampl
     // Emit the note-off at the first sample of this block to avoid stuck notes.
     if (!isEnabled && activeNote >= 0)
     {
-        emitNoteOff(destination, activeNoteChannel, activeNote, 0);
+        destination.addEvent(juce::MidiMessage::noteOff(activeNoteChannel, activeNote), 0);
         activeNote = -1;
         samplesUntilNoteOff = -1.0;
     }
@@ -194,7 +182,7 @@ void StepMidiGenerator::generateMidi(juce::MidiBuffer& destination, int numSampl
     {
         if (activeNote >= 0 && samplesUntilNoteOff <= 0.0)
         {
-            emitNoteOff(destination, activeNoteChannel, activeNote, cursor);
+            destination.addEvent(juce::MidiMessage::noteOff(activeNoteChannel, activeNote), cursor);
             activeNote = -1;
             samplesUntilNoteOff = -1.0;
         }
@@ -203,7 +191,7 @@ void StepMidiGenerator::generateMidi(juce::MidiBuffer& destination, int numSampl
         {
             if (activeNote >= 0)
             {
-                emitNoteOff(destination, activeNoteChannel, activeNote, cursor);
+                destination.addEvent(juce::MidiMessage::noteOff(activeNoteChannel, activeNote), cursor);
                 activeNote = -1;
                 samplesUntilNoteOff = -1.0;
             }
@@ -214,7 +202,8 @@ void StepMidiGenerator::generateMidi(juce::MidiBuffer& destination, int numSampl
             {
                 activeNote = useFixedPitch ? root : getPitchForStep(step, root, scaleType);
                 activeNoteChannel = outputChannel;
-                emitNoteOn(destination, outputChannel, activeNote, noteVelocity, cursor);
+                destination.addEvent(juce::MidiMessage::noteOn(
+                    outputChannel, activeNote, static_cast<juce::uint8>(noteVelocity)), cursor);
                 samplesUntilNoteOff = samplesPerStep * noteGate;
             }
             samplesUntilStep = samplesPerStep;
