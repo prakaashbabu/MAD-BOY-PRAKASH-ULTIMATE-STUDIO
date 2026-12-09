@@ -58,6 +58,8 @@ public:
     {
         if (owner >= ownerCount)
             return 0;
+        if (output == nullptr)
+            capacity = 0;
         std::size_t written = 0;
         for (std::size_t key = 0; key < keyCount; ++key)
         {
