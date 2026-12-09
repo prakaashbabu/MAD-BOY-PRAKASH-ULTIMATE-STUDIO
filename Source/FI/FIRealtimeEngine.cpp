@@ -11,7 +11,7 @@ const std::array<const char*, FIRealtimeEngine::sectionCount> sectionNames {
 FIRealtimeEngine::FIRealtimeEngine() noexcept
 {
     static constexpr std::array<std::uint16_t,8> legacyMasks {0x1111,0x2222,0x4444,0x0f0f,0x5555,0x3333,0x8888,0x00ff};
-    for(int i=0;i<maximumTracks;++i){auto p=tracks[(size_t)i].generator.getParameters();p.midiChannel=(i%16)+1;p.enabled=true;p.rootNote=i==0?36:60;p.stepMask=i<8?legacyMasks[(size_t)i]:0x1111;tracks[(size_t)i].generator.setParameters(p);}
+    for(int i=0;i<maximumTracks;++i){tracks[(size_t)i].generator.setVoiceOwnership(&voiceOwnership, FIMidiVoiceOwnership::stepTrackOwner(static_cast<std::size_t>(i)));auto p=tracks[(size_t)i].generator.getParameters();p.midiChannel=(i%16)+1;p.enabled=true;p.rootNote=i==0?36:60;p.stepMask=i<8?legacyMasks[(size_t)i]:0x1111;tracks[(size_t)i].generator.setParameters(p);}
     for (int section=0; section<sectionCount; ++section)
         for (int track=0; track<maximumTracks; ++track) {
             const auto base=tracks[(size_t)track].generator.getParameters().stepMask;
@@ -19,6 +19,7 @@ FIRealtimeEngine::FIRealtimeEngine() noexcept
             sectionMasks[(size_t)section][(size_t)track]=shift==0?base:static_cast<std::uint16_t>((base<<shift)|(base>>(16u-shift)));
         }
     for (int i=0; i<40; ++i) {
+        percussionPads[(size_t)i].generator.setVoiceOwnership(&voiceOwnership, FIMidiVoiceOwnership::percussionPadOwner(static_cast<std::size_t>(i)));
         auto p=percussionPads[(size_t)i].generator.getParameters();
         p.midiChannel=10; p.rootNote=36+i; p.fixedPitch=true; p.velocity=96; p.stepMask=static_cast<std::uint16_t>(1u<<(i%16));
         p.enabled=false; percussionPads[(size_t)i].enabled.store(false); percussionPads[(size_t)i].generator.setParameters(p);
@@ -27,6 +28,7 @@ FIRealtimeEngine::FIRealtimeEngine() noexcept
 void FIRealtimeEngine::prepare(double rate) noexcept
 {
     sampleRateHz = std::isfinite(rate) && rate > 0.0 ? rate : 44100.0;
+    voiceOwnership.reset();
     for (auto& t : tracks) t.generator.prepare(sampleRateHz);
     for (auto& p : percussionPads) p.generator.prepare(sampleRateHz);
     pendingNoteOffCount = 0;
@@ -62,6 +64,18 @@ void FIRealtimeEngine::setPad(int index,bool enabled,bool muted,bool locked,int 
  pad.stepMask.store(mask,std::memory_order_relaxed);
  auto p=pad.generator.getParameters();p.enabled=true;p.velocity=juce::jlimit(1,127,velocity);p.stepMask=mask;p.rootNote=36+index;p.fixedPitch=true;p.midiChannel=10;pad.generator.setParameters(p);
 }
+void FIRealtimeEngine::emitOwnedNoteOn(juce::MidiBuffer& out, std::size_t owner, int channel, int pitch, int velocity, int sampleOffset)
+{
+    if (voiceOwnership.noteOn(owner, channel, pitch))
+        out.addEvent(juce::MidiMessage::noteOn(channel, pitch, static_cast<juce::uint8>(velocity)), sampleOffset);
+}
+
+void FIRealtimeEngine::emitOwnedNoteOff(juce::MidiBuffer& out, std::size_t owner, int channel, int pitch, int sampleOffset)
+{
+    if (voiceOwnership.noteOff(owner, channel, pitch))
+        out.addEvent(juce::MidiMessage::noteOff(channel, pitch), sampleOffset);
+}
+
 void FIRealtimeEngine::generateSnapshotMidi(juce::MidiBuffer& out, int samples)
 {
     snapshotReadSucceeded = false;
@@ -80,7 +94,7 @@ void FIRealtimeEngine::generateSnapshotMidi(juce::MidiBuffer& out, int samples)
     if (!hostPlaying)
     {
         for (std::size_t i=0; i<pendingNoteOffCount; ++i)
-            out.addEvent(juce::MidiMessage::noteOff(pendingNoteOffs[i].channel,pendingNoteOffs[i].note),0);
+            emitOwnedNoteOff(out, FIMidiVoiceOwnership::snapshotTrackOwner(static_cast<std::size_t>(pendingNoteOffs[i].track)), pendingNoteOffs[i].channel, pendingNoteOffs[i].note, 0);
         pendingNoteOffCount=0; wasPlaying=false; havePreviousBlock=false;
         if (hostPpqAvailable) internalBeatPosition=hostPpq;
         noteSnapshot->releaseRead(token);
@@ -102,7 +116,7 @@ void FIRealtimeEngine::generateSnapshotMidi(juce::MidiBuffer& out, int samples)
     if(starting)
     {
         for(std::size_t i=0;i<pendingNoteOffCount;++i)
-            out.addEvent(juce::MidiMessage::noteOff(pendingNoteOffs[i].channel,pendingNoteOffs[i].note),0);
+            emitOwnedNoteOff(out, FIMidiVoiceOwnership::snapshotTrackOwner(static_cast<std::size_t>(pendingNoteOffs[i].track)), pendingNoteOffs[i].channel, pendingNoteOffs[i].note, 0);
         pendingNoteOffCount=0;
     }
 
@@ -118,7 +132,7 @@ void FIRealtimeEngine::generateSnapshotMidi(juce::MidiBuffer& out, int samples)
         {
             const int offset=trackSuppressed?0:
                 juce::jlimit(0,samples-1,static_cast<int>(std::llround((item.beat-start)/beatPerSample)));
-            out.addEvent(juce::MidiMessage::noteOff(item.channel,item.note),offset);
+            emitOwnedNoteOff(out, FIMidiVoiceOwnership::snapshotTrackOwner(static_cast<std::size_t>(item.track)), item.channel, item.note, offset);
         }
         else pendingNoteOffs[keep++]=item;
     }
@@ -136,11 +150,11 @@ void FIRealtimeEngine::generateSnapshotMidi(juce::MidiBuffer& out, int samples)
             if(!startsHere&&!overlapsStart) continue;
             if(pendingNoteOffCount>=maximumPendingNoteOffs) continue;
             const int on=startsHere?juce::jlimit(0,samples-1,static_cast<int>(std::llround((note.startBeat-start)/beatPerSample))):0;
-            out.addEvent(juce::MidiMessage::noteOn(track.midiChannel,note.note,static_cast<juce::uint8>(note.velocity)),on);
+            emitOwnedNoteOn(out, FIMidiVoiceOwnership::snapshotTrackOwner(static_cast<std::size_t>(trackIndex)), track.midiChannel, note.note, note.velocity, on);
             if(offBeat<end)
             {
                 const int off=juce::jlimit(0,samples-1,static_cast<int>(std::llround((offBeat-start)/beatPerSample)));
-                out.addEvent(juce::MidiMessage::noteOff(track.midiChannel,note.note),off);
+                emitOwnedNoteOff(out, FIMidiVoiceOwnership::snapshotTrackOwner(static_cast<std::size_t>(trackIndex)), track.midiChannel, note.note, off);
             }
             else pendingNoteOffs[pendingNoteOffCount++] = { offBeat, note.note, track.midiChannel, trackIndex };
         }
