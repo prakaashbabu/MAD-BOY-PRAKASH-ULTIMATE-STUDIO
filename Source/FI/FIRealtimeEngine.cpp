@@ -158,17 +158,20 @@ void FIRealtimeEngine::generateMidi(juce::MidiBuffer& out,int samples)
   const int pan=juce::jlimit(0,127,(int)std::lround((t.pan.load(std::memory_order_relaxed)+1.0f)*63.5f));
   if(active&&t.lastVolumeCC.exchange(vol)!=vol)out.addEvent(juce::MidiMessage::controllerEvent(ch,7,vol),0);
   if(active&&t.lastPanCC.exchange(pan)!=pan)out.addEvent(juce::MidiMessage::controllerEvent(ch,10,pan),0);
-  auto p=p0;const bool requested=p.enabled;
   const bool snapshotHasNotes = noteSnapshot != nullptr
       && (!snapshotReadSucceeded || snapshotTrackHasNotes[static_cast<std::size_t>(i)]);
-  p.enabled=requested&&active&&!snapshotHasNotes&&!t.muted.load(std::memory_order_relaxed)&&(!anySolo||t.solo.load(std::memory_order_relaxed));
-  t.generator.setParameters(p);t.generator.generateMidi(out,samples);if(p.enabled!=requested){p.enabled=requested;t.generator.setParameters(p);}
+  const bool suppressed = !active || snapshotHasNotes
+      || t.muted.load(std::memory_order_relaxed)
+      || (anySolo && !t.solo.load(std::memory_order_relaxed));
+  t.generator.setRuntimeSuppressed(suppressed);
+  t.generator.generateMidi(out, samples);
  }
  for(int i=0;i<40;++i){
-  auto& pad=percussionPads[(size_t)i];auto p=pad.generator.getParameters();
-  p.enabled=pad.enabled.load(std::memory_order_relaxed)&&!pad.muted.load(std::memory_order_relaxed);
-  p.velocity=pad.velocity.load(std::memory_order_relaxed);p.stepMask=pad.stepMask.load(std::memory_order_relaxed);
-  pad.generator.setParameters(p);pad.generator.generateMidi(out,samples);
+  auto& pad=percussionPads[(size_t)i];
+  const bool suppressed = !pad.enabled.load(std::memory_order_relaxed)
+      || pad.muted.load(std::memory_order_relaxed);
+  pad.generator.setRuntimeSuppressed(suppressed);
+  pad.generator.generateMidi(out,samples);
  }
 }
 juce::String FIRealtimeEngine::getSectionName(int section)
