@@ -61,6 +61,7 @@ int FITrackOffice::createTrack(const juce::String& name, int midiChannel)
         history[static_cast<size_t>(i)].clear();
         Track previous; previous.id = i;
         history[static_cast<size_t>(i)].push_back(std::move(previous));
+        publishTrackSnapshot(i);
         return i;
     }
     return -1;
@@ -84,6 +85,7 @@ int FITrackOffice::duplicateTrack(int id)
         history[static_cast<size_t>(i)].clear();
         Track previous; previous.id = i;
         history[static_cast<size_t>(i)].push_back(std::move(previous));
+        publishTrackSnapshot(i);
         return i;
     }
     return -1;
@@ -102,6 +104,7 @@ bool FITrackOffice::replaceTrack(int targetId, int sourceId)
     replacement.id = oldId;
     replacement.name = tracks[static_cast<size_t>(targetId)].name;
     tracks[static_cast<size_t>(targetId)] = std::move(replacement);
+    publishTrackSnapshot(targetId);
     return true;
 }
 
@@ -109,6 +112,7 @@ bool FITrackOffice::setTrackMute(int id, bool value) noexcept
 {
     if (!isValidTrack(id)) return false;
     tracks[static_cast<size_t>(id)].muted = value;
+    publishTrackSnapshot(id);
     return true;
 }
 
@@ -116,6 +120,7 @@ bool FITrackOffice::setTrackSolo(int id, bool value) noexcept
 {
     if (!isValidTrack(id)) return false;
     tracks[static_cast<size_t>(id)].solo = value;
+    publishTrackSnapshot(id);
     return true;
 }
 
@@ -133,6 +138,7 @@ bool FITrackOffice::setTrackRouting(int id, int channel, const juce::String& ins
     auto& track = tracks[static_cast<size_t>(id)];
     track.midiChannel = juce::jlimit(1, 16, channel);
     track.instrumentLabel = instrument.trim().substring(0, 128);
+    publishTrackSnapshot(id);
     return true;
 }
 
@@ -170,9 +176,26 @@ juce::String FITrackOffice::requestTrackWork(int id, Operation operation,
     return taskId;
 }
 
+bool FITrackOffice::publishTrackSnapshot(int id) noexcept
+{
+    if (id < 0 || id >= maximumTracks)
+        return false;
+    const auto& track = tracks[static_cast<size_t>(id)];
+    if (track.notes.size() > FINoteSnapshot::maximumNotesPerTrack)
+        return false;
+
+    std::vector<FINoteSnapshot::Note> notes;
+    notes.reserve(track.notes.size());
+    for (const auto& note : track.notes)
+        notes.push_back({ note.note, note.velocity, note.startBeat, note.lengthBeats });
+
+    return noteSnapshotPublisher.publishTrack(id, notes.data(), notes.size(),
+        track.midiChannel, track.active, track.muted, track.solo);
+}
+
 bool FITrackOffice::validateNotes(const std::vector<NoteEvent>& notes) noexcept
 {
-    if (notes.empty() || notes.size() > 100000)
+    if (notes.empty() || notes.size() > FINoteSnapshot::maximumNotesPerTrack)
         return false;
     for (const auto& note : notes)
         if (note.note < 0 || note.note > 127 || note.velocity < 1 || note.velocity > 127
@@ -206,6 +229,7 @@ bool FITrackOffice::applyApprovedResult(const juce::String& taskId,
 
     pushHistory(request->trackId);
     tracks[static_cast<size_t>(request->trackId)].notes = notes;
+    publishTrackSnapshot(request->trackId);
     requests.erase(request);
     return true;
 }
@@ -234,6 +258,7 @@ bool FITrackOffice::undoTrack(int id)
     if (versions.empty()) return false;
     tracks[static_cast<size_t>(id)] = versions.back();
     versions.pop_back();
+    publishTrackSnapshot(id);
     return true;
 }
 
@@ -415,6 +440,8 @@ bool FITrackOffice::loadFromConfig(const ConfigService& config)
         useVocalMainMelodyReference();
     for (auto& versions : history) versions.clear();
     requests.clear();
+    for (int i = 0; i < maximumTracks; ++i)
+        publishTrackSnapshot(i);
     return true;
 }
 }
