@@ -243,6 +243,9 @@ int FITrackOffice::historyDepth(int id) const noexcept
 
 bool FITrackOffice::setExternalMidiReference(const juce::File& file)
 {
+    // An external reference occupies one of the twenty shared slots.
+    if (activeTrackCount() >= maximumTracks)
+        return false;
     if (!file.existsAsFile() || !(file.hasFileExtension(".mid") || file.hasFileExtension(".midi")))
     {
         useVocalMainMelodyReference();
