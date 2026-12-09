@@ -146,6 +146,8 @@ void MadBoyPrakashAudioProcessor::getStateInformation(juce::MemoryBlock& destDat
     arrangement.saveToConfig(config); // legacy compatibility snapshot
     fiRealtime.saveToConfig(config);
     if (fiOffice != nullptr) fiOffice->saveToConfig(config);
+    if (officeRuntime != nullptr)
+        officeRuntime->coordinator().assistant().saveRootToSettings(config);
     state.saveTo(destData, config);
 }
 
