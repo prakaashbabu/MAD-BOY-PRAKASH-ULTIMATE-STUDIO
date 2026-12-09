@@ -26,8 +26,8 @@ MadBoyPrakashAudioProcessor::MadBoyPrakashAudioProcessor()
     const auto journal = officeRoot.getChildFile("office-events.jsonl");
     officeRuntime = std::make_unique<mbp::office::OfficeRuntime>(assistantRoot, journal);
     fiOffice = std::make_unique<mbp::fi::FITrackOffice>(officeRuntime->boss2());
-    if (!officeRuntime->restoreOfficeSnapshot())
-        mbp::Logger::warning("Office snapshot could not be restored; starting with an empty session");
+    // OfficeRuntime restores its snapshot during construction; do not restore twice,
+    // because startup recovery re-dispatches unfinished tasks to the Office workers.
     mbp::Logger::info("Plugin processor constructed; Office runtime "
                       + juce::String(officeRuntime->isPersistenceReady() ? "ready" : "not ready"));
 }
