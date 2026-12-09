@@ -40,14 +40,32 @@ users may deliberately route multiple tracks to the same FL Studio/Patcher input
    on the audio thread.
 7. Keep incoming host MIDI intact and do not rewrite user routing.
 
-## Implementation direction
+## Implementation preparation added
 
-Introduce a bounded, audio-thread-owned voice ownership ledger shared by all FI
-MIDI producers (snapshot tracks, step generators, and percussion pads). Ownership
-must be keyed by MIDI channel and pitch, with source identity and lifecycle state.
-The ledger must define retrigger semantics explicitly and guarantee that the final
-owner release emits exactly one Note-Off. Queue exhaustion must fail safely
-without creating an unmatched Note-On.
+`Source/FI/FIMidiVoiceOwnership.h` now provides a fixed-capacity, JUCE-independent
+reference-counted ownership primitive with 80 source slots (20 snapshot tracks,
+20 step generators, and 40 pads). It keys ownership by MIDI channel and pitch,
+tracks repeated notes per source, emits a Note-Off decision only on the final
+release, and can release one source without disturbing other owners. Its storage
+is statically allocated; it performs no locking or heap allocation.
+
+`Tests/FIMidiVoiceOwnershipTests.cpp` adds isolated unit coverage for shared
+owners, same-source retriggers, independent MIDI channels, source release, and
+invalid input handling. CMake already discovers `Tests/*.cpp` recursively, so no
+project-file edit is needed to include this test.
+
+**Important integration boundary:** this is a tested-by-design primitive and
+regression-test source, not yet wired into `FIRealtimeEngine` or the individual
+MIDI producers. Existing emitted MIDI can still exhibit the shared-key collision
+until the integration layer routes every Note-On/Note-Off through this ledger.
+
+## Integration direction
+
+Wire one ledger into the FI realtime MIDI path and assign stable, distinct owner
+IDs to snapshot tracks, step generators, and percussion pads. Route all note
+lifecycle events through it, including mute/solo/stop/seek cleanup. Preserve
+explicit MIDI channel routing. Queue exhaustion must fail safely without
+creating an unmatched Note-On.
 
 Do not implement a snapshot-only workaround: it would leave collisions between
 snapshot tracks, legacy step generators, and percussion pads unresolved.
@@ -69,6 +87,8 @@ snapshot tracks, legacy step generators, and percussion pads unresolved.
 ## Validation boundary
 
 The current source inspection and existing routing tests establish channel
-preservation and shared-channel use. They do not establish collision-safe
-Note-Off behavior. Build, automated test execution, and FL Studio/Patcher playback
-validation remain required after implementation.
+preservation and shared-channel use. The new ledger tests exercise the ownership
+primitive in isolation, but the live MIDI engine is not yet integrated with it;
+therefore end-to-end collision-safe Note-Off behavior is not established. Build,
+automated test execution, and FL Studio/Patcher playback validation remain
+required.
