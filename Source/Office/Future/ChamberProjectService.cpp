@@ -1,5 +1,11 @@
 #include "ChamberProjectService.h"
 namespace mbp::office {
+namespace {
+juce::String extensionWithoutDot(const juce::File& file) {
+    const auto extension = file.getFileExtension();
+    return extension.startsWithChar('.') ? extension.substring(1) : extension;
+}
+}
 ChamberProjectService::ChamberProjectService(juce::File r){if(r.isDirectory())permittedRoot=r.getFullPathName();}
 bool ChamberProjectService::isReady() const noexcept{return permittedRoot.isDirectory();}
 bool ChamberProjectService::resolve(const juce::String& p,juce::File& out) const{
@@ -20,7 +26,7 @@ juce::String ChamberProjectService::list(const juce::String& p) const{
  if(a.isEmpty())s<<"(empty)\n";if(a.size()>n)s<<"Listing capped at 250 entries.\n";return s;
 }
 juce::String ChamberProjectService::read(const juce::String& p) const{
- juce::File f;if(!resolve(p,f)||!f.existsAsFile()||!allowed(f.getFileExtension().trimCharactersLeading(".")))return "Rejected: only existing allow-listed text files can be read.";
+ juce::File f;if(!resolve(p,f)||!f.existsAsFile()||!allowed(extensionWithoutDot(f)))return "Rejected: only existing allow-listed text files can be read.";
  if(f.getSize()>1024*1024)return "Rejected: 1 MiB read limit.";return f.loadFileAsString();
 }
 bool ChamberProjectService::create(const juce::String& p,const juce::String& text,juce::String* error) const{
