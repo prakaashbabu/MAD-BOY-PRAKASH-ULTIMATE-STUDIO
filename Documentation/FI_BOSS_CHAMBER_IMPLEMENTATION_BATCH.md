@@ -41,3 +41,18 @@ This implementation batch adds working local code paths and regression coverage 
 - Verify Piano Roll mouse editing and live MIDI routing in FL Studio 20+.
 - Verify migration against representative real legacy project files.
 - Add OCR and speech-to-text only after selecting an explicit local/online backend and consent model.
+
+
+## Follow-up release gate audit (2026-12-10)
+
+The latest Windows Actions run for the current head (Run #306) configured successfully but failed during the C++ build. Its compiler diagnostics show that the FITrackOffice class declaration contains literal backslash-n sequences in a comment/declaration block. This causes the rest of the declaration line to be treated as comment text and hides public members from the compiler. This follow-up corrects those escaped line breaks.
+
+The following are not claimed complete by this patch and remain release gates:
+
+- BOSS-1 remains a deterministic seed-pattern generator. A production multi-style engine needs validated style/raga/tala datasets, phrase development, section-level arrangement and musical review. FL Studio MIDI routing needs a real host-session test.
+- BOSS-2 still needs lifecycle tests for delegation, approve/reject, retry, cancel, persistence/restart and report provenance across all four workers.
+- BOSS-3 preserves Unicode text, but scanned-PDF OCR and speech-to-text need explicit local inference backends and model packaging. Current PDF parsing is best-effort literal-string extraction; audio reads metadata and an optional transcript sidecar.
+- Chamber needs project-artifact backup/restore, integrity manifests, interrupted-restore handling and missing-root recovery UX tests.
+- FI has a 20-slot cap and 40-pad data model, but the complete eight-section arrangement model and representative legacy-project migration corpus need additional implementation/fixtures. FL Studio live MIDI behavior cannot be certified by headless CI.
+
+A green compile is necessary but insufficient. Release acceptance requires Windows build and unit tests, followed by manual FL Studio 20+ host validation and tests with representative legacy project files.
