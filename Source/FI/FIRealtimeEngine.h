@@ -16,6 +16,7 @@ public:
     void setTrack(int index, const StepMidiGenerator::Parameters& parameters, bool active,
                   bool muted, bool solo, float volume, float pan) noexcept;
     StepMidiGenerator::Parameters getParameters(int index) const noexcept;
+    void setPad(int index, bool enabled, bool muted, bool locked, int velocity, std::uint16_t stepMask) noexcept;
     void generateMidi(juce::MidiBuffer& output, int numSamples);
     void saveToConfig(ConfigService& config) const;
     void loadFromConfig(const ConfigService& config) noexcept;
@@ -27,6 +28,14 @@ private:
         std::atomic<int> lastVolumeCC { -1 }, lastPanCC { -1 };
         std::atomic<float> volume { 0.8f }, pan { 0.0f };
     };
+    struct PadVoice
+    {
+        StepMidiGenerator generator;
+        std::atomic<bool> enabled { true }, muted { false };
+        std::atomic<int> velocity { 96 };
+        std::atomic<std::uint16_t> stepMask { 0x1111 };
+    };
     std::array<Track, maximumTracks> tracks;
+    std::array<PadVoice, 40> percussionPads;
 };
 }
