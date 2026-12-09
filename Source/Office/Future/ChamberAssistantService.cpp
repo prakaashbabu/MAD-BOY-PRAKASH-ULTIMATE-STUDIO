@@ -4,6 +4,17 @@
 
 namespace mbp::office
 {
+namespace
+{
+bool isSupportedTextExtension(const juce::String& extension)
+{
+    const auto ext = extension.toLowerCase();
+    return ext == ".txt" || ext == ".md" || ext == ".csv" || ext == ".json"
+        || ext == ".xml" || ext == ".yaml" || ext == ".yml" || ext == ".log"
+        || ext == ".ini";
+}
+}
+
 ChamberAssistantService::ChamberAssistantService(OfficeCore& office, juce::File permittedRoot)
     : OfficeWorker(office, MemberId::ChamberAssistant)
 {
@@ -12,9 +23,14 @@ ChamberAssistantService::ChamberAssistantService(OfficeCore& office, juce::File 
 
 bool ChamberAssistantService::setPermittedRoot(const juce::File& root)
 {
-    if (!root.isDirectory())
+    if (!root.isDirectory() && !root.createDirectory())
         return false;
     rootDirectory = root.getFullPathName();
+
+    // Keep the four Office work areas separate. Existing user files are preserved.
+    for (const auto* folder : { "BOSS1", "BOSS2", "BOSS3", "Shared" })
+        if (!rootDirectory.getChildFile(folder).createDirectory())
+            return false;
     return true;
 }
 
@@ -73,17 +89,45 @@ juce::String ChamberAssistantService::readTextFile(const juce::String& relativeP
     juce::File file;
     if (!resolveSafePath(relativePath, file) || !file.existsAsFile())
         return "Rejected: file does not exist or path is outside the permitted folder.";
-
-    const auto extension = file.getFileExtension().toLowerCase();
-    const bool textLike = extension == ".txt" || extension == ".md" || extension == ".csv"
-                       || extension == ".json" || extension == ".xml" || extension == ".yaml"
-                       || extension == ".yml" || extension == ".log" || extension == ".ini";
-    if (!textLike)
+    if (!isSupportedTextExtension(file.getFileExtension()))
         return "Rejected: preview is limited to known text-file extensions.";
     constexpr juce::int64 maximumPreviewBytes = 1024 * 1024;
     if (file.getSize() > maximumPreviewBytes)
         return "Rejected: text preview is limited to 1 MiB.";
     return file.loadFileAsString();
+}
+
+juce::String ChamberAssistantService::createDirectory(const juce::String& relativePath) const
+{
+    juce::File folder;
+    if (!resolveSafePath(relativePath, folder))
+        return "Rejected: directory path is outside the permitted Office folder.";
+    if (folder.isDirectory())
+        return "Directory already exists: " + relativePath;
+    return folder.createDirectory().wasOk()
+        ? "Directory created: " + relativePath
+        : "Failed to create directory: " + relativePath;
+}
+
+juce::String ChamberAssistantService::writeTextFile(const juce::String& relativePath,
+                                                     const juce::String& contents) const
+{
+    juce::File file;
+    if (!resolveSafePath(relativePath, file))
+        return "Rejected: file path is outside the permitted Office folder.";
+    if (!isSupportedTextExtension(file.getFileExtension()))
+        return "Rejected: writes are limited to .txt, .md, .csv, .json, .xml, .yaml, .yml, .log and .ini.";
+    constexpr int maximumWriteCharacters = 1024 * 1024;
+    if (contents.length() > maximumWriteCharacters)
+        return "Rejected: text write is limited to 1 MiB.";
+    if (file.exists())
+        return "Rejected: file already exists; existing files are never overwritten.";
+    const auto parent = file.getParentDirectory();
+    if (!parent.isAChildOf(rootDirectory) || !parent.createDirectory())
+        return "Failed to create the destination folder.";
+    return file.create().wasOk() && file.replaceWithText(contents)
+        ? "File created: " + relativePath
+        : "Failed to write file: " + relativePath;
 }
 
 juce::String ChamberAssistantService::handleCommand(const OfficeMessage& command)
@@ -95,7 +139,18 @@ juce::String ChamberAssistantService::handleCommand(const OfficeMessage& command
         return listFiles(request.substring(5).trim());
     if (request.startsWith("READ:"))
         return readTextFile(request.substring(5).trim());
-    return "Supported requests: LIST, LIST:<relative-folder>, READ:<relative-text-file>. "
-           "Paths are restricted to the configured Office folder; write/delete operations are disabled.";
+    if (request.startsWith("CREATE_DIR:"))
+        return createDirectory(request.substring(11).trim());
+    if (request.startsWith("WRITE:"))
+    {
+        const auto body = request.substring(6);
+        const int separator = body.indexOfChar('\n');
+        if (separator <= 0)
+            return "Rejected: WRITE syntax is WRITE:<relative-file> followed by a newline and file contents.";
+        return writeTextFile(body.substring(0, separator).trim(), body.substring(separator + 1));
+    }
+    return "Supported requests: LIST, LIST:<relative-folder>, READ:<relative-text-file>, "
+           "CREATE_DIR:<relative-folder>, WRITE:<relative-text-file> followed by newline and contents. "
+           "All paths stay inside the configured Office folder; existing files are never overwritten.";
 }
 }

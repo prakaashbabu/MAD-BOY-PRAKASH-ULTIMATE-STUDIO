@@ -17,6 +17,8 @@ private:
     bool resolveSafePath(const juce::String& relativePath, juce::File& result) const;
     juce::String listFiles(const juce::String& relativePath) const;
     juce::String readTextFile(const juce::String& relativePath) const;
+    juce::String createDirectory(const juce::String& relativePath) const;
+    juce::String writeTextFile(const juce::String& relativePath, const juce::String& contents) const;
     juce::File rootDirectory;
 };
 }
