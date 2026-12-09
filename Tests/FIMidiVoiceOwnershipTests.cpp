@@ -94,6 +94,35 @@ public:
         for (std::size_t pad = 0; pad < 40; ++pad)
             expect(FIMidiVoiceOwnership::isValidOwner(FIMidiVoiceOwnership::percussionPadOwner(pad)));
 
+
+        beginTest("Snapshot track, Step Generator, and percussion pad can share one key safely");
+        ledger.reset();
+        const auto snapshotOwner = FIMidiVoiceOwnership::snapshotTrackOwner(4);
+        const auto stepOwner = FIMidiVoiceOwnership::stepTrackOwner(4);
+        const auto padOwner = FIMidiVoiceOwnership::percussionPadOwner(0);
+        expect(ledger.noteOn(snapshotOwner, 10, 36));
+        expect(!ledger.noteOn(stepOwner, 10, 36));
+        expect(!ledger.noteOn(padOwner, 10, 36));
+        expect(!ledger.noteOff(snapshotOwner, 10, 36));
+        expect(ledger.isActive(10, 36));
+        FIMidiVoiceOwnership::Note noReleasedKeys[1] {};
+        expectEquals(static_cast<int>(ledger.releaseOwner(stepOwner, noReleasedKeys, 1)), 0);
+        expect(ledger.isActive(10, 36));
+        expect(!ledger.noteOff(padOwner, 10, 36));
+        expect(ledger.noteOff(padOwner, 10, 36) == false);
+        expect(ledger.isActive(10, 36));
+        expect(ledger.noteOff(snapshotOwner, 10, 36));
+        expect(!ledger.isActive(10, 36));
+
+        beginTest("Ownership accepts both MIDI key-space boundaries");
+        ledger.reset();
+        expect(ledger.noteOn(0, 1, 0));
+        expect(ledger.noteOn(79, 16, 127));
+        expect(ledger.isActive(1, 0));
+        expect(ledger.isActive(16, 127));
+        expect(ledger.noteOff(0, 1, 0));
+        expect(ledger.noteOff(79, 16, 127));
+
         beginTest("Invalid owners and MIDI values are ignored safely");
         expect(!ledger.noteOn(FIMidiVoiceOwnership::ownerCount, 1, 60));
         expect(!ledger.noteOn(0, 0, 60));
