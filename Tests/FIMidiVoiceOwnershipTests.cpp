@@ -46,6 +46,33 @@ public:
         expect(!ledger.isActive(10, 38));
         expect(ledger.noteOff(6, 10, 36));
 
+
+        beginTest("All 80 reserved source identities can own independent notes");
+        ledger.reset();
+        for (std::size_t owner = 0; owner < FIMidiVoiceOwnership::ownerCount; ++owner)
+            expect(ledger.noteOn(owner, static_cast<int>((owner % 16) + 1),
+                                 static_cast<int>(owner % 128)));
+        for (std::size_t owner = 0; owner < FIMidiVoiceOwnership::ownerCount; ++owner)
+            expect(ledger.isActive(static_cast<int>((owner % 16) + 1),
+                                   static_cast<int>(owner % 128)));
+        for (std::size_t owner = 0; owner < FIMidiVoiceOwnership::ownerCount; ++owner)
+            expect(ledger.noteOff(owner, static_cast<int>((owner % 16) + 1),
+                                  static_cast<int>(owner % 128)));
+
+        beginTest("Source release preserves ownership when the output list is full");
+        ledger.reset();
+        expect(ledger.noteOn(7, 1, 40));
+        expect(ledger.noteOn(7, 1, 41));
+        FIMidiVoiceOwnership::Note oneOnly[1] {};
+        const auto firstRelease = ledger.releaseOwner(7, oneOnly, 1);
+        expectEquals(static_cast<int>(firstRelease), 1);
+        expect(!ledger.isActive(1, 40));
+        expect(ledger.isActive(1, 41));
+        FIMidiVoiceOwnership::Note secondOnly[1] {};
+        const auto secondRelease = ledger.releaseOwner(7, secondOnly, 1);
+        expectEquals(static_cast<int>(secondRelease), 1);
+        expect(!ledger.isActive(1, 41));
+
         beginTest("Invalid owners and MIDI values are ignored safely");
         expect(!ledger.noteOn(FIMidiVoiceOwnership::ownerCount, 1, 60));
         expect(!ledger.noteOn(0, 0, 60));
