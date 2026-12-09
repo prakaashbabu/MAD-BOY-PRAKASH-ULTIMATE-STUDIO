@@ -324,67 +324,7 @@ bool FITrackOffice::approveAndApplyComposerResult(const juce::String& taskId, co
         || !task->latestReport.contains("MIDI_NOTE_DATA_V1")
         || reviewNote.trim().isEmpty()) return false;
     if (!boss2.reviewTask(taskId, true, reviewNote)) return false;
-    if (task->latestReport.contains("ARRANGEMENT_ROLE_DATA_V1"))
-        return applyApprovedArrangementReport(taskId);
     return applyApprovedComposerReport(taskId);
-}
-
-bool FITrackOffice::applyApprovedArrangementReport(const juce::String& taskId)
-{
-    const auto* task = boss2.findTask(taskId);
-    if (task == nullptr || task->assignee != office::MemberId::Boss1Composer
-        || task->status != office::TaskStatus::Approved
-        || !task->latestReport.contains("ARRANGEMENT_ROLE_DATA_V1")) return false;
-    juce::StringArray lines; lines.addLines(task->latestReport);
-    int start = -1, end = -1;
-    for (int i = 0; i < lines.size(); ++i) {
-        const auto line = lines[i].trim();
-        if (line == "ARRANGEMENT_ROLE_DATA_V1") start = i + 1;
-        else if (line == "ARRANGEMENT_ROLE_DATA_END" && start >= 0) { end = i; break; }
-    }
-    if (start < 0 || end <= start) return false;
-    struct ParsedRole { juce::String name; int channel = 1; std::vector<NoteEvent> notes; };
-    std::vector<ParsedRole> roles; ParsedRole* current = nullptr;
-    for (int i = start; i < end; ++i) {
-        const auto line = lines[i].trim(); if (line.isEmpty()) continue;
-        juce::StringArray fields; fields.addTokens(line, ",", "");
-        if (fields[0] == "ROLE") {
-            if (current != nullptr || fields.size() != 4 || roles.size() >= static_cast<size_t>(availableCompositionTrackCapacity())) return false;
-            ParsedRole role; role.name = fields[3].trim().substring(0, 64);
-            role.channel = juce::jlimit(1, 16, fields[2].getIntValue());
-            if (role.name.isEmpty()) return false;
-            roles.push_back(std::move(role)); current = &roles.back();
-        } else if (fields[0] == "NOTE") {
-            if (current == nullptr || fields.size() != 5) return false;
-            current->notes.push_back({ fields[1].getIntValue(), fields[2].getIntValue(), fields[3].getDoubleValue(), fields[4].getDoubleValue() });
-            if (current->notes.size() > FINoteSnapshot::maximumNotesPerTrack) return false;
-        } else if (line == "ROLE_END") {
-            if (current == nullptr || !validateNotes(current->notes)) return false;
-            current = nullptr;
-        } else return false;
-    }
-    if (current != nullptr || roles.size() != 4) return false;
-    std::vector<juce::String> names; for (const auto& role : roles) names.push_back(role.name);
-    const auto previousTracks = tracks; const auto previousHistory = history;
-    for (int i = 0; i < static_cast<int>(roles.size()); ++i)
-        if (tracks[static_cast<size_t>(i)].active && tracks[static_cast<size_t>(i)].locked)
-            return false;
-    for (int i = 0; i < static_cast<int>(roles.size()); ++i)
-        if (tracks[static_cast<size_t>(i)].active) pushHistory(i);
-    if (!applyApprovedCompositionPlan(taskId, names)) {
-        tracks = previousTracks; history = previousHistory;
-        for (int t = 0; t < maximumTracks; ++t) publishTrackSnapshot(t);
-        return false;
-    }
-    for (size_t i = 0; i < roles.size(); ++i) {
-        auto& track = tracks[i]; track.midiChannel = roles[i].channel; track.notes = roles[i].notes;
-        if (!publishTrackSnapshot(static_cast<int>(i))) {
-            tracks = previousTracks; history = previousHistory;
-            for (int t = 0; t < maximumTracks; ++t) publishTrackSnapshot(t);
-            return false;
-        }
-    }
-    return true;
 }
 
 bool FITrackOffice::applyApprovedComposerReport(const juce::String& taskId)

@@ -100,6 +100,17 @@ public:
         expect(roleReport != nullptr && roleReport->latestReport.contains("ARRANGEMENT_ROLE_DATA_END"));
         expect(boss2.reviewTask(roleTask, true, "BOSS-2 reviewed the four-role proposal."));
 
+        beginTest("Approved four-role BOSS-1 result is applied to FI as four MIDI tracks");
+        mbp::fi::FITrackOffice roleFi(boss2);
+        expect(roleFi.applyApprovedArrangementReport(roleTask));
+        expectEquals(roleFi.activeTrackCount(), 4);
+        expect(roleFi.getTrack(0).notes.size() > 0);
+        expect(roleFi.getTrack(1).notes.size() > 0);
+        expect(roleFi.getTrack(2).notes.size() > 0);
+        expect(roleFi.getTrack(3).notes.size() > 0);
+        expectEquals(roleFi.totalUsedSlots(), 4);
+
+
         beginTest("BOSS-1 generated MIDI proposal reaches FI only after BOSS-2 approval");
         auto fi = std::make_unique<mbp::fi::FITrackOffice>(boss2);
         expectEquals(fi->createTrack("Lead", 1), 0);
