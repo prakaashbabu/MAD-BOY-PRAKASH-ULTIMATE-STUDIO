@@ -121,6 +121,98 @@ public:
                 && message.getChannel() == 10 && message.getNoteNumber() == 36);
         expect(padStopNoteOff);
 
+        beginTest("FI composition track mute releases its active owned MIDI voice at block start");
+        FIRealtimeEngine trackMuteEngine;
+        trackMuteEngine.prepare(48000.0);
+        StepMidiGenerator::Parameters lifecycleTrack;
+        lifecycleTrack.enabled = true;
+        lifecycleTrack.stepMask = 0x0001;
+        lifecycleTrack.rootNote = 52;
+        lifecycleTrack.velocity = 100;
+        lifecycleTrack.tempoBpm = 120.0f;
+        lifecycleTrack.gate = 1.0f;
+        lifecycleTrack.midiChannel = 5;
+        trackMuteEngine.setTrack(0, lifecycleTrack, true, false, false, 0.8f, 0.0f);
+        juce::MidiBuffer trackMuteStart;
+        trackMuteEngine.generateMidi(trackMuteStart, 1000);
+        bool trackMuteStarted = false;
+        juce::MidiBuffer::Iterator trackMuteStartIt(trackMuteStart);
+        while (trackMuteStartIt.getNextEvent(message, position))
+            trackMuteStarted = trackMuteStarted || (message.isNoteOn()
+                && message.getChannel() == 5 && message.getNoteNumber() == 52);
+        expect(trackMuteStarted);
+        trackMuteEngine.setTrack(0, lifecycleTrack, true, true, false, 0.8f, 0.0f);
+        juce::MidiBuffer trackMuteEnd;
+        trackMuteEngine.generateMidi(trackMuteEnd, 1000);
+        bool trackMuteReleased = false;
+        juce::MidiBuffer::Iterator trackMuteEndIt(trackMuteEnd);
+        while (trackMuteEndIt.getNextEvent(message, position))
+            trackMuteReleased = trackMuteReleased || (message.isNoteOff()
+                && message.getChannel() == 5 && message.getNoteNumber() == 52 && position == 0);
+        expect(trackMuteReleased);
+
+        beginTest("FI composition track losing solo eligibility releases its owned MIDI voice");
+        FIRealtimeEngine trackSoloEngine;
+        trackSoloEngine.prepare(48000.0);
+        trackSoloEngine.setTrack(0, lifecycleTrack, true, false, false, 0.8f, 0.0f);
+        juce::MidiBuffer trackSoloStart;
+        trackSoloEngine.generateMidi(trackSoloStart, 1000);
+        bool trackSoloStarted = false;
+        juce::MidiBuffer::Iterator trackSoloStartIt(trackSoloStart);
+        while (trackSoloStartIt.getNextEvent(message, position))
+            trackSoloStarted = trackSoloStarted || message.isNoteOn();
+        expect(trackSoloStarted);
+        auto silentSoloTrack = lifecycleTrack;
+        silentSoloTrack.enabled = false;
+        silentSoloTrack.stepMask = 0;
+        trackSoloEngine.setTrack(1, silentSoloTrack, true, false, true, 0.8f, 0.0f);
+        juce::MidiBuffer trackSoloEnd;
+        trackSoloEngine.generateMidi(trackSoloEnd, 1000);
+        bool trackSoloReleased = false;
+        juce::MidiBuffer::Iterator trackSoloEndIt(trackSoloEnd);
+        while (trackSoloEndIt.getNextEvent(message, position))
+            trackSoloReleased = trackSoloReleased || (message.isNoteOff()
+                && message.getChannel() == 5 && message.getNoteNumber() == 52 && position == 0);
+        expect(trackSoloReleased);
+
+        beginTest("FI composition track host stop and seek release active owned voices");
+        FIRealtimeEngine trackTransportEngine;
+        trackTransportEngine.prepare(48000.0);
+        trackTransportEngine.setTrack(0, lifecycleTrack, true, false, false, 0.8f, 0.0f);
+        trackTransportEngine.setHostTransport(true, true, 120.0, 0.0, true);
+        juce::MidiBuffer transportStart;
+        trackTransportEngine.generateMidi(transportStart, 1000);
+        bool transportStarted = false;
+        juce::MidiBuffer::Iterator transportStartIt(transportStart);
+        while (transportStartIt.getNextEvent(message, position))
+            transportStarted = transportStarted || message.isNoteOn();
+        expect(transportStarted);
+        trackTransportEngine.setHostTransport(true, false, 120.0, 0.02, true);
+        juce::MidiBuffer transportStop;
+        trackTransportEngine.generateMidi(transportStop, 1000);
+        bool transportStopped = false;
+        juce::MidiBuffer::Iterator transportStopIt(transportStop);
+        while (transportStopIt.getNextEvent(message, position))
+            transportStopped = transportStopped || (message.isNoteOff()
+                && message.getChannel() == 5 && message.getNoteNumber() == 52);
+        expect(transportStopped);
+
+        FIRealtimeEngine trackSeekEngine;
+        trackSeekEngine.prepare(48000.0);
+        trackSeekEngine.setTrack(0, lifecycleTrack, true, false, false, 0.8f, 0.0f);
+        trackSeekEngine.setHostTransport(true, true, 120.0, 0.0, true);
+        juce::MidiBuffer seekStart;
+        trackSeekEngine.generateMidi(seekStart, 1000);
+        trackSeekEngine.setHostTransport(true, true, 120.0, 2.0, true);
+        juce::MidiBuffer seekEnd;
+        trackSeekEngine.generateMidi(seekEnd, 1000);
+        bool seekReleased = false;
+        juce::MidiBuffer::Iterator seekEndIt(seekEnd);
+        while (seekEndIt.getNextEvent(message, position))
+            seekReleased = seekReleased || (message.isNoteOff()
+                && message.getChannel() == 5 && message.getNoteNumber() == 52 && position == 0);
+        expect(seekReleased);
+
         beginTest("FI percussion pad patterns and enable states persist");
         ConfigService drumConfig;
         drums.saveToConfig(drumConfig);
