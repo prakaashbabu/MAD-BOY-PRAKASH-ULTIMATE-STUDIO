@@ -255,16 +255,16 @@ juce::String FITrackOffice::requestPercussionWork(Operation operation, const juc
     if (!isValidTrack(0) || !tracks[0].percussion || tracks[0].locked)
         return {};
     juce::String detail;
-    detail << "PERCUSSION ARRANGER: exactly 40 pads in four fixed 10-pad layers.\\n"
-           << "LOW: pads 1-10; MID: pads 11-20; HIGH: pads 21-30; FX: pads 31-40.\\n"
+    detail << "PERCUSSION ARRANGER: exactly 40 pads in four fixed 10-pad layers.\n"
+           << "LOW: pads 1-10; MID: pads 11-20; HIGH: pads 21-30; FX: pads 31-40.\n"
            << "Treat percussion as its own selectable, independently regenerable/re-creatable track. "
-           << "Do not include it in ALL TRACKS composition operations. Preserve locked pads exactly.\\n"
-           << "Current pad states follow as index:layer:enabled:velocity:stepMask:locked.\\n";
+           << "Do not include it in ALL TRACKS composition operations. Preserve locked pads exactly.\n"
+           << "Current pad states follow as index:layer:enabled:velocity:stepMask:locked.\n";
     for (int i = 0; i < percussionPadCount; ++i)
     {
         const auto& p = pads[static_cast<size_t>(i)];
         detail << (i + 1) << ':' << static_cast<int>(p.layer) << ':' << (p.enabled ? 1 : 0)
-               << ':' << p.velocity << ':' << static_cast<int>(p.stepMask) << ':' << (p.locked ? 1 : 0) << '\\n';
+               << ':' << p.velocity << ':' << static_cast<int>(p.stepMask) << ':' << (p.locked ? 1 : 0) << '\n';
     }
     detail << additional.substring(0, 2000);
     const auto taskId = boss2.delegateTask(office::MemberId::Boss1Composer,
