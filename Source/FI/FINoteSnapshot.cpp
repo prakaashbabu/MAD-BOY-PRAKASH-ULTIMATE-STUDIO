@@ -1,8 +1,14 @@
 #include "FINoteSnapshot.h"
 #include <cmath>
+#include <memory>
 
 namespace mbp::fi
 {
+FINoteSnapshot::FINoteSnapshot()
+    : buffers(std::make_unique<std::array<Snapshot, 3>>())
+{
+}
+
 bool FINoteSnapshot::publishTrack(int trackId, const Note* notes, std::size_t count,
                                   int channel, bool active, bool muted, bool solo) noexcept
 {
@@ -25,9 +31,9 @@ bool FINoteSnapshot::publishTrack(int trackId, const Note* notes, std::size_t co
     if (target < 0)
         return false;
 
-    // Copy the last complete project snapshot, then replace only this track.
-    buffers[static_cast<std::size_t>(target)] = buffers[static_cast<std::size_t>(current)];
-    auto& destination = buffers[static_cast<std::size_t>(target)].tracks[static_cast<std::size_t>(trackId)];
+    auto& snapshots = *buffers;
+    snapshots[static_cast<std::size_t>(target)] = snapshots[static_cast<std::size_t>(current)];
+    auto& destination = snapshots[static_cast<std::size_t>(target)].tracks[static_cast<std::size_t>(trackId)];
     destination.active = active;
     destination.muted = muted;
     destination.solo = solo;
@@ -36,8 +42,8 @@ bool FINoteSnapshot::publishTrack(int trackId, const Note* notes, std::size_t co
     for (std::size_t i = 0; i < count; ++i)
         destination.notes[i] = notes[i];
 
-    buffers[static_cast<std::size_t>(target)].generation =
-        buffers[static_cast<std::size_t>(current)].generation + 1;
+    snapshots[static_cast<std::size_t>(target)].generation =
+        snapshots[static_cast<std::size_t>(current)].generation + 1;
     publishedIndex.store(target, std::memory_order_release);
     return true;
 }
@@ -48,8 +54,6 @@ const FINoteSnapshot::Snapshot* FINoteSnapshot::acquireRead(int& token) noexcept
     const int candidate = publishedIndex.load(std::memory_order_acquire);
     readerIndex.store(candidate, std::memory_order_release);
 
-    // A writer may have published a different buffer between our first load
-    // and reader announcement. In that case do not touch the stale buffer.
     if (publishedIndex.load(std::memory_order_acquire) != candidate)
     {
         readerIndex.store(-1, std::memory_order_release);
@@ -57,7 +61,7 @@ const FINoteSnapshot::Snapshot* FINoteSnapshot::acquireRead(int& token) noexcept
     }
 
     token = candidate;
-    return &buffers[static_cast<std::size_t>(candidate)];
+    return &(*buffers)[static_cast<std::size_t>(candidate)];
 }
 
 void FINoteSnapshot::releaseRead(int token) noexcept

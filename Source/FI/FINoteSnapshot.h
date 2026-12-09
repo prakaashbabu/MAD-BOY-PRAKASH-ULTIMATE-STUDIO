@@ -4,17 +4,17 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 
 namespace mbp::fi
 {
 /**
     Fixed-capacity, immutable-while-read publication channel for FI note data.
 
-    Control/message thread: publishTrack().
-    Audio thread: acquireRead(), consume the returned snapshot, releaseRead().
-
-    The audio thread never touches FITrackOffice vectors, allocates memory, or
-    takes a mutex. A single writer and a single reader are supported.
+    The three fixed-capacity snapshots are allocated once when the channel is
+    constructed. This keeps large buffers off the plug-in/test thread stack;
+    publishTrack() and the audio-thread read path remain allocation-free.
+    A single writer and a single reader are supported.
 */
 class FINoteSnapshot final
 {
@@ -46,20 +46,16 @@ public:
         std::array<Track, maximumTracks> tracks {};
     };
 
-    FINoteSnapshot() noexcept = default;
+    FINoteSnapshot();
 
-    // Returns false for invalid track data or when no spare publication buffer
-    // is available. Existing published data remains unchanged on failure.
     bool publishTrack(int trackId, const Note* notes, std::size_t noteCount,
                       int midiChannel, bool active, bool muted, bool solo) noexcept;
 
-    // Returns nullptr only if a concurrent publication invalidated the first
-    // read attempt. The caller must releaseRead(token) after a successful read.
     const Snapshot* acquireRead(int& token) noexcept;
     void releaseRead(int token) noexcept;
 
 private:
-    std::array<Snapshot, 3> buffers {};
+    std::unique_ptr<std::array<Snapshot, 3>> buffers;
     std::atomic<int> publishedIndex { 0 };
     std::atomic<int> readerIndex { -1 };
 };
