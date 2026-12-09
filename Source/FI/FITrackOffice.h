@@ -1,9 +1,10 @@
 #pragma once
-#include "../Office/Future/OfficeRuntime.h"
 #include "../Core/ConfigService.h"
 #include "FINoteSnapshot.h"
 #include <array>
 #include <vector>
+
+namespace mbp::office { class Boss2IntelligentCore; }
 
 namespace mbp::fi
 {

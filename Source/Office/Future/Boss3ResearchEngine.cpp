@@ -72,8 +72,10 @@ ResearchFinding Boss3ResearchEngine::ingestTextFile(const juce::File& file)
         return rejected(file.getFileName(), "unsupported text extension");
     const auto content=file.loadFileAsString();
     if (content.isEmpty()) return rejected(file.getFileName(), "empty or unreadable text");
+    int lineCount = 1;
+    for (int i = 0; i < content.length(); ++i) if (content[i] == '\n') ++lineCount;
     return { "Ingest text: " + file.getFileName(),
-        "Read " + juce::String(content.length()) + " characters; lines=" + juce::String(content.countChar('\n')+1)
+        "Read " + juce::String(content.length()) + " characters; lines=" + juce::String(lineCount)
         + "; preview:\n" + content.substring(0, 12000),
         "Source: " + file.getFullPathName() + "; preserve source text for later BOSS-2 review.",
         "Text is extracted verbatim; musical interpretation and factual verification are not automatic." };

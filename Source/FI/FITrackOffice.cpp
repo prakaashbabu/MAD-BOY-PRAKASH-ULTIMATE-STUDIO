@@ -1,4 +1,5 @@
 #include "FITrackOffice.h"
+#include "../Office/Boss2IntelligentCore.h"
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -364,7 +365,9 @@ bool FITrackOffice::exportTrackMidiFile(int id, const juce::File& destination) c
     sequence.updateMatchedPairs();
     juce::MidiFile midi; midi.setTicksPerQuarterNote(ppq); midi.addTrack(sequence);
     auto output = destination.createOutputStream();
-    return output != nullptr && midi.writeTo(*output, 1) && output->flush();
+    if (output == nullptr || !midi.writeTo(*output, 1)) return false;
+    output->flush();
+    return true;
 }
 
 bool FITrackOffice::exportAllTracksMidiFile(const juce::File& destination) const
@@ -391,7 +394,9 @@ bool FITrackOffice::exportAllTracksMidiFile(const juce::File& destination) const
     }
     if (exportedTracks == 0) return false;
     auto output=destination.createOutputStream();
-    return output != nullptr && midi.writeTo(*output,1) && output->flush();
+    if (output == nullptr || !midi.writeTo(*output,1)) return false;
+    output->flush();
+    return true;
 }
 
 bool FITrackOffice::rejectResult(const juce::String& taskId, const juce::String& reason)

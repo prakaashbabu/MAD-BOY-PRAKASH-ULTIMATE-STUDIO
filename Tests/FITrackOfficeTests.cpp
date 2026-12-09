@@ -1,6 +1,7 @@
 #include <JuceHeader.h>
 #include <memory>
 #include "../Source/FI/FITrackOffice.h"
+#include "../Source/Office/Future/OfficeRuntime.h"
 
 class FITrackOfficeTests final : public juce::UnitTest
 {

@@ -91,7 +91,9 @@ bool Boss1ComposerEngine::writeMidiFile(const juce::File& destination,
     midi.setTicksPerQuarterNote(ticksPerQuarterNote);
     midi.addTrack(sequence);
     auto output = destination.createOutputStream();
-    return output != nullptr && midi.writeTo(*output, 1) && output->flush();
+    if (output == nullptr || !midi.writeTo(*output, 1)) return false;
+    output->flush();
+    return true;
 }
 
 juce::String Boss1ComposerEngine::handleCommand(const OfficeMessage& command)
