@@ -1,4 +1,6 @@
 #include <JuceHeader.h>
+#include <atomic>
+#include <thread>
 #include "../Source/FI/FINoteSnapshot.h"
 
 class FINoteSnapshotTests final : public juce::UnitTest
@@ -72,6 +74,53 @@ public:
             expectEquals(static_cast<int>(latest->tracks[2].noteCount), 1);
             leasedPublisher.releaseRead(latestToken);
         }
+
+
+        beginTest("Concurrent snapshot publication never exposes a torn track payload");
+        FINoteSnapshot concurrentPublisher;
+        std::atomic<bool> writerDone { false };
+        std::atomic<int> tornReads { 0 };
+        std::thread writer([&]()
+        {
+            for (int sequence = 1; sequence <= 300; ++sequence)
+            {
+                const FINoteSnapshot::Note payload {
+                    sequence % 128,
+                    (sequence % 127) + 1,
+                    static_cast<double>(sequence),
+                    static_cast<double>((sequence % 10) + 1)
+                };
+                while (!concurrentPublisher.publishTrack(0, &payload, 1, 1, true, false, false))
+                    std::this_thread::yield();
+            }
+            writerDone.store(true, std::memory_order_release);
+        });
+        do
+        {
+            int readToken = -1;
+            if (const auto* current = concurrentPublisher.acquireRead(readToken))
+            {
+                const auto& track = current->tracks[0];
+                if (track.noteCount > 1)
+                    tornReads.fetch_add(1, std::memory_order_relaxed);
+                if (track.noteCount == 1)
+                {
+                    const auto& value = track.notes[0];
+                    const int sequence = static_cast<int>(value.startBeat);
+                    if (sequence < 1 || sequence > 300
+                        || value.note != sequence % 128
+                        || value.velocity != (sequence % 127) + 1
+                        || value.lengthBeats != static_cast<double>((sequence % 10) + 1))
+                        tornReads.fetch_add(1, std::memory_order_relaxed);
+                }
+                concurrentPublisher.releaseRead(readToken);
+            }
+            else
+                std::this_thread::yield();
+        }
+        while (!writerDone.load(std::memory_order_acquire));
+        writer.join();
+        expectEquals(tornReads.load(std::memory_order_relaxed), 0);
 
         beginTest("Retains independent track snapshots across successive updates");
         const FINoteSnapshot::Note bass[] { { 36, 110, 0.0, 0.25 } };
