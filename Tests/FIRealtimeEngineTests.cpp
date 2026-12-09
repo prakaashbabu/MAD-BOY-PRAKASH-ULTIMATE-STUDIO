@@ -205,7 +205,39 @@ public:
         while (sharedOffIt.getNextEvent(message, position))
             if (message.isNoteOff() && message.getChannel() == 10 && message.getNoteNumber() == 64)
                 ++sharedChannelNoteOffs;
-        expectEquals(sharedChannelNoteOffs, 1); // Two snapshot tracks share one sounding channel/pitch voice.
+        expectEquals(sharedChannelNoteOffs, 1); // Shared channel/pitch receives one final Note-Off.
+
+        beginTest("FI snapshot and percussion pad share channel 10 pitch 36 without premature Note-Off");
+        FIRealtimeEngine crossProducerEngine;
+        crossProducerEngine.prepare(48000.0);
+        FINoteSnapshot crossProducerPublisher;
+        const FINoteSnapshot::Note longKick[] { { 36, 100, 0.0, 0.5 } };
+        expect(crossProducerPublisher.publishTrack(0, longKick, 1, 10, true, false, false));
+        crossProducerEngine.setNoteSnapshot(&crossProducerPublisher);
+        crossProducerEngine.setTrack(0, silent, true, false, false, 0.8f, 0.0f);
+        crossProducerEngine.setPad(0, true, false, false, 96, 0x0001);
+        crossProducerEngine.setHostTransport(true, true, 120.0, 0.0, true);
+        juce::MidiBuffer crossProducerFirst;
+        crossProducerEngine.generateMidi(crossProducerFirst, 12000);
+        int crossFirstOns = 0, crossFirstOffs = 0;
+        juce::MidiBuffer::Iterator crossFirstIt(crossProducerFirst);
+        while (crossFirstIt.getNextEvent(message, position))
+            if (message.getChannel() == 10 && message.getNoteNumber() == 36)
+            {
+                if (message.isNoteOn()) ++crossFirstOns;
+                if (message.isNoteOff()) ++crossFirstOffs;
+            }
+        expectEquals(crossFirstOns, 1);
+        expectEquals(crossFirstOffs, 0); // The pad's shorter voice cannot stop the longer snapshot note.
+        crossProducerEngine.setHostTransport(true, true, 120.0, 0.5, true);
+        juce::MidiBuffer crossProducerSecond;
+        crossProducerEngine.generateMidi(crossProducerSecond, 1000);
+        int crossSecondOffs = 0;
+        juce::MidiBuffer::Iterator crossSecondIt(crossProducerSecond);
+        while (crossSecondIt.getNextEvent(message, position))
+            if (message.isNoteOff() && message.getChannel() == 10 && message.getNoteNumber() == 36)
+                ++crossSecondOffs;
+        expectEquals(crossSecondOffs, 1);
 
         beginTest("FI snapshot note offs are flushed when host transport stops");
         FIRealtimeEngine stopEngine;
