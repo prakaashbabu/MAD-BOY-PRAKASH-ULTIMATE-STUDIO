@@ -222,6 +222,28 @@ int Boss2IntelligentCore::dispatchReadyTasks()
     return dispatched;
 }
 
+int Boss2IntelligentCore::resumeOutstandingTasks()
+{
+    int resumed = 0;
+    for (auto& task : officeTasks)
+    {
+        if (task.status != TaskStatus::Dispatched && task.status != TaskStatus::NeedsRevision)
+            continue;
+
+        const auto payload = task.status == TaskStatus::NeedsRevision && task.reviewNote.isNotEmpty()
+            ? task.reviewNote : task.instructions;
+        if (!office.send(MemberId::Boss2IntelligentCore, task.assignee, MessageKind::Command,
+                         "Resume: " + task.title, payload, task.taskId))
+            continue;
+
+        task.status = TaskStatus::Dispatched;
+        recordDecision(task.taskId, DecisionEventType::TaskRetried,
+                       "Outstanding task re-dispatched after restoring the Office snapshot.");
+        ++resumed;
+    }
+    return resumed;
+}
+
 bool Boss2IntelligentCore::isValidPriority(TaskPriority priority) noexcept
 {
     const auto value = static_cast<int>(priority);
