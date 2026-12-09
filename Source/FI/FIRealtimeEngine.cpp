@@ -12,8 +12,8 @@ FIRealtimeEngine::FIRealtimeEngine() noexcept
         p.enabled=true; percussionPads[(size_t)i].generator.setParameters(p);
     }
 }
-void FIRealtimeEngine::prepare(double rate) noexcept { for(auto& t:tracks)t.generator.prepare(rate); }
-void FIRealtimeEngine::setHostTransport(bool a,bool p,double b,double q,bool qa) noexcept { for(auto& t:tracks)t.generator.setHostTransport(a,p,b,q,qa); }
+void FIRealtimeEngine::prepare(double rate) noexcept { for(auto& t:tracks)t.generator.prepare(rate); for(auto& p:percussionPads)p.generator.prepare(rate); }
+void FIRealtimeEngine::setHostTransport(bool a,bool p,double b,double q,bool qa) noexcept { for(auto& t:tracks)t.generator.setHostTransport(a,p,b,q,qa); for(auto& pad:percussionPads)pad.generator.setHostTransport(a,p,b,q,qa); }
 void FIRealtimeEngine::setTrack(int i,const StepMidiGenerator::Parameters& p,bool active,bool muted,bool solo,float volume,float pan) noexcept
 {
  if(i<0||i>=maximumTracks)return;auto& t=tracks[(size_t)i];auto safe=p; safe.midiChannel=juce::jlimit(1,16,p.midiChannel);
@@ -26,7 +26,7 @@ void FIRealtimeEngine::setPad(int index,bool enabled,bool muted,bool locked,int 
  if(index<0||index>=40)return;
  auto& pad=percussionPads[(size_t)index];
  pad.enabled.store(enabled,std::memory_order_relaxed);
- pad.muted.store(muted||locked,std::memory_order_relaxed);
+ pad.muted.store(muted,std::memory_order_relaxed);
  pad.velocity.store(juce::jlimit(1,127,velocity),std::memory_order_relaxed);
  pad.stepMask.store(mask,std::memory_order_relaxed);
  auto p=pad.generator.getParameters();p.enabled=true;p.velocity=juce::jlimit(1,127,velocity);p.stepMask=mask;p.rootNote=36+index;p.midiChannel=10;pad.generator.setParameters(p);
