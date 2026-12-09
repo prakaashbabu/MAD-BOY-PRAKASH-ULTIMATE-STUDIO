@@ -33,7 +33,7 @@ public:
         expectEquals(snapshot.getProperty("owner", {}).toString(), juce::String("BOSS-2"));
         expectEquals(snapshot.getProperty("access", {}).toString(), juce::String("read-only"));
         expect(snapshot.getProperty("curriculum", {}).isObject());
-        expect(snapshot.getProperty("musicRules", {}).isArray());
+        expect(snapshot.getProperty("musicRules", {}).isObject());
         expect(snapshot.getProperty("commonHindustaniTalas", {}).isArray());
         expect(snapshot.getProperty("sambalpuriForms", {}).isArray());
         expect(snapshot.getProperty("governance", {}).isObject());
