@@ -1,3 +1,4 @@
+#include <juce_cryptography/juce_cryptography.h>
 #include "ResearchEvidenceLedger.h"
 #include <memory>
 namespace mbp::office {
