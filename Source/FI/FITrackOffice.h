@@ -87,6 +87,8 @@ public:
     bool applyApprovedResult(const juce::String& taskId, const std::vector<NoteEvent>& notes);
     bool setTrackNotes(int trackId, const std::vector<NoteEvent>& notes);
     bool applyApprovedComposerReport(const juce::String& taskId);
+    // Applies the four BOSS-1 role tracks only after BOSS-2 approval.
+    bool applyApprovedArrangementReport(const juce::String& taskId);
     bool approveAndApplyComposerResult(const juce::String& taskId, const juce::String& reviewNote);
     bool exportTrackMidiFile(int trackId, const juce::File& destination) const;
     bool exportAllTracksMidiFile(const juce::File& destination) const;
