@@ -52,6 +52,25 @@ public:
         expect(boss2.reviewTask(composerId, true, "Composition brief reviewed by BOSS-2."));
 
 
+        beginTest("BOSS-1 uses distinct offline grammars for supported arrangement styles");
+        const auto folk = Boss1ComposerEngine::composeNotes("Sambalpuri folk root 60 bars 2");
+        const auto classical = Boss1ComposerEngine::composeNotes("Indian classical raga root 60 bars 2");
+        const auto rock = Boss1ComposerEngine::composeNotes("rock minor root 60 bars 2");
+        const auto electronic = Boss1ComposerEngine::composeNotes("EDM root 60 bars 2");
+        expect(folk.size() > 0 && classical.size() > 0 && rock.size() > 0 && electronic.size() > 0);
+        expect(folk.size() == classical.size() && folk.size() == rock.size());
+        expect(folk[0].pitch != -1 && classical[0].pitch != -1);
+        bool folkDiffersFromRock = false, rockDiffersFromElectronic = false;
+        for (size_t i = 0; i < folk.size(); ++i)
+        {
+            if (folk[i].pitch != rock[i].pitch || folk[i].lengthBeats != rock[i].lengthBeats)
+                folkDiffersFromRock = true;
+            if (rock[i].pitch != electronic[i].pitch || rock[i].velocity != electronic[i].velocity)
+                rockDiffersFromElectronic = true;
+        }
+        expect(folkDiffersFromRock);
+        expect(rockDiffersFromElectronic);
+
         beginTest("BOSS-1 generated MIDI proposal reaches FI only after BOSS-2 approval");
         auto fi = std::make_unique<mbp::fi::FITrackOffice>(boss2);
         expectEquals(fi->createTrack("Lead", 1), 0);

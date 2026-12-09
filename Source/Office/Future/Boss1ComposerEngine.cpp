@@ -46,22 +46,60 @@ std::vector<ComposerNote> Boss1ComposerEngine::composeNotes(const juce::String& 
     const int count = juce::jlimit(1, 2048, maximumNotes);
     const int root = juce::jlimit(0, 119, readIntegerAfter(instructions, "root", 60));
     const int bars = juce::jlimit(1, 16, readIntegerAfter(instructions, "bars", 2));
-    const bool minor = mentions(instructions, "minor") || mentions(instructions, "raag");
-    const int scaleMajor[] = {0,2,4,5,7,9,11};
-    const int scaleMinor[] = {0,2,3,5,7,8,10};
-    const auto* scale = minor ? scaleMinor : scaleMajor;
-    const int scaleCount = 7;
-    const int stepsPerBar = 8;
-    std::vector<ComposerNote> notes;
-    notes.reserve(static_cast<size_t>(juce::jmin(count, bars * stepsPerBar)));
-    for (int i = 0; i < bars * stepsPerBar && static_cast<int>(notes.size()) < count; ++i)
+    const bool minor = mentions(instructions, "minor") || mentions(instructions, "raag")
+        || mentions(instructions, "raga");
+    const int majorScale[] = {0, 2, 4, 5, 7, 9, 11};
+    const int minorScale[] = {0, 2, 3, 5, 7, 8, 10};
+    const auto* scale = minor ? minorScale : majorScale;
+
+    // Distinct offline arrangement grammars. These are editable MIDI proposals,
+    // not claims of an authenticated raga, tala, or regional performance.
+    enum class Style { Folk, Classical, Rock, Electronic, General };
+    Style style = Style::General;
+    if (mentions(instructions, "sambalpuri") || mentions(instructions, "kosli")
+        || mentions(instructions, "odia") || mentions(instructions, "folk"))
+        style = Style::Folk;
+    else if (mentions(instructions, "classical") || mentions(instructions, "raag")
+             || mentions(instructions, "raga"))
+        style = Style::Classical;
+    else if (mentions(instructions, "rock") || mentions(instructions, "metal"))
+        style = Style::Rock;
+    else if (mentions(instructions, "edm") || mentions(instructions, "electronic")
+             || mentions(instructions, "dance"))
+        style = Style::Electronic;
+
+    static constexpr int folkDegrees[] = {0, 2, 4, 2, 1, 3, 5, 3, 0, 4, 5, 4, 2, 1, 3, 2};
+    static constexpr int classicalDegrees[] = {0, 1, 2, 4, 3, 2, 1, 0, 2, 3, 4, 5, 4, 2, 1, 0};
+    static constexpr int rockDegrees[] = {0, 0, 4, 4, 5, 5, 4, 4, 0, 0, 3, 3, 4, 4, 3, 3};
+    static constexpr int electronicDegrees[] = {0, 0, 4, 0, 5, 0, 4, 0, 0, 0, 3, 0, 5, 0, 4, 0};
+    static constexpr int generalDegrees[] = {0, 2, 4, 2, 1, 3, 5, 3};
+    const int* degrees = generalDegrees;
+    int patternLength = 8;
+    double stepBeats = 0.5;
+    double gate = 0.84;
+    switch (style)
     {
-        const int degreePattern[] = {0,2,4,2,1,3,5,3};
-        const int degree = degreePattern[i % 8];
-        const int octave = (i % 16 >= 8 && (i % 4 == 2)) ? 12 : 0;
-        const double beat = static_cast<double>(i) * 0.5;
-        notes.push_back({ juce::jlimit(0,127,root + scale[degree % scaleCount] + octave),
-                          (i % 4 == 0 ? 108 : 88), beat, 0.42 });
+        case Style::Folk: degrees = folkDegrees; patternLength = 16; stepBeats = 0.5; gate = 0.78; break;
+        case Style::Classical: degrees = classicalDegrees; patternLength = 16; stepBeats = 0.5; gate = 0.92; break;
+        case Style::Rock: degrees = rockDegrees; patternLength = 16; stepBeats = 0.5; gate = 0.46; break;
+        case Style::Electronic: degrees = electronicDegrees; patternLength = 16; stepBeats = 0.5; gate = 0.92; break;
+        case Style::General: break;
+    }
+
+    std::vector<ComposerNote> notes;
+    notes.reserve(static_cast<size_t>(juce::jmin(count, bars * patternLength)));
+    for (int i = 0; i < bars * patternLength && static_cast<int>(notes.size()) < count; ++i)
+    {
+        const int degree = degrees[i % patternLength] % 7;
+        const int octave = (style == Style::Classical && (i % 16 == 7 || i % 16 == 15)) ? 12
+            : ((style == Style::Folk && i % 16 == 10) ? 12 : 0);
+        const double beat = static_cast<double>(i) * stepBeats;
+        const int velocity = (style == Style::Electronic && i % 2 != 0) ? 72
+            : ((i % 4 == 0) ? 108 : (style == Style::Rock ? 100 : 88));
+        const double duration = (style == Style::Classical && i % 4 == 3)
+            ? stepBeats * 1.8 : stepBeats * gate;
+        notes.push_back({juce::jlimit(0, 127, root + scale[degree] + octave),
+                         velocity, beat, duration});
     }
     return notes;
 }
