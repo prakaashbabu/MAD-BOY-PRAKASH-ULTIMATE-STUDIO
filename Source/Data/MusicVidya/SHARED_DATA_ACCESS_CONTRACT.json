@@ -1,0 +1,84 @@
+{
+  "schema_version": "1.0.0",
+  "contract_id": "MBP-MUSIC-VIDYA-SHARED-ACCESS-001",
+  "manifest": "music_vidya_manifest.json",
+  "encoding": "UTF-8",
+  "canonical_owner": "BOSS-2",
+  "agents": {
+    "BOSS-1": {
+      "permission": "read",
+      "purpose": [
+        "composition planning",
+        "melody and rhythm proposals",
+        "arrangement drafts"
+      ],
+      "may_propose_updates": true
+    },
+    "BOSS-2": {
+      "permission": "read_write",
+      "purpose": [
+        "canonical curation",
+        "rule evaluation",
+        "approval",
+        "versioning"
+      ],
+      "is_authoritative": true
+    },
+    "BOSS-3": {
+      "permission": "read",
+      "purpose": [
+        "research",
+        "source verification",
+        "regional variation analysis",
+        "gap analysis"
+      ],
+      "may_propose_updates": true
+    }
+  },
+  "datasets": [
+    {
+      "file": "hindi_music_curriculum.json",
+      "language": "Hindi",
+      "language_tag": "hi"
+    },
+    {
+      "file": "odia_music_curriculum.json",
+      "language": "Odia",
+      "language_tag": "or"
+    },
+    {
+      "file": "sambalpuri_music_curriculum.json",
+      "language": "Sambalpuri/Kosli",
+      "language_tag": "or-Sambalpuri"
+    }
+  ],
+  "load_contract": {
+    "load_manifest_first": true,
+    "validate_schema": true,
+    "preserve_unknown_fields": true,
+    "cache_key": "dataset_id+version",
+    "reload_on_version_change": true,
+    "on_missing_dataset": "report_unavailable_and_continue_with_explicit_limitation",
+    "on_invalid_json": "reject_dataset_and_emit_diagnostic",
+    "never_claim_unloaded_data_was_used": true
+  },
+  "provenance": {
+    "required_fields": [
+      "source_title",
+      "publisher_or_author",
+      "url_or_archive_reference",
+      "accessed_on",
+      "claim_scope"
+    ],
+    "distinguish_fact_from_interpretation": true,
+    "regional_variants_must_be_preserved": true,
+    "creative_suggestions_must_be_labelled": true
+  },
+  "update_workflow": [
+    "BOSS-1 or BOSS-3 submits a proposed change with evidence and rationale",
+    "BOSS-2 reviews source quality, scope, terminology and regional context",
+    "BOSS-2 updates curriculum and increments dataset version",
+    "manifest is updated if filenames, language scope or load order change",
+    "integration tests validate manifest and dataset loading"
+  ]
+}
