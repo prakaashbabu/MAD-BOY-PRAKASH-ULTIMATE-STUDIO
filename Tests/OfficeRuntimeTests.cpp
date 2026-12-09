@@ -76,11 +76,24 @@ public:
         expect(runtime.boss2().reviewTask(researchTask, true, "Research plan accepted."));
         expect(runtime.boss2().reviewTask(assistantTask, true, "Assistant listing accepted."));
         expect(runtime.boss2().reviewTask(unsafeTask, true, "Path rejection verified."));
+
+        // Leave one dispatched task unfinished to verify restart recovery.
+        const auto resumeTask = runtime.boss2().delegateTask(
+            MemberId::Boss3Research, "Resume pending research", "Continue the research after restart.");
+        expect(resumeTask.isNotEmpty());
         expect(runtime.saveOfficeSnapshot());
 
-        // A fresh runtime must recover BOSS-2 state automatically at startup.
+        // A fresh runtime restores state and re-dispatches unfinished work automatically.
         OfficeRuntime restored(assistantRoot, journal);
-        expectEquals(static_cast<int>(restored.boss2().taskCount()), 4);
+        expectEquals(static_cast<int>(restored.boss2().taskCount()), 5);
+        OfficeMessage resumedCommand;
+        expect(restored.transport().tryReceive(MemberId::Boss3Research, resumedCommand));
+        expectEquals(resumedCommand.correlationId, resumeTask);
+        expectEquals(resumedCommand.subject, juce::String("Resume: Resume pending research"));
+        const auto* restoredPending = restored.boss2().findTask(resumeTask);
+        expect(restoredPending != nullptr);
+        if (restoredPending != nullptr)
+            expect(restoredPending->status == TaskStatus::Dispatched);
         const auto* restoredComposer = restored.boss2().findTask(composerTask);
         expect(restoredComposer != nullptr);
         if (restoredComposer != nullptr)
