@@ -4,6 +4,7 @@
 #include "FINoteSnapshot.h"
 #include "FIMidiVoiceOwnership.h"
 #include <cstdint>
+#include <cstddef>
 #include <array>
 #include <atomic>
 namespace mbp::fi
