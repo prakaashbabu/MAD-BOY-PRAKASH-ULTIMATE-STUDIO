@@ -11,6 +11,16 @@ juce::String operationName(FITrackOffice::Operation operation)
 {
     return operation == FITrackOffice::Operation::Recreate ? "RECREATE" : "REGENERATE";
 }
+
+bool isReadableMidiFile(const juce::File& file)
+{
+    if (!file.existsAsFile() || !(file.hasFileExtension(".mid") || file.hasFileExtension(".midi")))
+        return false;
+    auto input = file.createInputStream();
+    if (input == nullptr) return false;
+    juce::MidiFile midi;
+    return midi.readFrom(*input) && midi.getNumTracks() > 0;
+}
 }
 
 FITrackOffice::FITrackOffice(office::Boss2IntelligentCore& core) : boss2(core)
@@ -349,7 +359,7 @@ int FITrackOffice::historyDepth(int id) const noexcept
 bool FITrackOffice::setExternalMidiReference(const juce::File& file)
 {
     const bool alreadyReserved = reference == ReferenceMode::ExternalMidi;
-    if (!file.existsAsFile() || !(file.hasFileExtension(".mid") || file.hasFileExtension(".midi"))
+    if (!isReadableMidiFile(file)
         || (!alreadyReserved && activeTrackCount() >= maximumTracks))
     {
         useVocalMainMelodyReference();
@@ -512,7 +522,7 @@ bool FITrackOffice::loadFromConfig(const ConfigService& config)
     pads = std::move(loadedPads);
     reference = static_cast<ReferenceMode>(mode);
     externalMidiPath = parsed.getProperty("externalMidiPath", {}).toString();
-    if (reference == ReferenceMode::ExternalMidi && !juce::File(externalMidiPath).existsAsFile())
+    if (reference == ReferenceMode::ExternalMidi && !isReadableMidiFile(juce::File(externalMidiPath)))
         useVocalMainMelodyReference();
     for (auto& versions : history) versions.clear();
     percussionHistory.clear();
