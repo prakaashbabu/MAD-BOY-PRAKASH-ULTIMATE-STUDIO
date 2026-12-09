@@ -94,7 +94,7 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngin
     addAndMakeVisible(mute); addAndMakeVisible(solo); addAndMakeVisible(lock); addAndMakeVisible(undo);
     addTrack.onClick = [this]
     {
-        const int id = fi.createTrack("Instrument " + juce::String(fi.compositionTrackCount() + 1), 1);
+        const int id = fi.createTrack("Instrument " + juce::String(fi.compositionTrackCount() + 1), (fi.compositionTrackCount() % 16) + 1);
         if (id >= 0) { selectedTrack = id; refresh(); }
     };
     duplicate.onClick = [this]
