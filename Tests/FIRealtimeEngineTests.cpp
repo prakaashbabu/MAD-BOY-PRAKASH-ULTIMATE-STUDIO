@@ -169,6 +169,32 @@ public:
         expectEquals(noteOffPosition, 18000);
         expect(noteEngine.getParameters(0).enabled); // Snapshot takeover must not overwrite the user's enabled setting.
 
+        beginTest("FI snapshot preserves explicitly shared MIDI channel routing across composition tracks");
+        FIRealtimeEngine routingEngine;
+        routingEngine.prepare(48000.0);
+        FINoteSnapshot routingPublisher;
+        const FINoteSnapshot::Note sharedPitch[] { { 64, 100, 0.0, 1.0 } };
+        expect(routingPublisher.publishTrack(0, sharedPitch, 1, 1, true, false, false));
+        expect(routingPublisher.publishTrack(1, sharedPitch, 1, 10, true, false, false));
+        expect(routingPublisher.publishTrack(2, sharedPitch, 1, 10, true, false, false));
+        expect(routingPublisher.publishTrack(19, sharedPitch, 1, 16, true, false, false));
+        routingEngine.setNoteSnapshot(&routingPublisher);
+        routingEngine.setHostTransport(true, true, 120.0, 0.0, true);
+        juce::MidiBuffer routedEvents;
+        routingEngine.generateMidi(routedEvents, 12000);
+        std::array<int, 17> routedNoteOns {};
+        juce::MidiBuffer::Iterator routedIt(routedEvents);
+        while (routedIt.getNextEvent(message, position))
+            if (message.isNoteOn() && message.getNoteNumber() == 64)
+                ++routedNoteOns[static_cast<std::size_t>(message.getChannel())];
+        expectEquals(routedNoteOns[1], 1);
+        expectEquals(routedNoteOns[10], 2);
+        expectEquals(routedNoteOns[16], 1);
+        int routedTotal = 0;
+        for (int channel = 1; channel <= 16; ++channel)
+            routedTotal += routedNoteOns[static_cast<std::size_t>(channel)];
+        expectEquals(routedTotal, 4);
+
         beginTest("FI snapshot note offs are flushed when host transport stops");
         FIRealtimeEngine stopEngine;
         stopEngine.prepare(48000.0);
