@@ -119,6 +119,12 @@ public:
         const auto failedId = lifecycleBoss.delegateTask(MemberId::Boss1Composer,
             "Lifecycle retry", "Complete the composition.");
         expect(failedId.isNotEmpty());
+        // Consume the original dispatch before testing the retry dispatch.
+        // The message bus is FIFO per recipient, so otherwise the first receive
+        // observes the original command rather than the retry command.
+        OfficeMessage initialLifecycleCommand;
+        expect(lifecycleOffice.tryReceive(MemberId::Boss1Composer, initialLifecycleCommand));
+        expectEquals(initialLifecycleCommand.correlationId, failedId);
         expect(!lifecycleBoss.markTaskFailed(failedId, {}));
         expect(lifecycleBoss.markTaskFailed(failedId, "Composer process failed."));
         expectEquals(static_cast<int>(lifecycleBoss.findTask(failedId)->status),
