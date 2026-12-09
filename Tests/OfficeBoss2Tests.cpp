@@ -4,7 +4,7 @@
 class Boss2IntelligentCoreTests final : public juce::UnitTest
 {
 public:
-    Boss2IntelligentCoreTests() : UnitTest("BOSS-2 Intelligent Core", "Office") {}
+    Boss2IntelligentCoreTests() : UnitTest("BOSS-2 Intelligent Core", "Office-BOSS2") {}
 
     void runTest() override
     {
