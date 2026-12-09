@@ -1,0 +1,107 @@
+{
+  "schema_version": "1.0.0",
+  "dataset_id": "MBP-MUSIC-VIDYA-001",
+  "title": "Music Vidya Shared Knowledge Base",
+  "purpose": "Shared music-learning and composition reference for BOSS-1, BOSS-2 and BOSS-3.",
+  "language_datasets": [
+    {
+      "id": "hindi_music",
+      "file": "hindi_music_curriculum.json",
+      "language": "hi",
+      "scope": "Foundations of Indian music, Hindi songcraft, rhythm, melody, arrangement and production."
+    },
+    {
+      "id": "odia_music",
+      "file": "odia_music_curriculum.json",
+      "language": "or",
+      "scope": "Odia language songcraft, Odissi music, devotional, folk and contemporary traditions."
+    },
+    {
+      "id": "sambalpuri_music",
+      "file": "sambalpuri_music_curriculum.json",
+      "language": "or-Sambalpuri",
+      "scope": "Western Odisha folk song forms, Dulduli ensemble, regional instruments, dance-linked rhythm and lyric craft."
+    }
+  ],
+  "shared_concepts": [
+    "swar",
+    "saptak",
+    "alankar",
+    "raga",
+    "tala",
+    "laya",
+    "matra",
+    "theka",
+    "mukhda",
+    "antara",
+    "call_and_response",
+    "arrangement",
+    "mixing",
+    "mastering",
+    "midi"
+  ],
+  "agent_access": {
+    "BOSS-1": {
+      "access": "read",
+      "use": [
+        "composition planning",
+        "melody and rhythm suggestions",
+        "arrangement drafts"
+      ]
+    },
+    "BOSS-2": {
+      "access": "read_write",
+      "role": "canonical knowledge owner; maintain curriculum, examples, tags and provenance"
+    },
+    "BOSS-3": {
+      "access": "read",
+      "use": [
+        "research",
+        "source verification",
+        "curriculum gap analysis",
+        "knowledge expansion"
+      ]
+    }
+  },
+  "loading_contract": {
+    "encoding": "UTF-8",
+    "format": "JSON",
+    "load_order": [
+      "music_vidya_manifest.json",
+      "hindi_music_curriculum.json",
+      "odia_music_curriculum.json",
+      "sambalpuri_music_curriculum.json"
+    ],
+    "unknown_fields": "ignore",
+    "source_policy": "Treat cited sources as evidence; distinguish documented tradition from creative production suggestions."
+  },
+  "version": "0.1.0",
+  "status": "FOUNDATION_DATASET_RESEARCH_EXPANSION_REQUIRED",
+  "sources": [
+    {
+      "title": "Sangeet Natak Akademi - Music",
+      "url": "https://sangeetnatak.gov.in/public/sections/music",
+      "relevance": "Indian classical music, raga, tala and oral guru-shishya learning."
+    },
+    {
+      "title": "Odisha Tourism - Culture, Music & Dance",
+      "url": "https://odishatourism.gov.in/en/culture-music-dance",
+      "relevance": "Odisha classical, folk and tribal performing arts."
+    },
+    {
+      "title": "Sambalpur District - Culture & Heritage",
+      "url": "https://sambalpur.odisha.gov.in/en/tourism/culture-Heritage",
+      "relevance": "Sambalpuri dances, regional instruments and cultural context."
+    },
+    {
+      "title": "Odisha Review - Essential Attributes of Odissi Music",
+      "url": "https://magazines.odisha.gov.in/Orissareview/2021/Jan/engpdf/january-or-2021.pdf",
+      "relevance": "Odissi music's raga, tala, prabandha and lyric treatment."
+    },
+    {
+      "title": "Eastern Zonal Cultural Centre - Odisha",
+      "url": "https://www.ezcc-india.org/states/odisha",
+      "relevance": "Sambalpuri dance forms and folk instruments."
+    }
+  ]
+}
