@@ -88,6 +88,9 @@ public:
         ChamberAssistantService restoredAssistant(transport, tempRoot.getChildFile("TemporaryRoot"));
         expect(restoredAssistant.loadRootFromSettings(chamberConfig));
         expectEquals(restoredAssistant.permittedRoot().getFullPathName(), customRoot.getFullPathName());
+        mbp::ConfigService missingRootConfig;
+        missingRootConfig.setString("chamber.rootPath", tempRoot.getChildFile("removed-root").getFullPathName());
+        expect(!restoredAssistant.loadRootFromSettings(missingRootConfig));
         const auto external = tempRoot.getChildFile("incoming.txt");
         expect(external.replaceWithText("import payload"));
         expect(workers.assistant().importFile(external, "Shared/incoming.txt"));

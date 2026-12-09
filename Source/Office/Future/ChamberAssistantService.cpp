@@ -26,7 +26,8 @@ bool ChamberAssistantService::setPermittedRoot(const juce::File& root)
 bool ChamberAssistantService::loadRootFromSettings(const ConfigService& settings)
 {
     const auto path=settings.getString("chamber.rootPath").trim();
-    return path.isNotEmpty() && setPermittedRoot(juce::File(path));
+    const juce::File savedRoot(path);
+    return path.isNotEmpty() && savedRoot.isDirectory() && setPermittedRoot(savedRoot);
 }
 bool ChamberAssistantService::saveRootToSettings(ConfigService& settings) const
 {

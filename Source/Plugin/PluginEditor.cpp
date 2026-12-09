@@ -88,8 +88,7 @@ public:
         setLookAndFeel(&look);
         const bool firstChamberLaunch = config.getString("chamber.rootPath").isEmpty();
         auto& chamber = audioProcessor.getOfficeRuntime().coordinator().assistant();
-        if (!chamber.loadRootFromSettings(config))
-            chamber.saveRootToSettings(config);
+        const bool chamberRootLoaded = chamber.loadRootFromSettings(config);
         chamberRootStatus.setColour(juce::Label::textColourId, mbp::Theme::sky);
         chamberRootStatus.setText("CHAMBER ROOT: " + chamber.permittedRoot().getFullPathName(), juce::dontSendNotification);
         addAndMakeVisible(chamberRootStatus);
@@ -322,7 +321,7 @@ public:
             };
             addAndMakeVisible(sliders[(size_t)i]);
         }
-        if (firstChamberLaunch)
+        if (firstChamberLaunch || !chamberRootLoaded)
             juce::MessageManager::callAsync([this] { chooseChamberRoot(); });
     }
 
