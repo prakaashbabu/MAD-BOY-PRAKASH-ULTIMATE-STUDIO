@@ -73,8 +73,8 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngin
     pan.setSliderStyle(juce::Slider::LinearHorizontal);
     pan.setRange(-1.0, 1.0, 0.01);
     pan.setTextBoxStyle(juce::Slider::TextBoxRight, false, 42, 22);
-    volume.onValueChange = [this] { fi.setTrackVolumePan(selectedTrack, (float) volume.getValue(), (float) pan.getValue()); };
-    pan.onValueChange = [this] { fi.setTrackVolumePan(selectedTrack, (float) volume.getValue(), (float) pan.getValue()); };
+    volume.onValueChange = [this] { fi.setTrackVolumePan(selectedTrack, (float) volume.getValue(), (float) pan.getValue()); const auto& t=fi.getTrack(selectedTrack); realtime.setTrack(selectedTrack,selectedParameters,t.active,t.muted,t.solo,t.volume,t.pan); };
+    pan.onValueChange = [this] { fi.setTrackVolumePan(selectedTrack, (float) volume.getValue(), (float) pan.getValue()); const auto& t=fi.getTrack(selectedTrack); realtime.setTrack(selectedTrack,selectedParameters,t.active,t.muted,t.solo,t.volume,t.pan); };
     addAndMakeVisible(volume); addAndMakeVisible(pan);
     scaleChoice.addItem("MAJOR", 1); scaleChoice.addItem("NATURAL MINOR", 2);
     scaleChoice.onChange = [this] {
