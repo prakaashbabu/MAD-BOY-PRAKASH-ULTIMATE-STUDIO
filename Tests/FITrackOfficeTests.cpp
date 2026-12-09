@@ -16,16 +16,28 @@ public:
         office::OfficeRuntime runtime(root, root.getChildFile("events.jsonl"));
         FITrackOffice fi(runtime.boss2());
 
-        beginTest("One dedicated percussion track and a twenty-track ceiling");
-        expectEquals(fi.activeTrackCount(), 1);
-        expect(fi.getTrack(0).percussion);
-        expectEquals(fi.getTrack(0).midiChannel, 10);
+        beginTest("Composition tracks and external reference share a twenty-slot ceiling");
+        expectEquals(fi.activeTrackCount(), 0);
+        expectEquals(fi.compositionTrackCount(), 0);
+        expectEquals(fi.percussionTrackId(), -1);
+        expectEquals(fi.availableCompositionTrackCapacity(), 20);
         int last = -1;
-        for (int i = 1; i < FITrackOffice::maximumTracks; ++i)
-            last = fi.createTrack("Track " + juce::String(i), i);
-        expectEquals(fi.activeTrackCount(), 20);
+        for (int i = 0; i < 19; ++i)
+            last = fi.createTrack("Track " + juce::String(i + 1), (i % 16) + 1);
+        expectEquals(fi.activeTrackCount(), 19);
+        expectEquals(last, 18);
+        const auto capacityMidi = root.getChildFile("capacity.mid");
+        capacityMidi.replaceWithText("MIDI placeholder");
+        expect(fi.setExternalMidiReference(capacityMidi));
+        expectEquals(fi.externalReferenceSlotCount(), 1);
+        expectEquals(fi.totalUsedSlots(), 20);
+        expectEquals(fi.availableCompositionTrackCapacity(), 19);
+        expectEquals(fi.createTrack("Overflow with reference"), -1);
+        fi.useVocalMainMelodyReference();
+        expectEquals(fi.availableCompositionTrackCapacity(), 20);
+        expectEquals(fi.createTrack("Track 20"), 19);
+        expectEquals(fi.compositionTrackCount(), 20);
         expectEquals(fi.createTrack("Overflow"), -1);
-        expectEquals(last, 19);
 
         beginTest("Reference fallback and explicit external MIDI validation");
         fi.useVocalMainMelodyReference();
