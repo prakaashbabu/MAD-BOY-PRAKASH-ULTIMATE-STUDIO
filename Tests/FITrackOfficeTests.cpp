@@ -11,6 +11,47 @@ public:
         using namespace mbp::fi;
         juce::File root = juce::File::getSpecialLocation(juce::File::tempDirectory)
             .getChildFile("MBP-FI-Office-Test");
+        beginTest("External MIDI reference reserves one of the twenty slots");
+        office::OfficeRuntime referenceRuntime(root, root.getChildFile("reference-events.jsonl"));
+        FITrackOffice referenceFi(referenceRuntime.boss2());
+        for (int i = 0; i < 18; ++i)
+            expect(referenceFi.createTrack("Composition " + juce::String(i)) >= 0);
+        expectEquals(referenceFi.totalSlotCount(), 19);
+        const auto validMidi = root.getChildFile("valid-reference.mid");
+        validMidi.replaceWithText("MThd test fixture");
+        expect(referenceFi.setExternalMidiReference(validMidi));
+        expectEquals(referenceFi.totalSlotCount(), 20);
+        expectEquals(referenceFi.createTrack("Must not overflow"), -1);
+        referenceFi.useVocalMainMelodyReference();
+        expectEquals(referenceFi.totalSlotCount(), 19);
+
+        beginTest("Percussion work is separately delegated and approved pad results support undo");
+        const auto percussionTask = referenceFi.requestPercussionWork(Operation::Regenerate,
+            "Keep the Odia/Sambalpuri folk groove intact.");
+        expect(percussionTask.isNotEmpty());
+        const auto* percussionWork = referenceRuntime.boss2().findTask(percussionTask);
+        expect(percussionWork != nullptr);
+        if (percussionWork != nullptr)
+        {
+            expect(percussionWork->assignee == office::MemberId::Boss1Composer);
+            expect(percussionWork->instructions.contains("LOW: pads 1-10"));
+            expect(percussionWork->instructions.contains("Do not include it in ALL TRACKS"));
+        }
+        expect(referenceRuntime.transport().send(office::MemberId::Boss1Composer,
+            office::MemberId::Boss2IntelligentCore, office::MessageKind::Report,
+            "Percussion proposal", "40-pad proposal is ready.", percussionTask));
+        expectEquals(referenceRuntime.boss2().collectReports(), 1);
+        expect(referenceRuntime.boss2().reviewTask(percussionTask, true, "Approved percussion pattern."));
+        auto proposedPads = std::array<Pad, FITrackOffice::percussionPadCount>{};
+        for (int i = 0; i < FITrackOffice::percussionPadCount; ++i)
+        {
+            proposedPads[static_cast<size_t>(i)] = referenceFi.getPercussionPad(i);
+            proposedPads[static_cast<size_t>(i)].stepMask = static_cast<std::uint16_t>(1u << (i % 16));
+        }
+        expect(referenceFi.applyApprovedPercussionResult(percussionTask, proposedPads));
+        expectEquals(referenceFi.percussionHistoryDepth(), 1);
+        expect(referenceFi.undoPercussion());
+        expectEquals(referenceFi.percussionHistoryDepth(), 0);
         root.deleteRecursively();
         root.createDirectory();
         office::OfficeRuntime runtime(root, root.getChildFile("events.jsonl"));
@@ -24,6 +65,8 @@ public:
         for (int i = 1; i < FITrackOffice::maximumTracks; ++i)
             last = fi.createTrack("Track " + juce::String(i), i);
         expectEquals(fi.activeTrackCount(), 20);
+        expectEquals(fi.totalSlotCount(), 20);
+        expectEquals(fi.compositionTrackCount(), 19);
         expectEquals(fi.createTrack("Overflow"), -1);
         expectEquals(last, 19);
 
@@ -32,8 +75,8 @@ public:
         expect(fi.referenceDescription().contains("Vocal/Main Melody"));
         const auto fakeMidi = root.getChildFile("reference.mid");
         fakeMidi.replaceWithText("not a real MIDI file");
-        expect(fi.setExternalMidiReference(fakeMidi));
-        expect(fi.referenceMode() == FITrackOffice::ReferenceMode::ExternalMidi);
+        expect(!fi.setExternalMidiReference(fakeMidi)); // all twenty slots are already occupied
+        expect(fi.referenceMode() == FITrackOffice::ReferenceMode::VocalMainMelody);
         expect(!fi.setExternalMidiReference(root.getChildFile("missing.mid")));
         expect(fi.referenceMode() == FITrackOffice::ReferenceMode::VocalMainMelody);
 
@@ -49,6 +92,13 @@ public:
         pad.enabled = true;
         expect(fi.setPercussionPad(0, pad));
         expect(fi.getPercussionPad(0).enabled);
+        expectEquals(static_cast<int>(fi.getPercussionPad(0).layer), static_cast<int>(PadLayer::Low));
+        expectEquals(static_cast<int>(fi.getPercussionPad(10).layer), static_cast<int>(PadLayer::Mid));
+        expectEquals(static_cast<int>(fi.getPercussionPad(20).layer), static_cast<int>(PadLayer::High));
+        expectEquals(static_cast<int>(fi.getPercussionPad(30).layer), static_cast<int>(PadLayer::FX));
+        expect(fi.selectPercussionPad(39));
+        expectEquals(fi.selectedPercussionPad(), 39);
+        expect(!fi.selectPercussionPad(40));
 
         beginTest("FI requests are delegated through BOSS-2 to BOSS-1");
         const auto task = fi.requestTrackWork(1, FITrackOffice::Operation::Regenerate, "Preserve melody contour.");
