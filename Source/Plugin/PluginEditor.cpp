@@ -86,7 +86,7 @@ public:
         : config(owner.getConfig()), audioProcessor(owner)
     {
         setLookAndFeel(&look);
-        fiWorkspace = std::make_unique<mbp::fi::FIWorkspaceComponent>(audioProcessor.getFIOffice());
+        fiWorkspace = std::make_unique<mbp::fi::FIWorkspaceComponent>(audioProcessor.getFIOffice(), audioProcessor.getFIRealtimeEngine());
         addAndMakeVisible(*fiWorkspace);
         for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
         {
@@ -403,9 +403,9 @@ public:
             labels[slot].setTooltip(helpText[(size_t)current][slot]);
         }
 
-        const bool isTrackPage = current == 1;
+        const bool isTrackPage = false;
         const bool isPatcherAssistantPage = current == 3;
-        const bool isFIOfficePage = current == 6;
+        const bool isFIOfficePage = current == 1 || current == 6;
         fiWorkspace->setVisible(isFIOfficePage);
         for (int i = 0; i < 4; ++i)
         {
@@ -439,7 +439,7 @@ public:
                                         juce::dontSendNotification);
         updateLowCpuModeButton();
 
-        const bool isMidiPage = current == 4;
+        const bool isMidiPage = false; // MIDI generator is now hosted in FI Chamber
         for (auto& button : stepButtons) button.setVisible(isMidiPage);
         scaleChoice.setVisible(isMidiPage);
         trackChoice.setVisible(isMidiPage);
