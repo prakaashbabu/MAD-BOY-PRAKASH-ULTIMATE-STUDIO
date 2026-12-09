@@ -117,6 +117,47 @@ public:
         expectEquals(legacyFi.getTrack(0).name, juce::String("Legacy Instrument 1"));
         expect(!legacyFi.getTrack(0).percussion);
 
+        beginTest("Schema 2 round-trip preserves stable slot IDs and all 40 pads");
+        ConfigService savedConfig;
+        fi->saveToConfig(savedConfig);
+        FITrackOffice restoredFi(runtime.boss2());
+        expect(restoredFi.loadFromConfig(savedConfig));
+        expectEquals(restoredFi.compositionTrackCount(), fi->compositionTrackCount());
+        for (int slot = 0; slot < FITrackOffice::maximumTracks; ++slot)
+        {
+            expectEquals(restoredFi.getTrack(slot).id, slot);
+            expectEquals(restoredFi.getTrack(slot).name, fi->getTrack(slot).name);
+        }
+        for (int padIndex = 0; padIndex < FITrackOffice::percussionPadCount; ++padIndex)
+        {
+            expectEquals(static_cast<int>(restoredFi.getPercussionPad(padIndex).layer),
+                         static_cast<int>(fi->getPercussionPad(padIndex).layer));
+        }
+
+        beginTest("Unknown schema and mismatched/duplicate slot IDs are rejected without replacing live state");
+        ConfigService invalidConfig;
+        auto* invalidRoot = new juce::DynamicObject();
+        invalidRoot->setProperty("schemaVersion", 999);
+        invalidConfig.setString("fi.office.state", juce::JSON::toString(juce::var(invalidRoot), false));
+        expect(!restoredFi.loadFromConfig(invalidConfig));
+        expectEquals(restoredFi.compositionTrackCount(), fi->compositionTrackCount());
+        auto* duplicateRoot = new juce::DynamicObject();
+        auto parsedState = juce::JSON::parse(savedConfig.getString("fi.office.state"));
+        auto copiedTracks = parsedState.getProperty("tracks", {});
+        auto copiedPads = parsedState.getProperty("pads", {});
+        auto firstTrack = (*copiedTracks.getArray())[0];
+        auto secondTrack = (*copiedTracks.getArray())[1];
+        secondTrack.getDynamicObject()->setProperty("id", 0);
+        (*copiedTracks.getArray())[1] = secondTrack;
+        duplicateRoot->setProperty("schemaVersion", 2);
+        duplicateRoot->setProperty("tracks", copiedTracks);
+        duplicateRoot->setProperty("pads", copiedPads);
+        duplicateRoot->setProperty("referenceMode", parsedState.getProperty("referenceMode", 2));
+        duplicateRoot->setProperty("externalMidiPath", parsedState.getProperty("externalMidiPath", {}));
+        invalidConfig.setString("fi.office.state", juce::JSON::toString(juce::var(duplicateRoot), false));
+        expect(!restoredFi.loadFromConfig(invalidConfig));
+        expectEquals(restoredFi.compositionTrackCount(), fi->compositionTrackCount());
+
         beginTest("Reference fallback and explicit external MIDI validation");
         auto referenceFi = std::make_unique<FITrackOffice>(runtime.boss2());
         referenceFi->useVocalMainMelodyReference();
