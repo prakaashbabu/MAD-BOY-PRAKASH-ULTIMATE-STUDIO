@@ -403,8 +403,15 @@ int main()
     // interactive desktop. UnitTestRunner and the tested modules only require
     // JUCE core/events/audio primitives.
     juce::UnitTestRunner runner;
-    std::cout << "MBP_CoreTests: starting registered unit tests..." << std::endl;
-    runner.runAllTests();
+    // Run categories separately so the last printed category identifies a
+    // crashing test group on headless Windows CI agents.
+    const juce::String categories[] { "Foundation", "FI", "Office" };
+    for (const auto& category : categories)
+    {
+        std::cout << "MBP_CoreTests: starting category [" << category << "]..." << std::endl;
+        runner.runTestsInCategory(category);
+        std::cout << "MBP_CoreTests: finished category [" << category << "]." << std::endl;
+    }
 
     // A test executable must fail CI when any JUCE assertion fails.
     int failureCount = 0;
