@@ -23,6 +23,9 @@ OfficeRuntime::OfficeRuntime(juce::File assistantRoot, juce::File persistenceFil
  // A missing snapshot is a clean first launch; a corrupt snapshot is reported
  // by restoreOfficeSnapshot() and does not prevent the host plug-in from loading.
  startupRestoreOk = restoreOfficeSnapshot();
+ const auto events = store.loadEvents();
+ journalEventCount = events.size();
+ if (recoveryReportText.isEmpty()) recoveryReportText = startupRestoreOk ? ("Office recovery complete. Journal events read: " + juce::String(journalEventCount) + ".") : "Office recovery failed validation; inspect snapshot and journal.";
 }
 int OfficeRuntime::tick() {
  const auto completed = workers.tick();
@@ -77,7 +80,8 @@ bool OfficeRuntime::restoreOfficeSnapshot() {
  const auto snapshot = store.loadSnapshot();
  if (snapshot.isVoid()) return true;
  if (!intelligentCore.restoreFromSnapshot(snapshot)) return false;
- intelligentCore.resumeOutstandingTasks();
+ const auto resumed = intelligentCore.resumeOutstandingTasks();
+ recoveryReportText = "Snapshot restored; outstanding tasks re-dispatched: " + juce::String(resumed) + ".";
  return true;
 }
 bool OfficeRuntime::isPersistenceReady() const { return store.isReady(); }

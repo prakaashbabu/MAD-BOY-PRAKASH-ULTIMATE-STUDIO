@@ -137,6 +137,7 @@ public:
         expect(pdfSource.replaceWithText("%PDF-1.4\nBT (Dhol rhythm and tala) Tj ET\n%%EOF"));
         const auto pdfFinding = Boss3ResearchEngine::inspectPdfFile(pdfSource);
         expect(pdfFinding.methodology.contains("Dhol rhythm"));
+        expect(pdfFinding.limitation.containsIgnoreCase("OCR"));
 
         beginTest("Chamber Assistant remembers root and safely imports/exports files");
         mbp::ConfigService chamberConfig;

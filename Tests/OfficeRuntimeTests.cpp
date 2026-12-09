@@ -120,6 +120,8 @@ public:
         // A fresh runtime restores state and re-dispatches unfinished work automatically.
         OfficeRuntime restored(assistantRoot, journal);
         expect(restored.startupRestoreSucceeded());
+        expect(restored.recoveryReport().containsIgnoreCase("re-dispatched"));
+        expect(restored.recoveredJournalEventCount() > 0);
         expectEquals(static_cast<int>(restored.boss2().taskCount()), 9);
         OfficeMessage resumedCommand;
         expect(restored.transport().tryReceive(MemberId::Boss3Research, resumedCommand));

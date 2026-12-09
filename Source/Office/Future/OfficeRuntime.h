@@ -20,6 +20,8 @@ public:
     bool restoreOfficeSnapshot();
     bool startupRestoreSucceeded() const noexcept { return startupRestoreOk; }
     bool isPersistenceReady() const;
+    const juce::String& recoveryReport() const noexcept { return recoveryReportText; }
+    int recoveredJournalEventCount() const noexcept { return journalEventCount; }
 private:
     OfficeCore office;
     MusicVidyaKnowledgeBase knowledge;
@@ -27,5 +29,7 @@ private:
     OfficeCoordinator workers;
     OfficePersistenceStore store;
     bool startupRestoreOk = true;
+    juce::String recoveryReportText;
+    int journalEventCount = 0;
 };
 }

@@ -315,6 +315,10 @@ bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
         record.actor = static_cast<MemberId>(actor); record.event = static_cast<DecisionEventType>(event);
         record.note = item.getProperty("note", {}).toString(); restoredDecisions.push_back(std::move(record));
     }
+    for (const auto& task : restoredTasks)
+        if (task.prerequisiteTaskId.isNotEmpty() && (task.prerequisiteTaskId == task.taskId || ids.find(task.prerequisiteTaskId) == ids.end())) return false;
+    std::uint64_t previousSequence = 0;
+    for (const auto& record : restoredDecisions) { if (record.sequence <= previousSequence) return false; previousSequence = record.sequence; }
     officeTasks = std::move(restoredTasks); decisions = std::move(restoredDecisions);
     nextDecisionSequence = decisions.empty() ? 1 : decisions.back().sequence + 1;
     return true;

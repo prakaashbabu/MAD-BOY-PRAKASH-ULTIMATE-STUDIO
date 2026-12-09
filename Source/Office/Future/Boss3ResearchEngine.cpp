@@ -122,8 +122,8 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
     ResearchFinding finding;
     if (request.startsWithIgnoreCase("INGEST_MIDI:")) finding=inspectMidiFile(juce::File(request.substring(12).trim()));
     else if (request.startsWithIgnoreCase("INGEST_TEXT:")) finding=ingestTextFile(juce::File(request.substring(12).trim()));
-    else if (request.startsWithIgnoreCase("INGEST_PDF:")) finding=inspectPdfFile(juce::File(request.substring(11).trim()));
-    else if (request.startsWithIgnoreCase("INGEST_AUDIO:")) finding=inspectAudioLecture(juce::File(request.substring(13).trim()));
+    else if (request.startsWithIgnoreCase("INGEST_PDF:")) { const juce::File f(request.substring(11).trim()); finding=inspectPdfFile(f); if(extractionProvider){juce::String t,p;if(extractionProvider->extractPdfText(f,t,p)&&t.isNotEmpty()){finding.methodology << "\nProvider OCR (" << p << "):\n" << t.substring(0,24000);finding.limitation="OCR supplied by provider; verify page references and language accuracy.";}} }
+    else if (request.startsWithIgnoreCase("INGEST_AUDIO:")) { const juce::File f(request.substring(13).trim()); finding=inspectAudioLecture(f); if(extractionProvider){juce::String t,l,p;if(extractionProvider->transcribeAudio(f,t,l,p)&&t.isNotEmpty()){finding.methodology << "\nASR transcript (" << l << ", " << p << "):\n" << t.substring(0,24000);finding.limitation="Transcription supplied by provider; verify names, lyrics and specialist terms.";}} }
     else finding=prepareResearch(request);
     juce::String result;
     result << "BOSS-3 RESEARCH INTAKE\nQuestion: " << finding.question << "\nMethod: " << finding.methodology
