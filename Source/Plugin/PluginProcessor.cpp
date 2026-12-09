@@ -160,20 +160,35 @@ void MadBoyPrakashAudioProcessor::setStateInformation(const void* data, int size
         fiRealtime.loadFromConfig(config);
         if (!hasFIState && fiOffice != nullptr)
         {
-            // One-time migration of the legacy eight named tracks into FI's dynamic slots.
-            for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
+            // Migrate every legacy section pattern into FI's 20-slot section bank.
+            const int legacyActiveSection = arrangement.getActiveSection();
+            for (int section = 0; section < mbp::MultiTrackArrangement::sectionCount; ++section)
             {
-                const auto oldTrack = arrangement.getTrack(i);
-                const int id = fiOffice->createTrack(oldTrack.name, oldTrack.midiChannel);
-                if (id >= 0)
+                arrangement.setActiveSection(section);
+                fiRealtime.setActiveSection(section);
+                fiRealtime.setSectionBars(section, arrangement.getSectionBars(section));
+                for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
                 {
-                    fiOffice->setTrackRouting(id, oldTrack.midiChannel, oldTrack.instrument);
-                    fiOffice->setTrackMute(id, oldTrack.muted);
-                    fiOffice->setTrackSolo(id, oldTrack.solo);
-                    fiOffice->setTrackVolumePan(id, oldTrack.volume, oldTrack.pan);
-                    fiRealtime.setTrack(id, oldTrack.generator, true, oldTrack.muted, oldTrack.solo, oldTrack.volume, oldTrack.pan);
+                    const auto oldTrack = arrangement.getTrack(i);
+                    if (section == 0)
+                    {
+                        const int id = fiOffice->createTrack(oldTrack.name, oldTrack.midiChannel);
+                        if (id >= 0)
+                        {
+                            fiOffice->setTrackRouting(id, oldTrack.midiChannel, oldTrack.instrument);
+                            fiOffice->setTrackMute(id, oldTrack.muted);
+                            fiOffice->setTrackSolo(id, oldTrack.solo);
+                            fiOffice->setTrackVolumePan(id, oldTrack.volume, oldTrack.pan);
+                        }
+                    }
+                    const auto& fiTrack = fiOffice->getTrack(i);
+                    if (fiTrack.active)
+                        fiRealtime.setTrack(i, oldTrack.generator, true, oldTrack.muted, oldTrack.solo,
+                                            oldTrack.volume, oldTrack.pan);
                 }
             }
+            arrangement.setActiveSection(legacyActiveSection);
+            fiRealtime.setActiveSection(legacyActiveSection);
         }
         if (fiOffice != nullptr)
         {
