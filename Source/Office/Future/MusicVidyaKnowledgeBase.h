@@ -1,5 +1,6 @@
 #pragma once
 #include <JuceHeader.h>
+#include <vector>
 
 namespace mbp::office
 {
@@ -8,7 +9,7 @@ class MusicVidyaKnowledgeBase final
 public:
     MusicVidyaKnowledgeBase();
     bool isReady() const noexcept { return ready; }
-    int datasetCount() const noexcept { return datasets.size(); }
+    int datasetCount() const noexcept { return static_cast<int>(datasets.size()); }
     bool hasLanguage(const juce::String& language) const;
     juce::String contextFor(const juce::String& request) const;
     juce::String manifestSummary() const;
