@@ -19,6 +19,7 @@ FITrackOffice::FITrackOffice(office::Boss2IntelligentCore& core) : boss2(core)
     for (int i = 0; i < percussionPadCount; ++i)
     {
         auto& pad = pads[static_cast<size_t>(i)];
+        pad.enabled = false; // Pads are opt-in; an empty project must not emit forty simultaneous drum notes.
         pad.layer = i < 10 ? PadLayer::Low : (i < 20 ? PadLayer::Mid
             : (i < 30 ? PadLayer::High : PadLayer::FX));
         pad.stepMask = static_cast<std::uint16_t>(1u << (i % 16));
