@@ -35,16 +35,16 @@ public:
 
         beginTest("Rejects invalid and over-capacity note data without replacing publication");
         const FINoteSnapshot::Note invalid[] { { 200, 100, 0.0, 1.0 } };
-        expect(!publisher.publishTrack(4, invalid, 1, 7, true, false, false));
-        expect(!publisher.publishTrack(4, notes, FINoteSnapshot::maximumNotesPerTrack + 1,
+        expect(!publisher->publishTrack(4, invalid, 1, 7, true, false, false));
+        expect(!publisher->publishTrack(4, notes, FINoteSnapshot::maximumNotesPerTrack + 1,
                                        7, true, false, false));
-        snapshot = publisher.acquireRead(token);
+        snapshot = publisher->acquireRead(token);
         expect(snapshot != nullptr);
         if (snapshot != nullptr)
         {
             expectEquals(static_cast<int>(snapshot->tracks[4].noteCount), 2);
             expect(snapshot->tracks[4].solo);
-            publisher.releaseRead(token);
+            publisher->releaseRead(token);
         }
 
 
@@ -59,21 +59,21 @@ public:
         if (held != nullptr)
         {
             const auto heldGeneration = held->generation;
-            expect(leasedPublisher.publishTrack(1, second, 1, 2, true, false, false));
-            expect(leasedPublisher.publishTrack(2, second, 1, 3, true, false, false));
+            expect(leasedPublisher->publishTrack(1, second, 1, 2, true, false, false));
+            expect(leasedPublisher->publishTrack(2, second, 1, 3, true, false, false));
             expectEquals(held->generation, heldGeneration);
             expectEquals(held->tracks[0].notes[0].note, 60);
             expectEquals(static_cast<int>(held->tracks[1].noteCount), 0);
             leasedPublisher->releaseRead(heldToken);
         }
         int latestToken = -1;
-        const auto* latest = leasedPublisher.acquireRead(latestToken);
+        const auto* latest = leasedPublisher->acquireRead(latestToken);
         expect(latest != nullptr);
         if (latest != nullptr)
         {
             expectEquals(static_cast<int>(latest->tracks[1].noteCount), 1);
             expectEquals(static_cast<int>(latest->tracks[2].noteCount), 1);
-            leasedPublisher.releaseRead(latestToken);
+            leasedPublisher->releaseRead(latestToken);
         }
 
 
@@ -125,15 +125,15 @@ public:
 
         beginTest("Retains independent track snapshots across successive updates");
         const FINoteSnapshot::Note bass[] { { 36, 110, 0.0, 0.25 } };
-        expect(publisher.publishTrack(19, bass, 1, 10, true, false, false));
-        snapshot = publisher.acquireRead(token);
+        expect(publisher->publishTrack(19, bass, 1, 10, true, false, false));
+        snapshot = publisher->acquireRead(token);
         expect(snapshot != nullptr);
         if (snapshot != nullptr)
         {
             expectEquals(static_cast<int>(snapshot->tracks[4].noteCount), 2);
             expectEquals(static_cast<int>(snapshot->tracks[19].noteCount), 1);
             expectEquals(snapshot->tracks[19].midiChannel, 10);
-            publisher.releaseRead(token);
+            publisher->releaseRead(token);
         }
     }
 };
