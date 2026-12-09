@@ -41,10 +41,24 @@ CompositionBrief Boss1ComposerEngine::analyseBrief(const juce::String& instructi
     return brief;
 }
 
+namespace
+{
+int readIntegerBefore(const juce::String& text, const juce::String& marker, int fallback)
+{
+    const int at = text.indexOfIgnoreCase(marker);
+    if (at < 0) return fallback;
+    int end = at;
+    while (end > 0 && !juce::CharacterFunctions::isDigit(text[end - 1])) --end;
+    int start = end;
+    while (start > 0 && juce::CharacterFunctions::isDigit(text[start - 1])) --start;
+    return end > start ? text.substring(start, end).getIntValue() : fallback;
+}
+}
+
 ArrangementComposer::Settings Boss1ComposerEngine::settingsFromInstructions(const juce::String& instructions)
 {
     ArrangementComposer::Settings settings;
-    settings.bpm = readIntegerAfter(instructions, "bpm", 105);
+    settings.bpm = readIntegerAfter(instructions, "bpm", readIntegerBefore(instructions, "bpm", 105));
     settings.rootNote = readIntegerAfter(instructions, "root", 60);
     settings.barsPerSection = readIntegerAfter(instructions, "bars", 4);
     settings.sectionCount = readIntegerAfter(instructions, "sections", 8);

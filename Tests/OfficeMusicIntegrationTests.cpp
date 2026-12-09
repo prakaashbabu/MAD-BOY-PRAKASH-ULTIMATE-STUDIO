@@ -85,6 +85,7 @@ public:
         expect(classicalArrangement.valid);
         expect(classicalArrangement.tracks[0].notes.size() > 0);
         expectEquals(static_cast<int>(classicalArrangement.sections.size()), 3);
+        expectEquals(classicalArrangement.settings.bpm, 90);
 
         beginTest("BOSS-1 Office report carries both legacy melody data and four-role proposal");
         const auto roleTask = boss2.delegateTask(MemberId::Boss1Composer,
