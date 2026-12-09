@@ -32,6 +32,20 @@ FITrackOffice::FITrackOffice(office::Boss2IntelligentCore& core) : boss2(core)
     }
 }
 
+FITrackOffice::PadLayer FITrackOffice::layerForPadIndex(int index) noexcept
+{
+    if (index < 0 || index >= percussionPadCount) return PadLayer::FX;
+    return index < 10 ? PadLayer::Low : (index < 20 ? PadLayer::Mid
+        : (index < 30 ? PadLayer::High : PadLayer::FX));
+}
+
+bool FITrackOffice::selectPercussionPad(int index) noexcept
+{
+    if (index < 0 || index >= percussionPadCount) return false;
+    selectedPad = index;
+    return true;
+}
+
 bool FITrackOffice::isValidTrack(int id) const noexcept
 {
     return id >= 0 && id < maximumTracks && tracks[static_cast<size_t>(id)].active;
@@ -49,9 +63,19 @@ int FITrackOffice::activeTrackCount() const noexcept
         [](const Track& track) { return track.active; }));
 }
 
+int FITrackOffice::totalSlotCount() const noexcept
+{
+    return activeTrackCount() + (reference == ReferenceMode::ExternalMidi ? 1 : 0);
+}
+
+int FITrackOffice::compositionTrackCount() const noexcept
+{
+    return activeTrackCount() - (isValidTrack(0) && tracks[0].percussion ? 1 : 0);
+}
+
 int FITrackOffice::createTrack(const juce::String& name, int midiChannel)
 {
-    if (name.trim().isEmpty() || activeTrackCount() >= maximumTracks)
+    if (name.trim().isEmpty() || totalSlotCount() >= maximumTracks)
         return -1;
     for (int i = 1; i < maximumTracks; ++i)
     {
@@ -75,7 +99,7 @@ int FITrackOffice::createTrack(const juce::String& name, int midiChannel)
 int FITrackOffice::duplicateTrack(int id)
 {
     if (!isValidTrack(id) || tracks[static_cast<size_t>(id)].percussion
-        || activeTrackCount() >= maximumTracks)
+        || totalSlotCount() >= maximumTracks)
         return -1;
     for (int i = 1; i < maximumTracks; ++i)
     {
@@ -197,6 +221,80 @@ void FITrackOffice::pushHistory(int id)
         versions.erase(versions.begin());
 }
 
+bool FITrackOffice::setTrackNotes(int id, const std::vector<NoteEvent>& notes)
+{
+    if (!isValidTrack(id) || tracks[static_cast<size_t>(id)].percussion
+        || tracks[static_cast<size_t>(id)].locked || !validateNotes(notes))
+        return false;
+    pushHistory(id);
+    tracks[static_cast<size_t>(id)].notes = notes;
+    return true;
+}
+
+void FITrackOffice::pushPercussionHistory()
+{
+    percussionHistory.push_back(pads);
+    if (static_cast<int>(percussionHistory.size()) > maximumHistory)
+        percussionHistory.erase(percussionHistory.begin());
+}
+
+juce::String FITrackOffice::requestPercussionWork(Operation operation, const juce::String& additional)
+{
+    if (!isValidTrack(0) || !tracks[0].percussion || tracks[0].locked)
+        return {};
+    juce::String detail;
+    detail << "PERCUSSION ARRANGER: exactly 40 pads in four fixed 10-pad layers.\\n"
+           << "LOW: pads 1-10; MID: pads 11-20; HIGH: pads 21-30; FX: pads 31-40.\\n"
+           << "Treat percussion as its own selectable, independently regenerable/re-creatable track. "
+           << "Do not include it in ALL TRACKS composition operations. Preserve locked pads exactly.\\n"
+           << "Current pad states follow as index:layer:enabled:velocity:stepMask:locked.\\n";
+    for (int i = 0; i < percussionPadCount; ++i)
+    {
+        const auto& p = pads[static_cast<size_t>(i)];
+        detail << (i + 1) << ':' << static_cast<int>(p.layer) << ':' << (p.enabled ? 1 : 0)
+               << ':' << p.velocity << ':' << static_cast<int>(p.stepMask) << ':' << (p.locked ? 1 : 0) << '\\n';
+    }
+    detail << additional.substring(0, 2000);
+    return requestTrackWork(0, operation, detail);
+}
+
+bool FITrackOffice::applyApprovedPercussionResult(const juce::String& taskId,
+    const std::array<Pad, percussionPadCount>& proposed)
+{
+    const auto request = std::find_if(requests.begin(), requests.end(),
+        [&taskId](const WorkRequest& item) { return item.taskId == taskId && item.trackId == 0; });
+    const auto* task = boss2.findTask(taskId);
+    if (request == requests.end() || task == nullptr
+        || task->assignee != office::MemberId::Boss1Composer
+        || task->status != office::TaskStatus::Approved || tracks[0].locked)
+        return false;
+    auto validated = proposed;
+    for (int i = 0; i < percussionPadCount; ++i)
+    {
+        auto& p = validated[static_cast<size_t>(i)];
+        if (pads[static_cast<size_t>(i)].locked)
+        {
+            p = pads[static_cast<size_t>(i)];
+            continue;
+        }
+        if (p.velocity < 1 || p.velocity > 127)
+            return false;
+        p.layer = layerForPadIndex(i);
+    }
+    pushPercussionHistory();
+    pads = std::move(validated);
+    requests.erase(request);
+    return true;
+}
+
+bool FITrackOffice::undoPercussion()
+{
+    if (tracks[0].locked || percussionHistory.empty()) return false;
+    pads = percussionHistory.back();
+    percussionHistory.pop_back();
+    return true;
+}
+
 bool FITrackOffice::applyApprovedResult(const juce::String& taskId,
                                         const std::vector<NoteEvent>& notes)
 {
@@ -250,7 +348,9 @@ int FITrackOffice::historyDepth(int id) const noexcept
 
 bool FITrackOffice::setExternalMidiReference(const juce::File& file)
 {
-    if (!file.existsAsFile() || !(file.hasFileExtension(".mid") || file.hasFileExtension(".midi")))
+    const bool alreadyReserved = reference == ReferenceMode::ExternalMidi;
+    if (!file.existsAsFile() || !(file.hasFileExtension(".mid") || file.hasFileExtension(".midi"))
+        || (!alreadyReserved && activeTrackCount() >= maximumTracks))
     {
         useVocalMainMelodyReference();
         return false;
@@ -291,7 +391,7 @@ bool FITrackOffice::setPercussionPad(int index, const Pad& value) noexcept
     pad.enabled = value.enabled;
     pad.velocity = juce::jlimit(1, 127, value.velocity);
     pad.stepMask = value.stepMask;
-    pad.layer = value.layer;
+    pad.layer = layerForPadIndex(index);
     pad.locked = value.locked;
     return true;
 }
@@ -390,7 +490,7 @@ bool FITrackOffice::loadFromConfig(const ConfigService& config)
     {
         const auto item = (*padArray.getArray())[i];
         const int layer = static_cast<int>(item.getProperty("layer", 0));
-        if (layer < 0 || layer > 3) return false;
+        if (layer < 0 || layer > 3 || layer != static_cast<int>(layerForPadIndex(i))) return false;
         loadedPads[static_cast<size_t>(i)] = {
             static_cast<bool>(item.getProperty("enabled", true)),
             static_cast<bool>(item.getProperty("locked", false)),
@@ -400,6 +500,14 @@ bool FITrackOffice::loadFromConfig(const ConfigService& config)
     }
     const int mode = static_cast<int>(parsed.getProperty("referenceMode", 2));
     if (mode < 0 || mode > 2) return false;
+    if (!loadedTracks[0].active || !loadedTracks[0].percussion) return false;
+    const int activeCount = static_cast<int>(std::count_if(loadedTracks.begin(), loadedTracks.end(),
+        [](const Track& track) { return track.active; }));
+    if (activeCount + (mode == static_cast<int>(ReferenceMode::ExternalMidi) ? 1 : 0) > maximumTracks)
+        return false;
+    for (int i = 1; i < maximumTracks; ++i)
+        if (loadedTracks[static_cast<size_t>(i)].active && loadedTracks[static_cast<size_t>(i)].percussion)
+            return false;
     tracks = std::move(loadedTracks);
     pads = std::move(loadedPads);
     reference = static_cast<ReferenceMode>(mode);
@@ -407,6 +515,8 @@ bool FITrackOffice::loadFromConfig(const ConfigService& config)
     if (reference == ReferenceMode::ExternalMidi && !juce::File(externalMidiPath).existsAsFile())
         useVocalMainMelodyReference();
     for (auto& versions : history) versions.clear();
+    percussionHistory.clear();
+    selectedPad = 0;
     requests.clear();
     return isValidTrack(0) && tracks[0].percussion;
 }
