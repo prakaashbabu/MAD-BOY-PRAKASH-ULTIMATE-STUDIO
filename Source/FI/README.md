@@ -1,16 +1,31 @@
 # FI Office
 
-FI is the track execution and delivery layer for MAD BOY PRAKASH Ultimate Studio.
+FI is the single active composition-track system for MAD BOY PRAKASH Ultimate Studio. The approved replacement architecture is defined in [FI Dynamic Track Replacement](../../Documentation/FI_DYNAMIC_TRACK_REPLACEMENT.md).
 
-## V1 scope
-- Maximum 20 active tracks, including one dedicated percussion track at track ID 0.
-- Dedicated percussion track has 40 independently configurable pads, grouped as LOW, MID, HIGH and FX.
-- Per-track mute, solo, lock, MIDI channel, instrument label, volume and pan metadata.
-- Track duplicate/replace, bounded 32-version history and undo.
-- Re-create and re-generate requests are delegated to BOSS-1 only through BOSS-2. BOSS-2 remains the sole decision maker and reviewer.
-- FI applies a returned note plan only when the correlated BOSS-1 task has been approved by BOSS-2. Invalid or unapproved data cannot replace the existing notes.
-- FI state is serialized into the plugin's normal state payload.
-- Vocal/Main Melody is the default reference. A user may select an external .mid/.midi file; FI records the path and falls back to Vocal/Main Melody if the file is missing.
+## Authoritative model
 
-## Current implementation boundary
-The FI data model, approval gate, state serialization and workspace controls are integrated. The current BOSS-1 worker still returns a deterministic composition brief rather than generated MIDI. Therefore a real generated note sequence must be supplied to applyApprovedResult after BOSS-2 approval. External MIDI path selection is implemented, but parsing, note extraction and automatic alignment are not yet implemented. The current workspace exposes pad enable/disable and track operations; detailed pad velocity/layer editing, full piano-roll editing, and automatic FL Studio/Patcher routing are not yet implemented. Do not treat the FI module as a finished autonomous MIDI generator.
+- **FI Composition:** BOSS-2 allocates a dynamic number of composition tracks according to the composition plan.
+- **Slot ceiling:** at most 20 FI slots total.
+- **External Reference MIDI:** optional and consumes one FI slot when enabled.
+- **Percussion:** a separate subsystem with exactly 40 pads in LOW, MID, HIGH and FX layers; percussion does not consume FI slots.
+- **Slot invariant:** composition track count + optional external-reference slot <= 20.
+- The old fixed 8-track arrangement is being retired as an active system. It must not run in parallel with FI Composition. Legacy code may remain only as a read-only migration adapter until migration coverage is complete.
+
+## Features to preserve in FI
+
+Per-track mute, solo, lock, MIDI channel and instrument metadata, volume/pan, duplicate/replace, bounded history and undo. Re-create and re-generate requests remain routed through BOSS-2 to BOSS-1, and results are applied only after BOSS-2 approval.
+
+## Migration requirements
+
+Legacy fixed 8-track projects must be migrated without silently losing track data, section patterns, instrument assignments or performance settings. Preserve a recoverable source backup and provide a migration report for unsupported or over-limit data. Migration must be versioned and idempotent; never delete legacy data until the FI state is validated and saved.
+
+## Implementation status (2026-12-09)
+
+The existing code has not yet completed this cutover:
+- FITrackOffice still models percussion as track ID 0 inside its 20-track array.
+- External MIDI is currently stored as a reference path/mode, not as a slot-counted reference lane.
+- The legacy MultiTrackArrangement still contains a fixed 8-track model and is still called by the audio callback and editor.
+- Legacy arrangement state is still serialized alongside FI state.
+- The current BOSS-1 worker does not yet produce a generated MIDI note sequence; external MIDI parsing/alignment is also incomplete.
+
+These are known replacement tasks, not completed features. Do not describe the new architecture as implemented until the data model, audio path, UI, migration, and tests have all been cut over.
