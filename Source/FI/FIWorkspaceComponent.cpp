@@ -3,8 +3,8 @@
 #include <memory>
 namespace mbp::fi
 {
-FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner)
-    : fi(owner)
+FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngine& engine)
+    : fi(owner), realtime(engine)
 {
     for (int i = 0; i < FITrackOffice::maximumTracks; ++i)
         trackChoice.addItem("COMPOSITION SLOT " + juce::String(i + 1), i + 1);
@@ -35,6 +35,49 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner)
         refresh();
     };
     addAndMakeVisible(referenceChoice);
+    tempo.setSliderStyle(juce::Slider::LinearHorizontal);
+    tempo.setRange(30.0, 300.0, 1.0);
+    tempo.setTextBoxStyle(juce::Slider::TextBoxRight, false, 58, 22);
+    tempo.setTextValueSuffix(" BPM");
+    tempo.onValueChange = [this] {
+        selectedParameters.tempoBpm = static_cast<float>(tempo.getValue());
+        const auto& t = fi.getTrack(selectedTrack);
+        realtime.setTrack(selectedTrack, selectedParameters, t.active, t.muted, t.solo, t.volume, t.pan);
+    };
+    addAndMakeVisible(tempo);
+    volume.setSliderStyle(juce::Slider::LinearHorizontal);
+    volume.setRange(0.0, 1.0, 0.01);
+    volume.setTextBoxStyle(juce::Slider::TextBoxRight, false, 42, 22);
+    pan.setSliderStyle(juce::Slider::LinearHorizontal);
+    pan.setRange(-1.0, 1.0, 0.01);
+    pan.setTextBoxStyle(juce::Slider::TextBoxRight, false, 42, 22);
+    volume.onValueChange = [this] { fi.setTrackVolumePan(selectedTrack, (float) volume.getValue(), (float) pan.getValue()); };
+    pan.onValueChange = [this] { fi.setTrackVolumePan(selectedTrack, (float) volume.getValue(), (float) pan.getValue()); };
+    addAndMakeVisible(volume); addAndMakeVisible(pan);
+    scaleChoice.addItem("MAJOR", 1); scaleChoice.addItem("NATURAL MINOR", 2);
+    scaleChoice.onChange = [this] {
+        selectedParameters.scale = scaleChoice.getSelectedId() == 2 ? 1 : 0;
+        const auto& t = fi.getTrack(selectedTrack);
+        realtime.setTrack(selectedTrack, selectedParameters, t.active, t.muted, t.solo, t.volume, t.pan);
+    };
+    addAndMakeVisible(scaleChoice);
+    generatorEnabled.setClickingTogglesState(true);
+    generatorEnabled.onClick = [this] {
+        selectedParameters.enabled = generatorEnabled.getToggleState();
+        const auto& t = fi.getTrack(selectedTrack);
+        realtime.setTrack(selectedTrack, selectedParameters, t.active, t.muted, t.solo, t.volume, t.pan);
+    };
+    addAndMakeVisible(generatorEnabled);
+    for (int i = 0; i < 16; ++i) {
+        auto& b = stepButtons[(size_t)i];
+        b.setButtonText(juce::String(i + 1)); b.setClickingTogglesState(true);
+        b.onClick = [this, i] {
+            selectedParameters.stepMask = static_cast<std::uint16_t>(selectedParameters.stepMask ^ (1u << i));
+            const auto& t = fi.getTrack(selectedTrack);
+            realtime.setTrack(selectedTrack, selectedParameters, t.active, t.muted, t.solo, t.volume, t.pan);
+        };
+        addAndMakeVisible(b);
+    }
     tempo.setSliderStyle(juce::Slider::LinearHorizontal); tempo.setRange(30.0,300.0,1.0); tempo.setTextBoxStyle(juce::Slider::TextBoxRight,false,58,22); tempo.setTextValueSuffix(" BPM");
     tempo.onValueChange=[this]{selectedParameters.tempoBpm=(float)tempo.getValue();const auto& t=fi.getTrack(selectedTrack);realtime.setTrack(selectedTrack,selectedParameters,t.active,t.muted,t.solo,t.volume,t.pan);}; addAndMakeVisible(tempo);
     volume.setSliderStyle(juce::Slider::LinearHorizontal);volume.setRange(0.0,1.0,0.01);volume.setTextBoxStyle(juce::Slider::TextBoxRight,false,42,22);
@@ -108,7 +151,16 @@ void FIWorkspaceComponent::refresh()
             if (fi.getTrack(i).active) { selectedTrack = i; break; }
         if (selectedTrack < 0) selectedTrack = 0;
     }
-    const auto& selected = fi.getTrack(selectedTrack);\n    selectedParameters = realtime.getParameters(selectedTrack);\n    realtime.setTrack(selectedTrack,selectedParameters,selected.active,selected.muted,selected.solo,selected.volume,selected.pan);\n    tempo.setValue(selectedParameters.tempoBpm,juce::dontSendNotification);volume.setValue(selected.volume,juce::dontSendNotification);pan.setValue(selected.pan,juce::dontSendNotification);\n    scaleChoice.setSelectedId(selectedParameters.scale+1,juce::dontSendNotification);generatorEnabled.setToggleState(selectedParameters.enabled,juce::dontSendNotification);\n    for(int i=0;i<16;++i)stepButtons[(size_t)i].setToggleState((selectedParameters.stepMask&(1u<<i))!=0,juce::dontSendNotification);
+    const auto& selected = fi.getTrack(selectedTrack);
+    selectedParameters = realtime.getParameters(selectedTrack);
+    realtime.setTrack(selectedTrack, selectedParameters, selected.active, selected.muted, selected.solo, selected.volume, selected.pan);
+    tempo.setValue(selectedParameters.tempoBpm, juce::dontSendNotification);
+    volume.setValue(selected.volume, juce::dontSendNotification);
+    pan.setValue(selected.pan, juce::dontSendNotification);
+    scaleChoice.setSelectedId(selectedParameters.scale + 1, juce::dontSendNotification);
+    generatorEnabled.setToggleState(selectedParameters.enabled, juce::dontSendNotification);
+    for (int i = 0; i < 16; ++i)
+        stepButtons[(size_t)i].setToggleState((selectedParameters.stepMask & (1u << i)) != 0, juce::dontSendNotification);\n    selectedParameters = realtime.getParameters(selectedTrack);\n    realtime.setTrack(selectedTrack,selectedParameters,selected.active,selected.muted,selected.solo,selected.volume,selected.pan);\n    tempo.setValue(selectedParameters.tempoBpm,juce::dontSendNotification);volume.setValue(selected.volume,juce::dontSendNotification);pan.setValue(selected.pan,juce::dontSendNotification);\n    scaleChoice.setSelectedId(selectedParameters.scale+1,juce::dontSendNotification);generatorEnabled.setToggleState(selectedParameters.enabled,juce::dontSendNotification);\n    for(int i=0;i<16;++i)stepButtons[(size_t)i].setToggleState((selectedParameters.stepMask&(1u<<i))!=0,juce::dontSendNotification);
     trackChoice.clear(juce::dontSendNotification);
     for (int i = 0; i < FITrackOffice::maximumTracks; ++i)
     {
@@ -172,8 +224,19 @@ void FIWorkspaceComponent::resized()
     const int widths[] = { 104, 112, 76, 76, 76, 76 };
     for (size_t i=0;i<6;++i) { controls[i]->setBounds(actions.removeFromLeft(widths[i]).reduced(2)); actions.removeFromLeft(4); }
     area.removeFromTop(5);
-    status.setBounds(area.removeFromTop(26));
-    area.removeFromTop(6);
+    auto generatorRow = area.removeFromTop(28);
+    tempo.setBounds(generatorRow.removeFromLeft(170)); generatorRow.removeFromLeft(5);
+    scaleChoice.setBounds(generatorRow.removeFromLeft(132)); generatorRow.removeFromLeft(5);
+    generatorEnabled.setBounds(generatorRow.removeFromLeft(118)); generatorRow.removeFromLeft(5);
+    volume.setBounds(generatorRow.removeFromLeft(112)); generatorRow.removeFromLeft(4);
+    pan.setBounds(generatorRow.removeFromLeft(112));
+    area.removeFromTop(3);
+    auto steps = area.removeFromTop(26);
+    const int stepWidth = juce::jmax(20, (steps.getWidth() - 30) / 16);
+    for (int i = 0; i < 16; ++i) { stepButtons[(size_t)i].setBounds(steps.removeFromLeft(stepWidth).reduced(1)); steps.removeFromLeft(1); }
+    area.removeFromTop(3);
+    status.setBounds(area.removeFromTop(22));
+    area.removeFromTop(4);
     const int gap = 5;
     const int cellW = (area.getWidth() - gap * 9) / 10;
     const int cellH = juce::jmax(26, (area.getHeight() - gap * 3) / 4);
