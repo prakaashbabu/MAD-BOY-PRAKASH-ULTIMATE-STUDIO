@@ -646,77 +646,133 @@ void FITrackOffice::saveToConfig(ConfigService& config) const
 bool FITrackOffice::loadFromConfig(const ConfigService& config)
 {
     const auto parsed = juce::JSON::parse(config.getString("fi.office.state"));
-    if (!parsed.isObject()) return false;
+    if (!parsed.isObject())
+        return false;
+
+    const int schemaVersion = static_cast<int>(parsed.getProperty("schemaVersion", 0));
+    if (schemaVersion != 1 && schemaVersion != 2)
+        return false; // Unknown schemas must never be interpreted as the current layout.
+
     const auto trackArray = parsed.getProperty("tracks", {});
     const auto padArray = parsed.getProperty("pads", {});
-    if (!trackArray.isArray() || trackArray.getArray()->size() != maximumTracks
-        || !padArray.isArray() || padArray.getArray()->size() != percussionPadCount)
+    if (!trackArray.isArray() || trackArray.getArray() == nullptr
+        || trackArray.getArray()->size() != maximumTracks
+        || !padArray.isArray() || padArray.getArray() == nullptr
+        || padArray.getArray()->size() != percussionPadCount)
         return false;
+
     std::array<Track, maximumTracks> loadedTracks {};
-    // Version-1 FI state reserved track 0 for percussion. Shift composition tracks 1..19 to 0..18.
+    std::array<bool, maximumTracks> seenTrackIds {};
     const auto firstStored = (*trackArray.getArray())[0];
-    const bool legacyPercussionSlot = static_cast<bool>(firstStored.getProperty("percussion", false));
-    for (int i = 0; i < maximumTracks; ++i)
+    const bool legacyPercussionSlot = schemaVersion == 1
+        && static_cast<bool>(firstStored.getProperty("percussion", false));
+
+    // Schema 1 could reserve slot 0 for percussion. Schema 2 never does:
+    // percussion lives only in the independent 40-pad bank.
+    for (int slot = 0; slot < maximumTracks; ++slot)
     {
-        const int sourceIndex = legacyPercussionSlot ? i + 1 : i;
-        if (sourceIndex >= maximumTracks) break;
-        const auto item = (*trackArray.getArray())[sourceIndex];
+        const int sourceIndex = legacyPercussionSlot ? slot + 1 : slot;
         Track track;
-        track.id = i;
-        track.name = item.getProperty("name", {}).toString();
-        track.instrumentLabel = item.getProperty("instrument", {}).toString();
-        track.midiChannel = juce::jlimit(1, 16, static_cast<int>(item.getProperty("channel", 1)));
-        track.active = static_cast<bool>(item.getProperty("active", false));
-        track.percussion = false;
-        track.muted = static_cast<bool>(item.getProperty("muted", false));
-        track.solo = static_cast<bool>(item.getProperty("solo", false));
-        track.locked = static_cast<bool>(item.getProperty("locked", false));
-        track.volume = juce::jlimit(0.0f, 1.0f, static_cast<float>(item.getProperty("volume", 0.8)));
-        track.pan = juce::jlimit(-1.0f, 1.0f, static_cast<float>(item.getProperty("pan", 0.0)));
-        if (track.id != i || (track.active && track.name.isEmpty())) return false;
-        const auto noteArray = item.getProperty("notes", {});
-        if (!noteArray.isArray() || noteArray.getArray()->size() > FINoteSnapshot::maximumNotesPerTrack) return false;
-        for (const auto& n : *noteArray.getArray())
-            track.notes.push_back({ static_cast<int>(n.getProperty("note", 60)),
-                static_cast<int>(n.getProperty("velocity", 96)),
-                static_cast<double>(n.getProperty("start", 0.0)),
-                static_cast<double>(n.getProperty("length", 1.0)) });
-        if (!track.notes.empty() && !validateNotes(track.notes)) return false;
-        loadedTracks[static_cast<size_t>(i)] = std::move(track);
+        track.id = slot;
+
+        if (sourceIndex < maximumTracks)
+        {
+            const auto item = (*trackArray.getArray())[sourceIndex];
+            if (!item.isObject())
+                return false;
+
+            const int storedId = static_cast<int>(item.getProperty("id", sourceIndex));
+            if (storedId < 0 || storedId >= maximumTracks
+                || seenTrackIds[static_cast<size_t>(storedId)]
+                || storedId != sourceIndex)
+                return false;
+            seenTrackIds[static_cast<size_t>(storedId)] = true;
+
+            track.name = item.getProperty("name", {}).toString().substring(0, 64);
+            track.instrumentLabel = item.getProperty("instrument", {}).toString().substring(0, 128);
+            track.midiChannel = juce::jlimit(1, 16, static_cast<int>(item.getProperty("channel", 1)));
+            track.active = static_cast<bool>(item.getProperty("active", false));
+            track.percussion = false;
+            track.muted = static_cast<bool>(item.getProperty("muted", false));
+            track.solo = static_cast<bool>(item.getProperty("solo", false));
+            track.locked = static_cast<bool>(item.getProperty("locked", false));
+            const auto volume = static_cast<double>(item.getProperty("volume", 0.8));
+            const auto pan = static_cast<double>(item.getProperty("pan", 0.0));
+            if (!std::isfinite(volume) || !std::isfinite(pan))
+                return false;
+            track.volume = juce::jlimit(0.0f, 1.0f, static_cast<float>(volume));
+            track.pan = juce::jlimit(-1.0f, 1.0f, static_cast<float>(pan));
+
+            if (track.active && track.name.isEmpty())
+                return false;
+
+            const auto noteArray = item.getProperty("notes", {});
+            if (!noteArray.isArray() || noteArray.getArray() == nullptr
+                || noteArray.getArray()->size() > FINoteSnapshot::maximumNotesPerTrack)
+                return false;
+            for (const auto& n : *noteArray.getArray())
+            {
+                if (!n.isObject())
+                    return false;
+                track.notes.push_back({
+                    static_cast<int>(n.getProperty("note", 60)),
+                    static_cast<int>(n.getProperty("velocity", 96)),
+                    static_cast<double>(n.getProperty("start", 0.0)),
+                    static_cast<double>(n.getProperty("length", 1.0)) });
+            }
+            if (!track.notes.empty() && !validateNotes(track.notes))
+                return false;
+        }
+        loadedTracks[static_cast<size_t>(slot)] = std::move(track);
     }
+
     std::array<Pad, percussionPadCount> loadedPads {};
     for (int i = 0; i < percussionPadCount; ++i)
     {
         const auto item = (*padArray.getArray())[i];
+        if (!item.isObject())
+            return false;
         const int layer = static_cast<int>(item.getProperty("layer", 0));
-        if (layer < 0 || layer > 3) return false;
+        const int velocity = static_cast<int>(item.getProperty("velocity", 96));
+        const int mask = static_cast<int>(item.getProperty("mask", 0x1111));
+        if (layer < 0 || layer > 3 || velocity < 1 || velocity > 127
+            || mask < 0 || mask > 0xffff)
+            return false;
         loadedPads[static_cast<size_t>(i)] = {
-            static_cast<bool>(item.getProperty("enabled", true)),
+            static_cast<bool>(item.getProperty("enabled", false)),
             static_cast<bool>(item.getProperty("locked", false)),
-            juce::jlimit(1, 127, static_cast<int>(item.getProperty("velocity", 96))),
-            static_cast<std::uint16_t>(static_cast<int>(item.getProperty("mask", 0x1111))),
-            static_cast<PadLayer>(layer) };
+            velocity, static_cast<std::uint16_t>(mask), static_cast<PadLayer>(layer) };
     }
+
     const int mode = static_cast<int>(parsed.getProperty("referenceMode", 2));
-    if (mode < 0 || mode > 2) return false;
-    const int loadedCompositionCount = static_cast<int>(std::count_if(loadedTracks.begin(), loadedTracks.end(),
-        [](const Track& track) { return track.active; }));
-    if (loadedCompositionCount > maximumTracks - (mode == static_cast<int>(ReferenceMode::ExternalMidi) ? 1 : 0))
+    if (mode < 0 || mode > 2)
         return false;
+    const auto loadedCompositionCount = static_cast<int>(std::count_if(
+        loadedTracks.begin(), loadedTracks.end(), [](const Track& track) { return track.active; }));
+    if (loadedCompositionCount > maximumTracks
+        - (mode == static_cast<int>(ReferenceMode::ExternalMidi) ? 1 : 0))
+        return false;
+
+    const auto loadedExternalPath = parsed.getProperty("externalMidiPath", {}).toString();
+    if (mode == static_cast<int>(ReferenceMode::ExternalMidi))
+    {
+        const juce::File referenceFile(loadedExternalPath);
+        if (!referenceFile.existsAsFile()
+            || !(referenceFile.hasFileExtension(".mid") || referenceFile.hasFileExtension(".midi")))
+            return false;
+    }
+
+    // Commit only after the complete candidate state has passed validation.
     tracks = std::move(loadedTracks);
     pads = std::move(loadedPads);
     reference = static_cast<ReferenceMode>(mode);
-    externalMidiPath = parsed.getProperty("externalMidiPath", {}).toString();
-    if (reference == ReferenceMode::ExternalMidi)
-    {
-        const juce::File referenceFile(externalMidiPath);
-        if (!setExternalMidiReference(referenceFile))
-            useVocalMainMelodyReference();
-    }
-    for (auto& versions : history) versions.clear();
+    externalMidiPath = loadedExternalPath;
+    for (auto& versions : history)
+        versions.clear();
     requests.clear();
     for (int i = 0; i < maximumTracks; ++i)
-        publishTrackSnapshot(i);
+        if (!publishTrackSnapshot(i))
+            return false;
     return true;
 }
 }
