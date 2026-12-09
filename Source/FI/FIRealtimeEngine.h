@@ -2,6 +2,7 @@
 #include "../Modules/StepMidiGenerator.h"
 #include "../Core/ConfigService.h"
 #include "FINoteSnapshot.h"
+#include "FIMidiVoiceOwnership.h"
 #include <array>
 #include <atomic>
 namespace mbp::fi
@@ -50,6 +51,9 @@ private:
     std::array<int, sectionCount> sectionBars { 4, 8, 4, 8, 8, 4, 8, 4 };
     int activeSection = 0;
     FINoteSnapshot* noteSnapshot = nullptr;
+    FIMidiVoiceOwnership voiceOwnership;
+    void emitOwnedNoteOn(juce::MidiBuffer& output, std::size_t owner, int channel, int pitch, int velocity, int sampleOffset);
+    void emitOwnedNoteOff(juce::MidiBuffer& output, std::size_t owner, int channel, int pitch, int sampleOffset);
     double sampleRateHz = 44100.0;
     double hostBpm = 0.0, hostPpq = 0.0;
     bool hostPlaying = true, hostPpqAvailable = false;
