@@ -11,6 +11,8 @@ public:
         using namespace mbp::fi;
         juce::File root = juce::File::getSpecialLocation(juce::File::tempDirectory)
             .getChildFile("MBP-FI-Office-Test");
+        root.deleteRecursively();
+        root.createDirectory();
         beginTest("External MIDI reference reserves one of the twenty slots");
         office::OfficeRuntime referenceRuntime(root, root.getChildFile("reference-events.jsonl"));
         FITrackOffice referenceFi(referenceRuntime.boss2());
@@ -55,18 +57,20 @@ public:
             "Percussion proposal", "40-pad proposal is ready.", percussionTask));
         expectEquals(referenceRuntime.boss2().collectReports(), 1);
         expect(referenceRuntime.boss2().reviewTask(percussionTask, true, "Approved percussion pattern."));
+        expect(referenceFi.setPercussionPadLock(39, true));
+        const auto lockedPadMask = referenceFi.getPercussionPad(39).stepMask;
         auto proposedPads = std::array<Pad, FITrackOffice::percussionPadCount>{};
         for (int i = 0; i < FITrackOffice::percussionPadCount; ++i)
         {
             proposedPads[static_cast<size_t>(i)] = referenceFi.getPercussionPad(i);
             proposedPads[static_cast<size_t>(i)].stepMask = static_cast<std::uint16_t>(1u << (i % 16));
         }
+        proposedPads[39].stepMask = static_cast<std::uint16_t>(~lockedPadMask);
         expect(referenceFi.applyApprovedPercussionResult(percussionTask, proposedPads));
+        expectEquals(referenceFi.getPercussionPad(39).stepMask, lockedPadMask);
         expectEquals(referenceFi.percussionHistoryDepth(), 1);
         expect(referenceFi.undoPercussion());
         expectEquals(referenceFi.percussionHistoryDepth(), 0);
-        root.deleteRecursively();
-        root.createDirectory();
         office::OfficeRuntime runtime(root, root.getChildFile("events.jsonl"));
         FITrackOffice fi(runtime.boss2());
 
