@@ -400,5 +400,12 @@ int main()
     juce::ScopedJuceInitialiser_GUI initialiseJuce;
     juce::UnitTestRunner runner;
     runner.runAllTests();
-    return runner.getNumResults() > 0 ? 0 : 1;
+
+    // A test executable must fail CI when any JUCE assertion fails.
+    int failureCount = 0;
+    for (int i = 0; i < runner.getNumResults(); ++i)
+        if (const auto* result = runner.getResult(i))
+            failureCount += result->failures;
+
+    return failureCount == 0 ? 0 : 1;
 }
