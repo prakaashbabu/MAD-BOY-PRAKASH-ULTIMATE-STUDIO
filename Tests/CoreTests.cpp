@@ -5,6 +5,7 @@
 #include "../Source/Modules/StepMidiGenerator.h"
 #include "../Source/Modules/MultiTrackArrangement.h"
 #include "../Source/Office/OfficeCore.h"
+#include <iostream>
 
 class CoreTests final : public juce::UnitTest
 {
@@ -405,7 +406,14 @@ int main()
     int failureCount = 0;
     for (int i = 0; i < runner.getNumResults(); ++i)
         if (const auto* result = runner.getResult(i))
+        {
             failureCount += result->failures;
+            for (const auto& message : result->messages)
+                std::cerr << message << std::endl;
+        }
+
+    if (failureCount > 0)
+        std::cerr << "MBP_CoreTests: " << failureCount << " assertion(s) failed." << std::endl;
 
     return failureCount == 0 ? 0 : 1;
 }
