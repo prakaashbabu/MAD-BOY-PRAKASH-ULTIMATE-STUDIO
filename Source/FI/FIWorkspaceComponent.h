@@ -19,7 +19,8 @@ private:
     FITrackOffice& fi;
     FIRealtimeEngine& realtime;
     std::array<juce::TextButton, 16> stepButtons;
-    juce::Slider tempo, volume, pan;
+    juce::Slider tempo, volume, pan, rootNote, velocity, gate;
+    juce::ComboBox divisionChoice;
     juce::ComboBox scaleChoice;
     juce::TextButton generatorEnabled { "MIDI OUTPUT" };
     StepMidiGenerator::Parameters selectedParameters;
