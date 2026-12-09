@@ -15,14 +15,7 @@ juce::String operationName(FITrackOffice::Operation operation)
 
 FITrackOffice::FITrackOffice(office::Boss2IntelligentCore& core) : boss2(core)
 {
-    auto& percussion = tracks[0];
-    percussion.id = 0;
-    percussion.name = "Percussion";
-    percussion.instrumentLabel = "Select percussion instrument in FL Studio";
-    percussion.midiChannel = 10;
-    percussion.active = true;
-    percussion.percussion = true;
-
+    // Composition slots are independent from the dedicated 40-pad percussion area.
     for (int i = 0; i < percussionPadCount; ++i)
     {
         auto& pad = pads[static_cast<size_t>(i)];
@@ -51,9 +44,9 @@ int FITrackOffice::activeTrackCount() const noexcept
 
 int FITrackOffice::createTrack(const juce::String& name, int midiChannel)
 {
-    if (name.trim().isEmpty() || activeTrackCount() >= maximumTracks)
+    if (name.trim().isEmpty() || activeTrackCount() >= availableCompositionTrackCapacity())
         return -1;
-    for (int i = 1; i < maximumTracks; ++i)
+    for (int i = 0; i < maximumTracks; ++i)
     {
         auto& track = tracks[static_cast<size_t>(i)];
         if (track.active)
@@ -75,9 +68,9 @@ int FITrackOffice::createTrack(const juce::String& name, int midiChannel)
 int FITrackOffice::duplicateTrack(int id)
 {
     if (!isValidTrack(id) || tracks[static_cast<size_t>(id)].percussion
-        || activeTrackCount() >= maximumTracks)
+        || activeTrackCount() >= availableCompositionTrackCapacity())
         return -1;
-    for (int i = 1; i < maximumTracks; ++i)
+    for (int i = 0; i < maximumTracks; ++i)
     {
         if (tracks[static_cast<size_t>(i)].active)
             continue;
@@ -307,6 +300,7 @@ bool FITrackOffice::setPercussionPadLock(int index, bool locked) noexcept
 void FITrackOffice::saveToConfig(ConfigService& config) const
 {
     auto* root = new juce::DynamicObject();
+    root->setProperty("schemaVersion", 2);
     root->setProperty("referenceMode", static_cast<int>(reference));
     root->setProperty("externalMidiPath", externalMidiPath);
     juce::Array<juce::var> trackArray;
@@ -359,16 +353,21 @@ bool FITrackOffice::loadFromConfig(const ConfigService& config)
         || !padArray.isArray() || padArray.getArray()->size() != percussionPadCount)
         return false;
     std::array<Track, maximumTracks> loadedTracks {};
+    // Version-1 FI state reserved track 0 for percussion. Shift composition tracks 1..19 to 0..18.
+    const auto firstStored = (*trackArray.getArray())[0];
+    const bool legacyPercussionSlot = static_cast<bool>(firstStored.getProperty("percussion", false));
     for (int i = 0; i < maximumTracks; ++i)
     {
-        const auto item = (*trackArray.getArray())[i];
+        const int sourceIndex = legacyPercussionSlot ? i + 1 : i;
+        if (sourceIndex >= maximumTracks) break;
+        const auto item = (*trackArray.getArray())[sourceIndex];
         Track track;
-        track.id = static_cast<int>(item.getProperty("id", -1));
+        track.id = i;
         track.name = item.getProperty("name", {}).toString();
         track.instrumentLabel = item.getProperty("instrument", {}).toString();
         track.midiChannel = juce::jlimit(1, 16, static_cast<int>(item.getProperty("channel", 1)));
         track.active = static_cast<bool>(item.getProperty("active", false));
-        track.percussion = static_cast<bool>(item.getProperty("percussion", false));
+        track.percussion = false;
         track.muted = static_cast<bool>(item.getProperty("muted", false));
         track.solo = static_cast<bool>(item.getProperty("solo", false));
         track.locked = static_cast<bool>(item.getProperty("locked", false));
@@ -408,6 +407,6 @@ bool FITrackOffice::loadFromConfig(const ConfigService& config)
         useVocalMainMelodyReference();
     for (auto& versions : history) versions.clear();
     requests.clear();
-    return isValidTrack(0) && tracks[0].percussion;
+    return true;
 }
 }
