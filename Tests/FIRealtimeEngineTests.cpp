@@ -190,6 +190,27 @@ public:
                     && message.getNoteNumber() == 72 && position == 0);
         expect(soloReleasedAtBlockStart);
 
+
+        beginTest("FI realtime engine caps pending note offs and skips excess note ons safely");
+        FIRealtimeEngine overflowEngine;
+        overflowEngine.prepare(48000.0);
+        FINoteSnapshot overflowPublisher;
+        std::array<FINoteSnapshot::Note, FINoteSnapshot::maximumNotesPerTrack> denseNotes {};
+        for (std::size_t i = 0; i < denseNotes.size(); ++i)
+            denseNotes[i] = { static_cast<int>(i % 128), 90, 0.0, 8.0 };
+        for (int track = 0; track < 5; ++track)
+            expect(overflowPublisher.publishTrack(track, denseNotes.data(), denseNotes.size(),
+                                                  (track % 16) + 1, true, false, false));
+        overflowEngine.setNoteSnapshot(&overflowPublisher);
+        overflowEngine.setHostTransport(true, true, 120.0, 0.0, true);
+        juce::MidiBuffer overflowEvents;
+        overflowEngine.generateMidi(overflowEvents, 12000);
+        int overflowNoteOns = 0;
+        juce::MidiBuffer::Iterator overflowIt(overflowEvents);
+        while (overflowIt.getNextEvent(message, position))
+            if (message.isNoteOn()) ++overflowNoteOns;
+        expectEquals(overflowNoteOns, 8192);
+
         beginTest("FI snapshot playback recovers an overlapping note after a host seek");
         FIRealtimeEngine seekEngine;
         seekEngine.prepare(48000.0);
