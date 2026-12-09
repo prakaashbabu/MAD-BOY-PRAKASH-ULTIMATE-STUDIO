@@ -27,7 +27,7 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
 {
     const auto finding = prepareResearch(command.payload);
     juce::String result;
-    result << "BOSS-3 RESEARCH WORK ORDER\n"
+    result << "BOSS-3 RESEARCH PLAN\n"
            << "Question: " << finding.question << "\n"
            << "Method: " << finding.methodology << "\n"
            << "Evidence required: " << finding.evidenceNeeded << "\n";

@@ -25,6 +25,7 @@ MadBoyPrakashAudioProcessor::MadBoyPrakashAudioProcessor()
     assistantRoot.createDirectory();
     const auto journal = officeRoot.getChildFile("office-events.jsonl");
     officeRuntime = std::make_unique<mbp::office::OfficeRuntime>(assistantRoot, journal);
+    fiOffice = std::make_unique<mbp::fi::FITrackOffice>(officeRuntime->boss2());
     if (!officeRuntime->restoreOfficeSnapshot())
         mbp::Logger::warning("Office snapshot could not be restored; starting with an empty session");
     mbp::Logger::info("Plugin processor constructed; Office runtime "
@@ -141,6 +142,7 @@ juce::AudioProcessorEditor* MadBoyPrakashAudioProcessor::createEditor()
 void MadBoyPrakashAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
     arrangement.saveToConfig(config);
+    if (fiOffice != nullptr) fiOffice->saveToConfig(config);
     state.saveTo(destData, config);
 }
 
@@ -148,7 +150,11 @@ void MadBoyPrakashAudioProcessor::setStateInformation(const void* data, int size
 {
     if (!state.loadFrom(data, sizeInBytes, config))
         mbp::ErrorReporter::report("Plugin state could not be restored");
-    else arrangement.loadFromConfig(config);
+    else
+    {
+        arrangement.loadFromConfig(config);
+        if (fiOffice != nullptr) fiOffice->loadFromConfig(config);
+    }
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()

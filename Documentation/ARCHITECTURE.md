@@ -70,3 +70,9 @@ External instrument load is managed in FL Studio/Patcher. Use Patcher's Performa
 The preferred Patcher workflow now has a documented companion-bridge layer. Image-Line's MIDI Scripting API supports selected Channel Rack channel inspection, plugin-name lookup, channel renaming, channel-to-Mixer routing, Mixer Track labels and undo history points. This may automate Channel Rack/Mixer preparation after the user selects instruments.
 
 The published MIDI Scripting API does not document a Patcher Map object model or functions for inserting arbitrary modules and creating Event/Audio cables. Full Patcher graph automation therefore remains behind a proof gate: validate an Image-Line-supported integration or generated/importable Patcher preset in FL Studio 20.7.2. Keep Patcher Setup Assistant as the fallback. See `Documentation/FL_STUDIO_AUTOMATION_BRIDGE.md`.
+
+
+## FI Office integration
+The FI Office under `Source/FI` owns a maximum of 20 active tracks, including one dedicated 40-pad percussion track. It exposes per-track mute/solo/lock, MIDI-channel and instrument-label routing, duplicate/replace, bounded version history and undo. Re-create/regenerate requests are delegated to BOSS-1 through BOSS-2; a result is not applied unless the correlated BOSS-2 task has been approved. Invalid results leave existing note data untouched.
+
+The FI workspace replaces the former AI Assist placeholder. The percussion pad grid is independent from melodic track selection. External MIDI selection currently validates and stores a reference file path; automatic reference-note extraction and MIDI-to-track alignment remain future work. FL Studio instrument loading and Patcher cable creation remain under the existing manual routing boundary.

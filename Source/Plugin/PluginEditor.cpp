@@ -1,11 +1,12 @@
 #include "PluginEditor.h"
+#include "../FI/FIWorkspaceComponent.h"
 
 namespace
 {
 constexpr int pageCount = 8;
 const std::array<juce::String, pageCount> pageNames {
     "Studio Overview", "Song Composition", "Rhythm & Percussion", "Instrument Rack",
-    "MIDI Generation", "Sound Library", "AI Assistant", "Preferences"
+    "MIDI Generation", "Sound Library", "FI Office", "Preferences"
 };
 const std::array<juce::String, pageCount> pageDescriptions {
     "Your creative command centre. Choose a workspace and shape the next idea.",
@@ -14,7 +15,7 @@ const std::array<juce::String, pageCount> pageDescriptions {
     "Route generated MIDI to multiple FL Studio instruments through Patcher.",
     "Generate MIDI and distribute event streams to multiple instrument destinations.",
     "Organise the planned preset, kit and favourites browsing workflow.",
-    "A workspace reserved for composition assistance and future intelligent tools.",
+    "FI Office: track execution, BOSS-2 controlled regeneration and dedicated percussion management.",
     "Interface, workflow, performance and project preferences."
 };
 }
@@ -85,6 +86,8 @@ public:
         : config(owner.getConfig()), audioProcessor(owner)
     {
         setLookAndFeel(&look);
+        fiWorkspace = std::make_unique<mbp::fi::FIWorkspaceComponent>(audioProcessor.getFIOffice());
+        addAndMakeVisible(*fiWorkspace);
         for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
         {
             auto track = audioProcessor.getArrangement().getTrack(i);
@@ -402,10 +405,12 @@ public:
 
         const bool isTrackPage = current == 1;
         const bool isPatcherAssistantPage = current == 3;
+        const bool isFIOfficePage = current == 6;
+        fiWorkspace->setVisible(isFIOfficePage);
         for (int i = 0; i < 4; ++i)
         {
-            labels[(size_t)i].setVisible(!isPatcherAssistantPage && !isTrackPage);
-            sliders[(size_t)i].setVisible(!isPatcherAssistantPage && !isTrackPage);
+            labels[(size_t)i].setVisible(!isPatcherAssistantPage && !isTrackPage && !isFIOfficePage);
+            sliders[(size_t)i].setVisible(!isPatcherAssistantPage && !isTrackPage && !isFIOfficePage);
         }
         for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
         {
@@ -630,6 +635,11 @@ public:
     {
         auto area = getLocalBounds().reduced(24);
         area.removeFromTop(112);
+        if (current == 6)
+        {
+            fiWorkspace->setBounds(area);
+            return;
+        }
         if (current == 7)
             lowCpuModeButton.setBounds(getWidth() - 222, 72, 194, 28);
         if (current == 1)
@@ -723,6 +733,7 @@ public:
 private:
     mbp::ConfigService& config;
     MadBoyPrakashAudioProcessor& audioProcessor;
+    std::unique_ptr<mbp::fi::FIWorkspaceComponent> fiWorkspace;
     std::array<juce::TextButton, 16> stepButtons;
     std::array<juce::Label, mbp::MultiTrackArrangement::trackCount> trackNames;
     std::array<juce::TextEditor, mbp::MultiTrackArrangement::trackCount> trackInstrument;
@@ -779,7 +790,7 @@ MadBoyPrakashAudioProcessorEditor::MadBoyPrakashAudioProcessorEditor(MadBoyPraka
                    &midiButton, &libraryButton, &aiButton, &settingsButton };
     const std::array<juce::String, pageCount> navNames {
         "OVERVIEW", "COMPOSITION", "RHYTHM", "INSTRUMENTS",
-        "MIDI TOOLS", "LIBRARY", "AI ASSIST", "SETTINGS"
+        "MIDI TOOLS", "LIBRARY", "FI OFFICE", "SETTINGS"
     };
     for (int i = 0; i < pageCount; ++i)
     {

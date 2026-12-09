@@ -67,7 +67,8 @@ if(MBP_BUILD_TESTS)
         Source/Office/Future/Boss1ComposerEngine.cpp Source/Office/Future/Boss2MusicRuleEngine.cpp
         Source/Office/Future/Boss3ResearchEngine.cpp Source/Office/Future/MusicVidyaKnowledgeBase.cpp
         Source/Office/Future/ChamberAssistantService.cpp Source/Office/Future/OfficeCoordinator.cpp
-        Source/Office/Future/OfficePersistenceStore.cpp Source/Office/Future/OfficeRuntime.cpp)
+        Source/Office/Future/OfficePersistenceStore.cpp Source/Office/Future/OfficeRuntime.cpp
+        Source/FI/FITrackOffice.cpp)
     target_include_directories(MBP_CoreTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Source")
     target_link_libraries(MBP_CoreTests PRIVATE MBP_MusicVidyaData
         juce::juce_core juce::juce_events juce::juce_audio_basics juce::juce_data_structures)
