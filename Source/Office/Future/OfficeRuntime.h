@@ -18,6 +18,7 @@ public:
     int tick();
     bool saveOfficeSnapshot();
     bool restoreOfficeSnapshot();
+    bool startupRestoreSucceeded() const noexcept { return startupRestoreOk; }
     bool isPersistenceReady() const;
 private:
     OfficeCore office;
@@ -25,5 +26,6 @@ private:
     Boss2IntelligentCore intelligentCore;
     OfficeCoordinator workers;
     OfficePersistenceStore store;
+    bool startupRestoreOk = true;
 };
 }
