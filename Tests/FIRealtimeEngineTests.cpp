@@ -109,15 +109,16 @@ public:
         noteEngine.setHostTransport(true, true, 120.0, 0.0, true);
         juce::MidiBuffer phraseEvents;
         noteEngine.generateMidi(phraseEvents, 24000);
-        int noteOnPosition = -1, noteOffPosition = -1;
+        int noteOnPosition = -1, noteOffPosition = -1, snapshotNoteOnCount = 0;
         juce::MidiBuffer::Iterator phraseIt(phraseEvents);
         while (phraseIt.getNextEvent(message, position))
             if (message.getChannel() == 3 && message.getNoteNumber() == 72)
             {
-                if (message.isNoteOn()) noteOnPosition = position;
+                if (message.isNoteOn()) { noteOnPosition = position; ++snapshotNoteOnCount; }
                 if (message.isNoteOff()) noteOffPosition = position;
             }
         expectEquals(noteOnPosition, 12000);
+        expectEquals(snapshotNoteOnCount, 1);
         expectEquals(noteOffPosition, 18000);
 
         beginTest("FI snapshot note offs are flushed when host transport stops");
