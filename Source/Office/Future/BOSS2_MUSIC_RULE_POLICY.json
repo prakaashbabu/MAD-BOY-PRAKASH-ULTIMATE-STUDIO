@@ -1,0 +1,90 @@
+{
+  "schema_version": "1.0.0",
+  "policy_id": "MBP-BOSS2-MUSIC-RULES-001",
+  "engine_reference": "Boss2MusicRuleEngine",
+  "intent": "A transparent policy layer for evaluating music briefs and generated note events. Existing C++ engine remains the executable authority.",
+  "principles": [
+    "Evaluate against the user's requested style and constraints, not a single universal definition of good music.",
+    "Separate hard constraints from stylistic suggestions.",
+    "Treat raga, tala and regional tradition claims as evidence-dependent.",
+    "Do not infer exact pitch or vocal phrasing from lyrics alone.",
+    "Allow intentional exceptions when the composer documents the artistic reason."
+  ],
+  "evaluation": {
+    "hard_checks": [
+      "valid MIDI note range",
+      "non-negative event start",
+      "positive duration",
+      "velocity within MIDI range",
+      "tempo within explicitly requested bounds"
+    ],
+    "soft_checks": [
+      "phrase repetition and variation",
+      "motif coherence",
+      "cadence and phrase endings",
+      "rhythmic alignment",
+      "vocal singability when vocal range is supplied",
+      "instrument-role separation",
+      "style consistency"
+    ],
+    "scoring": {
+      "hard_failure": "flag_for_revision",
+      "soft_score_range": [
+        0,
+        100
+      ],
+      "human_review_required": true,
+      "never_auto_approve_research_claims": true
+    }
+  },
+  "preset_guidance": {
+    "sambalpuri_kosli": {
+      "tempo_bpm_suggestion": [
+        100,
+        110
+      ],
+      "meter": "select from the song's phrasing and documented regional example; do not force a fixed meter",
+      "rhythm_roles": [
+        "Dhol",
+        "Madal",
+        "Nishan",
+        "Tasha or supporting percussion where appropriate"
+      ],
+      "melodic_roles": [
+        "lead vocal",
+        "call-and-response group",
+        "Muhuri or other melodic folk color where appropriate"
+      ],
+      "notes": [
+        "Instrument lineup varies by locality and performance context.",
+        "Use Dulduli as a documented ensemble/context label only when appropriate.",
+        "Do not assume every Sambalpuri song uses the same instruments or rhythm."
+      ]
+    },
+    "odia_general": {
+      "tempo_bpm_suggestion": null,
+      "notes": [
+        "Select Odissi, devotional, folk or contemporary context explicitly.",
+        "Do not conflate Odissi classical music with all Odia folk traditions."
+      ]
+    },
+    "hindi_general": {
+      "tempo_bpm_suggestion": null,
+      "notes": [
+        "Choose classical, folk, devotional, film or contemporary idiom from the brief.",
+        "Use tala and raga labels only when musically supported."
+      ]
+    }
+  },
+  "output_fields": [
+    "selected_style",
+    "tempo_assessment",
+    "rhythm_assessment",
+    "melody_assessment",
+    "constraint_violations",
+    "suggestions",
+    "evidence_notes",
+    "human_review_required"
+  ],
+  "compatibility_note": "Policy data supplements and documents the existing Boss2MusicRuleEngine; it is not a replacement implementation and must be wired and tested in C++ before being described as active runtime behavior."
+}
