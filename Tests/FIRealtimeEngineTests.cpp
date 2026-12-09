@@ -92,6 +92,48 @@ public:
             }
         expectEquals(restoredDrumNotes, 2);
 
+        beginTest("FI office note snapshots schedule sample-accurate note on and off events");
+        FIRealtimeEngine noteEngine;
+        noteEngine.prepare(48000.0);
+        FINoteSnapshot notePublisher;
+        const FINoteSnapshot::Note phrase[] { { 72, 105, 0.5, 0.25 } };
+        expect(notePublisher.publishTrack(0, phrase, 1, 3, true, false, false));
+        noteEngine.setNoteSnapshot(&notePublisher);
+        auto silent = noteEngine.getParameters(0);
+        silent.enabled = false;
+        noteEngine.setTrack(0, silent, true, false, false, 0.8f, 0.0f);
+        noteEngine.setHostTransport(true, true, 120.0, 0.0, true);
+        juce::MidiBuffer phraseEvents;
+        noteEngine.generateMidi(phraseEvents, 24000);
+        int noteOnPosition = -1, noteOffPosition = -1;
+        juce::MidiBuffer::Iterator phraseIt(phraseEvents);
+        while (phraseIt.getNextEvent(message, position))
+            if (message.getChannel() == 3 && message.getNoteNumber() == 72)
+            {
+                if (message.isNoteOn()) noteOnPosition = position;
+                if (message.isNoteOff()) noteOffPosition = position;
+            }
+        expectEquals(noteOnPosition, 12000);
+        expectEquals(noteOffPosition, 18000);
+
+        beginTest("FI snapshot note offs are flushed when host transport stops");
+        FIRealtimeEngine stopEngine;
+        stopEngine.prepare(48000.0);
+        stopEngine.setNoteSnapshot(&notePublisher);
+        stopEngine.setTrack(0, silent, true, false, false, 0.8f, 0.0f);
+        stopEngine.setHostTransport(true, true, 120.0, 0.0, true);
+        juce::MidiBuffer firstBlock;
+        stopEngine.generateMidi(firstBlock, 18000);
+        stopEngine.setHostTransport(true, false, 120.0, 0.375, true);
+        juce::MidiBuffer stoppedBlock;
+        stopEngine.generateMidi(stoppedBlock, 6000);
+        bool flushed = false;
+        juce::MidiBuffer::Iterator stoppedIt(stoppedBlock);
+        while (stoppedIt.getNextEvent(message, position))
+            flushed = flushed || (message.isNoteOff() && message.getChannel() == 3
+                                  && message.getNoteNumber() == 72);
+        expect(flushed);
+
         beginTest("FI song sections preserve independent patterns and bar lengths across twenty slots");
         FIRealtimeEngine sections;
         auto sectionTrack = sections.getParameters(19);
