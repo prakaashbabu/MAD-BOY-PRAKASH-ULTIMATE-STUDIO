@@ -43,10 +43,10 @@ users may deliberately route multiple tracks to the same FL Studio/Patcher input
 ## Implementation preparation added
 
 `Source/FI/FIMidiVoiceOwnership.h` now provides a fixed-capacity, JUCE-independent
-reference-counted ownership primitive with 80 source slots: The header now exposes typed mapping helpers: IDs 0–19 are snapshot tracks,
-20–39 are step generators, and 40–79 are percussion pads. Invalid source indices
-map to the out-of-range sentinel 80 rather than aliasing another producer. It
-keys ownership by MIDI channel and pitch, tracks repeated notes per source,
+reference-counted ownership primitive with 80 source slots. Typed mapping
+helpers assign IDs 0–19 to snapshot tracks, 20–39 to Step Generators, and 40–79
+to percussion pads. Invalid source indices map to the out-of-range sentinel 80
+rather than aliasing another producer. The ledger keys ownership by MIDI channel and pitch, tracks repeated notes per source,
 emits a Note-Off decision only on the final release, and can release one source
 without disturbing other owners. Bounded source-release draining retains keys
 that could not fit in the caller's output list for a later drain. Its storage is
@@ -54,8 +54,9 @@ statically allocated; it performs no locking or heap allocation.
 
 `Tests/FIMidiVoiceOwnershipTests.cpp` adds isolated unit coverage for shared
 owners, same-source retriggers, independent MIDI channels, source release, all 80 reserved owner identities,
-bounded source-release draining, typed owner mapping, invalid indices, and
-uniqueness between snapshot/step/pad source ranges. CMake already discovers `Tests/*.cpp` recursively, so no
+bounded source-release draining, typed owner mapping, invalid indices, key-space
+boundaries, and a three-producer shared-key case spanning snapshot, Step Generator,
+and percussion-pad owner ranges. CMake already discovers `Tests/*.cpp` recursively, so no
 project-file edit is needed to include this test.
 
 **Important integration boundary:** this is a tested-by-design primitive and
