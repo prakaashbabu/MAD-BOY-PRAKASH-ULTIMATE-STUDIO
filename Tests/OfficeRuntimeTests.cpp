@@ -26,6 +26,7 @@ public:
 
         OfficeRuntime runtime(assistantRoot, journal);
         expect(runtime.isPersistenceReady());
+        expect(runtime.startupRestoreSucceeded());
 
         const auto composerTask = runtime.boss2().delegateTask(
             MemberId::Boss1Composer, "Prepare composition brief",
@@ -86,6 +87,7 @@ public:
 
         // A fresh runtime restores state and re-dispatches unfinished work automatically.
         OfficeRuntime restored(assistantRoot, journal);
+        expect(restored.startupRestoreSucceeded());
         expectEquals(static_cast<int>(restored.boss2().taskCount()), 5);
         OfficeMessage resumedCommand;
         expect(restored.transport().tryReceive(MemberId::Boss3Research, resumedCommand));
