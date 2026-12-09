@@ -39,6 +39,7 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner)
     addAndMakeVisible(addTrack); addAndMakeVisible(duplicate);
     addAndMakeVisible(recreate); addAndMakeVisible(regenerate);
     addAndMakeVisible(mute); addAndMakeVisible(solo); addAndMakeVisible(lock); addAndMakeVisible(undo);
+    addAndMakeVisible(percussionRecreate); addAndMakeVisible(percussionRegenerate); addAndMakeVisible(percussionUndo);
     addTrack.onClick = [this]
     {
         const int id = fi.createTrack("Instrument " + juce::String(fi.activeTrackCount()), 1);
@@ -65,6 +66,24 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner)
     solo.onClick = [this] { const auto& t=fi.getTrack(selectedTrack); fi.setTrackSolo(selectedTrack,!t.solo); refresh(); };
     lock.onClick = [this] { const auto& t=fi.getTrack(selectedTrack); fi.setTrackLock(selectedTrack,!t.locked); refresh(); };
     undo.onClick = [this] { status.setText(fi.undoTrack(selectedTrack) ? "Previous track version restored." : "No unlocked history version available.", juce::dontSendNotification); refresh(); };
+    percussionRecreate.onClick = [this]
+    {
+        const auto task = fi.requestPercussionWork(FITrackOffice::Operation::Recreate);
+        status.setText(task.isNotEmpty() ? "BOSS-2 assigned the separate 40-pad RE-CREATE task to BOSS-1." :
+            "Percussion re-create request rejected: the track is locked.", juce::dontSendNotification);
+    };
+    percussionRegenerate.onClick = [this]
+    {
+        const auto task = fi.requestPercussionWork(FITrackOffice::Operation::Regenerate);
+        status.setText(task.isNotEmpty() ? "BOSS-2 assigned the separate 40-pad RE-GENERATE task to BOSS-1." :
+            "Percussion regenerate request rejected: the track is locked.", juce::dontSendNotification);
+    };
+    percussionUndo.onClick = [this]
+    {
+        status.setText(fi.undoPercussion() ? "Previous 40-pad pattern restored." :
+            "No percussion history available or the track is locked.", juce::dontSendNotification);
+        refresh();
+    };
 
     status.setColour(juce::Label::textColourId, Theme::sky);
     status.setJustificationType(juce::Justification::centredLeft);
@@ -165,6 +184,13 @@ void FIWorkspaceComponent::resized()
     area.removeFromTop(5);
     status.setBounds(area.removeFromTop(26));
     area.removeFromTop(6);
+    auto percussionActions = area.removeFromTop(32);
+    percussionRecreate.setBounds(percussionActions.removeFromLeft(170).reduced(2));
+    percussionActions.removeFromLeft(6);
+    percussionRegenerate.setBounds(percussionActions.removeFromLeft(190).reduced(2));
+    percussionActions.removeFromLeft(6);
+    percussionUndo.setBounds(percussionActions.removeFromLeft(150).reduced(2));
+    area.removeFromTop(5);
     const int gap = 5;
     const int cellW = (area.getWidth() - gap * 9) / 10;
     const int cellH = juce::jmax(26, (area.getHeight() - gap * 3) / 4);
