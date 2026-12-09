@@ -406,7 +406,7 @@ bool FITrackOffice::loadFromConfig(const ConfigService& config)
         track.pan = juce::jlimit(-1.0f, 1.0f, static_cast<float>(item.getProperty("pan", 0.0)));
         if (track.id != i || (track.active && track.name.isEmpty())) return false;
         const auto noteArray = item.getProperty("notes", {});
-        if (!noteArray.isArray() || noteArray.getArray()->size() > 100000) return false;
+        if (!noteArray.isArray() || noteArray.getArray()->size() > FINoteSnapshot::maximumNotesPerTrack) return false;
         for (const auto& n : *noteArray.getArray())
             track.notes.push_back({ static_cast<int>(n.getProperty("note", 60)),
                 static_cast<int>(n.getProperty("velocity", 96)),
