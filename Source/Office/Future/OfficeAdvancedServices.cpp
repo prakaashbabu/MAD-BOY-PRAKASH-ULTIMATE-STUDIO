@@ -108,8 +108,9 @@ AudioAnalysisResult OfficeAudioAnalyzer::analyse(const juce::AudioBuffer<float>&
     const double analysisRate = sampleRate / stride;
     const int minLag = juce::jmax(2, (int) (analysisRate / 1000.0));
     const int maxLag = juce::jmin(count / 2, (int) (analysisRate / 65.0));
+    // Select the first strong periodic peak; the global maximum can be a subharmonic.
+    std::vector<double> correlations(static_cast<size_t>(maxLag + 2), 0.0);
     double bestCorrelation = 0.0;
-    int bestLag = 0;
     for (int lag = minLag; lag <= maxLag; ++lag)
     {
         double cross = 0.0, left = 0.0, right = 0.0;
@@ -119,12 +120,38 @@ AudioAnalysisResult OfficeAudioAnalyzer::analyse(const juce::AudioBuffer<float>&
             cross += a * b; left += a * a; right += b * b;
         }
         const double norm = cross / std::sqrt(juce::jmax(1.0e-18, left * right));
-        if (norm > bestCorrelation) { bestCorrelation = norm; bestLag = lag; }
+        correlations[static_cast<size_t>(lag)] = norm;
+        bestCorrelation = juce::jmax(bestCorrelation, norm);
     }
-    if (bestLag > 0 && bestCorrelation > 0.35)
+
+    int bestLag = 0;
+    if (bestCorrelation > 0.35)
     {
-        result.estimatedPitchHz = analysisRate / bestLag;
-        result.pitchConfidence = juce::jlimit(0.0, 1.0, bestCorrelation);
+        const double threshold = bestCorrelation * 0.85;
+        for (int lag = minLag + 1; lag < maxLag; ++lag)
+        {
+            const auto current = correlations[static_cast<size_t>(lag)];
+            if (current >= threshold
+                && current >= correlations[static_cast<size_t>(lag - 1)]
+                && current > correlations[static_cast<size_t>(lag + 1)])
+            {
+                bestLag = lag;
+                break;
+            }
+        }
+    }
+
+    if (bestLag > 0)
+    {
+        const double left = correlations[static_cast<size_t>(bestLag - 1)];
+        const double centre = correlations[static_cast<size_t>(bestLag)];
+        const double right = correlations[static_cast<size_t>(bestLag + 1)];
+        const double denominator = left - 2.0 * centre + right;
+        const double correction = std::abs(denominator) > 1.0e-12
+            ? juce::jlimit(-0.5, 0.5, 0.5 * (left - right) / denominator) : 0.0;
+        const double refinedLag = static_cast<double>(bestLag) + correction;
+        result.estimatedPitchHz = analysisRate / refinedLag;
+        result.pitchConfidence = juce::jlimit(0.0, 1.0, centre);
     }
 
     // Spectral peak candidates expose multiple simultaneous tonal components.
