@@ -447,9 +447,8 @@ public:
             for (int x = grid.getX(); x < grid.getRight(); ++x)
             {
                 const double beat = viewStartBeat + (static_cast<double>(x - grid.getX()) / juce::jmax(1, grid.getWidth())) * viewSpan;
-                const double seconds = beat * 60.0 / bpm;
-                const auto index = juce::jlimit(0, static_cast<int>(audioWaveform.size()) - 1,
-                    static_cast<int>(seconds / audioReferenceDurationSeconds * audioWaveform.size()));
+                const auto index = FIPianoRollTools::waveformPeakIndex(beat, bpm,
+                    audioReferenceDurationSeconds, static_cast<int>(audioWaveform.size()));
                 const float peak = juce::jlimit(0.0f, 1.0f, audioWaveform[static_cast<size_t>(index)]);
                 const float halfHeight = peak * amplitudeScale;
                 waveformPath.startNewSubPath(static_cast<float>(x), centreY - halfHeight);
@@ -976,19 +975,7 @@ private:
                 result.error = "The audio file could not be read completely.";
                 return result;
             }
-            const int channels = block.getNumChannels();
-            for (int sample = 0; sample < count; ++sample)
-            {
-                float magnitude = 0.0f;
-                for (int channel = 0; channel < channels; ++channel)
-                    magnitude = juce::jmax(magnitude, std::abs(block.getSample(channel, sample)));
-                const auto absoluteSample = offset + sample;
-                const auto peakIndex = juce::jlimit<juce::int64>(0, peakCount - 1,
-                    static_cast<juce::int64>(static_cast<long double>(absoluteSample)
-                        * static_cast<long double>(peakCount) / static_cast<long double>(sampleLimit)));
-                result.peaks[static_cast<size_t>(peakIndex)] =
-                    juce::jmax(result.peaks[static_cast<size_t>(peakIndex)], juce::jlimit(0.0f, 1.0f, magnitude));
-            }
+            FIPianoRollTools::accumulateWaveformPeaks(result.peaks, block, count, offset, sampleLimit);
         }
         result.durationSeconds = static_cast<double>(sampleLimit) / reader->sampleRate;
         return result;
