@@ -1,4 +1,5 @@
 #include "OfficeRuntime.h"
+#include "ResearchEvidenceLedger.h"
 namespace mbp::office {
 namespace {
 juce::var makeDecisionEvent(const OfficeDecisionRecord& decision) {
@@ -18,6 +19,39 @@ OfficeRuntime::OfficeRuntime(juce::File assistantRoot, juce::File persistenceFil
    store(std::move(persistenceFile)) {
  intelligentCore.setDecisionObserver([this](const OfficeDecisionRecord& decision) {
   store.appendEvent(makeDecisionEvent(decision));
+
+  // Persist BOSS-2's decision against the source evidence emitted by BOSS-3.
+  // The task report is the correlation boundary; no evidence ID is guessed.
+  const auto* task = intelligentCore.findTask(decision.taskId);
+  if (task == nullptr || task->latestReport.isEmpty())
+   return;
+  const juce::String marker = "EVIDENCE_LEDGER_ID: ";
+  const int markerPosition = task->latestReport.indexOf(marker);
+  if (markerPosition < 0)
+   return;
+  const auto evidenceId = task->latestReport.substring(markerPosition + marker.length())
+      .upToFirstOccurrenceOf("\n", false, true).trim();
+  if (evidenceId.isEmpty())
+   return;
+
+  EvidenceReviewStatus reviewStatus = EvidenceReviewStatus::Unreviewed;
+  switch (decision.event)
+  {
+   case DecisionEventType::TaskApproved:
+    reviewStatus = EvidenceReviewStatus::Accepted;
+    break;
+   case DecisionEventType::RevisionRequested:
+    reviewStatus = EvidenceReviewStatus::NeedsFollowUp;
+    break;
+   case DecisionEventType::TaskFailed:
+   case DecisionEventType::TaskCancelled:
+    reviewStatus = EvidenceReviewStatus::Rejected;
+    break;
+   default:
+    return;
+  }
+  workers.evidenceLedger().setReviewStatus(evidenceId, reviewStatus,
+      decision.note.isNotEmpty() ? decision.note : "BOSS-2 decision recorded.");
  });
  // Restore the last committed office state before the runtime accepts new work.
  // A missing snapshot is a clean first launch; a corrupt snapshot is reported
