@@ -163,4 +163,26 @@ bool ResearchEvidenceLedger::verifySourceIntegrity(const juce::String& id, juce:
     report = "Evidence source integrity verified: SHA-256 and byte size match the captured record.";
     return true;
 }
+
+bool ResearchEvidenceLedger::latestReviewStatus(const juce::String& id,
+                                                EvidenceReviewStatus& status,
+                                                juce::String& note) const
+{
+    bool found = false;
+    juce::int64 latestReviewTime = 0;
+    for (const auto& row : loadRecords())
+    {
+        if (row.getProperty("recordType", {}).toString() != "evidence-review"
+            || row.getProperty("evidenceId", {}).toString() != id)
+            continue;
+        const int rawStatus = static_cast<int>(row.getProperty("reviewStatus", -1));
+        if (rawStatus < 0 || rawStatus > 3)
+            continue;
+        // Append-only JSONL order is authoritative; later review events supersede earlier ones.
+        status = static_cast<EvidenceReviewStatus>(rawStatus);
+        note = row.getProperty("reviewNote", {}).toString();
+        found = true;
+    }
+    return found;
+}
 }
