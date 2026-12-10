@@ -43,10 +43,12 @@ void FIRealtimeEngine::prepare(double rate) noexcept
     havePreviousBlock = false;
     wasPlaying = false;
 }
-void FIRealtimeEngine::setPianoRollPreview(bool enabled, double bpm) noexcept
+void FIRealtimeEngine::setPianoRollPreview(bool enabled, double bpm, double startBeat) noexcept
 {
     pianoRollPreviewBpm.store(std::isfinite(bpm) && bpm > 0.0 ? juce::jlimit(30.0, 300.0, bpm) : 0.0,
                               std::memory_order_relaxed);
+    pianoRollPreviewStartBeat.store(std::isfinite(startBeat) ? juce::jmax(0.0, startBeat) : 0.0,
+                                    std::memory_order_relaxed);
     pianoRollPreviewEnabled.store(enabled, std::memory_order_release);
 }
 
@@ -55,8 +57,8 @@ void FIRealtimeEngine::setHostTransport(bool available,bool playing,double bpm,d
     const bool previewActive = pianoRollPreviewEnabled.load(std::memory_order_acquire);
     if (previewActive && !previewWasActive)
     {
-        internalBeatPosition = 0.0;
-        expectedNextBeat = 0.0;
+        internalBeatPosition = pianoRollPreviewStartBeat.load(std::memory_order_relaxed);
+        expectedNextBeat = internalBeatPosition;
         havePreviousBlock = false;
         wasPlaying = false;
     }
