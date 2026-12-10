@@ -197,18 +197,8 @@ public:
                 switch (result)
                 {
                     case 1:
-                    {
-                        const auto snapMode = snapChoice.getSelectedId() == 11 ? FIPianoRollTools::Snap::Bar
-                            : snapChoice.getSelectedId() == 9 ? FIPianoRollTools::Snap::Triplet
-                            : snapChoice.getSelectedId() == 10 || snapChoice.getSelectedId() == 5 ? FIPianoRollTools::Snap::Beat
-                            : snapChoice.getSelectedId() == 7 ? FIPianoRollTools::Snap::SixteenthBeat
-                            : snapChoice.getSelectedId() == 8 ? FIPianoRollTools::Snap::ThirtySecondBeat
-                            : snapChoice.getSelectedId() == 4 ? FIPianoRollTools::Snap::None
-                            : snapChoice.getSelectedId() == 2 ? FIPianoRollTools::Snap::QuarterBeat
-                            : FIPianoRollTools::Snap::HalfBeat;
-                        FIPianoRollTools::quantize(notes, snapMode);
+                        FIPianoRollTools::quantizeToInterval(notes, selectedSnapInterval());
                         break;
-                    }
                     case 2: FIPianoRollTools::transpose(notes, 12); break;
                     case 3: FIPianoRollTools::transpose(notes, -12); break;
                     case 4: FIPianoRollTools::strum(notes, 0.05); break;
