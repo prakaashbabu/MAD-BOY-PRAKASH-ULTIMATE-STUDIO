@@ -3,6 +3,7 @@
 #include "Boss3ResearchEngine.h"
 #include "ChamberAssistantService.h"
 #include "ResearchEvidenceLedger.h"
+#include "OfflineEvidenceExtractionProvider.h"
 #include <cstddef>
 namespace mbp::office {
 class MusicVidyaKnowledgeBase;
@@ -17,6 +18,7 @@ public:
 private:
  Boss1ComposerEngine composer;
  ResearchEvidenceLedger evidenceLedgerStore;
+ OfflineEvidenceExtractionProvider evidenceExtractionProvider;
  Boss3ResearchEngine research;
  ChamberAssistantService chamberAssistant;
  std::size_t nextFirstWorker = 0;
