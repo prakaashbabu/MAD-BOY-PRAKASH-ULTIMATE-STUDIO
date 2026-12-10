@@ -9,7 +9,7 @@ Optional environment variables:
 - `MBP_PDFTOTEXT`: full path or command name for pdftotext (default: `pdftotext`).
 - `MBP_PDFTOPPM`: full path or command name for pdftoppm (default: `pdftoppm`).
 - `MBP_TESSERACT`: full path or command name for tesseract (default: `tesseract`).
-- `MBP_TESSERACT_LANG`: Tesseract language expression (default: `eng`; set e.g. `eng+hin+ori` only when all corresponding traineddata files are installed).
+- `MBP_TESSERACT_LANG`: Tesseract language expression (default: `eng+hin+ori`; if the combined language pack is unavailable, the provider retries `eng`, `hin` and `ori` separately. Install the matching traineddata files for the languages you need).
 
 The OCR fallback rasterizes at most 40 pages at 180 DPI. Extracted text is capped before it is attached to the BOSS-2 review report.
 
