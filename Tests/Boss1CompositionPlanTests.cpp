@@ -1,0 +1,45 @@
+#include <JuceHeader.h>
+#include "../Source/Office/Future/Boss1ComposerEngine.h"
+
+class Boss1CompositionPlanTests final : public juce::UnitTest
+{
+public:
+    Boss1CompositionPlanTests() : UnitTest("BOSS-1 Structured Composition Plan", "Office-BOSS1") {}
+
+    void runTest() override
+    {
+        using namespace mbp::office;
+
+        beginTest("Regional folk brief preserves explicit tempo, meter, language and instruments");
+        const auto brief = Boss1ComposerEngine::analyseBrief(
+            "Create a Sambalpuri folk song at 105 BPM in 6/8, lyrics in Sambalpuri, "
+            "with Dhol, Madal, Muhuri and Nishan. Keep separate MIDI parts.");
+        expectEquals(brief.style, juce::String("Sambalpuri/Kosli folk request; regional variant must be identified before tradition-specific claims are treated as rules."));
+        expect(brief.tempoWasSpecified);
+        expectEquals(static_cast<int>(brief.tempoBpm), 105);
+        expect(brief.meterWasSpecified);
+        expectEquals(brief.meterNumerator, 6);
+        expectEquals(brief.meterDenominator, 8);
+        expectEquals(brief.language, juce::String("Sambalpuri"));
+        expect(brief.instrumentRoles.size() >= 4);
+        expect(brief.sectionPlan.size() >= 5);
+        expect(brief.constraints.contains("separate MIDI channels"));
+
+        beginTest("Unspecified musical facts are not fabricated");
+        const auto minimal = Boss1ComposerEngine::analyseBrief("Compose a folk melody.");
+        expect(!minimal.tempoWasSpecified);
+        expect(!minimal.meterWasSpecified);
+        expect(minimal.requestedKey.isEmpty());
+        expect(minimal.requestedScale.isEmpty());
+        expect(minimal.constraints.contains("do not silently invent"));
+
+        beginTest("Explicit key and scale are retained");
+        const auto tonal = Boss1ComposerEngine::analyseBrief(
+            "Odia devotional song, key: D, scale: Kafi");
+        expectEquals(tonal.requestedKey, juce::String("D"));
+        expectEquals(tonal.requestedScale, juce::String("Kafi"));
+        expectEquals(tonal.language, juce::String("Odia"));
+    }
+};
+
+static Boss1CompositionPlanTests boss1CompositionPlanTests;
