@@ -4,6 +4,7 @@
 #include "Boss3AdvancedMusicIntelligence.h"
 #include "Boss3IndianClassicalIntelligence.h"
 #include "Boss3RegionalMusicIntelligence.h"
+#include "Boss3DocumentLearningIntelligence.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <cstdlib>
 
@@ -254,6 +255,22 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
         executed = loadBoss3AudioWindow(juce::File(fields[1].trim()), audio, sampleRate, report);
         if (executed) executed = Boss3AdvancedMusicIntelligence::exportAudioToMidi(
             audio, sampleRate, juce::File(fields[2].trim()), report);
+    }
+    else if (fields.size() >= 3 && fields[0].equalsIgnoreCase("DOCUMENT_MUSIC_THEORY_REVIEW"))
+    {
+        operation = "Document and music-theory evidence review";
+        const auto source = juce::File(fields[1].trim());
+        const auto destination = juce::File(fields[2].trim());
+        if (source.existsAsFile() && source.getSize() > 0 && source.getSize() <= 16 * 1024 * 1024)
+        {
+            const auto extractedText = source.loadFileAsString();
+            Boss3DocumentLearningResult result;
+            executed = Boss3DocumentLearningIntelligence::review(extractedText, source.getFileName(), result, report);
+            if (executed && !Boss3DocumentLearningIntelligence::writeReport(result, destination, report))
+                executed = false;
+            if (executed) report << "\nStructured evidence report: " << destination.getFullPathName();
+        }
+        else report = "Extracted UTF-8 text must exist and be between 1 byte and 16 MiB. Run PDF/DOCUMENT extraction first.";
     }
     else if (fields.size() >= 3 && fields[0].equalsIgnoreCase("PDF"))
     {

@@ -54,3 +54,10 @@ BOSS-3 accepts INDIAN_CLASSICAL_ANALYSIS|audio-file|tonic-midi (tonic-midi optio
 ## Odia/Sambalpuri regional intelligence foundation
 
 Commands: REGIONAL_MUSIC_ANALYSIS|audio-file|optional-profile-json and REGIONAL_TEXT_REVIEW|text-file. Regional JSON must contain a profiles array. Each eligible profile requires an ID, tradition, style, reviewStatus=reviewed, source title, creator and source location. Optional tags cover language, form, instruments and reference terms; optional numeric descriptors cover tempo, spectral centroid and onset-rate proxies. Unreviewed or incomplete profiles are rejected. Audio analysis reports generic descriptors and only compares with eligible profiles; an empty profile set produces no regional style label. Text review counts Unicode script ranges only and does not infer language, dialect, authorship or tradition. No built-in folk corpus is asserted as verified.
+
+
+## Document and music-theory evidence review
+
+Command: `DOCUMENT_MUSIC_THEORY_REVIEW|extracted-text-file|report-json`. Supply UTF-8 text produced by the existing PDF/DOCUMENT extraction commands. The reviewer fingerprints the extracted source, splits form-feed-delimited pages when available (otherwise treats the text as page 1), counts broad Latin/Devanagari/Odia Unicode ranges, and indexes an explicit glossary of music-theory terms in English, Hindi and Odia. Each match carries the source filename, page number and matched term in JSON.
+
+This is a source-navigation and evidence-indexing foundation, not an AI tutor or a claim that a term's meaning has been understood. Script counts do not prove document language. Page numbers are reliable only when the upstream extractor preserves page form-feeds; otherwise the report records that page boundaries were unavailable. Translation, OCR, notation recognition, semantic explanations and authoritative theory validation remain separate tasks.
