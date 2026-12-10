@@ -4,6 +4,7 @@
 #include <memory>
 #include <algorithm>
 #include <cmath>
+#include <vector>
 namespace mbp::fi
 {
 class FIPianoRollComponent final : public juce::Component, private juce::Timer
@@ -13,6 +14,7 @@ public:
         : fi(owner), realtime(engine), previewTempoBpm(tempoBpm), selectedTrack(track)
     {
         setMouseCursor(juce::MouseCursor::CrosshairCursor);
+        audioFormats.registerBasicFormats();
         settingsButton.setButtonText("SETTINGS");
         settingsButton.setTooltip("Piano Roll colour settings");
         settingsButton.onClick = [this] { showColourSettings(); };
@@ -282,6 +284,9 @@ public:
         menu.addItem(8, "Show ghost notes from other tracks", true, ghostNotesEnabled);
         menu.addItem(9, "Highlight C major scale", true, scaleHighlightEnabled);
         menu.addItem(10, "Note drop shadows", true, noteShadowsEnabled);
+        menu.addSeparator();
+        menu.addItem(11, "Load Audio Reference…");
+        menu.addItem(12, "Show Background Waveform", !audioWaveform.empty(), waveformVisible);
         menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&settingsButton),
             [this](int result)
             {
@@ -305,6 +310,13 @@ public:
                 else if (result == 8) { ghostNotesEnabled = !ghostNotesEnabled; saveSettings(); repaint(); }
                 else if (result == 9) { scaleHighlightEnabled = !scaleHighlightEnabled; saveSettings(); repaint(); }
                 else if (result == 10) { noteShadowsEnabled = !noteShadowsEnabled; saveSettings(); repaint(); }
+                else if (result == 11) chooseAudioReference();
+                else if (result == 12 && !audioWaveform.empty())
+                {
+                    waveformVisible = !waveformVisible;
+                    saveSettings();
+                    repaint();
+                }
             });
     }
 
@@ -424,6 +436,27 @@ public:
             g.setColour(row % 12 == 0 ? gridColour : gridColour.withAlpha(0.30f));
             const int y = grid.getY() + juce::roundToInt(row * cellH);
             g.drawHorizontalLine(y, static_cast<float>(grid.getX()), static_cast<float>(grid.getRight()));
+        }
+
+        if (waveformVisible && !audioWaveform.empty() && audioReferenceDurationSeconds > 0.0)
+        {
+            const double bpm = juce::jlimit(30.0, 300.0, static_cast<double>(previewTempoBpm));
+            const float centreY = static_cast<float>(grid.getCentreY());
+            const float amplitudeScale = static_cast<float>(grid.getHeight()) * 0.43f;
+            juce::Path waveformPath;
+            for (int x = grid.getX(); x < grid.getRight(); ++x)
+            {
+                const double beat = viewStartBeat + (static_cast<double>(x - grid.getX()) / juce::jmax(1, grid.getWidth())) * viewSpan;
+                const double seconds = beat * 60.0 / bpm;
+                const auto index = juce::jlimit(0, static_cast<int>(audioWaveform.size()) - 1,
+                    static_cast<int>(seconds / audioReferenceDurationSeconds * audioWaveform.size()));
+                const float peak = juce::jlimit(0.0f, 1.0f, audioWaveform[static_cast<size_t>(index)]);
+                const float halfHeight = peak * amplitudeScale;
+                waveformPath.startNewSubPath(static_cast<float>(x), centreY - halfHeight);
+                waveformPath.lineTo(static_cast<float>(x), centreY + halfHeight);
+            }
+            g.setColour(Theme::sky.withAlpha(0.17f));
+            g.strokePath(waveformPath, juce::PathStrokeType(1.0f));
         }
 
         if (ghostNotesEnabled)
@@ -786,6 +819,8 @@ private:
         root->setProperty("ghostNotes", ghostNotesEnabled);
         root->setProperty("scaleHighlight", scaleHighlightEnabled);
         root->setProperty("noteShadows", noteShadowsEnabled);
+        root->setProperty("waveformVisible", waveformVisible);
+        root->setProperty("audioReferencePath", audioReferencePath);
         root->setProperty("noteColour", static_cast<juce::int64>(noteColour.getARGB()));
         root->setProperty("noteOutlineColour", static_cast<juce::int64>(noteOutlineColour.getARGB()));
         root->setProperty("backgroundColour", static_cast<juce::int64>(backgroundColour.getARGB()));
@@ -833,6 +868,16 @@ private:
         ghostNotesEnabled = getBool("ghostNotes", false);
         scaleHighlightEnabled = getBool("scaleHighlight", false);
         noteShadowsEnabled = getBool("noteShadows", true);
+        waveformVisible = getBool("waveformVisible", false);
+        audioReferencePath = root->getProperty("audioReferencePath").toString();
+        if (audioReferencePath.isNotEmpty())
+        {
+            const juce::File referenceFile(audioReferencePath);
+            if (referenceFile.existsAsFile())
+                loadAudioReference(referenceFile, false);
+            else
+                waveformVisible = false;
+        }
         const auto restoreColour = [root](const juce::Identifier& key, juce::Colour fallback)
         {
             return root->hasProperty(key)
@@ -882,10 +927,85 @@ private:
                 }
             }), true);
     }
+    void chooseAudioReference()
+    {
+        audioReferenceChooser = std::make_unique<juce::FileChooser>(
+            "Choose audio reference for Piano Roll waveform", juce::File{},
+            "*.wav;*.aif;*.aiff;*.flac;*.ogg;*.mp3");
+        audioReferenceChooser->launchAsync(juce::FileBrowserComponent::openMode
+                | juce::FileBrowserComponent::canSelectFiles,
+            [this](const juce::FileChooser& chooser)
+            {
+                const auto file = chooser.getResult();
+                if (file.existsAsFile() && loadAudioReference(file, true))
+                {
+                    audioReferencePath = file.getFullPathName();
+                    waveformVisible = true;
+                    saveSettings();
+                    repaint();
+                }
+            });
+    }
+
+    bool loadAudioReference(const juce::File& file, bool showErrors)
+    {
+        std::unique_ptr<juce::AudioFormatReader> reader(audioFormats.createReaderFor(file));
+        if (reader == nullptr)
+        {
+            if (showErrors)
+                juce::AlertWindow::showMessageBoxAsync(juce::AlertWindow::WarningIcon,
+                    "Audio reference", "This audio format could not be opened.");
+            return false;
+        }
+        if (reader->numChannels == 0 || reader->sampleRate <= 0.0 || reader->lengthInSamples <= 0)
+            return false;
+
+        constexpr int peakCount = 2048;
+        constexpr int blockSize = 8192;
+        constexpr double maximumSeconds = 600.0;
+        const auto sampleLimit = juce::jmin(reader->lengthInSamples,
+            static_cast<juce::int64>(reader->sampleRate * maximumSeconds));
+        std::vector<float> peaks(static_cast<size_t>(peakCount), 0.0f);
+        juce::AudioBuffer<float> block(juce::jmin(2, static_cast<int>(reader->numChannels)), blockSize);
+        for (juce::int64 offset = 0; offset < sampleLimit; offset += blockSize)
+        {
+            const int count = static_cast<int>(juce::jmin(static_cast<juce::int64>(blockSize), sampleLimit - offset));
+            block.clear();
+            if (!reader->read(&block, 0, count, offset, true, reader->numChannels > 1))
+            {
+                if (showErrors)
+                    juce::AlertWindow::showMessageBoxAsync(juce::AlertWindow::WarningIcon,
+                        "Audio reference", "The audio file could not be read completely.");
+                return false;
+            }
+            const int channels = block.getNumChannels();
+            for (int sample = 0; sample < count; ++sample)
+            {
+                float magnitude = 0.0f;
+                for (int channel = 0; channel < channels; ++channel)
+                    magnitude = juce::jmax(magnitude, std::abs(block.getSample(channel, sample)));
+                const auto absoluteSample = offset + sample;
+                const int peakIndex = juce::jlimit(0, peakCount - 1,
+                    static_cast<int>(absoluteSample * peakCount / sampleLimit));
+                peaks[static_cast<size_t>(peakIndex)] =
+                    juce::jmax(peaks[static_cast<size_t>(peakIndex)], juce::jlimit(0.0f, 1.0f, magnitude));
+            }
+        }
+        audioWaveform = std::move(peaks);
+        audioReferenceDurationSeconds = static_cast<double>(sampleLimit) / reader->sampleRate;
+        return true;
+    }
+
     static constexpr int headerHeight = 40;
     static constexpr int rulerHeight = 18;
     static constexpr int pitchGutter = 36;
     juce::TextButton settingsButton, playButton, pauseButton, stopButton, toolsButton;
+    juce::AudioFormatManager audioFormats;
+    std::unique_ptr<juce::FileChooser> audioReferenceChooser;
+    std::vector<float> audioWaveform;
+    juce::String audioReferencePath;
+    double audioReferenceDurationSeconds = 0.0;
+    bool waveformVisible = false;
     juce::ComboBox snapChoice, timeSignatureChoice, toolChoice, zoomChoice;
     struct TimeMarker { double beat = 0.0; juce::String label; };
     std::vector<TimeMarker> timeMarkers;
