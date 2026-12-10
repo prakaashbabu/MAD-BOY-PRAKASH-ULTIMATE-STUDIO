@@ -5,6 +5,7 @@
 #include "Boss3IndianClassicalIntelligence.h"
 #include "Boss3RegionalMusicIntelligence.h"
 #include "Boss3DocumentLearningIntelligence.h"
+#include "Boss3ModelIntelligenceManager.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <cstdlib>
 
@@ -255,6 +256,20 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
         executed = loadBoss3AudioWindow(juce::File(fields[1].trim()), audio, sampleRate, report);
         if (executed) executed = Boss3AdvancedMusicIntelligence::exportAudioToMidi(
             audio, sampleRate, juce::File(fields[2].trim()), report);
+    }
+    else if (fields.size() >= 1 && fields[0].equalsIgnoreCase("MODEL_MANAGER_STATUS"))
+    {
+        operation = "AI model intelligence manager status";
+        report = Boss3ModelIntelligenceManager::catalogSummary(boss3Core.models(), boss3Core.hardware());
+        executed = true;
+    }
+    else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("MODEL_PACKAGE_INSPECT"))
+    {
+        operation = "Local AI model package inspection";
+        Boss3ModelPackageInfo packageInfo;
+        executed = Boss3ModelIntelligenceManager::inspectPackageManifest(
+            juce::File(fields[1].trim()), packageInfo, report);
+        if (executed) report << "\nPackage metadata inspected only. No weights were loaded, downloaded or executed.";
     }
     else if (fields.size() >= 3 && fields[0].equalsIgnoreCase("DOCUMENT_MUSIC_THEORY_REVIEW"))
     {

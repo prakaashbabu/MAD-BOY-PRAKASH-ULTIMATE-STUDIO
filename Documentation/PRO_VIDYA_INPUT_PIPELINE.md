@@ -61,3 +61,12 @@ Commands: REGIONAL_MUSIC_ANALYSIS|audio-file|optional-profile-json and REGIONAL_
 Command: `DOCUMENT_MUSIC_THEORY_REVIEW|extracted-text-file|report-json`. Supply UTF-8 text produced by the existing PDF/DOCUMENT extraction commands. The reviewer fingerprints the extracted source, splits form-feed-delimited pages when available (otherwise treats the text as page 1), counts broad Latin/Devanagari/Odia Unicode ranges, and indexes an explicit glossary of music-theory terms in English, Hindi and Odia. Each match carries the source filename, page number and matched term in JSON.
 
 This is a source-navigation and evidence-indexing foundation, not an AI tutor or a claim that a term's meaning has been understood. Script counts do not prove document language. Page numbers are reliable only when the upstream extractor preserves page form-feeds; otherwise the report records that page boundaries were unavailable. Translation, OCR, notation recognition, semantic explanations and authoritative theory validation remain separate tasks.
+
+
+## AI model intelligence manager
+
+- `MODEL_MANAGER_STATUS` reports the registered catalog, local state, offline policy and hardware/runtime limits.
+- `MODEL_PACKAGE_INSPECT|manifest.json` inspects a local package manifest and validates the relative weights path, exact byte size and SHA-256 before reporting package metadata. It does not load or execute the model.
+- The C++ activation API requires a license identifier explicitly supplied in BOSS-2's reviewed allow-list. A model package cannot self-approve its license.
+- Runtime compatibility, GPU fallback and memory fit are reported conservatively. GPU execution, model inference adapters, network downloads and quantization remain unavailable until separately implemented and explicitly enabled.
+- Model package manifest schema version 1 fields: `modelId`, `family`, `version`, `purpose`, `architecture`, `runtime`, `minimumRuntimeVersion`, `precision`, `licenseId`, `licenseUrl`, `weightsPath` (relative path), `weightsBytes`, `weightsSha256`, `requiredMemoryMegabytes`, `gpuCapable`, and optional `supportedQuantization`.

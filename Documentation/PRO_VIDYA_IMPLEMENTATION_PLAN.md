@@ -28,6 +28,7 @@ Only completed source/documentation changes count. Builds, tests, benchmarks and
 | 6. Indian classical intelligence | Added tonic hint/automatic pitch-class candidate, relative swara sequence and observed swara-set extraction; raga and tala candidates can only be matched against caller-supplied reviewed profiles. Automatic tala/bol recognition and calibrated raga identification remain pending |
 | 7. Odia/Sambalpuri intelligence | Added provenance-validated regional profile schema, audio descriptor matching, Odia-script/Devanagari/Latin character counts and explicit no-match behavior; reviewed regional corpus and validated style models remain pending |
 | 8. Document and music-theory learning | Added bounded UTF-8 extracted-text review, Unicode script-range counts, page-indexed multilingual glossary matches, source SHA-256 and structured JSON evidence output. Semantic understanding, translation, OCR and authoritative theory validation are not claimed. |
-| 9–12 | Pending |
+| 9. AI model intelligence manager | Added local package manifest validation, safe relative weight paths, exact size/SHA-256 integrity inspection, explicit BOSS-2-reviewed license allow-list gate, RAM compatibility warning, runtime/GPU fallback reporting and catalog status. No downloads, inference runtime, GPU provider or quantization is activated. |
+| 10–12 | Pending |
 
 **Baseline:** 0% at the user's instruction. Raise progress only after a meaningful integrated batch is committed.
