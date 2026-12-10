@@ -91,6 +91,25 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
         operation = "PDF text extraction";
         executed = Boss3IngestionService::extractPdfText(juce::File(fields[1]), juce::File(fields[2]), report);
     }
+    else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("TEXT"))
+    {
+        operation = "Text material analysis";
+        const auto source = juce::File(fields[1].trim());
+        if (source.existsAsFile() && source.getSize() > 0 && source.getSize() <= 2 * 1024 * 1024)
+        {
+            const auto extracted = source.loadFileAsString();
+            if (extracted.isNotEmpty())
+            {
+                report = "Source: " + source.getFileName() + "\n"
+                    + "Bytes: " + juce::String(source.getSize()) + "\n"
+                    + "Extracted UTF-8 text:\n" + extracted.substring(0, 80000)
+                    + "\n\nEvidence boundary: source text was extracted locally; musical claims still require BOSS-2 review and corroboration.";
+                executed = true;
+            }
+            else report = "Text file is empty or could not be decoded as UTF-8.";
+        }
+        else report = "Text source must exist and be between 1 byte and 2 MB.";
+    }
     else if (fields.size() >= 3 && fields[0].equalsIgnoreCase("OCR"))
     {
         operation = "Image OCR";

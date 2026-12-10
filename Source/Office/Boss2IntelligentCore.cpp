@@ -71,7 +71,13 @@ juce::String Boss2IntelligentCore::delegateTask(MemberId assignee, const juce::S
                            << juce::JSON::toString(musicRules.exportRuleCatalog(), true)
                            << "\nMUSIC VIDYA SHARED CONTEXT:\n" << musicKnowledgeContext(instructions);
     } else if (assignee == MemberId::Boss3Research) {
-        routedInstructions << "\n\nMUSIC VIDYA RESEARCH CONTEXT:\n" << musicKnowledgeContext(instructions);
+        const bool localCommand = instructions.startsWithIgnoreCase("PDF|")
+            || instructions.startsWithIgnoreCase("TEXT|")
+            || instructions.startsWithIgnoreCase("OCR|")
+            || instructions.startsWithIgnoreCase("TRANSCRIBE|")
+            || instructions.startsWithIgnoreCase("ANALYSE_AUDIO|");
+        if (!localCommand)
+            routedInstructions << "\n\nMUSIC VIDYA RESEARCH CONTEXT:\n" << musicKnowledgeContext(instructions);
     }
     OfficeTask task;
     task.taskId = juce::Uuid().toString(); task.assignee = assignee; task.title = title;
