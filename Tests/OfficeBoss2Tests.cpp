@@ -100,6 +100,17 @@ public:
             true, "Source verified and finding accepted."));
         expect(evidenceBoss.findTask(evidenceTask)->status == TaskStatus::Approved);
         expect(evidenceBoss.decisionLog().back().event == DecisionEventType::TaskApproved);
+
+        const auto composerEvidenceTask = evidenceBoss.delegateTask(MemberId::Boss1Composer,
+            "Composer report", "Return a composition report.");
+        OfficeMessage composerEvidenceCommand;
+        expect(evidenceOffice.tryReceive(MemberId::Boss1Composer, composerEvidenceCommand));
+        expect(evidenceOffice.send(MemberId::Boss1Composer, MemberId::Boss2IntelligentCore,
+            MessageKind::Report, "Composer report", "Composition draft ready.", composerEvidenceTask));
+        expectEquals(evidenceBoss.collectReports(), 1);
+        expect(!evidenceBoss.reviewTaskWithEvidence(composerEvidenceTask, approvalEvidence.evidenceId,
+            true, "A BOSS-1 task must not be approved through the BOSS-3 evidence gate."));
+        expect(evidenceBoss.findTask(composerEvidenceTask)->status == TaskStatus::AwaitingReview);
         evidenceRoot.deleteRecursively();
 
         beginTest("BOSS-2 can return work for revision and later approve it");
