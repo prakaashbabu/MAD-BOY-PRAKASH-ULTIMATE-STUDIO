@@ -97,7 +97,23 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
     juce::String operation;
     juce::String report;
     bool executed = false;
-    if (fields.size() >= 1 && fields[0].equalsIgnoreCase("BOSS3_STATUS"))\n    {\n        operation = "Core status";\n        report = boss3Core.statusSummary();\n        executed = true;\n    }\n    else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("STAGE_INPUT"))
+    if (fields.size() >= 1 && fields[0].equalsIgnoreCase("BOSS3_STATUS"))
+    {
+        operation = "Core status";
+        report = boss3Core.statusSummary();
+        executed = true;
+    }
+    else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("PROCESS_STATUS"))
+    {
+        operation = "Processing job status";
+        const auto state = processingEngine.status(fields[1].trim());
+        report = "Job: " + state.jobId
+            + "\nSegments: " + juce::String(state.completedSegments) + "/" + juce::String(state.totalSegments)
+            + "\nFailed segments: " + juce::String(state.failedSegments)
+            + "\nComplete: " + juce::String(state.complete ? "yes" : "no")
+            + (state.lastError.isNotEmpty() ? "\nLast error: " + state.lastError : juce::String());
+        executed = state.lastError != "Unknown job ID.";
+    }\n    else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("STAGE_INPUT"))
     {
         operation = "Universal input staging";
         Boss3InputDescriptor descriptor;

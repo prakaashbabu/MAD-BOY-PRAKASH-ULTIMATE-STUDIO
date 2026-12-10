@@ -2,6 +2,7 @@
 #include "OfficeWorker.h"
 #include "Boss3InputManager.h"
 #include "Boss3Core.h"
+#include "Boss3ProcessingEngine.h"
 
 namespace mbp::office
 {
@@ -32,6 +33,7 @@ public:
     static ResearchToolchainStatus detectLocalToolchain();
     Boss3Core& core() noexcept { return boss3Core; }
     const Boss3Core& core() const noexcept { return boss3Core; }
+    Boss3ProcessingEngine& processingEngine() noexcept { return processingEngine; }
 
 protected:
     juce::String handleCommand(const OfficeMessage& command) override;
@@ -41,5 +43,6 @@ private:
     const MusicVidyaKnowledgeBase* knowledgeBase;
     Boss3Core boss3Core;
     Boss3InputManager inputManager;
+    Boss3ProcessingEngine processingEngine;
 };
 }
