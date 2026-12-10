@@ -75,6 +75,9 @@ The selected base already contains the active FI Workspace and 20-slot realtime 
 
 **Test added**
 - `Tests/OfficeCompositionEndToEndTests.cpp`: drives a real BOSS-2 task through BOSS-1 generation, verifies unapproved output cannot mutate FI, approves via BOSS-2, applies four role tracks and exports the approved arrangement; separately verifies a rejected proposal cannot mutate FI.
+- `Source/FI/FIWorkspaceComponent.cpp/.h`: adds per-pad selection, lock/unlock, layer, velocity and 16-step mask editing for all 40 pads.
+- `Source/FI/FIWorkspaceComponent.cpp/.h`: adds a BOSS-2 dashboard for creating work orders, selecting and inspecting reports, approve/revise/retry/cancel/status-request actions, and applying approved arrangement reports into FI.
+- `Source/Office/Future/OfficeRuntime.cpp`: records BOSS-2 approval/revision/failure/cancellation decisions against BOSS-3 evidence ledger records by the explicit evidence ID in the correlated task report.
 
 **Not yet verified:** test execution is pending.
 
@@ -95,7 +98,7 @@ Added/extended:
 - [ ] Verify active UI/output uses 20 FI slots and separate 40 pads in FL Studio.
 - [ ] Add and test a real offline PDF/OCR provider and a real offline ASR engine/model; test English/Hindi/Odia only where the selected engine supports them.
 - [ ] Verify Chamber Assistant path persistence across host restart and import/export via UI.
-- [ ] Verify BOSS-1/BOSS-2 integration and exported MIDI in FL Studio.
+- [ ] Verify BOSS-1/BOSS-2 dashboard actions and exported MIDI in FL Studio.
 - [ ] Record commit SHA, toolchain, exact test commands and results.
 - [ ] Do not merge until all gates pass.
 
