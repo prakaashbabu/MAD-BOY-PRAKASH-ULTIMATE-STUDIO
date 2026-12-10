@@ -81,7 +81,12 @@ public:
         expect(fi.setTrackLock(1, false));
 
         beginTest("Approved result application preserves versions and supports undo");
-        expect(runtime.boss2().reviewTask(task, false, "Await actual composition plan first."));
+        // BOSS-2 can review only after the assigned composer submits a report.
+        expect(runtime.transport().send(office::MemberId::Boss1Composer,
+            office::MemberId::Boss2IntelligentCore, office::MessageKind::Report,
+            "FI initial composition", "Initial proposed MIDI notes are ready.", task));
+        expectEquals(runtime.boss2().collectReports(), 1);
+        expect(runtime.boss2().reviewTask(task, false, "Revise the submitted composition plan."));
         const auto* taskAfterReview = runtime.boss2().findTask(task);
         expect(taskAfterReview != nullptr);
         if (taskAfterReview != nullptr)
