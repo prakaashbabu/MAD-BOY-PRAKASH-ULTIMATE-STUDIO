@@ -30,6 +30,8 @@ private:
     juce::Label learningStatusLabel;
     std::unique_ptr<juce::FileChooser> learningFileChooser;
     juce::String activeLearningTaskId, activeLearningMaterialId;
+    juce::File whisperModelFile;
+    juce::TextButton chooseWhisperModelButton { "WHISPER MODEL" };
     juce::String selectedTaskId;
 };
 }

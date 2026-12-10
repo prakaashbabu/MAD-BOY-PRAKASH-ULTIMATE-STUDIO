@@ -3,7 +3,7 @@
 namespace mbp::office {
 namespace {
 juce::String kindName(LearningMaterialKind k) {
- switch(k) { case LearningMaterialKind::Pdf:return "pdf"; case LearningMaterialKind::Audio:return "audio"; case LearningMaterialKind::Midi:return "midi"; case LearningMaterialKind::Text:return "text"; case LearningMaterialKind::Document:return "document"; default:return "unknown"; }
+ switch(k) { case LearningMaterialKind::Pdf:return "pdf"; case LearningMaterialKind::Audio:return "audio"; case LearningMaterialKind::Midi:return "midi"; case LearningMaterialKind::Text:return "text"; case LearningMaterialKind::Document:return "document"; case LearningMaterialKind::Image:return "image"; default:return "unknown"; }
 }
 juce::String queueName(ResearchQueueState s) { return s==ResearchQueueState::Running ? "running" : (s==ResearchQueueState::Paused ? "paused" : "off"); }
 juce::String safeName(juce::String s) { return s.replaceCharacters("/\\:*?<>|", "________"); }
@@ -21,6 +21,7 @@ LearningMaterialKind MusicVidyaLearningSystem::kindFromExtension(const juce::Str
  if(e=="mid"||e=="midi")return LearningMaterialKind::Midi;
  if(e=="txt"||e=="md"||e=="csv")return LearningMaterialKind::Text;
  if(e=="doc"||e=="docx"||e=="rtf"||e=="odt")return LearningMaterialKind::Document;
+ if(e=="png"||e=="jpg"||e=="jpeg"||e=="tif"||e=="tiff"||e=="bmp")return LearningMaterialKind::Image;
  return LearningMaterialKind::Unknown;
 }
 juce::String MusicVidyaLearningSystem::categoryFor(const juce::String& ext,const juce::String& file) {

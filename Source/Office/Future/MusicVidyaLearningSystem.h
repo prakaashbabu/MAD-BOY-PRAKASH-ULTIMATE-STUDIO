@@ -1,7 +1,7 @@
 #pragma once
 #include <JuceHeader.h>
 namespace mbp::office {
-enum class LearningMaterialKind { Pdf, Audio, Midi, Text, Document, Unknown };
+enum class LearningMaterialKind { Pdf, Audio, Midi, Text, Document, Image, Unknown };
 enum class LearningReviewState { Uploaded, Classified, AwaitingResearch, Researched, Validated, Approved, Rejected };
 enum class ResearchQueueState { Off, Running, Paused };
 struct LearningCategory { juce::String id, label; bool userDefined = false; };

@@ -111,6 +111,13 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
         researchToggleButton.setButtonText(enabled ? "RESEARCH ON" : "RESEARCH OFF");
         refreshLearning();
     };
+    chooseWhisperModelButton.onClick = [this]
+    {
+        learningFileChooser = std::make_unique<juce::FileChooser>("Choose local whisper.cpp model", juce::File(), "*.bin");
+        learningFileChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+            [this](const juce::FileChooser& chooser) { const auto f = chooser.getResult(); if (f.existsAsFile()) { whisperModelFile = f; learningStatusLabel.setText("Whisper model: " + f.getFileName(), juce::dontSendNotification); } });
+    };
+    addAndMakeVisible(chooseWhisperModelButton);
     processResearchButton.onClick = [this] { processNextResearchItem(); };
     addAndMakeVisible(addMaterialButton); addAndMakeVisible(researchToggleButton); addAndMakeVisible(processResearchButton);
     learningStatusLabel.setColour(juce::Label::textColourId, Theme::sky);
@@ -246,8 +253,15 @@ void OfficeWorkspaceComponent::processNextResearchItem()
     juce::String command;
     if (item.kind == LearningMaterialKind::Pdf)
         command = "PDF|" + file.getFullPathName() + "|" + file.getSiblingFile(item.id + "-extracted.txt").getFullPathName();
-    else if (item.kind == LearningMaterialKind::Audio) command = "ANALYSE_AUDIO|" + file.getFullPathName();
+    else if (item.kind == LearningMaterialKind::Audio)
+    {
+        if (whisperModelFile.existsAsFile()) command = "TRANSCRIBE|" + file.getFullPathName() + "|" + whisperModelFile.getFullPathName() + "|" + file.getSiblingFile(item.id + "-transcript.txt").getFullPathName();
+        else command = "ANALYSE_AUDIO|" + file.getFullPathName();
+    }
     else if (item.kind == LearningMaterialKind::Text) command = "TEXT|" + file.getFullPathName();
+    else if (item.kind == LearningMaterialKind::Midi) command = "MIDI|" + file.getFullPathName();
+    else if (item.kind == LearningMaterialKind::Document) command = "DOCUMENT|" + file.getFullPathName() + "|" + file.getSiblingFile(item.id + "-extracted.txt").getFullPathName();
+    else if (item.kind == LearningMaterialKind::Image) command = "OCR|" + file.getFullPathName() + "|" + file.getSiblingFile(item.id + "-ocr.txt").getFullPathName();
     else { juce::String error; officeRuntime.learningSystem().failResearch(item.id, "No configured local extractor for this file type.", error); refreshLearning(); return; }
     activeLearningMaterialId = item.id;
     activeLearningTaskId = officeRuntime.boss2().delegateTask(MemberId::Boss3Research, "[MV:" + item.id + "] " + item.fileName, command, TaskPriority::High);
@@ -332,7 +346,8 @@ void OfficeWorkspaceComponent::resized()
     learningCategory.setBounds(learning.removeFromLeft(180)); learning.removeFromLeft(5);
     addMaterialButton.setBounds(learning.removeFromLeft(110)); learning.removeFromLeft(5);
     researchToggleButton.setBounds(learning.removeFromLeft(110)); learning.removeFromLeft(5);
-    processResearchButton.setBounds(learning.removeFromLeft(110));
+    processResearchButton.setBounds(learning.removeFromLeft(110)); learning.removeFromLeft(5);
+    chooseWhisperModelButton.setBounds(learning.removeFromLeft(130));
     area.removeFromTop(3); learningStatusLabel.setBounds(area.removeFromTop(22));
 }
 }

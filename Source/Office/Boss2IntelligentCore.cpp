@@ -75,7 +75,9 @@ juce::String Boss2IntelligentCore::delegateTask(MemberId assignee, const juce::S
             || instructions.startsWithIgnoreCase("TEXT|")
             || instructions.startsWithIgnoreCase("OCR|")
             || instructions.startsWithIgnoreCase("TRANSCRIBE|")
-            || instructions.startsWithIgnoreCase("ANALYSE_AUDIO|");
+            || instructions.startsWithIgnoreCase("ANALYSE_AUDIO|")
+            || instructions.startsWithIgnoreCase("MIDI|")
+            || instructions.startsWithIgnoreCase("DOCUMENT|");
         if (!localCommand)
             routedInstructions << "\n\nMUSIC VIDYA RESEARCH CONTEXT:\n" << musicKnowledgeContext(instructions);
     }

@@ -90,6 +90,50 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
     {
         operation = "PDF text extraction";
         executed = Boss3IngestionService::extractPdfText(juce::File(fields[1]), juce::File(fields[2]), report);
+        if (executed) report << "\nExtracted source text:\n" << juce::File(fields[2]).loadFileAsString().substring(0, 80000);
+    }
+    else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("MIDI"))
+    {
+        operation = "MIDI structure analysis";
+        const auto source = juce::File(fields[1].trim());
+        juce::FileInputStream stream(source);
+        juce::MidiFile midi;
+        if (source.existsAsFile() && source.getSize() > 0 && source.getSize() <= 64 * 1024 * 1024 && stream.openedOk() && midi.readFrom(stream))
+        {
+            int totalNotes = 0; juce::String details;
+            for (int track = 0; track < midi.getNumTracks(); ++track)
+            {
+                const auto* sequence = midi.getTrack(track);
+                int notes = 0, minNote = 127, maxNote = 0;
+                for (int event = 0; event < sequence->getNumEvents(); ++event)
+                {
+                    const auto& message = sequence->getEventPointer(event)->message;
+                    if (message.isNoteOn()) { ++notes; ++totalNotes; minNote = juce::jmin(minNote, message.getNoteNumber()); maxNote = juce::jmax(maxNote, message.getNoteNumber()); }
+                }
+                details << "\nTrack " << (track + 1) << ": " << notes << " note-ons";
+                if (notes > 0) details << ", MIDI range " << minNote << "–" << maxNote;
+            }
+            report = "Source: " + source.getFileName() + "\nTracks: " + juce::String(midi.getNumTracks()) + "\nTotal note-ons: " + juce::String(totalNotes) + details + "\nEvidence boundary: structural MIDI facts only; style, tala and tradition are not inferred.";
+            executed = totalNotes > 0;
+            if (!executed) report << "\nNo note-on events found.";
+        }
+        else report = "Could not parse MIDI file (valid MIDI required, maximum 64 MB).";
+    }
+    else if (fields.size() >= 3 && fields[0].equalsIgnoreCase("DOCUMENT"))
+    {
+        operation = "Document text extraction";
+        const auto source = juce::File(fields[1].trim());
+        const auto outputFile = juce::File(fields[2].trim());
+#if JUCE_WINDOWS
+        const juce::String tool = "pandoc.exe";
+#else
+        const juce::String tool = "pandoc";
+#endif
+        juce::ChildProcess process;
+        if (source.existsAsFile() && process.start({ tool, source.getFullPathName(), "-t", "plain", "-o", outputFile.getFullPathName() })
+            && process.waitForProcessToFinish(120000) && process.getExitCode() == 0 && outputFile.existsAsFile())
+        { report = "Document converted with Pandoc: " + outputFile.getFullPathName() + "\nExtracted text:\n" + outputFile.loadFileAsString().substring(0, 80000); executed = true; }
+        else report = "Pandoc extraction failed. Install Pandoc and verify the document format; content was not guessed.";
     }
     else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("TEXT"))
     {
@@ -114,11 +158,13 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
     {
         operation = "Image OCR";
         executed = Boss3IngestionService::runImageOcr(juce::File(fields[1]), juce::File(fields[2]), report);
+        if (executed) report << "\nOCR text:\n" << juce::File(fields[2]).loadFileAsString().substring(0, 80000);
     }
     else if (fields.size() >= 4 && fields[0].equalsIgnoreCase("TRANSCRIBE"))
     {
         operation = "Audio transcription";
         executed = Boss3IngestionService::transcribeAudio(juce::File(fields[1]), juce::File(fields[2]), juce::File(fields[3]), report);
+        if (executed) report << "\nTranscription:\n" << juce::File(fields[3]).loadFileAsString().substring(0, 80000);
     }
     if (operation.isNotEmpty())
         return "BOSS-3 " + operation + (executed ? " succeeded: " : " failed: ") + report;
