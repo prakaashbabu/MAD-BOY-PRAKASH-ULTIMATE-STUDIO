@@ -1,4 +1,5 @@
 #include <JuceHeader.h>
+#include <cmath>
 #include "../Source/Office/Future/OfficeAdvancedServices.h"
 
 class OfficeAdvancedServicesTests final : public juce::UnitTest
