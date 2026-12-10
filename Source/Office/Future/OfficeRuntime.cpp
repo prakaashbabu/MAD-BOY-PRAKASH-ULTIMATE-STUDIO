@@ -115,6 +115,9 @@ bool OfficeRuntime::saveOfficeSnapshot() {
 }
 bool OfficeRuntime::restoreOfficeSnapshot() {
  if (!store.isReady()) return false;
+ // A damaged journal may contain a lost approval/status transition. Do not
+ // restore a potentially stale snapshot and silently continue as healthy.
+ if (store.hasCorruptEvents()) return false;
  auto snapshot = store.loadSnapshot();
  if (snapshot.isVoid()) {
   auto* empty = new juce::DynamicObject();

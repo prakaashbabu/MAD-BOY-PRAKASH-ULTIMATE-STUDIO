@@ -52,6 +52,26 @@ public:
         }
         expect(recoveryRoot.deleteRecursively());
 
+        beginTest("Corrupt Office journal fails closed without modifying source");
+        const auto corruptRoot = root.getChildFile("corrupt-journal");
+        corruptRoot.createDirectory();
+        const auto corruptAssistant = corruptRoot.getChildFile("assistant");
+        corruptAssistant.createDirectory();
+        const auto corruptJournal = corruptRoot.getChildFile("office-events.jsonl");
+        const auto corruptSnapshot = corruptRoot.getChildFile("office-events.snapshot.json");
+        corruptSnapshot.replaceWithText("{\\"schemaVersion\\":1,\\"tasks\\":[],\\"decisions\\":[]}"); 
+        const auto corruptContents = String("{\\"recordType\\":\\"office-decision\\",\\"sequence\\":1}\\n{damaged");
+        corruptJournal.replaceWithText(corruptContents);
+        {
+            OfficePersistenceStore corruptStore(corruptJournal);
+            expect(corruptStore.hasCorruptEvents());
+            expect(corruptStore.loadEvents().isEmpty());
+        }
+        OfficeRuntime corruptRuntime(corruptAssistant, corruptJournal);
+        expect(!corruptRuntime.startupRestoreSucceeded());
+        expectEquals(corruptJournal.loadFileAsString(), corruptContents);
+        expect(corruptRoot.deleteRecursively());
+
         journal.deleteFile();
         snapshot.deleteFile();
 

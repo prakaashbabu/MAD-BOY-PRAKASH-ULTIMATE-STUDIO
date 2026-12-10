@@ -46,17 +46,31 @@ juce::var OfficePersistenceStore::loadSnapshot() const {
  const auto current = parseFile(snapshotFile);
  return current.isVoid() ? parseFile(backupFile) : current;
 }
+bool OfficePersistenceStore::hasCorruptEvents() const {
+ if (!storageFile.existsAsFile()) return false;
+ const auto contents = storageFile.loadFileAsString();
+ if (contents.isEmpty()) return storageFile.getSize() > 0;
+ juce::StringArray lines;
+ lines.addLines(contents);
+ for (const auto& line : lines) {
+  if (line.trim().isEmpty()) continue;
+  juce::var parsed;
+  if (!juce::JSON::parse(line, parsed).wasOk() || !parsed.isObject())
+   return true;
+ }
+ return false;
+}
 juce::Array<juce::var> OfficePersistenceStore::loadEvents() const {
  juce::Array<juce::var> events;
- if (!storageFile.existsAsFile()) return events;
+ // Never replay a valid prefix as if it were the complete decision journal.
+ if (hasCorruptEvents() || !storageFile.existsAsFile()) return events;
  juce::StringArray lines;
  lines.addLines(storageFile.loadFileAsString());
  for (const auto& line : lines) {
   if (line.trim().isEmpty()) continue;
   juce::var parsed;
-  const auto parseResult = juce::JSON::parse(line, parsed);
-  if (parseResult.wasOk()) events.add(parsed);
+  if (juce::JSON::parse(line, parsed).wasOk() && parsed.isObject())
+   events.add(parsed);
  }
  return events;
-}
 }

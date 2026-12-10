@@ -175,3 +175,11 @@ BOSS-2 knowledge-promotion commands now carry the originating approved PRO VIDYA
 - Startup merges transitions newer than the snapshot's latest decision sequence into the restored task/decision arrays, then runs the existing snapshot validation and outstanding-task recovery.
 - Added test source simulating an approval followed by restart without calling `saveOfficeSnapshot()`; the restored task is expected to remain Approved with its review rationale.
 - This is append-journal recovery, not a multi-file ACID transaction. A truncated/corrupt office journal still needs its own fail-closed integrity policy; no build or tests were executed.
+
+
+### Office decision journal corruption guard (Audit Batch 14)
+- Added `OfficePersistenceStore::hasCorruptEvents()` to detect malformed or non-object JSONL records.
+- `loadEvents()` now returns no records if any non-empty journal line is corrupt; it never exposes a partial event history.
+- `OfficeRuntime::restoreOfficeSnapshot()` now fails startup restoration when the Office journal is corrupt, rather than silently restoring a potentially stale snapshot and losing a decision.
+- Added test-source coverage for a valid journal prefix followed by a damaged tail, empty replay, startup-restore failure, and preservation of the original journal bytes.
+- This is intentionally fail-closed; it does not auto-repair or truncate. No build or tests were executed.
