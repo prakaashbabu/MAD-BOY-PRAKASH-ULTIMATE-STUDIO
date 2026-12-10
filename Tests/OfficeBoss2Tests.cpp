@@ -108,7 +108,7 @@ public:
 
         beginTest("Evidence Ledger fails closed on malformed or truncated JSONL");
         auto corruptLedgerFile = evidenceRoot.getChildFile("corrupt-ledger.jsonl");
-        expect(corruptLedgerFile.replaceWithText("{\\"recordType\\":\\"research-evidence\\",\\"evidenceId\\":"));
+        expect(corruptLedgerFile.replaceWithText("{\"recordType\":\"research-evidence\",\"evidenceId\":"));
         ResearchEvidenceLedger corruptLedger(corruptLedgerFile);
         expect(corruptLedger.isReady());
         expect(corruptLedger.hasCorruptRecords());
@@ -124,7 +124,7 @@ public:
         EvidenceReviewStatus corruptStatus = EvidenceReviewStatus::Unreviewed;
         juce::String corruptNote;
         expect(!corruptLedger.latestReviewStatus("any-evidence-id", corruptStatus, corruptNote));
-        expect(corruptLedgerFile.loadFileAsString().startsWith("{\\"recordType\\":"));
+        expect(corruptLedgerFile.loadFileAsString().startsWith("{\"recordType\":"));
         expect(!corruptLedgerFile.loadFileAsString().contains("Must not append"));
 
         auto reportRoot = new juce::DynamicObject();
