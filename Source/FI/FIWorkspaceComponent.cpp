@@ -74,7 +74,7 @@ public:
         }
         playButton.onClick = [this]
         {
-            if (playheadBeat >= 16.0) playheadBeat = 0.0;
+            if (playheadBeat >= visibleBeatCount()) playheadBeat = 0.0;
             previewPlaying = true;
             realtime.setPianoRollPreview(true, previewTempoBpm, playheadBeat);
             startTimerHz(30);
