@@ -212,7 +212,8 @@ bool ResearchEvidenceLedger::latestReviewStatus(const juce::String& id,
         bool applies = recordType == "evidence-review"
             && row.getProperty("evidenceId", {}).toString() == id;
         if (recordType == "evidence-review-batch") {
-            const auto* ids = row.getProperty("evidenceIds").getArray();
+            const auto evidenceIdsValue = row.getProperty("evidenceIds");
+            const auto* ids = evidenceIdsValue.getArray();
             if (ids != nullptr)
                 for (const auto& value : *ids)
                     if (value.toString() == id) applies = true;
