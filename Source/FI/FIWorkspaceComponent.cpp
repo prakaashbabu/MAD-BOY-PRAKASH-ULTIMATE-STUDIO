@@ -116,6 +116,9 @@ public:
         menu.addItem(2, "Note Border — Custom CMYK");
         menu.addItem(3, "Background — Custom CMYK");
         menu.addItem(4, "Grid Lines — Custom CMYK");
+        menu.addSeparator();
+        menu.addItem(5, "Glow notes when Playhead touches", true, noteGlowEnabled);
+        menu.addItem(6, "Animated light trail behind Playhead", true, playheadTrailEnabled);
         menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&settingsButton),
             [this](int result)
             {
@@ -123,6 +126,16 @@ public:
                     showCmykEditor(result == 1 ? "Note Fill CMYK"
                                    : result == 2 ? "Note Border CMYK"
                                    : result == 3 ? "Background CMYK" : "Grid Lines CMYK", result - 1);
+                else if (result == 5)
+                {
+                    noteGlowEnabled = !noteGlowEnabled;
+                    repaint();
+                }
+                else if (result == 6)
+                {
+                    playheadTrailEnabled = !playheadTrailEnabled;
+                    repaint();
+                }
             });
     }
 
@@ -194,7 +207,16 @@ public:
             const float y = static_cast<float>(grid.getY()) + row * cellH + 1.0f;
             const float width = juce::jmax(1.0f, widthSteps * cellW - 2.0f);
             const float height = juce::jmax(1.0f, cellH - 2.0f);
-            g.setColour(noteColour.withAlpha(0.88f));
+            const bool playheadTouchesNote = previewPlaying && playheadBeat >= note.startBeat
+                && playheadBeat < note.startBeat + note.lengthBeats;
+            if (noteGlowEnabled && playheadTouchesNote)
+            {
+                g.setColour(juce::Colour(0xff78eaff).withAlpha(0.14f));
+                g.fillRoundedRectangle(x - 5.0f, y - 5.0f, width + 10.0f, height + 10.0f, 6.0f);
+                g.setColour(juce::Colour(0xff78eaff).withAlpha(0.30f));
+                g.drawRoundedRectangle(x - 2.5f, y - 2.5f, width + 5.0f, height + 5.0f, 5.0f, 2.0f);
+            }
+            g.setColour(noteColour.withAlpha(playheadTouchesNote && noteGlowEnabled ? 1.0f : 0.88f));
             g.fillRoundedRectangle(x, y, width, height, 3.0f);
             g.setColour(noteOutlineColour);
             g.drawRoundedRectangle(x, y, width, height, 3.0f, 1.0f);
@@ -211,6 +233,24 @@ public:
         if (playheadBeat >= 0.0 && playheadBeat <= 16.0)
         {
             const float playheadX = static_cast<float>(grid.getX()) + static_cast<float>(playheadBeat / 16.0) * grid.getWidth();
+            if (playheadTrailEnabled && previewPlaying)
+            {
+                const float trailWidth = juce::jmin(64.0f, playheadX - static_cast<float>(grid.getX()));
+                if (trailWidth > 1.0f)
+                {
+                    juce::ColourGradient trail(juce::Colour(0xff78eaff).withAlpha(0.0f),
+                        playheadX - trailWidth, 0.0f,
+                        juce::Colour(0xff78eaff).withAlpha(0.17f), playheadX, 0.0f, false);
+                    g.setGradientFill(trail);
+                    g.fillRect(juce::Rectangle<float>(playheadX - trailWidth,
+                        static_cast<float>(grid.getY()), trailWidth,
+                        static_cast<float>(grid.getHeight())));
+                    const float shimmerX = playheadX - 7.0f - static_cast<float>(std::fmod(playheadBeat * 13.0, 12.0));
+                    g.setColour(juce::Colour(0xffd9fbff).withAlpha(0.22f));
+                    g.drawVerticalLine(shimmerX, static_cast<float>(grid.getY() + 2),
+                                       static_cast<float>(grid.getBottom() - 2));
+                }
+            }
             g.setColour(juce::Colour(0xffffd166).withAlpha(0.95f));
             g.drawLine(playheadX, static_cast<float>(grid.getY()), playheadX,
                        static_cast<float>(grid.getBottom()), 2.0f);
@@ -363,6 +403,8 @@ private:
     juce::TextButton settingsButton, playButton, pauseButton, stopButton;
     bool previewPlaying = false;
     double playheadBeat = 0.0;
+    bool noteGlowEnabled = false;
+    bool playheadTrailEnabled = true;
     juce::Colour noteColour { Theme::sky };
     juce::Colour noteOutlineColour { Theme::ice };
     juce::Colour backgroundColour { Theme::panel };
