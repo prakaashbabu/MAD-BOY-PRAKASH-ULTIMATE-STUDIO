@@ -22,9 +22,10 @@ private:
 
     OfficeRuntime& officeRuntime;
     juce::ComboBox assigneeChoice, taskChoice, priorityChoice;
-    juce::TextEditor taskTitle, taskInstructions, taskReport, reviewNote;
+    juce::TextEditor taskTitle, taskInstructions, taskReport, reviewNote, evidenceIdEditor;
     juce::TextButton delegateButton { "SEND TO BOSS-2" }, refreshButton { "REFRESH" },
-        statusButton { "ASK STATUS" }, approveButton { "APPROVE" }, reviseButton { "RETURN FOR REVISION" };
+        statusButton { "ASK STATUS" }, approveButton { "APPROVE" }, reviseButton { "RETURN FOR REVISION" },
+        approveEvidenceButton { "VERIFY + APPROVE EVIDENCE" };
     juce::Label statusLabel;
     juce::ComboBox learningCategory;
     juce::TextButton addMaterialButton { "ADD MATERIAL" }, researchToggleButton { "RESEARCH OFF" }, processResearchButton { "PROCESS NEXT" };
