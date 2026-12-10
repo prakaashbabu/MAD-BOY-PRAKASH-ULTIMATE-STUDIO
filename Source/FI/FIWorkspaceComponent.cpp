@@ -508,6 +508,15 @@ void FIWorkspaceComponent::showSelectedBoss2Task()
 
 void FIWorkspaceComponent::refreshBoss2Dashboard()
 {
+    juce::String signature;
+    for (const auto& task : boss2.tasks())
+        signature << task.taskId << ":" << static_cast<int>(task.status) << ":"
+                  << task.latestReport.hashCode64() << ":" << task.latestStatusUpdate.hashCode64()
+                  << ":" << task.reviewNote.hashCode64() << ":" << task.failureReason.hashCode64() << "\n";
+    if (signature == lastBoss2DashboardSignature)
+        return;
+    lastBoss2DashboardSignature = signature;
+
     const auto previousId = selectedBoss2TaskId;
     boss2TaskChoice.clear(juce::dontSendNotification);
     int itemId = 1;
