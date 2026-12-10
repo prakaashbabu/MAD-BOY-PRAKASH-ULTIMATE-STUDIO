@@ -80,6 +80,43 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
                         juce::dontSendNotification);
     addAndMakeVisible(statusLabel);
 
+    const auto learningCategories = officeRuntime.learningSystem().categories();
+    for (int i = 0; i < learningCategories.size(); ++i)
+        learningCategory.addItem(learningCategories.getReference(i).label, i + 1);
+    if (!learningCategories.isEmpty()) learningCategory.setSelectedId(1, juce::dontSendNotification);
+    addAndMakeVisible(learningCategory);
+    addMaterialButton.onClick = [this]
+    {
+        learningFileChooser = std::make_unique<juce::FileChooser>("Add Music Vidya source", juce::File(), "*");
+        learningFileChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+            [this](const juce::FileChooser& chooser)
+            {
+                const auto file = chooser.getResult();
+                if (!file.existsAsFile()) return;
+                const auto cats = officeRuntime.learningSystem().categories();
+                const int index = learningCategory.getSelectedId() - 1;
+                if (index < 0 || index >= cats.size()) return;
+                LearningMaterial material; juce::String error;
+                if (officeRuntime.learningSystem().ingest(file, cats.getReference(index).id, material, error))
+                    learningStatusLabel.setText("Added: " + material.fileName, juce::dontSendNotification);
+                else learningStatusLabel.setText("Import failed: " + error, juce::dontSendNotification);
+                refreshLearning();
+            });
+    };
+    researchToggleButton.setClickingTogglesState(true);
+    researchToggleButton.onClick = [this]
+    {
+        const bool enabled = researchToggleButton.getToggleState();
+        officeRuntime.learningSystem().setResearchEnabled(enabled);
+        researchToggleButton.setButtonText(enabled ? "RESEARCH ON" : "RESEARCH OFF");
+        refreshLearning();
+    };
+    processResearchButton.onClick = [this] { processNextResearchItem(); };
+    addAndMakeVisible(addMaterialButton); addAndMakeVisible(researchToggleButton); addAndMakeVisible(processResearchButton);
+    learningStatusLabel.setColour(juce::Label::textColourId, Theme::sky);
+    addAndMakeVisible(learningStatusLabel);
+    refreshLearning();
+
     delegateButton.onClick = [this]
     {
         const auto title = taskTitle.getText().trim();
@@ -188,8 +225,60 @@ void OfficeWorkspaceComponent::refreshSelectedTask()
     reviseButton.setEnabled(awaiting);
 }
 
+void OfficeWorkspaceComponent::refreshLearning()
+{
+    const auto items = officeRuntime.learningSystem().materials();
+    const auto pending = officeRuntime.learningSystem().pendingResearchIds();
+    int done = 0; for (const auto& item : items) if (item.deepResearchComplete) ++done;
+    const bool running = officeRuntime.learningSystem().researchState() == ResearchQueueState::Running;
+    learningStatusLabel.setText("MUSIC VIDYA • " + juce::String(items.size()) + " sources • " + juce::String(done)
+        + " researched • " + juce::String(pending.size()) + " waiting • " + (running ? "QUEUE ON" : "QUEUE PAUSED"),
+        juce::dontSendNotification);
+    processResearchButton.setEnabled(running && activeLearningTaskId.isEmpty() && !pending.isEmpty());
+}
+
+void OfficeWorkspaceComponent::processNextResearchItem()
+{
+    if (activeLearningTaskId.isNotEmpty()) return;
+    LearningMaterial item;
+    if (!officeRuntime.learningSystem().claimNextResearchItem(item)) { refreshLearning(); return; }
+    const auto file = juce::File(item.path);
+    juce::String command;
+    if (item.kind == LearningMaterialKind::Pdf)
+        command = "PDF|" + file.getFullPathName() + "|" + file.getSiblingFile(item.id + "-extracted.txt").getFullPathName();
+    else if (item.kind == LearningMaterialKind::Audio) command = "ANALYSE_AUDIO|" + file.getFullPathName();
+    else if (item.kind == LearningMaterialKind::Text) command = "TEXT|" + file.getFullPathName();
+    else { juce::String error; officeRuntime.learningSystem().failResearch(item.id, "No configured local extractor for this file type.", error); refreshLearning(); return; }
+    activeLearningMaterialId = item.id;
+    activeLearningTaskId = officeRuntime.boss2().delegateTask(MemberId::Boss3Research, "[MV:" + item.id + "] " + item.fileName, command, TaskPriority::High);
+    if (activeLearningTaskId.isEmpty()) { juce::String error; officeRuntime.learningSystem().failResearch(item.id, "BOSS-2 dispatch failed.", error); activeLearningMaterialId.clear(); }
+    refreshLearning();
+}
+
 void OfficeWorkspaceComponent::timerCallback()
 {
+    if (activeLearningTaskId.isNotEmpty())
+    {
+        const auto* task = officeRuntime.boss2().findTask(activeLearningTaskId);
+        if (task != nullptr && task->status == TaskStatus::AwaitingReview)
+        {
+            const auto report = task->latestReport;
+            if (report.containsIgnoreCase(" succeeded:"))
+            {
+                const bool accepted = officeRuntime.boss2().reviewTask(activeLearningTaskId, true, "BOSS-2 reviewed local extraction output.");
+                juce::String error;
+                if (accepted) officeRuntime.learningSystem().completeResearch(activeLearningMaterialId, report, error);
+                learningStatusLabel.setText(accepted ? "BOSS-2 reviewed BOSS-3 source extraction." : "BOSS-2 review failed.", juce::dontSendNotification);
+            }
+            else
+            {
+                officeRuntime.boss2().reviewTask(activeLearningTaskId, false, "BOSS-3 extraction failed; configure local tools and retry.");
+                juce::String error; officeRuntime.learningSystem().failResearch(activeLearningMaterialId, report, error);
+                learningStatusLabel.setText("BOSS-3 extraction failed; inspect the task report.", juce::dontSendNotification);
+            }
+            activeLearningTaskId.clear(); activeLearningMaterialId.clear(); refreshLearning();
+        }
+    }
     refreshTasks();
 }
 
@@ -228,7 +317,7 @@ void OfficeWorkspaceComponent::resized()
     area.removeFromTop(8);
     taskChoice.setBounds(area.removeFromTop(30));
     area.removeFromTop(6);
-    taskReport.setBounds(area.removeFromTop(juce::jmax(100, area.getHeight() - 116)));
+    taskReport.setBounds(area.removeFromTop(juce::jmax(70, area.getHeight() - 172)));
     area.removeFromTop(6);
     reviewNote.setBounds(area.removeFromTop(30));
     area.removeFromTop(6);
@@ -238,5 +327,12 @@ void OfficeWorkspaceComponent::resized()
     approveButton.setBounds(review.removeFromLeft(90));
     review.removeFromLeft(6);
     reviseButton.setBounds(review.removeFromLeft(180));
+    area.removeFromTop(5);
+    auto learning = area.removeFromTop(30);
+    learningCategory.setBounds(learning.removeFromLeft(180)); learning.removeFromLeft(5);
+    addMaterialButton.setBounds(learning.removeFromLeft(110)); learning.removeFromLeft(5);
+    researchToggleButton.setBounds(learning.removeFromLeft(110)); learning.removeFromLeft(5);
+    processResearchButton.setBounds(learning.removeFromLeft(110));
+    area.removeFromTop(3); learningStatusLabel.setBounds(area.removeFromTop(22));
 }
 }

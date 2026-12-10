@@ -15,6 +15,8 @@ private:
     void timerCallback() override;
     void refreshTasks();
     void refreshSelectedTask();
+    void refreshLearning();
+    void processNextResearchItem();
     static juce::String statusName(TaskStatus status);
 
     OfficeRuntime& officeRuntime;
@@ -23,6 +25,11 @@ private:
     juce::TextButton delegateButton { "SEND TO BOSS-2" }, refreshButton { "REFRESH" },
         statusButton { "ASK STATUS" }, approveButton { "APPROVE" }, reviseButton { "RETURN FOR REVISION" };
     juce::Label statusLabel;
+    juce::ComboBox learningCategory;
+    juce::TextButton addMaterialButton { "ADD MATERIAL" }, researchToggleButton { "RESEARCH OFF" }, processResearchButton { "PROCESS NEXT" };
+    juce::Label learningStatusLabel;
+    std::unique_ptr<juce::FileChooser> learningFileChooser;
+    juce::String activeLearningTaskId, activeLearningMaterialId;
     juce::String selectedTaskId;
 };
 }
