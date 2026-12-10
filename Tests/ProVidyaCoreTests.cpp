@@ -1,0 +1,34 @@
+#include <JuceHeader.h>
+#include "../Source/Office/Future/Boss3Core.h"
+class ProVidyaCoreTests final : public juce::UnitTest {
+public:
+ ProVidyaCoreTests() : UnitTest("PRO VIDYA Core Foundation", "Office-BOSS3") {}
+ void runTest() override {
+  using namespace mbp::office;
+  beginTest("Model catalog registers the planned research families without enabling weights");
+  Boss3ModelRegistry registry; registry.addRecommendedCatalog();
+  expectEquals(registry.all().size(), 5);
+  const auto* mert=registry.find("MERT"); expect(mert!=nullptr);
+  if(mert!=nullptr){expect(!mert->enabled);expect(mert->state == Boss3ModelState::CatalogOnly);}
+  beginTest("Model registry rejects incomplete metadata and unverified local weights");
+  Boss3ModelDescriptor invalid; juce::String error; expect(!registry.registerModel(invalid,error));
+  Boss3ModelDescriptor model; model.modelId="TestModel";model.family="Test";model.purpose="Test purpose";model.licenseId="Apache-2.0";
+  expect(registry.registerModel(model,error));
+  const auto temp=juce::File::createTempFile(".bin"); expect(temp.replaceWithText("placeholder weights"));
+  expect(!registry.setLocalWeights("TestModel",temp,"",error));
+  const auto* blocked=registry.find("TestModel"); expect(blocked!=nullptr);
+  if(blocked!=nullptr){expect(!blocked->enabled);expect(blocked->state == Boss3ModelState::LicenseUnverified);}
+  temp.deleteFile();
+  beginTest("Speed controller respects CPU capacity and halves memory-heavy concurrency");
+  Boss3HardwareProfile hardware;hardware.logicalCpuCores=8;hardware.recommendedCpuWorkers=7;
+  Boss3SpeedController speed;speed.configure(hardware,0);
+  expectEquals(speed.maximumWorkers(),7);expectEquals(speed.workerCountForTask(99,false),7);
+  expectEquals(speed.workerCountForTask(99,true),3);
+  speed.setBackendPreference(Boss3ComputeBackend::Gpu);expect(speed.selectedBackend() == Boss3ComputeBackend::Cpu);
+  beginTest("Core configuration keeps the 400 MiB intake ceiling and offline-first network guard");
+  Boss3Config config;config.stagingDirectory=juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("pro-vidya-test-staging");
+  expect(config.validate(error));config.maximumInputBytes=401LL*1024*1024;expect(!config.validate(error));
+  config.maximumInputBytes=400LL*1024*1024;config.allowNetworkModelDownloads=true;config.offlineFirst=true;expect(!config.validate(error));
+ }
+};
+static ProVidyaCoreTests proVidyaCoreTests;

@@ -65,7 +65,7 @@ if(MBP_BUILD_TESTS)
         Source/Office/OfficeDirectory.cpp Source/Office/OfficeMessageBus.cpp Source/Office/OfficeCore.cpp
         Source/Office/Boss2IntelligentCore.cpp Source/Office/Future/OfficeWorker.cpp
         Source/Office/Future/Boss1ComposerEngine.cpp Source/Office/Future/Boss2MusicRuleEngine.cpp
-        Source/Office/Future/Boss3ResearchEngine.cpp Source/Office/Future/Boss3InputManager.cpp
+        Source/Office/Future/Boss3ResearchEngine.cpp Source/Office/Future/Boss3InputManager.cpp Source/Office/Future/Boss3Core.cpp
         Source/Office/Future/MusicVidyaKnowledgeBase.cpp
         Source/Office/Future/ChamberAssistantService.cpp Source/Office/Future/OfficeCoordinator.cpp
         Source/Office/Future/OfficePersistenceStore.cpp Source/Office/Future/OfficeRuntime.cpp
