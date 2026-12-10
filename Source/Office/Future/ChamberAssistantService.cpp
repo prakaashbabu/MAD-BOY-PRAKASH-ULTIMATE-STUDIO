@@ -106,7 +106,7 @@ juce::String ChamberAssistantService::createTextFile(const juce::String& relativ
     if ((parent != rootDirectory && !parent.isAChildOf(rootDirectory))
         || !parent.createDirectory().wasOk())
         return "Rejected: could not create a safe parent folder.";
-    if (!file.create())
+    if (!file.create().wasOk())
         return "Rejected: could not create the file.";
     if (!file.replaceWithText(contents))
     {
