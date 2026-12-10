@@ -316,31 +316,279 @@ bool Boss3IngestionService::transcribeAudio(const juce::File& audio, const juce:
     return ok;
 }
 
+namespace
+{
+juce::String fileDigest(const juce::File& file)
+{
+    return juce::SHA256(file).toHexString();
+}
+
+bool safeRelative(const juce::String& path)
+{
+    if (path.isEmpty() || juce::File::isAbsolutePath(path))
+        return false;
+    juce::StringArray parts;
+    parts.addTokens(path.replaceCharacter('\\', '/'), "/", "");
+    for (const auto& part : parts)
+        if (part.isEmpty() || part == "." || part == "..")
+            return false;
+    return true;
+}
+
+juce::Array<juce::var> scanFiles(const juce::File& root)
+{
+    juce::Array<juce::var> entries;
+    juce::Array<juce::File> files;
+    root.findChildFiles(files, juce::File::findFiles, true);
+    for (const auto& file : files)
+    {
+        auto* row = new juce::DynamicObject();
+        row->setProperty("path", file.getRelativePathFrom(root).replaceCharacter('\\', '/'));
+        row->setProperty("sha256", fileDigest(file));
+        entries.add(juce::var(row));
+    }
+    return entries;
+}
+
+juce::var loadManifest(const juce::File& backup)
+{
+    const auto file = backup.getChildFile("manifest.json");
+    if (!file.existsAsFile())
+        return {};
+    return juce::JSON::parse(file.loadFileAsString());
+}
+
+bool saveManifest(const juce::File& backup, const juce::String& base,
+                  const juce::Array<juce::var>& changed,
+                  const juce::Array<juce::var>& deleted)
+{
+    auto* root = new juce::DynamicObject();
+    root->setProperty("formatVersion", 1);
+    root->setProperty("baseBackup", base);
+    root->setProperty("files", changed);
+    root->setProperty("deleted", deleted);
+    return backup.getChildFile("manifest.json").replaceWithText(juce::JSON::toString(juce::var(root), true));
+}
+
+bool restoreChain(const juce::File& backup, const juce::File& destination,
+                  juce::String& report, int depth, juce::StringArray& visited)
+{
+    if (depth > 16 || !backup.isDirectory() || visited.contains(backup.getFullPathName()))
+    {
+        report = "Backup chain is missing, cyclic or deeper than 16 snapshots.";
+        return false;
+    }
+    visited.add(backup.getFullPathName());
+    const auto manifest = loadManifest(backup);
+    auto* object = manifest.getDynamicObject();
+    if (object == nullptr || (int) object->getProperty("formatVersion") != 1)
+    {
+        report = "Backup manifest is missing or has an unsupported format.";
+        return false;
+    }
+    const auto basePath = object->getProperty("baseBackup").toString();
+    if (basePath.isNotEmpty())
+    {
+        const juce::File base(basePath);
+        if (base == backup || !restoreChain(base, destination, report, depth + 1, visited))
+            return false;
+    }
+    else if (!destination.createDirectory().wasOk() && !destination.isDirectory())
+    {
+        report = "Could not create restore destination.";
+        return false;
+    }
+
+    const auto deleted = object->getProperty("deleted");
+    if (auto* list = deleted.getArray())
+    {
+        for (const auto& value : *list)
+        {
+            const auto relative = value.toString();
+            if (!safeRelative(relative))
+            {
+                report = "Backup contains an unsafe deletion path.";
+                return false;
+            }
+            const auto target = destination.getChildFile(relative);
+            if (target.isAChildOf(destination) && target.exists())
+                target.deleteFile();
+        }
+    }
+
+    const auto files = object->getProperty("files");
+    auto* list = files.getArray();
+    if (list == nullptr)
+    {
+        report = "Backup manifest file list is invalid.";
+        return false;
+    }
+    for (const auto& value : *list)
+    {
+        auto* row = value.getDynamicObject();
+        if (row == nullptr)
+        {
+            report = "Backup manifest contains an invalid file record.";
+            return false;
+        }
+        const auto relative = row->getProperty("path").toString();
+        const auto expected = row->getProperty("sha256").toString();
+        if (!safeRelative(relative) || expected.isEmpty())
+        {
+            report = "Backup manifest contains an unsafe path or missing checksum.";
+            return false;
+        }
+        const auto source = backup.getChildFile(relative);
+        const auto target = destination.getChildFile(relative);
+        if (!source.existsAsFile() || !target.isAChildOf(destination))
+        {
+            report = "A file referenced by the backup is missing or unsafe: " + relative;
+            return false;
+        }
+        if (fileDigest(source) != expected)
+        {
+            report = "Checksum mismatch; restore stopped at: " + relative;
+            return false;
+        }
+        if (!target.getParentDirectory().createDirectory().wasOk()
+            && !target.getParentDirectory().isDirectory())
+        {
+            report = "Could not create restore subfolder for: " + relative;
+            return false;
+        }
+        if (!source.copyFileTo(target))
+        {
+            report = "Could not restore file: " + relative;
+            return false;
+        }
+    }
+    return true;
+}
+}
+
 bool OfficeWorkspaceBackup::create(const juce::File& workspace, const juce::File& backupDirectory,
                                     juce::String& report)
 {
-    if (!workspace.isDirectory() || backupDirectory.exists())
-    { report = "Workspace must exist and backup destination must not already exist."; return false; }
-    if (backupDirectory.isAChildOf(workspace) || workspace.isAChildOf(backupDirectory))
-    { report = "Backup and workspace directories must not contain one another."; return false; }
-    const bool ok = workspace.copyDirectoryTo(backupDirectory);
-    report = ok ? "Complete workspace directory snapshot created at " + backupDirectory.getFullPathName()
-                : "Workspace snapshot failed; source workspace was not modified.";
-    return ok;
+    if (!workspace.isDirectory() || backupDirectory.exists()
+        || backupDirectory.isAChildOf(workspace) || workspace.isAChildOf(backupDirectory))
+    {
+        report = "Workspace must exist; backup path must be new and separate.";
+        return false;
+    }
+    if (!workspace.copyDirectoryTo(backupDirectory))
+    {
+        report = "Workspace snapshot failed.";
+        return false;
+    }
+    const auto manifest = scanFiles(backupDirectory);
+    if (!saveManifest(backupDirectory, {}, manifest, {}))
+    {
+        backupDirectory.deleteRecursively();
+        report = "Could not write checksum manifest; incomplete snapshot was removed.";
+        return false;
+    }
+    report = "Verified full snapshot created with SHA-256 checksums: " + backupDirectory.getFullPathName();
+    return true;
+}
+
+bool OfficeWorkspaceBackup::createIncremental(const juce::File& workspace,
+                                               const juce::File& backupDirectory,
+                                               const juce::File& previousBackup,
+                                               juce::String& report)
+{
+    if (!workspace.isDirectory() || backupDirectory.exists() || !previousBackup.isDirectory()
+        || backupDirectory.isAChildOf(workspace) || workspace.isAChildOf(backupDirectory))
+    {
+        report = "Workspace and previous snapshot must exist; new backup path must be separate and unused.";
+        return false;
+    }
+    const auto previousManifest = loadManifest(previousBackup);
+    auto* previousObject = previousManifest.getDynamicObject();
+    if (previousObject == nullptr || (int) previousObject->getProperty("formatVersion") != 1)
+    {
+        report = "Previous backup has no valid manifest; create a full snapshot first.";
+        return false;
+    }
+
+    std::map<juce::String, juce::String> previousHashes;
+    const auto previousFiles = previousObject->getProperty("files");
+    if (auto* rows = previousFiles.getArray())
+        for (const auto& value : *rows)
+            if (auto* row = value.getDynamicObject())
+                previousHashes[row->getProperty("path").toString()] = row->getProperty("sha256").toString();
+
+    juce::Array<juce::File> currentFiles;
+    workspace.findChildFiles(currentFiles, juce::File::findFiles, true);
+    std::map<juce::String, juce::String> currentHashes;
+    juce::Array<juce::var> changed;
+    for (const auto& file : currentFiles)
+    {
+        const auto relative = file.getRelativePathFrom(workspace).replaceCharacter('\\', '/');
+        const auto digest = fileDigest(file);
+        currentHashes[relative] = digest;
+        if (!previousHashes.count(relative) || previousHashes[relative] != digest)
+        {
+            const auto target = backupDirectory.getChildFile(relative);
+            if ((!target.getParentDirectory().createDirectory().wasOk()
+                 && !target.getParentDirectory().isDirectory()) || !file.copyFileTo(target))
+            {
+                backupDirectory.deleteRecursively();
+                report = "Could not copy changed file; incremental snapshot was rolled back.";
+                return false;
+            }
+            auto* row = new juce::DynamicObject();
+            row->setProperty("path", relative);
+            row->setProperty("sha256", digest);
+            changed.add(juce::var(row));
+        }
+    }
+    juce::Array<juce::var> deleted;
+    for (const auto& old : previousHashes)
+        if (!currentHashes.count(old.first))
+            deleted.add(old.first);
+
+    if (!backupDirectory.createDirectory().wasOk() && !backupDirectory.isDirectory())
+    {
+        report = "Could not create incremental backup directory.";
+        return false;
+    }
+    if (!saveManifest(backupDirectory, previousBackup.getFullPathName(), changed, deleted))
+    {
+        backupDirectory.deleteRecursively();
+        report = "Could not write incremental manifest; snapshot was removed.";
+        return false;
+    }
+    report = "Incremental snapshot created: " + juce::String(changed.size())
+        + " changed/new files, " + juce::String(deleted.size())
+        + " deletions. Base snapshot: " + previousBackup.getFullPathName();
+    return true;
 }
 
 bool OfficeWorkspaceBackup::restore(const juce::File& backupDirectory, const juce::File& destination,
                                     juce::String& report)
 {
-    if (!backupDirectory.isDirectory()) { report = "Backup directory does not exist."; return false; }
-    if (destination.exists() && (!destination.isDirectory() || destination.getNumberOfChildFiles(juce::File::findFilesAndDirectories) != 0))
-    { report = "Restore destination must be missing or an empty directory; existing files are never overwritten."; return false; }
+    if (!backupDirectory.isDirectory())
+    {
+        report = "Backup directory does not exist.";
+        return false;
+    }
+    if (destination.exists() && (!destination.isDirectory()
+        || destination.getNumberOfChildFiles(juce::File::findFilesAndDirectories) != 0))
+    {
+        report = "Restore destination must be missing or an empty directory; existing files are never overwritten.";
+        return false;
+    }
     if (backupDirectory.isAChildOf(destination) || destination.isAChildOf(backupDirectory))
-    { report = "Backup and restore directories must not contain one another."; return false; }
-    if (destination.exists()) destination.deleteFile();
-    const bool ok = backupDirectory.copyDirectoryTo(destination);
-    report = ok ? "Workspace restored to " + destination.getFullPathName()
-                : "Restore failed; the backup directory was left unchanged.";
+    {
+        report = "Backup and restore directories must not contain one another.";
+        return false;
+    }
+    if (destination.exists())
+        destination.deleteFile();
+    juce::StringArray visited;
+    const bool ok = restoreChain(backupDirectory, destination, report, 0, visited);
+    if (ok)
+        report = "Checksum-verified workspace restored from snapshot chain to " + destination.getFullPathName();
     return ok;
 }
 }
