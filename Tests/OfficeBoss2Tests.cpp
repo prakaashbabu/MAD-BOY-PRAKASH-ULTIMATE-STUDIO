@@ -13,6 +13,7 @@ public:
         beginTest("BOSS-2 parses BPM in prefix and suffix forms and clamps to style range");
         OfficeCore bpmOffice;
         Boss2IntelligentCore bpmBoss(bpmOffice);
+        bpmBoss.setReviewerIdentityProvider([] { return juce::String("trusted-test-reviewer"); });
         const auto bpmAfter = bpmBoss.buildMusicPresetFor("Sambalpuri folk song, 110 BPM");
         const auto bpmBefore = bpmBoss.buildMusicPresetFor("Sambalpuri folk song, BPM 115");
         const auto bpmTooFast = bpmBoss.buildMusicPresetFor("Sambalpuri folk song, 190 BPM");
@@ -25,6 +26,7 @@ public:
         beginTest("BOSS-2 delegates work to approved Office members");
         OfficeCore office;
         Boss2IntelligentCore boss2(office);
+        boss2.setReviewerIdentityProvider([] { return juce::String("trusted-test-reviewer"); });
         const auto taskId = boss2.delegateTask(MemberId::Boss1Composer,
                                                "Compose motif",
                                                "Create an eight-bar melodic motif.");
@@ -59,6 +61,7 @@ public:
         beginTest("BOSS-2 refuses empty reports as review evidence");
         OfficeCore emptyReportOffice;
         Boss2IntelligentCore emptyReportBoss(emptyReportOffice);
+        emptyReportBoss.setReviewerIdentityProvider([] { return juce::String("trusted-test-reviewer"); });
         const auto emptyReportTask = emptyReportBoss.delegateTask(MemberId::Boss3Research,
             "Evidence required", "Return findings with evidence.");
         expect(emptyReportTask.isNotEmpty());
@@ -86,6 +89,7 @@ public:
             "Source-backed research finding.", "Requires domain expert validation.", &approvalEvidence));
         OfficeCore evidenceOffice;
         Boss2IntelligentCore evidenceBoss(evidenceOffice);
+        evidenceBoss.setReviewerIdentityProvider([] { return juce::String("trusted-test-reviewer"); });
         evidenceBoss.setResearchEvidenceLedger(&approvalLedger);
         const auto evidenceTask = evidenceBoss.delegateTask(MemberId::Boss3Research,
             "Review sourced research", "Return a report tied to source evidence.");
@@ -318,6 +322,7 @@ public:
         beginTest("BOSS-2 prioritises urgent work and skips approved tasks");
         OfficeCore priorityOffice;
         Boss2IntelligentCore priorityBoss(priorityOffice);
+        priorityBoss.setReviewerIdentityProvider([] { return juce::String("trusted-test-reviewer"); });
         const auto lowId = priorityBoss.delegateTask(MemberId::Boss1Composer,
             "Low priority", "Do this later.", TaskPriority::Low);
         const auto urgentId = priorityBoss.delegateTask(MemberId::Boss3Research,
@@ -339,6 +344,7 @@ public:
         beginTest("Dependent tasks stay blocked until prerequisite approval");
         OfficeCore dependencyOffice;
         Boss2IntelligentCore dependencyBoss(dependencyOffice);
+        dependencyBoss.setReviewerIdentityProvider([] { return juce::String("trusted-test-reviewer"); });
         const auto researchId = dependencyBoss.delegateTask(MemberId::Boss3Research,
             "Research instrument", "Confirm the instrument range.");
         const auto composeId = dependencyBoss.delegateTask(MemberId::Boss1Composer,
@@ -374,6 +380,7 @@ public:
         beginTest("Task lifecycle: failure, retry, reassignment and cancellation");
         OfficeCore lifecycleOffice;
         Boss2IntelligentCore lifecycleBoss(lifecycleOffice);
+        lifecycleBoss.setReviewerIdentityProvider([] { return juce::String("trusted-test-reviewer"); });
         const auto failedId = lifecycleBoss.delegateTask(MemberId::Boss1Composer,
             "Lifecycle retry", "Complete the composition.");
         expect(failedId.isNotEmpty());
@@ -436,6 +443,7 @@ public:
         beginTest("BOSS-2 requests progress and separates status updates from final reports");
         OfficeCore statusOffice;
         Boss2IntelligentCore statusBoss(statusOffice);
+        statusBoss.setReviewerIdentityProvider([] { return juce::String("trusted-test-reviewer"); });
         const auto statusTask = statusBoss.delegateTask(MemberId::Boss3Research,
             "Progress monitored task", "Research the plugin architecture.");
         expect(statusTask.isNotEmpty());
@@ -468,6 +476,7 @@ public:
 
         beginTest("BOSS-2 structured report and Composer routing gate");
         OfficeCore routeOffice; Boss2IntelligentCore routeBoss(routeOffice);
+        routeBoss.setReviewerIdentityProvider([] { return juce::String("trusted-test-reviewer"); });
         const auto researchId=routeBoss.delegateTask(MemberId::Boss3Research,"Research groove","Review groove evidence.");
         OfficeMessage workerCommand; expect(routeOffice.tryReceive(MemberId::Boss3Research,workerCommand));
         auto* envelope=new juce::DynamicObject();
@@ -495,6 +504,7 @@ public:
         expect(workerCommand.payload.startsWith("KNOWLEDGE_APPROVE|fact-id-1|BOSS-2-reviewer|"));
                 beginTest("Composer routing rejects unapproved BOSS-3 findings");
         OfficeCore pendingOffice; Boss2IntelligentCore pendingBoss(pendingOffice);
+        pendingBoss.setReviewerIdentityProvider([] { return juce::String("trusted-test-reviewer"); });
         const auto pendingId=pendingBoss.delegateTask(MemberId::Boss3Research,"Pending","Wait.");
         expect(pendingOffice.tryReceive(MemberId::Boss3Research,workerCommand));
         expect(pendingBoss.delegateComposerFromApprovedResearch(pendingId,"Too early","No.").isEmpty());
@@ -502,6 +512,7 @@ public:
         beginTest("BOSS-2 validates member assignments and priority values");
         OfficeCore validationOffice;
         Boss2IntelligentCore validationBoss(validationOffice);
+        validationBoss.setReviewerIdentityProvider([] { return juce::String("trusted-test-reviewer"); });
         const auto invalidPriority = static_cast<TaskPriority>(99);
         expect(validationBoss.delegateTask(MemberId::Boss1Composer, "Bad priority",
             "Must be rejected.", invalidPriority).isEmpty());
@@ -512,6 +523,7 @@ public:
         beginTest("Decision log records a sequenced audit trail");
         OfficeCore auditOffice;
         Boss2IntelligentCore auditBoss(auditOffice);
+        auditBoss.setReviewerIdentityProvider([] { return juce::String("trusted-test-reviewer"); });
         const auto auditTask = auditBoss.delegateTask(MemberId::Boss1Composer,
             "Audit task", "Perform an auditable task.");
         expect(auditTask.isNotEmpty());
