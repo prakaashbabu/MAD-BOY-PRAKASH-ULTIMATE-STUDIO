@@ -87,15 +87,30 @@ AudioAnalysisResult OfficeAudioAnalyzer::analyse(const juce::AudioBuffer<float>&
                                                   double maxTempoBpm)
 {
     AudioAnalysisResult result;
-    if (audio.getNumSamples() < 2048 || audio.getNumChannels() < 1 || sampleRate <= 0.0)
+    if (audio.getNumSamples() < 2048 || audio.getNumChannels() < 1
+        || !std::isfinite(sampleRate) || sampleRate <= 0.0
+        || !std::isfinite(minTempoBpm) || !std::isfinite(maxTempoBpm)
+        || minTempoBpm <= 0.0 || maxTempoBpm <= minTempoBpm)
         return result;
     result.durationSeconds = audio.getNumSamples() / sampleRate;
     double sumSquares = 0.0;
     double peak = 0.0;
-    const auto* data = audio.getReadPointer(0);
+
+    // Analyse a stable mono downmix rather than silently ignoring every channel
+    // except channel zero. This keeps stereo recordings representative.
+    std::vector<float> monoSamples(static_cast<size_t>(audio.getNumSamples()), 0.0f);
+    const float channelGain = 1.0f / static_cast<float>(audio.getNumChannels());
+    for (int channel = 0; channel < audio.getNumChannels(); ++channel)
+    {
+        const auto* channelData = audio.getReadPointer(channel);
+        for (int i = 0; i < audio.getNumSamples(); ++i)
+            monoSamples[static_cast<size_t>(i)] += channelData[i] * channelGain;
+    }
+    const auto* data = monoSamples.data();
     for (int i = 0; i < audio.getNumSamples(); ++i)
     {
-        const double value = data[i];
+        const double value = std::isfinite(data[i]) ? data[i] : 0.0;
+        monoSamples[static_cast<size_t>(i)] = static_cast<float>(value);
         sumSquares += value * value;
         peak = juce::jmax(peak, std::abs(value));
     }
