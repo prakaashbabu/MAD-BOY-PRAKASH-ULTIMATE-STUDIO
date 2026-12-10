@@ -1,4 +1,6 @@
 #include <JuceHeader.h>
+#include <cstdint>
+#include <cstring>
 #include "../Source/Office/Boss2IntelligentCore.h"
 #include "../Source/Office/Future/Boss3ResearchEngine.h"
 
