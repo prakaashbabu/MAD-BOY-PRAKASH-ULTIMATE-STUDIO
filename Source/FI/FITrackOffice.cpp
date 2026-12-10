@@ -1006,7 +1006,7 @@ void FITrackOffice::saveToConfig(ConfigService& config) const
     config.setString("fi.office.state", juce::JSON::toString(juce::var(root), false));
 }
 
-bool FITrackOffice::loadFromConfig(ConfigService& config)
+bool FITrackOffice::loadFromConfig(const ConfigService& config)
 {
     const auto storedState = config.getString("fi.office.state").trim();
     const auto parsed = juce::JSON::parse(storedState);
