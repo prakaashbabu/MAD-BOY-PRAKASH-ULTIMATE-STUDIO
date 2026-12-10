@@ -19,6 +19,14 @@ public:
         expect(report.contains("Pandoc document converter"));
         // Availability is machine-specific; absence must be reported, not treated as a test failure.
 
+        beginTest("Pandoc alone qualifies as a document extraction tool");
+        ResearchToolchainStatus pandocOnly;
+        pandocOnly.pandocDocument = true;
+        expect(pandocOnly.hasDocumentExtraction());
+        ResearchToolchainStatus noDocumentTools;
+        noDocumentTools.whisperCpp = true;
+        expect(!noDocumentTools.hasDocumentExtraction());
+
         beginTest("Research protocol does not claim evidence before a source is attached");
         const auto finding = Boss3ResearchEngine::prepareResearch("Analyse an Odia folk lecture recording.");
         expect(finding.methodology.contains("testable claims"));
