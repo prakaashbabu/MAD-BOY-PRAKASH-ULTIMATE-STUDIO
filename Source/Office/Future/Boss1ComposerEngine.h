@@ -10,6 +10,16 @@ struct CompositionBrief
     juce::String style;
     juce::String constraints;
     juce::String deliverable;
+    juce::String language;
+    juce::String requestedKey;
+    juce::String requestedScale;
+    juce::StringArray sectionPlan;
+    juce::StringArray instrumentRoles;
+    double tempoBpm = 0.0;
+    int meterNumerator = 0;
+    int meterDenominator = 0;
+    bool tempoWasSpecified = false;
+    bool meterWasSpecified = false;
 };
 
 class Boss1ComposerEngine final : public OfficeWorker
