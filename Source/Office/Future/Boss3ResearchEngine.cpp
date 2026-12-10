@@ -433,7 +433,19 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
         if (executed) report << "\nTranscription:\n" << juce::File(fields[3]).loadFileAsString().substring(0, 80000);
     }
     if (operation.isNotEmpty())
-        return "BOSS-3 " + operation + (executed ? " succeeded: " : " failed: ") + report;
+    {
+        auto* envelope = new juce::DynamicObject();
+        envelope->setProperty("schemaVersion", 1);
+        envelope->setProperty("component", "BOSS-3/PRO VIDYA");
+        envelope->setProperty("operation", operation);
+        envelope->setProperty("success", executed);
+        envelope->setProperty("correlationId", command.correlationId);
+        envelope->setProperty("generatedAt", juce::Time::getCurrentTime().toISO8601(true));
+        envelope->setProperty("reviewRequired", true);
+        envelope->setProperty("automaticApproval", false);
+        envelope->setProperty("reportText", report);
+        return juce::JSON::toString(juce::var(envelope), true);
+    }
 
     const auto finding = prepareResearch(command.payload);
     const auto tools = detectLocalToolchain();
