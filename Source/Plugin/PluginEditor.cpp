@@ -1,12 +1,13 @@
 #include "PluginEditor.h"
 #include "../FI/FIWorkspaceComponent.h"
+#include "../Office/OfficeWorkspaceComponent.h"
 
 namespace
 {
-constexpr int pageCount = 8;
+constexpr int pageCount = 9;
 const std::array<juce::String, pageCount> pageNames {
     "Studio Overview", "Song Composition", "Rhythm & Percussion", "Instrument Rack",
-    "MIDI Generation", "Sound Library", "FI Office", "Preferences"
+    "MIDI Generation", "Sound Library", "BOSS Office", "FI Office", "Preferences"
 };
 const std::array<juce::String, pageCount> pageDescriptions {
     "Your creative command centre. Choose a workspace and shape the next idea.",
@@ -15,6 +16,7 @@ const std::array<juce::String, pageCount> pageDescriptions {
     "Route generated MIDI to multiple FL Studio instruments through Patcher.",
     "Generate MIDI and distribute event streams to multiple instrument destinations.",
     "Organise the planned preset, kit and favourites browsing workflow.",
+    "BOSS Office: BOSS-2 assigns work, reviews reports and controls the three worker seats.",
     "FI Office: track execution, BOSS-2 controlled regeneration and dedicated percussion management.",
     "Interface, workflow, performance and project preferences."
 };
@@ -87,7 +89,9 @@ public:
     {
         setLookAndFeel(&look);
         fiWorkspace = std::make_unique<mbp::fi::FIWorkspaceComponent>(audioProcessor.getFIOffice());
+        officeWorkspace = std::make_unique<mbp::office::OfficeWorkspaceComponent>(audioProcessor.getOfficeRuntime());
         addAndMakeVisible(*fiWorkspace);
+        addAndMakeVisible(*officeWorkspace);
         for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
         {
             auto track = audioProcessor.getArrangement().getTrack(i);
@@ -320,6 +324,7 @@ public:
             { "TONE", "ATTACK", "RELEASE", "LEVEL" },
             { "TEMPO", "ROOT NOTE", "GATE", "VELOCITY" },
             { "PRESETS", "KITS", "FAVOURITES", "RECENT" },
+            { "TASKS", "PENDING", "APPROVED", "WORKERS" },
             { "STYLE", "CREATIVITY", "DETAIL", "ASSIST" },
             { "UI SCALE", "GLOW", "ANIMATION", "PERFORMANCE" }
         }};
@@ -337,6 +342,8 @@ public:
               "Note gate ratio from short to full step length.", "Velocity of generated MIDI notes." },
             { "Preset browser progress placeholder.", "Drum-kit browser progress placeholder.",
               "Favourite collection placeholder.", "Recent-items list placeholder." },
+            { "Total BOSS-2 managed Office tasks.", "Tasks awaiting a worker or prerequisite.",
+              "Tasks approved by BOSS-2.", "Three worker seats plus BOSS-2." },
             { "Composition style influence preview.", "Creative variation amount preview.",
               "Arrangement detail preview.", "Assistant activity preview; no AI request is sent." },
             { "Interface scale preview.", "Visual glow intensity preview.",
@@ -350,6 +357,7 @@ public:
             { 1.0, 1.0, 0.0, 1.0 },
             { 0.0, 0.0, 0.0, 0.0 },
             { 0.0, 0.0, 0.0, 0.0 },
+            { 0.0, 0.0, 0.0, 0.0 },
             { 75.0, 0.0, 0.0, 1.0 }
         }};
         const std::array<std::array<double, 4>, pageCount> maximums {{
@@ -358,6 +366,7 @@ public:
             { 100.0, 100.0, 100.0, 100.0 },
             { 100.0, 2000.0, 5000.0, 100.0 },
             { 32.0, 64.0, 100.0, 127.0 },
+            { 100.0, 100.0, 100.0, 100.0 },
             { 100.0, 100.0, 100.0, 100.0 },
             { 100.0, 100.0, 100.0, 100.0 },
             { 150.0, 100.0, 100.0, 4.0 }
@@ -369,6 +378,7 @@ public:
             { 50.0, 120.0, 900.0, 75.0 },
             { 8.0, 8.0, 12.0, 100.0 },
             { 50.0, 50.0, 20.0, 10.0 },
+            { 0.0, 0.0, 0.0, 0.0 },
             { 55.0, 50.0, 60.0, 50.0 },
             { 100.0, 35.0, 25.0, 2.0 }
         }};
@@ -379,6 +389,7 @@ public:
             { "%", " ms", " ms", "%" },
             { "", " bars", "%", "" },
             { "%", "%", "%", "%" },
+            { "", "", "", "" },
             { "%", "%", "%", "%" },
             { "%", "%", "%", "" }
         }};
@@ -405,7 +416,9 @@ public:
 
         const bool isTrackPage = current == 1;
         const bool isPatcherAssistantPage = current == 3;
-        const bool isFIOfficePage = current == 6;
+        const bool isBossOfficePage = current == 6;
+        const bool isFIOfficePage = current == 7;
+        officeWorkspace->setVisible(isBossOfficePage);
         fiWorkspace->setVisible(isFIOfficePage);
         for (int i = 0; i < 4; ++i)
         {
@@ -433,7 +446,7 @@ public:
         patcherChecklistReset.setVisible(isPatcherAssistantPage);
         updatePatcherChecklistStatus();
 
-        const bool isSettingsPage = current == 7;
+        const bool isSettingsPage = current == 8;
         lowCpuModeButton.setVisible(isSettingsPage);
         lowCpuModeButton.setToggleState(config.getInt("performance.lowCpuMode", 0) != 0,
                                         juce::dontSendNotification);
@@ -637,10 +650,15 @@ public:
         area.removeFromTop(112);
         if (current == 6)
         {
-            fiWorkspace->setBounds(area);
+            officeWorkspace->setBounds(area);
             return;
         }
         if (current == 7)
+        {
+            fiWorkspace->setBounds(area);
+            return;
+        }
+        if (current == 8)
             lowCpuModeButton.setBounds(getWidth() - 222, 72, 194, 28);
         if (current == 1)
         {
@@ -734,6 +752,7 @@ private:
     mbp::ConfigService& config;
     MadBoyPrakashAudioProcessor& audioProcessor;
     std::unique_ptr<mbp::fi::FIWorkspaceComponent> fiWorkspace;
+    std::unique_ptr<mbp::office::OfficeWorkspaceComponent> officeWorkspace;
     std::array<juce::TextButton, 16> stepButtons;
     std::array<juce::Label, mbp::MultiTrackArrangement::trackCount> trackNames;
     std::array<juce::TextEditor, mbp::MultiTrackArrangement::trackCount> trackInstrument;
@@ -787,10 +806,10 @@ MadBoyPrakashAudioProcessorEditor::MadBoyPrakashAudioProcessorEditor(MadBoyPraka
     addAndMakeVisible(pageTitle);
 
     navigation = { &homeButton, &compositionButton, &rhythmButton, &instrumentsButton,
-                   &midiButton, &libraryButton, &aiButton, &settingsButton };
+                   &midiButton, &libraryButton, &aiButton, &fiButton, &settingsButton };
     const std::array<juce::String, pageCount> navNames {
         "OVERVIEW", "COMPOSITION", "RHYTHM", "INSTRUMENTS",
-        "MIDI TOOLS", "LIBRARY", "FI OFFICE", "SETTINGS"
+        "MIDI TOOLS", "LIBRARY", "BOSS OFFICE", "FI OFFICE", "SETTINGS"
     };
     for (int i = 0; i < pageCount; ++i)
     {
