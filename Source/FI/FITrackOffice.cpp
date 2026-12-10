@@ -576,13 +576,23 @@ bool FITrackOffice::alignPhraseTimingToReference(std::vector<NoteEvent>& candida
     for (auto& note : orderedCandidate)
     {
         const double originalPosition = (note.startBeat - candidateStart) / candidateSpan;
-        const auto nearest = std::min_element(orderedReference.begin(), orderedReference.end(),
-            [originalPosition, referenceStart, referenceSpan](const auto& a, const auto& b)
+        const auto upper = std::lower_bound(orderedReference.begin(), orderedReference.end(),
+            originalPosition,
+            [referenceStart, referenceSpan](const NoteEvent& note, double position)
             {
-                const double pa = (a.startBeat - referenceStart) / referenceSpan;
-                const double pb = (b.startBeat - referenceStart) / referenceSpan;
-                return std::abs(pa - originalPosition) < std::abs(pb - originalPosition);
+                return (note.startBeat - referenceStart) / referenceSpan < position;
             });
+        auto nearest = upper;
+        if (upper == orderedReference.end())
+            nearest = std::prev(orderedReference.end());
+        else if (upper != orderedReference.begin())
+        {
+            const auto lower = std::prev(upper);
+            const double lowerPosition = (lower->startBeat - referenceStart) / referenceSpan;
+            const double upperPosition = (upper->startBeat - referenceStart) / referenceSpan;
+            if (std::abs(lowerPosition - originalPosition) <= std::abs(upperPosition - originalPosition))
+                nearest = lower;
+        }
         const double referencePosition = (nearest->startBeat - referenceStart) / referenceSpan;
         const double alignedPosition = juce::jlimit(0.0, 1.0,
             originalPosition * (1.0 - strength) + referencePosition * strength);
@@ -1156,6 +1166,8 @@ bool FITrackOffice::loadFromConfig(ConfigService& config)
                 && operation >= 0 && operation <= 1)
                 loadedRequests.push_back({ taskId, trackId, static_cast<Operation>(operation) });
         }
+    const int schemaVersion = static_cast<int>(parsed.getProperty("schemaVersion", 1));
+    if (schemaVersion < 1 || schemaVersion > 2) return false;
     const int mode = static_cast<int>(parsed.getProperty("referenceMode", 2));
     if (mode < 0 || mode > 2) return false;
     const int loadedCompositionCount = static_cast<int>(std::count_if(loadedTracks.begin(), loadedTracks.end(),
@@ -1170,8 +1182,15 @@ bool FITrackOffice::loadFromConfig(ConfigService& config)
     externalMidiPath = parsed.getProperty("externalMidiPath", {}).toString();
     const double restoredTempo = static_cast<double>(parsed.getProperty("tempoBpm", 100.0));
     tempoBpmValue.store(std::isfinite(restoredTempo) ? juce::jlimit(20.0, 300.0, restoredTempo) : 100.0, std::memory_order_relaxed);
-    if (reference == ReferenceMode::ExternalMidi && !juce::File(externalMidiPath).existsAsFile())
-        useVocalMainMelodyReference();
+    if (reference == ReferenceMode::ExternalMidi)
+    {
+        std::vector<NoteEvent> verifiedReference;
+        double referenceTempo = 120.0;
+        juce::String referenceError;
+        if (!juce::File(externalMidiPath).existsAsFile()
+            || !readExternalReferenceNotes(verifiedReference, referenceTempo, referenceError))
+            useVocalMainMelodyReference();
+    }
     for (auto& versions : history) versions.clear();
     requests = std::move(loadedRequests);
     publishRenderState();

@@ -14,6 +14,21 @@ public:
         root.deleteRecursively();
         root.createDirectory();
         office::OfficeRuntime runtime(root, root.getChildFile("events.jsonl"));
+        auto writeValidMidi = [](const juce::File& file)
+        {
+            juce::MidiFile midi;
+            midi.setTicksPerQuarterNote(960);
+            juce::MidiMessageSequence sequence;
+            sequence.addEvent(juce::MidiMessage::tempoMetaEvent(500000), 0.0);
+            sequence.addEvent(juce::MidiMessage::noteOn(1, 60, (juce::uint8) 100), 0.0);
+            sequence.addEvent(juce::MidiMessage::noteOff(1, 60), 960.0);
+            sequence.updateMatchedPairs();
+            midi.addTrack(sequence);
+            juce::FileOutputStream output(file);
+            if (!output.openedOk() || !midi.writeTo(output)) return false;
+            output.flush();
+            return output.getStatus().wasOk();
+        };
         FITrackOffice fi(runtime.boss2());
 
         beginTest("Composition tracks and external reference share a twenty-slot ceiling");
@@ -27,7 +42,7 @@ public:
         expectEquals(fi.activeTrackCount(), 19);
         expectEquals(last, 18);
         const auto capacityMidi = root.getChildFile("capacity.mid");
-        capacityMidi.replaceWithText("MIDI placeholder");
+        expect(writeValidMidi(capacityMidi));
         expect(fi.setExternalMidiReference(capacityMidi));
         expectEquals(fi.externalReferenceSlotCount(), 1);
         expectEquals(fi.totalUsedSlots(), 20);
@@ -45,12 +60,12 @@ public:
         expect(referenceFi.referenceDescription().contains("Vocal/Main Melody"));
         const auto fakeMidi = root.getChildFile("reference.mid");
         fakeMidi.replaceWithText("not a real MIDI file");
-        expect(referenceFi.setExternalMidiReference(fakeMidi));
-        expect(referenceFi.referenceMode() == FITrackOffice::ReferenceMode::ExternalMidi);
-        expectEquals(referenceFi.totalUsedSlots(), 1);
+        expect(!referenceFi.setExternalMidiReference(fakeMidi));
+        expect(referenceFi.referenceMode() == FITrackOffice::ReferenceMode::VocalMainMelody);
+        expectEquals(referenceFi.totalUsedSlots(), 0);
         expect(!referenceFi.setExternalMidiReference(root.getChildFile("missing.mid")));
         expect(referenceFi.referenceMode() == FITrackOffice::ReferenceMode::VocalMainMelody);
-        expect(!fi.setExternalMidiReference(fakeMidi)); // 20 composition tracks already occupy all slots.
+        expect(!fi.setExternalMidiReference(fakeMidi)); // Invalid MIDI is rejected even when slots are available.
 
         beginTest("Valid external MIDI reference yields beat-aligned note events");
         FITrackOffice parsedReference(runtime.boss2());

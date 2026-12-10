@@ -1,6 +1,6 @@
 # Integrated implementation batch status
 
-Branch: `work/office-evidence-review-gate`
+Branch: `work/regional-audio-final`
 
 This is a source-code implementation branch. No build, unit test, GitHub Actions run, FL Studio host test or artist-validation run has been performed during this coding phase, in accordance with the approved single-final-run workflow.
 
@@ -22,13 +22,13 @@ This is a source-code implementation branch. No build, unit test, GitHub Actions
 ## Still not release-complete
 
 - BOSS-1 remains a deterministic/heuristic composition scaffold for ordinary FI tasks. The four-bar note draft is a neutral starting pattern, not professional Odia/Sambalpuri composition. Pronunciation/prosody, authentic tala/theka, ornamentation, richer arrangement and artist review remain incomplete.
-- Audio analysis is not polyphonic transcription, source separation, robust beat tracking or verified tala recognition. Its FFT peaks may include harmonics and are not represented as independently detected notes. Local Poppler/Tesseract/Pandoc/whisper.cpp binaries, OCR language packs and Whisper models still require installation and real-PC verification. OCR now selects only language packs actually reported by Tesseract; this does not install missing packs.
+- Audio analysis is not polyphonic transcription, source separation, robust beat tracking or verified named-tala recognition. It now reports a candidate beat-cycle/subdivision and signal-derived strongest/weakest accent positions (sam-like/khali-like hypotheses); these are not certified sam/khali labels. Tabla bol recognition is not implemented: it requires labelled, representative percussion recordings and a validated classifier. Its FFT peaks may include harmonics and are not represented as independently detected notes. Local Poppler/Tesseract/Pandoc/whisper.cpp binaries, OCR language packs and Whisper models still require installation and real-PC verification. OCR now selects only language packs actually reported by Tesseract; this does not install missing packs.
 - External MIDI note parsing and descriptive reference profiling are implemented; the sequence-shape comparison now uses bounded dynamic time warping over pitch intervals, onset intervals and durations for an existing FI track against the external reference. This remains a contour/rhythm similarity estimate, not source separation, voice separation or style inference.
 - Piano Roll now supports note creation/deletion, time-and-pitch drag movement, right-edge duration resize, Alt+vertical-drag velocity editing and right-click note deletion. These edits remain source-only until the final JUCE build and UI validation. Native FL Studio Piano Roll synchronization remains paused by the approved scope; host routing still requires verification.
-- FI legacy arrangement migration/cut-over and real-time stress testing remain incomplete.
+- FI migrates the older eight-lane arrangement masks/sections into note events and upgrades the prior percussion-slot layout. It validates persisted schema versions and re-parses external MIDI references on restore; unsupported or malformed reference files fall back safely to Vocal/Main Melody. Full migration coverage for every historical project variant and real-time stress testing still require regression fixtures and host testing.
 - Automatic Patcher graph editing is still behind an Image-Line-supported integration proof gate; the Setup Assistant remains the fallback.
 - Custom Office storage migration preserves original files and uses existing destination data where present; it is not a cross-device cloud sync system.
-- FL Studio 20.7.2+ host validation, Windows 10/11 installation checks, final automated tests and packaging remain pending.
+- FL Studio 20.7.2+ host validation, Windows 10/11 installation checks, final automated tests and packaging remain pending. The plug-in emits MIDI events through its VST3 MIDI output, but Patcher graph editing is not exposed through a documented public graph API; fully automatic graph creation cannot be truthfully marked implemented without a supported host mechanism.
 
 ## Required final sequence
 
