@@ -86,6 +86,47 @@ juce::String ChamberAssistantService::readTextFile(const juce::String& relativeP
     return file.loadFileAsString();
 }
 
+juce::String ChamberAssistantService::createTextFile(const juce::String& relativePath,
+                                                       const juce::String& contents) const
+{
+    juce::File file;
+    if (!resolveSafePath(relativePath, file))
+        return "Rejected: file path is outside the permitted Office folder.";
+    const auto extension = file.getFileExtension().toLowerCase();
+    const bool textLike = extension == ".txt" || extension == ".md" || extension == ".csv"
+                       || extension == ".json" || extension == ".xml" || extension == ".yaml"
+                       || extension == ".yml" || extension == ".log" || extension == ".ini";
+    if (!textLike)
+        return "Rejected: CREATE supports only known text-file extensions.";
+    if (contents.getNumBytesAsUTF8() > 1024 * 1024)
+        return "Rejected: CREATE content is limited to 1 MiB.";
+    if (file.exists())
+        return "Rejected: refusing to overwrite an existing file.";
+    const auto parent = file.getParentDirectory();
+    if (!parent.isAChildOf(rootDirectory) || !parent.createDirectory().wasOk())
+        return "Rejected: could not create a safe parent folder.";
+    if (!file.create())
+        return "Rejected: could not create the file.";
+    if (!file.replaceWithText(contents))
+    {
+        file.deleteFile();
+        return "Failed: file write did not complete.";
+    }
+    return "Created: " + file.getRelativePathFrom(rootDirectory);
+}
+
+juce::String ChamberAssistantService::createFolder(const juce::String& relativePath) const
+{
+    juce::File folder;
+    if (!resolveSafePath(relativePath, folder))
+        return "Rejected: folder path is outside the permitted Office folder.";
+    if (folder.exists())
+        return folder.isDirectory() ? "Already exists: " + relativePath
+                                    : "Rejected: a file already uses this path.";
+    return folder.createDirectory().wasOk() ? "Created folder: " + relativePath
+                                            : "Failed: could not create folder.";
+}
+
 juce::String ChamberAssistantService::handleCommand(const OfficeMessage& command)
 {
     const auto request = command.payload.trim();
@@ -95,7 +136,18 @@ juce::String ChamberAssistantService::handleCommand(const OfficeMessage& command
         return listFiles(request.substring(5).trim());
     if (request.startsWith("READ:"))
         return readTextFile(request.substring(5).trim());
-    return "Supported requests: LIST, LIST:<relative-folder>, READ:<relative-text-file>. "
-           "Paths are restricted to the configured Office folder; write/delete operations are disabled.";
+    if (request.startsWith("MKDIR:"))
+        return createFolder(request.substring(6).trim());
+    if (request.startsWith("CREATE:"))
+    {
+        const auto separator = request.indexOfChar('|');
+        if (separator < 0)
+            return "Rejected: CREATE syntax is CREATE:<relative-file>|<text-content>.";
+        return createTextFile(request.substring(7, separator).trim(),
+                              request.substring(separator + 1));
+    }
+    return "Supported requests: LIST, LIST:<relative-folder>, READ:<relative-text-file>, "
+           "MKDIR:<relative-folder>, CREATE:<relative-text-file>|<content>. "
+           "All paths stay inside the configured Office folder; existing files are never overwritten.";
 }
 }
