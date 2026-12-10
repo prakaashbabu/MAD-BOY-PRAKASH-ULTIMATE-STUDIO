@@ -1,3 +1,5 @@
+> **SUPERSEDED:** This is the initial scope-only hold document based on `main`. The actual source-code implementation batch is on [`hold/office-seven-implementation-20261210`](https://github.com/prakaashbabu/MAD-BOY-PRAKASH-ULTIMATE-STUDIO/tree/hold/office-seven-implementation-20261210), based on `fi-chamber-migration`. Use that branch for the staged source changes and tests.
+
 # HOLD — Office / FI seven-work-package implementation
 Date: 2026-12-10
 Status: **HOLD — specification and acceptance gates recorded; implementation and test execution not yet verified**
