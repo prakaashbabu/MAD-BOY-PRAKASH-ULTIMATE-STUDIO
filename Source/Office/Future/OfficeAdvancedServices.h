@@ -23,6 +23,8 @@ public:
                                        double sampleRate,
                                        double minTempoBpm = 55.0,
                                        double maxTempoBpm = 220.0);
+    static bool analyseAudioFile(const juce::File& audioFile, AudioAnalysisResult& result,
+                                 juce::String& report);
 };
 
 class Boss1MidiComposer
