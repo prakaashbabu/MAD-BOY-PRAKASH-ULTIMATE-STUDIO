@@ -12,7 +12,7 @@ bool OfficePersistenceStore::isReady() const {
  return parent.exists() ? parent.isDirectory() : parent.createDirectory().wasOk();
 }
 bool OfficePersistenceStore::appendEvent(const juce::var& event) {
- if (!isReady() || event.isVoid() || event.isUndefined()) return false;
+ if (!isReady() || hasCorruptEvents() || event.isVoid() || event.isUndefined()) return false;
  std::unique_ptr<juce::FileOutputStream> stream(storageFile.createOutputStream());
  if (stream == nullptr || !stream->openedOk()) return false;
  // Explicitly seek to EOF: the journal must never overwrite earlier events.
@@ -23,7 +23,7 @@ bool OfficePersistenceStore::appendEvent(const juce::var& event) {
  return stream->getStatus().wasOk();
 }
 bool OfficePersistenceStore::saveSnapshot(const juce::var& snapshot) {
- if (!isReady() || snapshot.isVoid() || snapshot.isUndefined()) return false;
+ if (!isReady() || hasCorruptEvents() || snapshot.isVoid() || snapshot.isUndefined()) return false;
  // Keep the last known-good snapshot before replacing the current one.
  if (snapshotFile.existsAsFile()) {
   backupFile.deleteFile();

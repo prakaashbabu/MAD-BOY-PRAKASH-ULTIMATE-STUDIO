@@ -183,3 +183,6 @@ BOSS-2 knowledge-promotion commands now carry the originating approved PRO VIDYA
 - `OfficeRuntime::restoreOfficeSnapshot()` now fails startup restoration when the Office journal is corrupt, rather than silently restoring a potentially stale snapshot and losing a decision.
 - Added test-source coverage for a valid journal prefix followed by a damaged tail, empty replay, startup-restore failure, and preservation of the original journal bytes.
 - This is intentionally fail-closed; it does not auto-repair or truncate. No build or tests were executed.
+
+
+- Follow-up hardening: `appendEvent()` and `saveSnapshot()` also refuse writes while the journal is corrupt, preventing new decisions or snapshots from being appended over an unresolved damaged history.

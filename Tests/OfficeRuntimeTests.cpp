@@ -66,6 +66,13 @@ public:
             OfficePersistenceStore corruptStore(corruptJournal);
             expect(corruptStore.hasCorruptEvents());
             expect(corruptStore.loadEvents().isEmpty());
+            auto* blockedEvent = new juce::DynamicObject();
+            blockedEvent->setProperty("recordType", "must-not-append");
+            expect(!corruptStore.appendEvent(juce::var(blockedEvent)));
+            auto* blockedSnapshot = new juce::DynamicObject();
+            blockedSnapshot->setProperty("schemaVersion", 1);
+            expect(!corruptStore.saveSnapshot(juce::var(blockedSnapshot)));
+            expectEquals(corruptJournal.loadFileAsString(), corruptContents);
         }
         OfficeRuntime corruptRuntime(corruptAssistant, corruptJournal);
         expect(!corruptRuntime.startupRestoreSucceeded());
