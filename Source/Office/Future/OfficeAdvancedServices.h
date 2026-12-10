@@ -52,6 +52,8 @@ public:
     // Creates a complete directory snapshot; never overwrites an existing backup.
     static bool create(const juce::File& workspace, const juce::File& backupDirectory,
                        juce::String& report);
+    static bool createIncremental(const juce::File& workspace, const juce::File& backupDirectory,
+                                  const juce::File& previousBackup, juce::String& report);
     // Restores only into a missing or empty destination to avoid destructive merges.
     static bool restore(const juce::File& backupDirectory, const juce::File& destination,
                         juce::String& report);
