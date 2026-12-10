@@ -418,8 +418,7 @@ bool Boss1MidiComposer::renderLyrics(const CompositionBrief& brief, const juce::
                 cursor += syllableBeats;
             }
         }
-        const int phraseBars = barsPerLine * (lineIndex + 1);
-        for (int beat = 0; beat < phraseBars * beatsPerBar; ++beat)
+        for (int beat = 0; beat < phraseBeats; ++beat)
         {
             const double at = (lineIndex * phraseBeats) + beatsPerBar * 2.0 + beat;
             const int phase = beat % beatsPerBar;
