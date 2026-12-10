@@ -267,6 +267,84 @@ juce::var Boss2IntelligentCore::inspectEvidenceApprovalRecovery() const
     return juce::var(report);
 }
 
+juce::var Boss2IntelligentCore::inspectEvidenceRecoveryPreflight(const juce::String& taskId,
+    const juce::String& transactionId) const
+{
+    auto* result = new juce::DynamicObject();
+    result->setProperty("schemaVersion", 1);
+    result->setProperty("readOnly", true);
+    result->setProperty("actionPerformed", false);
+    juce::StringArray blockers;
+    const auto reviewerId = authenticatedReviewerId();
+    const auto cleanTask = taskId.trim();
+    const auto cleanTransaction = transactionId.trim();
+    if (reviewerId.isEmpty()) blockers.add("authenticated-reviewer-unavailable");
+    if (evidenceLedger == nullptr || evidenceLedger->hasCorruptRecords()) blockers.add("evidence-ledger-unavailable-or-corrupt");
+    const auto* task = cleanTask.isEmpty() ? nullptr : findTask(cleanTask);
+    if (task == nullptr) blockers.add("task-not-found");
+    else if (task->assignee != MemberId::Boss3Research) blockers.add("task-is-not-boss3-research");
+
+    juce::var transaction;
+    bool transactionFound = false;
+    if (evidenceLedger != nullptr && !evidenceLedger->hasCorruptRecords() && cleanTask.isNotEmpty()) {
+        for (const auto& row : evidenceLedger->findReviewTransactionsForTask(cleanTask))
+            if (row.getProperty("transactionId", {}).toString() == cleanTransaction) {
+                if (transactionFound) { blockers.add("duplicate-transaction-id"); break; }
+                transaction = row;
+                transactionFound = true;
+            }
+    }
+    if (!transactionFound) blockers.add("evidence-transaction-not-found");
+
+    juce::String disposition;
+    bool dispositionFound = false;
+    if (transactionFound) {
+        const auto prefix = "recovery-transaction=" + cleanTransaction + ";";
+        for (const auto& decision : decisions)
+            if (decision.taskId == cleanTask && decision.event == DecisionEventType::EvidenceRecoveryDisposition
+                && decision.note.startsWith(prefix)) {
+                if (dispositionFound) { blockers.add("duplicate-recovery-disposition"); break; }
+                dispositionFound = true;
+                disposition = decision.note.fromFirstOccurrenceOf("disposition=", false).upToFirstOccurrenceOf(";", false);
+                const auto recordedReviewer = decision.note.fromFirstOccurrenceOf("reviewer=", false).upToFirstOccurrenceOf(";", false);
+                if (recordedReviewer != reviewerId) blockers.add("reviewer-identity-mismatch");
+                if (decision.note.fromFirstOccurrenceOf("rationale=", false).trim().isEmpty()) blockers.add("recovery-rationale-missing");
+            }
+    }
+    if (!dispositionFound) blockers.add("recovery-disposition-not-recorded");
+    if (disposition == "manual-investigation") blockers.add("manual-investigation-disposition-does-not-authorize-status-change");
+    if (task != nullptr && task->status != TaskStatus::AwaitingReview && task->status != TaskStatus::Approved
+        && task->status != TaskStatus::NeedsRevision) blockers.add("task-state-not-recoverable");
+
+    juce::StringArray evidenceIds;
+    if (transactionFound) {
+        const auto idsValue = transaction.getProperty("evidenceIds");
+        const auto* ids = idsValue.getArray();
+        if (ids == nullptr || ids->isEmpty() || ids->size() > 100) blockers.add("evidence-id-list-invalid");
+        else for (const auto& value : *ids) {
+            const auto id = value.toString();
+            juce::String integrity;
+            if (id.trim().isEmpty() || evidenceIds.contains(id)) { blockers.add("evidence-id-list-duplicate-or-empty"); break; }
+            evidenceIds.add(id);
+            if (!evidenceLedger->verifySourceIntegrity(id, integrity)) blockers.add("source-integrity-check-failed:" + id);
+            EvidenceReviewStatus latest = EvidenceReviewStatus::Unreviewed;
+            juce::String latestNote;
+            if (!evidenceLedger->latestReviewStatus(id, latest, latestNote)
+                || static_cast<int>(latest) != (int) transaction.getProperty("reviewStatus", -1))
+                blockers.add("evidence-review-state-no-longer-matches-transaction:" + id);
+        }
+    }
+    result->setProperty("taskId", cleanTask);
+    result->setProperty("transactionId", cleanTransaction);
+    result->setProperty("disposition", disposition);
+    result->setProperty("reviewerId", reviewerId);
+    result->setProperty("evidenceIds", evidenceIds);
+    result->setProperty("blockers", blockers);
+    result->setProperty("preflightPassed", blockers.isEmpty());
+    result->setProperty("requiresSeparateExplicitApplication", blockers.isEmpty());
+    return juce::var(result);
+}
+
 bool Boss2IntelligentCore::recordEvidenceRecoveryDisposition(const juce::String& taskId,
     const juce::String& transactionId, const juce::String& disposition,
     const juce::String& rationale)

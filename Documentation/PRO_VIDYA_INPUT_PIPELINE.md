@@ -203,6 +203,13 @@ BOSS-2 knowledge-promotion commands now carry the originating approved PRO VIDYA
 - It does not repair or mutate either journal.
 
 ### Authenticated recovery disposition record (Audit Batch 19)
+- The authenticated disposition is an audit decision only; it never mutates evidence/task status.
+
+### Recovery application preflight (Audit Batch 20)
+- `inspectEvidenceRecoveryPreflight(taskId, transactionId)` performs a read-only check before any separately authorized recovery application.
+- It checks trusted reviewer availability, healthy Evidence Ledger, exact task/transaction match, one recorded disposition, reviewer match, task type/state, bounded unique evidence IDs, original source SHA-256/size integrity, and that each evidence item's latest review status still matches the target transaction.
+- `manual-investigation` explicitly blocks status changes. Any missing, duplicate, corrupt, changed-source or stale-status condition is returned as a blocker.
+- A passing preflight is only readiness information; `actionPerformed=false` always. It does not authorize an automatic write, and a later application operation must still require explicit BOSS-2 confirmation and handle the cross-store crash boundary. No builds or tests were run.
 - BOSS-2 exposes `recordEvidenceRecoveryDisposition(taskId, transactionId, disposition, rationale)` for `confirm-accepted`, `mark-rejected`, or `manual-investigation`.
 - A disposition requires the trusted host reviewer identity, a matching task-correlated Evidence Ledger transaction authored under that reviewer identity, a non-empty rationale and a healthy Evidence Ledger.
 - Only one disposition may be recorded per transaction. The disposition is appended to the durable Office decision journal through the existing decision observer and appears in subsequent recovery inspection reports.

@@ -247,6 +247,18 @@ public:
                     foundDisposition = true;
         expect(foundDisposition);
         expect(evidenceBoss.findTask(orphanTask)->status == TaskStatus::Dispatched);
+        const auto preflight = evidenceBoss.inspectEvidenceRecoveryPreflight(orphanTask, "orphan-transaction-17");
+        expect((bool) preflight.getProperty("readOnly", false));
+        expect(!(bool) preflight.getProperty("actionPerformed", true));
+        expect(!(bool) preflight.getProperty("preflightPassed", true));
+        const auto preflightBlockers = preflight.getProperty("blockers");
+        bool blockedManualDisposition = false;
+        if (preflightBlockers.isArray())
+            for (const auto& blocker : *preflightBlockers.getArray())
+                if (blocker.toString() == "manual-investigation-disposition-does-not-authorize-status-change")
+                    blockedManualDisposition = true;
+        expect(blockedManualDisposition);
+        expect(evidenceBoss.findTask(orphanTask)->status == TaskStatus::Dispatched);
 
         // Invalid IDs reject the entire batch before any review event is appended.
         const auto ledgerRowsBeforeInvalidBatch = approvalLedger.loadRecords().size();

@@ -62,6 +62,9 @@ public:
     bool recordEvidenceRecoveryDisposition(const juce::String& taskId,
         const juce::String& transactionId, const juce::String& disposition,
         const juce::String& rationale);
+    // Read-only preflight for a separately authorized recovery action.
+    juce::var inspectEvidenceRecoveryPreflight(const juce::String& taskId,
+        const juce::String& transactionId) const;
     juce::String delegateTask(MemberId assignee, const juce::String& title, const juce::String& instructions,
                               TaskPriority priority = TaskPriority::Normal, const juce::String& prerequisiteTaskId = {});
     int collectReports();
