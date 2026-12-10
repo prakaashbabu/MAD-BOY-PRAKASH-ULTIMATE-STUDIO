@@ -1,5 +1,6 @@
 #include "Boss3ResearchEngine.h"
 #include "MusicVidyaKnowledgeBase.h"
+#include "OfficeAdvancedServices.h"
 #include <cstdlib>
 
 namespace mbp::office
@@ -74,6 +75,29 @@ ResearchFinding Boss3ResearchEngine::prepareResearch(const juce::String& questio
 
 juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
 {
+    juce::StringArray fields;
+    fields.addTokens(command.payload, "|", {});
+    juce::String operation;
+    juce::String report;
+    bool executed = false;
+    if (fields.size() >= 3 && fields[0].equalsIgnoreCase("PDF"))
+    {
+        operation = "PDF text extraction";
+        executed = Boss3IngestionService::extractPdfText(juce::File(fields[1]), juce::File(fields[2]), report);
+    }
+    else if (fields.size() >= 3 && fields[0].equalsIgnoreCase("OCR"))
+    {
+        operation = "Image OCR";
+        executed = Boss3IngestionService::runImageOcr(juce::File(fields[1]), juce::File(fields[2]), report);
+    }
+    else if (fields.size() >= 4 && fields[0].equalsIgnoreCase("TRANSCRIBE"))
+    {
+        operation = "Audio transcription";
+        executed = Boss3IngestionService::transcribeAudio(juce::File(fields[1]), juce::File(fields[2]), juce::File(fields[3]), report);
+    }
+    if (operation.isNotEmpty())
+        return "BOSS-3 " + operation + (executed ? " succeeded: " : " failed: ") + report;
+
     const auto finding = prepareResearch(command.payload);
     const auto tools = detectLocalToolchain();
     juce::String result;
