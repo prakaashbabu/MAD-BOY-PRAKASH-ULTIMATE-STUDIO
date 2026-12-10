@@ -543,18 +543,6 @@ public:
             }
             return;
         }
-        if (toolChoice.getSelectedId() == 3)
-        {
-            if (found != notes.end())
-            {
-                const auto noteIndex = static_cast<size_t>(std::distance(notes.begin(), found));
-                notes[noteIndex].velocity = juce::jlimit(1, 127,
-                    127 - (event.y - grid.getY()) * 127 / juce::jmax(1, grid.getHeight()));
-                fi.setTrackNotes(selectedTrack, notes);
-                repaint();
-            }
-            return;
-        }
         if (toolChoice.getSelectedId() == 2 && found == notes.end())
             return;
 
