@@ -876,9 +876,12 @@ private:
         {
             const juce::File referenceFile(audioReferencePath);
             if (referenceFile.existsAsFile())
-                loadAudioReference(referenceFile, false);
+                loadAudioReferenceAsync(referenceFile, false, false);
             else
+            {
                 waveformVisible = false;
+                audioReferencePath.clear();
+            }
         }
         const auto restoreColour = [root](const juce::Identifier& key, juce::Colour fallback)
         {
@@ -929,6 +932,120 @@ private:
                 }
             }), true);
     }
+    struct WaveformLoadResult
+    {
+        std::vector<float> peaks;
+        double durationSeconds = 0.0;
+        juce::String error;
+        bool truncated = false;
+        bool succeeded() const noexcept { return !peaks.empty() && durationSeconds > 0.0 && error.isEmpty(); }
+    };
+
+    static WaveformLoadResult decodeAudioReference(const juce::File& file)
+    {
+        WaveformLoadResult result;
+        juce::AudioFormatManager formats;
+        formats.registerBasicFormats();
+        std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(file));
+        if (reader == nullptr)
+        {
+            result.error = "This audio format could not be opened.";
+            return result;
+        }
+        if (reader->numChannels == 0 || reader->sampleRate <= 0.0 || reader->lengthInSamples <= 0)
+        {
+            result.error = "The audio file has no readable audio samples.";
+            return result;
+        }
+
+        constexpr int peakCount = 4096;
+        constexpr int blockSize = 8192;
+        constexpr double maximumSeconds = 600.0;
+        const auto sampleLimit = juce::jmin(reader->lengthInSamples,
+            static_cast<juce::int64>(reader->sampleRate * maximumSeconds));
+        result.truncated = sampleLimit < reader->lengthInSamples;
+        result.peaks.assign(static_cast<size_t>(peakCount), 0.0f);
+        juce::AudioBuffer<float> block(juce::jmin(2, static_cast<int>(reader->numChannels)), blockSize);
+        for (juce::int64 offset = 0; offset < sampleLimit; offset += blockSize)
+        {
+            const int count = static_cast<int>(juce::jmin(static_cast<juce::int64>(blockSize), sampleLimit - offset));
+            block.clear();
+            if (!reader->read(&block, 0, count, offset, true, reader->numChannels > 1))
+            {
+                result.peaks.clear();
+                result.error = "The audio file could not be read completely.";
+                return result;
+            }
+            const int channels = block.getNumChannels();
+            for (int sample = 0; sample < count; ++sample)
+            {
+                float magnitude = 0.0f;
+                for (int channel = 0; channel < channels; ++channel)
+                    magnitude = juce::jmax(magnitude, std::abs(block.getSample(channel, sample)));
+                const auto absoluteSample = offset + sample;
+                const auto peakIndex = juce::jlimit<juce::int64>(0, peakCount - 1,
+                    static_cast<juce::int64>(static_cast<long double>(absoluteSample)
+                        * static_cast<long double>(peakCount) / static_cast<long double>(sampleLimit)));
+                result.peaks[static_cast<size_t>(peakIndex)] =
+                    juce::jmax(result.peaks[static_cast<size_t>(peakIndex)], juce::jlimit(0.0f, 1.0f, magnitude));
+            }
+        }
+        result.durationSeconds = static_cast<double>(sampleLimit) / reader->sampleRate;
+        return result;
+    }
+
+    void loadAudioReferenceAsync(const juce::File& file, bool showErrors, bool rememberPath)
+    {
+        if (!file.existsAsFile())
+            return;
+        const auto requestId = ++audioLoadGeneration;
+        audioReferenceLoading = true;
+        repaint();
+        juce::Component::SafePointer<FIPianoRollComponent> safeThis(this);
+        juce::Thread::launch([safeThis, file, showErrors, rememberPath, requestId]
+        {
+            auto result = decodeAudioReference(file);
+            juce::MessageManager::callAsync([safeThis, result = std::move(result), file,
+                                             showErrors, rememberPath, requestId]() mutable
+            {
+                if (safeThis == nullptr || safeThis->audioLoadGeneration != requestId)
+                    return;
+                safeThis->audioReferenceLoading = false;
+                if (!result.succeeded())
+                {
+                    safeThis->audioWaveform.clear();
+                    safeThis->audioReferenceDurationSeconds = 0.0;
+                    safeThis->waveformVisible = false;
+                    safeThis->audioReferencePath.clear();
+                    safeThis->saveSettings();
+                    if (showErrors)
+                        juce::AlertWindow::showMessageBoxAsync(juce::AlertWindow::WarningIcon,
+                            "Audio reference", result.error);
+                }
+                else
+                {
+                    safeThis->audioWaveform = std::move(result.peaks);
+                    safeThis->audioReferenceDurationSeconds = result.durationSeconds;
+                    safeThis->audioReferencePath = file.getFullPathName();
+                    safeThis->waveformVisible = true;
+                    if (rememberPath)
+                        safeThis->saveSettings();
+                    if (result.truncated)
+                        safeThis->setAudioReferenceStatus("Waveform uses the first 10 minutes of the selected audio.");
+                    else
+                        safeThis->setAudioReferenceStatus("Audio reference loaded: " + file.getFileName());
+                }
+                safeThis->repaint();
+            });
+        });
+    }
+
+    void setAudioReferenceStatus(const juce::String& message)
+    {
+        audioReferenceStatus = message;
+        audioReferenceStatusExpiryMs = juce::Time::getMillisecondCounter() + 5000u;
+    }
+
     void chooseAudioReference()
     {
         audioReferenceChooser = std::make_unique<juce::FileChooser>(
@@ -939,63 +1056,9 @@ private:
             [this](const juce::FileChooser& chooser)
             {
                 const auto file = chooser.getResult();
-                if (file.existsAsFile() && loadAudioReference(file, true))
-                {
-                    audioReferencePath = file.getFullPathName();
-                    waveformVisible = true;
-                    saveSettings();
-                    repaint();
-                }
+                if (file.existsAsFile())
+                    loadAudioReferenceAsync(file, true, true);
             });
-    }
-
-    bool loadAudioReference(const juce::File& file, bool showErrors)
-    {
-        std::unique_ptr<juce::AudioFormatReader> reader(audioFormats.createReaderFor(file));
-        if (reader == nullptr)
-        {
-            if (showErrors)
-                juce::AlertWindow::showMessageBoxAsync(juce::AlertWindow::WarningIcon,
-                    "Audio reference", "This audio format could not be opened.");
-            return false;
-        }
-        if (reader->numChannels == 0 || reader->sampleRate <= 0.0 || reader->lengthInSamples <= 0)
-            return false;
-
-        constexpr int peakCount = 2048;
-        constexpr int blockSize = 8192;
-        constexpr double maximumSeconds = 600.0;
-        const auto sampleLimit = juce::jmin(reader->lengthInSamples,
-            static_cast<juce::int64>(reader->sampleRate * maximumSeconds));
-        std::vector<float> peaks(static_cast<size_t>(peakCount), 0.0f);
-        juce::AudioBuffer<float> block(juce::jmin(2, static_cast<int>(reader->numChannels)), blockSize);
-        for (juce::int64 offset = 0; offset < sampleLimit; offset += blockSize)
-        {
-            const int count = static_cast<int>(juce::jmin(static_cast<juce::int64>(blockSize), sampleLimit - offset));
-            block.clear();
-            if (!reader->read(&block, 0, count, offset, true, reader->numChannels > 1))
-            {
-                if (showErrors)
-                    juce::AlertWindow::showMessageBoxAsync(juce::AlertWindow::WarningIcon,
-                        "Audio reference", "The audio file could not be read completely.");
-                return false;
-            }
-            const int channels = block.getNumChannels();
-            for (int sample = 0; sample < count; ++sample)
-            {
-                float magnitude = 0.0f;
-                for (int channel = 0; channel < channels; ++channel)
-                    magnitude = juce::jmax(magnitude, std::abs(block.getSample(channel, sample)));
-                const auto absoluteSample = offset + sample;
-                const int peakIndex = juce::jlimit(0, peakCount - 1,
-                    static_cast<int>(absoluteSample * peakCount / sampleLimit));
-                peaks[static_cast<size_t>(peakIndex)] =
-                    juce::jmax(peaks[static_cast<size_t>(peakIndex)], juce::jlimit(0.0f, 1.0f, magnitude));
-            }
-        }
-        audioWaveform = std::move(peaks);
-        audioReferenceDurationSeconds = static_cast<double>(sampleLimit) / reader->sampleRate;
-        return true;
     }
 
     static constexpr int headerHeight = 40;
@@ -1005,8 +1068,11 @@ private:
     juce::AudioFormatManager audioFormats;
     std::unique_ptr<juce::FileChooser> audioReferenceChooser;
     std::vector<float> audioWaveform;
-    juce::String audioReferencePath;
+    juce::String audioReferencePath, audioReferenceStatus;
     double audioReferenceDurationSeconds = 0.0;
+    std::uint64_t audioLoadGeneration = 0;
+    std::uint32_t audioReferenceStatusExpiryMs = 0;
+    bool audioReferenceLoading = false;
     bool waveformVisible = false;
     juce::ComboBox snapChoice, timeSignatureChoice, toolChoice, zoomChoice;
     struct TimeMarker { double beat = 0.0; juce::String label; };
