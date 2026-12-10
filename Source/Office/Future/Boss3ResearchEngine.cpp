@@ -80,7 +80,13 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
     juce::String operation;
     juce::String report;
     bool executed = false;
-    if (fields.size() >= 3 && fields[0].equalsIgnoreCase("PDF"))
+    if (fields.size() >= 2 && fields[0].equalsIgnoreCase("ANALYSE_AUDIO"))
+    {
+        operation = "Audio pitch/rhythm analysis";
+        AudioAnalysisResult analysis;
+        executed = OfficeAudioAnalyzer::analyseAudioFile(juce::File(fields[1]), analysis, report);
+    }
+    else if (fields.size() >= 3 && fields[0].equalsIgnoreCase("PDF"))
     {
         operation = "PDF text extraction";
         executed = Boss3IngestionService::extractPdfText(juce::File(fields[1]), juce::File(fields[2]), report);
