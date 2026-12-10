@@ -40,7 +40,7 @@ bool ResearchEvidenceLedger::recordSource(const juce::File& source,
                                           const juce::String& limits,
                                           ResearchEvidenceRecord* output)
 {
-    if (!isReady() || !source.existsAsFile() || source.getSize() <= 0
+    if (!isReady() || hasCorruptRecords() || !source.existsAsFile() || source.getSize() <= 0
         || source.getSize() > 64 * 1024 * 1024 || type.trim().isEmpty()
         || method.trim().isEmpty())
         return false;
@@ -87,7 +87,7 @@ bool ResearchEvidenceLedger::setReviewStatuses(const juce::StringArray& ids,
                                                EvidenceReviewStatus status,
                                                const juce::String& note)
 {
-    if (!isReady() || ids.isEmpty() || ids.size() > 100
+    if (!isReady() || hasCorruptRecords() || ids.isEmpty() || ids.size() > 100
         || static_cast<int>(status) < 0 || static_cast<int>(status) > 3
         || note.trim().isEmpty())
         return false;
@@ -128,6 +128,26 @@ bool ResearchEvidenceLedger::setReviewStatuses(const juce::StringArray& ids,
     return stream->getStatus().wasOk();
 }
 
+bool ResearchEvidenceLedger::hasCorruptRecords() const
+{
+    if (!ledgerFile.existsAsFile())
+        return false;
+    const auto contents = ledgerFile.loadFileAsString();
+    if (contents.isEmpty())
+        return ledgerFile.getSize() > 0;
+    juce::StringArray lines;
+    lines.addLines(contents);
+    for (const auto& line : lines)
+    {
+        if (line.trim().isEmpty())
+            continue;
+        juce::var value;
+        if (!juce::JSON::parse(line, value).wasOk() || !value.isObject())
+            return true;
+    }
+    return false;
+}
+
 juce::Array<juce::var> ResearchEvidenceLedger::loadRecords() const
 {
     juce::Array<juce::var> records;
@@ -147,6 +167,11 @@ juce::Array<juce::var> ResearchEvidenceLedger::loadRecords() const
 
 bool ResearchEvidenceLedger::verifySourceIntegrity(const juce::String& id, juce::String& report) const
 {
+    if (hasCorruptRecords())
+    {
+        report = "Evidence ledger contains a malformed or truncated JSONL record; integrity review is blocked pending recovery.";
+        return false;
+    }
     if (id.trim().isEmpty())
     {
         report = "Evidence ID is required.";
@@ -204,6 +229,8 @@ bool ResearchEvidenceLedger::latestReviewStatus(const juce::String& id,
                                                 EvidenceReviewStatus& status,
                                                 juce::String& note) const
 {
+    if (hasCorruptRecords())
+        return false;
     bool found = false;
     juce::int64 latestReviewTime = 0;
     for (const auto& row : loadRecords())

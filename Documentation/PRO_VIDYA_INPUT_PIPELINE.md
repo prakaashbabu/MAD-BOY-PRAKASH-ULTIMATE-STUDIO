@@ -148,3 +148,10 @@ BOSS-2 knowledge-promotion commands now carry the originating approved PRO VIDYA
 - The ledger's latest-review lookup understands both legacy single-review events and new batch events, preserving old JSONL history.
 - Invalid or duplicate IDs reject the entire batch before writing. The batch event carries a transaction ID for audit correlation.
 - This reduces partial multi-line state, but it is not a filesystem/database ACID guarantee: a power loss during the single append can still leave a truncated final JSONL line, and task-state plus ledger-state are not one cross-resource transaction. No runtime tests/builds were run.
+
+
+### Evidence Ledger corruption detection and fail-closed recovery boundary (Audit Batch 10)
+- Added `hasCorruptRecords()`, which checks every non-empty JSONL line and flags malformed JSON or non-object records.
+- Source capture and review-batch append now refuse to write when the ledger is damaged. Source-integrity verification and latest-review lookup also fail closed, preventing silently skipped corrupt lines from being treated as a complete audit history.
+- The ledger is deliberately not auto-truncated or auto-repaired: recovery must preserve the damaged file for inspection rather than guessing which bytes/events are safe to discard.
+- Added test source covering a truncated JSONL tail and verifying that reads requiring trusted history and all writes are blocked. Tests were not executed.

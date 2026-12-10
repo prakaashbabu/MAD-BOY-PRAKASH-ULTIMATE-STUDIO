@@ -105,6 +105,28 @@ public:
         ResearchEvidenceRecord secondEvidence;
         expect(approvalLedger.recordSource(sourceTwo, "text", "independent manual review",
             "Second source content.", "Independence requires human review.", &secondEvidence));
+
+        beginTest("Evidence Ledger fails closed on malformed or truncated JSONL");
+        auto corruptLedgerFile = evidenceRoot.getChildFile("corrupt-ledger.jsonl");
+        expect(corruptLedgerFile.replaceWithText("{\\"recordType\\":\\"research-evidence\\",\\"evidenceId\\":"));
+        ResearchEvidenceLedger corruptLedger(corruptLedgerFile);
+        expect(corruptLedger.isReady());
+        expect(corruptLedger.hasCorruptRecords());
+        expect(corruptLedger.loadRecords().isEmpty());
+        expect(!corruptLedger.recordSource(sourceTwo, "text", "UTF-8",
+            "Must not append behind a damaged tail.", "Recovery required."));
+        juce::StringArray corruptIds;
+        corruptIds.add("any-evidence-id");
+        expect(!corruptLedger.setReviewStatuses(corruptIds,
+            EvidenceReviewStatus::Accepted, "Must fail closed."));
+        juce::String corruptIntegrity;
+        expect(!corruptLedger.verifySourceIntegrity("any-evidence-id", corruptIntegrity));
+        EvidenceReviewStatus corruptStatus = EvidenceReviewStatus::Unreviewed;
+        juce::String corruptNote;
+        expect(!corruptLedger.latestReviewStatus("any-evidence-id", corruptStatus, corruptNote));
+        expect(corruptLedgerFile.loadFileAsString().startsWith("{\\"recordType\\":"));
+        expect(!corruptLedgerFile.loadFileAsString().contains("Must not append"));
+
         auto reportRoot = new juce::DynamicObject();
         reportRoot->setProperty("schemaVersion", 1);
         auto* claimObject = new juce::DynamicObject();

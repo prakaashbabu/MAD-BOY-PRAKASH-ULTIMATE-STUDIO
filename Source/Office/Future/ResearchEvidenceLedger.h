@@ -33,6 +33,8 @@ public:
     explicit ResearchEvidenceLedger(juce::File ledgerFile);
 
     bool isReady() const;
+    // Fail closed if any non-empty JSONL line is malformed or not an object.
+    bool hasCorruptRecords() const;
     bool recordSource(const juce::File& source,
                       const juce::String& type,
                       const juce::String& method,
