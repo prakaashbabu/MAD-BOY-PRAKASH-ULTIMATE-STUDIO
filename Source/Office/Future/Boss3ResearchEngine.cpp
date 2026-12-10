@@ -295,6 +295,11 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
         }
         else report = "Knowledge fact JSON must exist and be <=1 MiB.";
     }
+    else if (fields.size() >= 4 && fields[0].equalsIgnoreCase("KNOWLEDGE_APPROVE"))
+    {
+        operation = "BOSS-2 approved knowledge promotion";
+        executed = knowledgeMemory.approveFact(fields[1].trim(), fields[2].trim(), fields[3].trim(), report);
+    }
     else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("KNOWLEDGE_SEARCH"))
     {
         operation = "Music knowledge memory search";

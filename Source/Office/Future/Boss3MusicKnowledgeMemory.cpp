@@ -69,7 +69,12 @@ bool Boss3MusicKnowledgeMemory::addFact(const Boss3KnowledgeFact& input,juce::St
 juce::Array<Boss3KnowledgeFact> Boss3MusicKnowledgeMemory::search(const juce::String& topic,int maximum) const {
  juce::Array<Boss3KnowledgeFact> result;const auto rows=loadEvents();
  for(const auto& row:rows)if(row.getProperty("eventType",{}).toString()=="fact") {
-  const auto f=decode(row);if(topic.trim().isEmpty()||f.topic.containsIgnoreCase(topic))result.add(f);
+  auto f=decode(row);
+  for(const auto& event:rows)if(event.getProperty("eventType",{}).toString()=="approval"
+      &&event.getProperty("factId",{}).toString()==f.factId) {
+   f.boss2Approved=true;f.approvedBy=event.getProperty("approvedBy",{}).toString();
+  }
+  if(topic.trim().isEmpty()||f.topic.containsIgnoreCase(topic))result.add(f);
  }
  juce::Array<Boss3KnowledgeFact> active;
  for(const auto& f:result){bool superseded=false;for(const auto& later:result)
@@ -84,6 +89,27 @@ Boss3KnowledgeMemoryStatus Boss3MusicKnowledgeMemory::status() const {
  for(const auto& f:all){if(hashes.contains(f.sourceHash))++s.duplicateSources;else hashes.add(f.sourceHash);}
  s.supersededFacts=juce::jmax(0,s.events-s.activeFacts);return s;
 }
+
+bool Boss3MusicKnowledgeMemory::approveFact(const juce::String& factId,
+ const juce::String& approverId,const juce::String& reviewNote,juce::String& report) {
+ if(!isReady(report)||factId.trim().isEmpty()||approverId.trim().isEmpty()||reviewNote.trim().isEmpty()) {
+  report="A valid fact ID, BOSS-2 approver ID and review note are required.";return false;
+ }
+ bool found=false;for(const auto& f:search({},10000))if(f.factId==factId){found=true;break;}
+ if(!found){report="Knowledge fact ID was not found; approval event was not appended.";return false;}
+ auto* event=new juce::DynamicObject();event->setProperty("schemaVersion",1);
+ event->setProperty("eventType","approval");event->setProperty("factId",factId);
+ event->setProperty("approvedBy",approverId);event->setProperty("reviewNote",reviewNote);
+ event->setProperty("capturedAt",juce::Time::getCurrentTime().toISO8601(true));
+ std::unique_ptr<juce::FileOutputStream> out(eventLog.createOutputStream());
+ if(!out||!out->openedOk()||!out->setPosition(eventLog.getSize())
+    ||!out->writeText(juce::JSON::toString(juce::var(event),true)+"\n",false,false,"\n")) {
+  report="Could not append BOSS-2 knowledge approval event.";return false;
+ }
+ out->flush();if(!out->getStatus().wasOk()){report="Knowledge approval event flush failed.";return false;}
+ report="BOSS-2 approval event stored for fact "+factId+" by "+approverId+".";return true;
+}
+
 bool Boss3MusicKnowledgeMemory::exportSnapshot(const juce::File& destination,juce::String& report) const {
  if(destination==juce::File()||destination.isDirectory()){report="Valid export file path required.";return false;}
  auto* rootObject=new juce::DynamicObject();rootObject->setProperty("schemaVersion",1);
