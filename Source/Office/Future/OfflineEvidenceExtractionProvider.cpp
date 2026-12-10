@@ -1,6 +1,7 @@
 #include "OfflineEvidenceExtractionProvider.h"
 #include <algorithm>
 #include <vector>
+#include <string>
 
 namespace mbp::office
 {
@@ -21,14 +22,16 @@ bool runTool(const juce::StringArray& arguments, juce::String& output,
     if (!process.start(arguments, juce::ChildProcess::wantStdOut | juce::ChildProcess::wantStdErr))
         return false;
 
-    output.clear();
+    std::string captured;
+    captured.reserve(8192);
     char buffer[4096] {};
     const auto startedAt = juce::Time::getMillisecondCounter();
     while (process.isRunning())
     {
         const int bytes = process.readProcessOutput(buffer, static_cast<int>(sizeof(buffer)));
-        if (bytes > 0 && output.length() < 512 * 1024)
-            output << juce::String::fromUTF8(buffer, juce::jmin(bytes, 512 * 1024 - output.length()));
+        if (bytes > 0 && captured.size() < 512u * 1024u)
+            captured.append(buffer, static_cast<size_t>(juce::jmin(bytes,
+                static_cast<int>(512u * 1024u - captured.size()))));
 
         if (juce::Time::getMillisecondCounter() - startedAt > static_cast<juce::uint32>(timeoutMs))
         {
@@ -40,9 +43,13 @@ bool runTool(const juce::StringArray& arguments, juce::String& output,
 
     int bytes = 0;
     while ((bytes = process.readProcessOutput(buffer, static_cast<int>(sizeof(buffer)))) > 0
-           && output.length() < 512 * 1024)
-        output << juce::String::fromUTF8(buffer, juce::jmin(bytes, 512 * 1024 - output.length()));
+           && captured.size() < 512u * 1024u)
+        captured.append(buffer, static_cast<size_t>(juce::jmin(bytes,
+            static_cast<int>(512u * 1024u - captured.size()))));
 
+    // Decode only after all bytes have been collected so a UTF-8 code point
+    // split across pipe reads (Hindi/Odia text) is never decoded mid-sequence.
+    output = juce::String::fromUTF8(captured.data(), static_cast<int>(captured.size()));
     return process.getExitCode() == 0;
 }
 
