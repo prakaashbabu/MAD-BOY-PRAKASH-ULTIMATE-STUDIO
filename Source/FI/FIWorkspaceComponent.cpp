@@ -32,6 +32,13 @@ public:
         snapChoice.setSelectedId(1);
         snapChoice.setTooltip("Piano Roll note snap division");
         addAndMakeVisible(snapChoice);
+        toolChoice.addItem("DRAW", 1);
+        toolChoice.addItem("SELECT", 2);
+        toolChoice.addItem("PAINT", 3);
+        toolChoice.addItem("ERASE", 4);
+        toolChoice.setSelectedId(1);
+        toolChoice.setTooltip("Select Piano Roll editing tool");
+        addAndMakeVisible(toolChoice);
         timeSignatureChoice.addItem("4/4", 1);
         timeSignatureChoice.addItem("3/4", 2);
         timeSignatureChoice.addItem("6/8", 3);
@@ -93,6 +100,7 @@ public:
         toolsButton.setBounds(header.removeFromRight(54));
         timeSignatureChoice.setBounds(header.removeFromRight(54));
         snapChoice.setBounds(header.removeFromRight(86));
+        toolChoice.setBounds(header.removeFromRight(66));
         stopButton.setBounds(header.removeFromRight(48));
         pauseButton.setBounds(header.removeFromRight(58));
         playButton.setBounds(header.removeFromRight(52));
@@ -309,7 +317,7 @@ public:
         g.drawText("MAD BOY PRAKASH", 7, 3, 106, 16, juce::Justification::centred);
         g.setColour(Theme::muted);
         g.setFont(10.0f);
-        g.drawText(headerInfo, header.withTrimmedLeft(120).reduced(2, 0).withTrimmedRight(430),
+        g.drawText(headerInfo, header.withTrimmedLeft(120).reduced(2, 0).withTrimmedRight(500),
                    juce::Justification::centredLeft);
 
         const auto grid = getGridBounds();
@@ -525,7 +533,7 @@ public:
             }
         }
 
-        if (event.mods.isRightButtonDown())
+        if (event.mods.isRightButtonDown() || toolChoice.getSelectedId() == 4)
         {
             if (found != notes.end())
             {
@@ -535,6 +543,20 @@ public:
             }
             return;
         }
+        if (toolChoice.getSelectedId() == 3)
+        {
+            if (found != notes.end())
+            {
+                const auto noteIndex = static_cast<size_t>(std::distance(notes.begin(), found));
+                notes[noteIndex].velocity = juce::jlimit(1, 127,
+                    127 - (event.y - grid.getY()) * 127 / juce::jmax(1, grid.getHeight()));
+                fi.setTrackNotes(selectedTrack, notes);
+                repaint();
+            }
+            return;
+        }
+        if (toolChoice.getSelectedId() == 2 && found == notes.end())
+            return;
 
         originalNotes = notes;
         dragStartBeat = beat;
@@ -626,7 +648,7 @@ private:
     static constexpr int rulerHeight = 18;
     static constexpr int pitchGutter = 36;
     juce::TextButton settingsButton, playButton, pauseButton, stopButton, toolsButton;
-    juce::ComboBox snapChoice, timeSignatureChoice;
+    juce::ComboBox snapChoice, timeSignatureChoice, toolChoice;
     double beatsPerBar = 4.0;
     bool previewPlaying = false;
     double playheadBeat = 0.0;
