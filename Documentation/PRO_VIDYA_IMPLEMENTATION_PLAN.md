@@ -21,7 +21,7 @@ Only completed source/documentation changes count. Builds, tests, benchmarks and
 | Phase | Status |
 |---|---|
 | 1. Core foundation | Planned / in progress |
-| 2. Universal input | Streaming intake foundation implemented; integration and recovery pending |
+| 2. Universal input | Streaming intake and BOSS-3 STAGE_INPUT command implemented; extraction and recovery pending |
 | 3–12 | Pending |
 
 **Baseline:** 0% at the user's instruction. Raise progress only after a meaningful integrated batch is committed.

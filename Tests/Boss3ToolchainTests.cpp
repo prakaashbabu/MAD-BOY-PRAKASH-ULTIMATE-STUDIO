@@ -27,6 +27,21 @@ public:
         noDocumentTools.whisperCpp = true;
         expect(!noDocumentTools.hasDocumentExtraction());
 
+        beginTest("Universal input classifies supported music and learning materials");
+        expectEquals(Boss3InputManager::classifyExtension("wav"), Boss3InputKind::Audio);
+        expectEquals(Boss3InputManager::classifyExtension(".MIDI"), Boss3InputKind::Midi);
+        expectEquals(Boss3InputManager::classifyExtension("pdf"), Boss3InputKind::Pdf);
+        expectEquals(Boss3InputManager::classifyExtension("docx"), Boss3InputKind::Document);
+        expectEquals(Boss3InputManager::classifyExtension("txt"), Boss3InputKind::Text);
+        expectEquals(Boss3InputManager::classifyExtension("png"), Boss3InputKind::Image);
+        expectEquals(Boss3InputManager::classifyExtension("exe"), Boss3InputKind::Unknown);
+
+        beginTest("Universal intake limits and overlap are explicit and bounded");
+        expectEquals(Boss3InputManager::maximumInputBytes, (juce::int64) 400 * 1024 * 1024);
+        expectEquals(Boss3InputManager::segmentBytes, (juce::int64) 8 * 1024 * 1024);
+        expectEquals(Boss3InputManager::overlapBytes, (juce::int64) 1 * 1024 * 1024);
+        expect(Boss3InputManager::segmentBytes > Boss3InputManager::overlapBytes);
+
         beginTest("Research protocol does not claim evidence before a source is attached");
         const auto finding = Boss3ResearchEngine::prepareResearch("Analyse an Odia folk lecture recording.");
         expect(finding.methodology.contains("testable claims"));

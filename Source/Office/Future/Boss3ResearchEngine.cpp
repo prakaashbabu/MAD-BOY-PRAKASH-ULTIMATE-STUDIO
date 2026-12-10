@@ -99,13 +99,13 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
         if (executed)
         {
             report = "Input ID: " + descriptor.inputId
-                + "\\nType: " + Boss3InputManager::kindName(descriptor.kind)
-                + "\\nSource: " + descriptor.sourceName
-                + "\\nSize: " + juce::String(descriptor.byteSize) + " bytes"
-                + "\\nSHA-256: " + descriptor.sha256
-                + "\\nSegments: " + juce::String(descriptor.segments.size())
-                + "\\nManifest: " + descriptor.manifestFile.getFullPathName()
-                + "\\nStaging completed only; decoding and musical interpretation are separate steps.";
+                + "\nType: " + Boss3InputManager::kindName(descriptor.kind)
+                + "\nSource: " + descriptor.sourceName
+                + "\nSize: " + juce::String(descriptor.byteSize) + " bytes"
+                + "\nSHA-256: " + descriptor.sha256
+                + "\nSegments: " + juce::String(descriptor.segments.size())
+                + "\nManifest: " + descriptor.manifestFile.getFullPathName()
+                + "\nStaging completed only; decoding and musical interpretation are separate steps.";
         }
     }
     else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("ANALYSE_AUDIO"))
