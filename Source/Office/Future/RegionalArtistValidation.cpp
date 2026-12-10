@@ -14,7 +14,9 @@ bool isSha256(const juce::String& value)
 {
     if (value.length() != 64) return false;
     for (int i = 0; i < value.length(); ++i)
-        if (!juce::CharacterFunctions::isHexDigit(value[i])) return false;
+        const auto c = value[i];
+        const bool hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+        if (!hex) return false;
     return true;
 }
 }
