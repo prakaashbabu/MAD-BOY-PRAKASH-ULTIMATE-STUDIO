@@ -106,6 +106,9 @@ public:
     bool readExternalReferenceNotes(std::vector<NoteEvent>& notes, double& tempoBpm, juce::String& error) const;
     static ReferenceAlignmentResult compareNoteSequences(const std::vector<NoteEvent>& candidate,
                                                            const std::vector<NoteEvent>& reference);
+    static bool alignPhraseTimingToReference(std::vector<NoteEvent>& candidate,
+                                             const std::vector<NoteEvent>& reference,
+                                             double strength = 0.65);
     void useVocalMainMelodyReference() noexcept;
     ReferenceMode referenceMode() const noexcept { return reference; }
     juce::String referenceDescription() const;

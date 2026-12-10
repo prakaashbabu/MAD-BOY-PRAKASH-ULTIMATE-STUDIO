@@ -493,6 +493,18 @@ juce::String FITrackOffice::requestTrackWork(int id, Operation operation,
             {
                 const auto alignment = compareNoteSequences(track.notes, referenceNotes);
                 instructions << "Existing track/reference alignment profile: " << alignment.summary() << "\n";
+                auto timingPreview = track.notes;
+                if (alignPhraseTimingToReference(timingPreview, referenceNotes))
+                {
+                    instructions << "Reference-timing preview (candidate pitches retained; first 12 events): ";
+                    for (size_t previewIndex = 0; previewIndex < timingPreview.size() && previewIndex < 12; ++previewIndex)
+                    {
+                        const auto& event = timingPreview[previewIndex];
+                        instructions << event.note << "@" << juce::String(event.startBeat, 3)
+                                     << "+" << juce::String(event.lengthBeats, 3) << " ";
+                    }
+                    instructions << "\n";
+                }
             }
             instructions << "External MIDI parsed notes: " << static_cast<int>(referenceNotes.size())
                          << "; reference tempo: " << juce::String(referenceTempo, 1)
@@ -517,6 +529,75 @@ juce::String FITrackOffice::requestTrackWork(int id, Operation operation,
     if (taskId.isNotEmpty())
         requests.push_back({ taskId, id, operation });
     return taskId;
+}
+
+bool FITrackOffice::alignPhraseTimingToReference(std::vector<NoteEvent>& candidate,
+                                                            const std::vector<NoteEvent>& reference,
+                                                            double strength)
+{
+    const auto valid = [](const std::vector<NoteEvent>& notes)
+    {
+        if (notes.empty() || notes.size() > 100000) return false;
+        for (const auto& note : notes)
+            if (note.note < 0 || note.note > 127 || note.velocity < 1 || note.velocity > 127
+                || !std::isfinite(note.startBeat) || !std::isfinite(note.lengthBeats)
+                || note.startBeat < 0.0 || note.lengthBeats <= 0.0 || note.lengthBeats > 64.0)
+                return false;
+        return true;
+    };
+    if (!valid(candidate) || !valid(reference) || !std::isfinite(strength)) return false;
+    strength = juce::jlimit(0.0, 1.0, strength);
+    auto orderedCandidate = candidate;
+    auto orderedReference = reference;
+    const auto byStart = [](const NoteEvent& a, const NoteEvent& b)
+    {
+        if (a.startBeat != b.startBeat) return a.startBeat < b.startBeat;
+        return a.note < b.note;
+    };
+    std::stable_sort(orderedCandidate.begin(), orderedCandidate.end(), byStart);
+    std::stable_sort(orderedReference.begin(), orderedReference.end(), byStart);
+    const double candidateStart = orderedCandidate.front().startBeat;
+    const double referenceStart = orderedReference.front().startBeat;
+    const double candidateEnd = std::max_element(orderedCandidate.begin(), orderedCandidate.end(),
+        [](const auto& a, const auto& b) { return a.startBeat + a.lengthBeats < b.startBeat + b.lengthBeats; })
+        ->startBeat + std::max_element(orderedCandidate.begin(), orderedCandidate.end(),
+        [](const auto& a, const auto& b) { return a.startBeat + a.lengthBeats < b.startBeat + b.lengthBeats; })
+        ->lengthBeats;
+    const double referenceEnd = std::max_element(orderedReference.begin(), orderedReference.end(),
+        [](const auto& a, const auto& b) { return a.startBeat + a.lengthBeats < b.startBeat + b.lengthBeats; })
+        ->startBeat + std::max_element(orderedReference.begin(), orderedReference.end(),
+        [](const auto& a, const auto& b) { return a.startBeat + a.lengthBeats < b.startBeat + b.lengthBeats; })
+        ->lengthBeats;
+    const double candidateSpan = candidateEnd - candidateStart;
+    const double referenceSpan = referenceEnd - referenceStart;
+    if (candidateSpan <= 0.0 || referenceSpan <= 0.0) return false;
+
+    double previousStart = candidateStart;
+    for (auto& note : orderedCandidate)
+    {
+        const double originalPosition = (note.startBeat - candidateStart) / candidateSpan;
+        const auto nearest = std::min_element(orderedReference.begin(), orderedReference.end(),
+            [originalPosition, referenceStart, referenceSpan](const auto& a, const auto& b)
+            {
+                const double pa = (a.startBeat - referenceStart) / referenceSpan;
+                const double pb = (b.startBeat - referenceStart) / referenceSpan;
+                return std::abs(pa - originalPosition) < std::abs(pb - originalPosition);
+            });
+        const double referencePosition = (nearest->startBeat - referenceStart) / referenceSpan;
+        const double alignedPosition = juce::jlimit(0.0, 1.0,
+            originalPosition * (1.0 - strength) + referencePosition * strength);
+        const double newStart = juce::jmax(previousStart,
+            candidateStart + alignedPosition * candidateSpan);
+        const double originalDuration = note.lengthBeats / candidateSpan;
+        const double referenceDuration = nearest->lengthBeats / referenceSpan;
+        const double duration = juce::jlimit(0.0625, 64.0,
+            candidateSpan * (originalDuration * (1.0 - strength) + referenceDuration * strength));
+        note.startBeat = newStart;
+        note.lengthBeats = duration;
+        previousStart = newStart;
+    }
+    candidate = std::move(orderedCandidate);
+    return true;
 }
 
 bool FITrackOffice::validateNotes(const std::vector<NoteEvent>& notes) noexcept
@@ -903,9 +984,102 @@ void FITrackOffice::saveToConfig(ConfigService& config) const
     config.setString("fi.office.state", juce::JSON::toString(juce::var(root), false));
 }
 
-bool FITrackOffice::loadFromConfig(const ConfigService& config)
+bool FITrackOffice::loadFromConfig(ConfigService& config)
 {
-    const auto parsed = juce::JSON::parse(config.getString("fi.office.state"));
+    const auto storedState = config.getString("fi.office.state").trim();
+    const auto parsed = juce::JSON::parse(storedState);
+    if (storedState.isEmpty())
+    {
+        static const char* legacyNames[] = {
+            "Bassline", "Pluck", "Synth Lead", "Pad / Chords",
+            "Drums / Percussion", "Piano", "Strings", "Vocal Melody"
+        };
+        std::array<Track, maximumTracks> migrated {};
+        bool foundLegacyArrangement = false;
+        bool foundSectionMasks = false;
+        const int selectedSection = juce::jlimit(0, 7, config.getInt("song.activeSection", 0));
+        for (int section = 0; section < 8; ++section)
+            for (int trackIndex = 0; trackIndex < 8; ++trackIndex)
+                if (config.getInt("song.section." + juce::String(section) + ".track."
+                    + juce::String(trackIndex) + ".mask", -1) >= 0)
+                    foundSectionMasks = true;
+        const int firstSection = foundSectionMasks ? 0 : selectedSection;
+        const int lastSection = foundSectionMasks ? 7 : selectedSection;
+        for (int trackIndex = 0; trackIndex < 8; ++trackIndex)
+        {
+            const auto key = "arrangement.track." + juce::String(trackIndex) + ".";
+            const int baseMask = config.getInt(key + "mask", -1);
+            if (baseMask < 0) continue;
+            foundLegacyArrangement = true;
+            auto& track = migrated[static_cast<size_t>(trackIndex)];
+            track.id = trackIndex;
+            track.name = config.getString(key + "name", legacyNames[trackIndex]).substring(0, 64);
+            if (track.name.isEmpty()) track.name = legacyNames[trackIndex];
+            track.instrumentLabel = config.getString(key + "instrument", "Assign FL Studio VST in Patcher").substring(0, 128);
+            track.midiChannel = trackIndex + 1;
+            track.active = config.getInt(key + "enabled", 1) != 0;
+            track.muted = config.getInt(key + "muted", 0) != 0;
+            track.solo = config.getInt(key + "solo", 0) != 0;
+            track.locked = config.getInt(key + "locked", 0) != 0;
+            track.volume = juce::jlimit(0.0f, 1.0f, config.getInt(key + "volume", 800) / 1000.0f);
+            track.pan = juce::jlimit(-1.0f, 1.0f, config.getInt(key + "pan", 0) / 1000.0f);
+            const int rootNote = juce::jlimit(0, 127, config.getInt(key + "root", trackIndex == 0 ? 36 : 60));
+            const int scale = juce::jlimit(0, 1, config.getInt(key + "scale", 0));
+            const int velocity = juce::jlimit(1, 127, config.getInt(key + "velocity", 100));
+            const double gate = juce::jlimit(0.10, 1.0, config.getInt(key + "gate", 780) / 1000.0);
+            int stepDivision = config.getInt(key + "division", 4);
+            if (stepDivision != 1 && stepDivision != 2 && stepDivision != 4) stepDivision = 4;
+            const int tempo = config.getInt(key + "tempo", 11000);
+            if (trackIndex == 0 && tempo > 0) setTempoBpm(juce::jlimit(30.0, 300.0, tempo / 100.0));
+            const int major[] = { 0, 2, 4, 5, 7, 9, 11 };
+            const int minor[] = { 0, 2, 3, 5, 7, 8, 10 };
+            double sectionStartBeat = 0.0;
+            for (int section = firstSection; section <= lastSection; ++section)
+            {
+                const auto sectionPrefix = "song.section." + juce::String(section) + ".";
+                const int bars = juce::jlimit(1, 64, config.getInt(sectionPrefix + "bars", 4));
+                const int mask = juce::jlimit(0, 65535, config.getInt(
+                    sectionPrefix + "track." + juce::String(trackIndex) + ".mask", baseMask));
+                if (track.active)
+                {
+                    const double sectionBeats = bars * 4.0;
+                    const double patternBeats = 16.0 / stepDivision;
+                    const int repeats = static_cast<int>(std::ceil(sectionBeats / patternBeats));
+                    for (int repeat = 0; repeat < repeats; ++repeat)
+                        for (int step = 0; step < 16; ++step)
+                            if ((static_cast<unsigned int>(mask) & (1u << step)) != 0u)
+                            {
+                                const double startBeat = sectionStartBeat + repeat * patternBeats
+                                    + static_cast<double>(step) / stepDivision;
+                                if (startBeat >= sectionStartBeat + sectionBeats) continue;
+                                const int degree = step % 7, octave = step / 7;
+                                const int pitch = juce::jlimit(0, 127, rootNote
+                                    + (scale == 0 ? major[degree] : minor[degree]) + octave * 12);
+                                track.notes.push_back({ pitch, velocity, startBeat,
+                                    juce::jmax(0.0625, gate / stepDivision) });
+                            }
+                }
+                sectionStartBeat += bars * 4.0;
+            }
+            if (track.notes.size() > 100000) return false;
+        }
+        if (!foundLegacyArrangement) return false;
+        tracks = std::move(migrated);
+        for (auto& versions : history) versions.clear();
+        for (auto& versions : redoHistory) versions.clear();
+        requests.clear();
+        reference = ReferenceMode::VocalMainMelody;
+        externalMidiPath.clear();
+        for (int i = 0; i < maximumTracks; ++i)
+            if (tracks[static_cast<size_t>(i)].active)
+            {
+                Track initial; initial.id = i;
+                history[static_cast<size_t>(i)].push_back(std::move(initial));
+            }
+        publishRenderState();
+        saveToConfig(config);
+        return true;
+    }
     if (!parsed.isObject()) return false;
     const auto trackArray = parsed.getProperty("tracks", {});
     const auto padArray = parsed.getProperty("pads", {});

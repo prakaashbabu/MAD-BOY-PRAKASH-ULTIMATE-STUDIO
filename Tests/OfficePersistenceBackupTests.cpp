@@ -55,6 +55,18 @@ public:
         const auto recovered = store.loadSnapshot();
         expectEquals(static_cast<int>(recovered.getProperty("revision", 0)), 1);
 
+        beginTest("Storage migration verifies copied files and refuses conflicting destination data");
+        const auto migratedJournal = root.getChildFile("migrated").getChildFile("office-events.jsonl");
+        juce::String migrationError;
+        expect(store.setStorageFile(migratedJournal, migrationError));
+        expect(migratedJournal.existsAsFile());
+        expectEquals(migratedJournal.getSize(), journal.getSize());
+        const auto conflictJournal = root.getChildFile("conflict").getChildFile("office-events.jsonl");
+        expect(conflictJournal.getParentDirectory().createDirectory().wasOk());
+        expect(conflictJournal.replaceWithText("x"));
+        OfficePersistenceStore conflictStore(journal);
+        expect(!conflictStore.setStorageFile(conflictJournal, migrationError));
+
         root.deleteRecursively();
     }
 };
