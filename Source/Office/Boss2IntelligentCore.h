@@ -50,6 +50,8 @@ public:
     juce::String delegateTask(MemberId assignee, const juce::String& title, const juce::String& instructions,
                               TaskPriority priority = TaskPriority::Normal, const juce::String& prerequisiteTaskId = {});
     int collectReports();
+    juce::String delegateComposerFromApprovedResearch(const juce::String&, const juce::String&, const juce::String&, TaskPriority priority = TaskPriority::Normal);
+    juce::String requestKnowledgeApproval(const juce::String&, const juce::String&, const juce::String&, const juce::String&);
     bool requestTaskStatus(const juce::String& taskId);
     bool reviewTask(const juce::String& taskId, bool approve, const juce::String& reviewNote = {});
     bool setTaskPriority(const juce::String& taskId, TaskPriority priority);
