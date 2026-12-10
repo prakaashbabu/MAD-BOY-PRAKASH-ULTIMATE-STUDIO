@@ -84,9 +84,11 @@ The selected base already contains the active FI Workspace and 20-slot realtime 
 ## 7. Regression coverage
 Added/extended:
 - `Tests/ResearchEvidenceLedgerTests.cpp`: known-answer SHA-256.
-- `Tests/FITrackOfficeTests.cpp`: schema/ID/migration, 20 slots, 40 pads, Piano Roll note edits, MIDI export and approval-gated application.
+- `Tests/FITrackOfficeTests.cpp`: schema/ID/migration, 20 slots, 40 pad properties, Piano Roll note edits, MIDI export and approval-gated application.
 - `Tests/ChamberAssistantServiceTests.cpp`: path persistence and file transfer.
-- `Tests/Boss3EvidenceProviderTests.cpp`: PDF/WAV ingestion provider handoff.
+- `Tests/Boss3EvidenceProviderTests.cpp`: PDF/WAV ingestion provider handoff and BOSS-2 evidence-ledger review decisions.
+- `Tests/OfflineEvidenceExtractionProviderTests.cpp`: invalid PDF/audio rejection paths.
+- `Tests/FITrackOfficeTests.cpp`: all 40 pad properties (enabled, locked, layer, velocity, step mask) round-trip.
 - `Tests/OfficeCompositionEndToEndTests.cpp`: BOSS-1/BOSS-2/FI approval and MIDI end-to-end path.
 
 **Not yet verified:** no test suite, VST3 build, Standalone build, FL Studio smoke test or old-project fixture run has been executed on this branch.
