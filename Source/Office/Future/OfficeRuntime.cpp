@@ -111,9 +111,18 @@ bool OfficeRuntime::saveOfficeSnapshot() {
 }
 bool OfficeRuntime::restoreOfficeSnapshot() {
  if (!store.isReady()) return false;
+ const auto snapshotFile = store.file().getSiblingFile(
+     store.file().getFileNameWithoutExtension() + ".snapshot.json");
+ if (!snapshotFile.existsAsFile()) return true;
  const auto snapshot = store.loadSnapshot();
- if (snapshot.isVoid()) return true;
- if (!intelligentCore.restoreFromSnapshot(snapshot)) return false;
+ if (snapshot.isVoid() || !snapshot.isObject()) {
+  recoveryReportText = "Office snapshot exists but is unreadable or invalid JSON; recovery was refused to protect prior task history.";
+  return false;
+ }
+ if (!intelligentCore.restoreFromSnapshot(snapshot)) {
+  recoveryReportText = "Office snapshot failed schema or task validation; recovery was refused to protect prior task history.";
+  return false;
+ }
  const auto resumed = intelligentCore.resumeOutstandingTasks();
  recoveryReportText = "Snapshot restored; outstanding tasks re-dispatched: " + juce::String(resumed) + ".";
  return true;
