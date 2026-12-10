@@ -7,6 +7,7 @@
 #include "Boss3DocumentLearningIntelligence.h"
 #include "Boss3ModelIntelligenceManager.h"
 #include "Boss3EvidenceConfidenceValidator.h"
+#include "Boss3MusicKnowledgeMemory.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <cstdlib>
 
@@ -87,7 +88,7 @@ ResearchToolchainStatus Boss3ResearchEngine::detectLocalToolchain()
 
 Boss3ResearchEngine::Boss3ResearchEngine(OfficeCore& office, const MusicVidyaKnowledgeBase* knowledge) noexcept
     : OfficeWorker(office, MemberId::Boss3Research), knowledgeBase(knowledge), boss3Core(defaultBoss3Root()),
-      inputManager(boss3Core.config().stagingDirectory), processingEngine(boss3Core.speedController())
+      inputManager(boss3Core.config().stagingDirectory), processingEngine(boss3Core.speedController()), knowledgeMemory(defaultBoss3Root().getChildFile("Knowledge"))
 {
     juce::String error;
     if (!boss3Core.initialise(error))
@@ -268,6 +269,58 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
                 validation, juce::File(fields[2].trim()), report))
             executed = false;
         if (executed) report << "\nEvidence decision report: " << fields[2].trim();
+    }
+    else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("KNOWLEDGE_ADD"))
+    {
+        operation = "Music knowledge memory append";
+        const auto source = juce::File(fields[1].trim());
+        if (source.existsAsFile() && source.getSize() > 0 && source.getSize() <= 1024 * 1024)
+        {
+            const auto parsed = juce::JSON::parse(source.loadFileAsString());
+            auto* object = parsed.getDynamicObject();
+            if (object != nullptr)
+            {
+                Boss3KnowledgeFact fact;
+                fact.topic = object->getProperty("topic").toString();
+                fact.content = object->getProperty("content").toString();
+                fact.sourceHash = object->getProperty("sourceHash").toString();
+                fact.sourceRef = object->getProperty("sourceRef").toString();
+                fact.method = object->getProperty("method").toString();
+                fact.evidenceScore = (double)object->getProperty("evidenceScore");
+                fact.boss2Approved = (bool)object->getProperty("boss2Approved");
+                fact.approvedBy = object->getProperty("approvedBy").toString();
+                executed = knowledgeMemory.addFact(fact, report);
+            }
+            else report = "Knowledge fact JSON must be an object.";
+        }
+        else report = "Knowledge fact JSON must exist and be <=1 MiB.";
+    }
+    else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("KNOWLEDGE_SEARCH"))
+    {
+        operation = "Music knowledge memory search";
+        const auto facts = knowledgeMemory.search(fields[1].trim());
+        report = "Matching active facts: " + juce::String(facts.size());
+        for (const auto& fact : facts)
+            report << "\n[" << (fact.boss2Approved ? "BOSS-2 APPROVED" : "RESEARCH ONLY")
+                   << "] " << fact.topic << " v" << juce::String(fact.version)
+                   << " — " << fact.content.substring(0, 500);
+        executed = true;
+    }
+    else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("KNOWLEDGE_EXPORT"))
+    {
+        operation = "Music knowledge memory export";
+        executed = knowledgeMemory.exportSnapshot(juce::File(fields[1].trim()), report);
+    }
+    else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("KNOWLEDGE_IMPORT"))
+    {
+        operation = "Music knowledge memory import";
+        executed = knowledgeMemory.importSnapshot(juce::File(fields[1].trim()), report);
+    }
+    else if (fields.size() >= 1 && fields[0].equalsIgnoreCase("KNOWLEDGE_STATUS"))
+    {
+        operation = "Music knowledge memory status";
+        juce::String ready; executed = knowledgeMemory.isReady(ready);
+        report = ready + "\n" + knowledgeMemory.status().summary();
     }
     else if (fields.size() >= 1 && fields[0].equalsIgnoreCase("MODEL_MANAGER_STATUS"))
     {

@@ -3,6 +3,7 @@
 #include "Boss3InputManager.h"
 #include "Boss3Core.h"
 #include "Boss3ProcessingEngine.h"
+#include "Boss3MusicKnowledgeMemory.h"
 
 namespace mbp::office
 {
@@ -44,5 +45,6 @@ private:
     Boss3Core boss3Core;
     Boss3InputManager inputManager;
     Boss3ProcessingEngine processingEngine;
+    Boss3MusicKnowledgeMemory knowledgeMemory;
 };
 }

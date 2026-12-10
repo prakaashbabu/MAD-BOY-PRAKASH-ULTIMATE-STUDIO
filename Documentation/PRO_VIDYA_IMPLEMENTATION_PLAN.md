@@ -30,6 +30,7 @@ Only completed source/documentation changes count. Builds, tests, benchmarks and
 | 8. Document and music-theory learning | Added bounded UTF-8 extracted-text review, Unicode script-range counts, page-indexed multilingual glossary matches, source SHA-256 and structured JSON evidence output. Semantic understanding, translation, OCR and authoritative theory validation are not claimed. |
 | 9. AI model intelligence manager | Added local package manifest validation, safe relative weight paths, exact size/SHA-256 integrity inspection, explicit BOSS-2-reviewed license allow-list gate, RAM compatibility warning, runtime/GPU fallback reporting and catalog status. No downloads, inference runtime, GPU provider or quantization is activated. |
 | 10. Evidence and confidence validator | Added schema-v1 claim/evidence intake, integrity-verified evidence filtering, conservative weighted confidence score, two-source corroboration gate, candidate-label conflict penalty, >=0.85 BOSS-2-review eligibility, 0.70–0.849 provisional and below 0.70 uncertain tiers. The score is not a calibrated probability and never auto-approves. |
-| 11–12 | Pending |
+| 11. Music knowledge memory | Added append-only JSONL fact events, topic search, per-topic versions, SHA-256 source fingerprint helper, duplicate fact prevention, BOSS-2 approval metadata separation, restart replay, snapshot export and validated merge import. A knowledge fact remains research-only unless an explicit BOSS-2 approver is recorded. |
+| 12 | Pending |
 
 **Baseline:** 0% at the user's instruction. Raise progress only after a meaningful integrated batch is committed.

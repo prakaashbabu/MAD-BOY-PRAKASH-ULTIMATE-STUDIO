@@ -77,3 +77,10 @@ This is a source-navigation and evidence-indexing foundation, not an AI tutor or
 Command: `EVIDENCE_VALIDATE|claims.json|validation-report.json`. Schema version 1 expects a `claims` array. Each claim has `claimId`, `taskType`, `claim` and an `evidence` array. Each evidence item provides `evidenceId`, `sourceType`, `method`, numeric `confidence` from 0 to 1, `sourceIntegrityVerified`, `independentlyCorroborated`, and optional `candidateLabel`.
 
 Only integrity-verified, structurally complete evidence contributes to the score. Acceptance eligibility requires score >=0.85, at least two independently corroborated evidence items and no candidate-label conflict. Scores 0.70–0.849 are provisional; below 0.70 is uncertain. Conflicting labels reduce the score and prevent acceptance eligibility. This deterministic score is not a calibrated probability, does not independently verify the supplied integrity flag, and never auto-approves: eligible claims go to BOSS-2 for human/office review.
+
+
+## Music knowledge memory
+
+BOSS-3 stores knowledge events under its local `Knowledge/music-knowledge.jsonl` directory. Commands: `KNOWLEDGE_ADD|fact.json`, `KNOWLEDGE_SEARCH|topic`, `KNOWLEDGE_STATUS`, `KNOWLEDGE_EXPORT|snapshot.json`, and `KNOWLEDGE_IMPORT|snapshot.json`. Fact JSON includes `topic`, `content`, `sourceHash` (64-character SHA-256), `sourceRef`, `method`, and `evidenceScore` (0..1). Optional approval fields are `boss2Approved` and `approvedBy`; an approval flag without an approver is rejected. Unapproved facts are always displayed as research-only.
+
+Events are append-only and replayed on startup, with per-topic version numbers and fact-ID deduplication during snapshot import. Identical topic/content/source fingerprints are rejected as duplicate additions. Export preserves the event history; import merges new fact IDs without overwriting existing events. Source fingerprinting uses JUCE's file-based SHA-256 path. This first memory slice is a local event store and topic index, not yet a semantic/vector knowledge graph; automatic cross-domain relation inference and a BOSS-2 approval transport are Phase 12 work.
