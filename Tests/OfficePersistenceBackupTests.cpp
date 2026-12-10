@@ -26,12 +26,12 @@ public:
         std::cerr << "[OFFICE PERSIST TEST] before store construction" << std::endl;
         OfficePersistenceStore store(journal);
         std::cerr << "[OFFICE PERSIST TEST] after store construction ready=" << store.isReady() << std::endl;
+
+        // JUCE UnitTest assertions must belong to an active test section.
+        beginTest("Event journal appends valid records and ignores a truncated final line");
+        std::cerr << "[OFFICE PERSIST TEST] first beginTest complete" << std::endl;
         expect(store.isReady());
         std::cerr << "[OFFICE PERSIST TEST] readiness assertion complete" << std::endl;
-
-        std::cerr << "[OFFICE PERSIST TEST] before first beginTest" << std::endl;
-        beginTest("Event journal appends valid records and ignores a truncated final line");
-        std::cerr << "[OFFICE PERSIST TEST] after first beginTest" << std::endl;
         std::cerr << "[OFFICE PERSIST TEST] before eventA allocation" << std::endl;
         auto* eventA = new juce::DynamicObject();
         eventA->setProperty("event", "created");
