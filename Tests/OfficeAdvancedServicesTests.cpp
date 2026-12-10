@@ -23,6 +23,19 @@ public:
         const auto polyphonic = OfficeAudioAnalyzer::analyse(chord, 48000.0);
         expect(polyphonic.prominentPitchHz.size() >= 2);
 
+        beginTest("Stereo analysis includes tonal content from both channels");
+        juce::AudioBuffer<float> stereo(2, 48000);
+        for (int i = 0; i < stereo.getNumSamples(); ++i)
+        {
+            stereo.setSample(0, i, 0.35f * std::sin(juce::MathConstants<double>::twoPi * 220.0 * i / 48000.0));
+            stereo.setSample(1, i, 0.35f * std::sin(juce::MathConstants<double>::twoPi * 330.0 * i / 48000.0));
+        }
+        const auto stereoAnalysis = OfficeAudioAnalyzer::analyse(stereo, 48000.0);
+        expect(stereoAnalysis.prominentPitchHz.size() >= 2);
+        expect(stereoAnalysis.rms > 0.20 && stereoAnalysis.rms < 0.30);
+        expectEquals(OfficeAudioAnalyzer::analyse(stereo, 0.0).estimatedPitchHz, 0.0);
+        expectEquals(OfficeAudioAnalyzer::analyse(stereo, 48000.0, 120.0, 80.0).estimatedTempoBpm, 0.0);
+
         beginTest("Rhythm analysis estimates a synthetic 120 BPM pulse");
         juce::AudioBuffer<float> clicks(1, 48000 * 8);
         clicks.clear();
