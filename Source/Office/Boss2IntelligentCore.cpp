@@ -171,7 +171,20 @@ int Boss2IntelligentCore::collectReports()
             ++matchedReports;
             continue;
         }
-        it->latestReport = message.payload; it->status = TaskStatus::AwaitingReview;
+        it->latestReport = message.payload;
+        it->reportSchemaVersion = 0; it->reportComponent.clear();
+        it->reportSucceeded = false; it->reportRequiresReview = true;
+        const auto parsedReport = juce::JSON::parse(message.payload);
+        if (auto* envelope = parsedReport.getDynamicObject()) {
+            const auto component = envelope->getProperty("component").toString();
+            const int schema = (int) envelope->getProperty("schemaVersion", 0);
+            if (component == "BOSS-3/PRO VIDYA" && schema == 1) {
+                it->reportSchemaVersion = schema; it->reportComponent = component;
+                it->reportSucceeded = (bool) envelope->getProperty("success", false);
+                it->reportRequiresReview = (bool) envelope->getProperty("reviewRequired", true);
+            }
+        }
+        it->status = TaskStatus::AwaitingReview;
         recordDecision(it->taskId, DecisionEventType::ReportReceived, "Report received: " + message.subject + " | " + message.payload);
         ++matchedReports;
     }
