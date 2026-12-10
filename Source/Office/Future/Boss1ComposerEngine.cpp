@@ -25,6 +25,17 @@ juce::String valueAfter(const juce::String& text, const juce::String& marker)
     return value.trim();
 }
 
+juce::String numericBefore(const juce::String& text, const juce::String& marker)
+{
+    const auto position = text.indexOfIgnoreCase(marker);
+    if (position <= 0)
+        return {};
+    auto prefix = text.substring(0, position).trimEnd();
+    const auto space = prefix.lastIndexOfChar(' ');
+    const auto tab = prefix.lastIndexOfChar('\\t');
+    return prefix.substring(juce::jmax(space, tab) + 1).trim();
+}
+
 void addRole(juce::StringArray& roles, const juce::String& instrument,
              const juce::String& role)
 {
