@@ -118,9 +118,12 @@ public:
         packetObject->setProperty("reviewers", reviewers);
         packetObject->setProperty("variantNotes", "Fixture only; no musical claims.");
         packetObject->setProperty("limitations", "Automated test fixture.");
+        // Keep a JUCE var owner alive across validation calls. A temporary var(packetObject)
+        // releases the DynamicObject when the call returns, leaving packetObject dangling.
+        juce::var packetVar(packetObject);
         juce::String artistReport;
         std::cerr << "[OFFICE ADV TEST] before artist packet validation" << std::endl;
-        expect(RegionalArtistValidation::validatePacket(juce::var(packetObject), ledger, artistReport));
+        expect(RegionalArtistValidation::validatePacket(packetVar, ledger, artistReport));
         std::cerr << "[OFFICE ADV TEST] after artist packet validation" << std::endl;
         std::cerr << "[OFFICE ADV TEST] before artist report assertion" << std::endl;
         expect(artistReport.contains("not independently certified"));
@@ -158,11 +161,11 @@ public:
         packetObject->setProperty("performances", wrongHashPerformances);
         std::cerr << "[OFFICE ADV TEST] tampered packet assembled" << std::endl;
         std::cerr << "[OFFICE ADV TEST] before tampered hash rejection" << std::endl;
-        expect(!RegionalArtistValidation::validatePacket(juce::var(packetObject), ledger, artistReport));
+        expect(!RegionalArtistValidation::validatePacket(packetVar, ledger, artistReport));
         std::cerr << "[OFFICE ADV TEST] after tampered hash rejection" << std::endl;
         packetObject->setProperty("performances", juce::Array<juce::var>());
         std::cerr << "[OFFICE ADV TEST] before missing performances rejection" << std::endl;
-        expect(!RegionalArtistValidation::validatePacket(juce::var(packetObject), ledger, artistReport));
+        expect(!RegionalArtistValidation::validatePacket(packetVar, ledger, artistReport));
         std::cerr << "[OFFICE ADV TEST] after missing performances rejection" << std::endl;
         reviewRoot.deleteRecursively();
 
