@@ -623,12 +623,32 @@ bool OfficeWorkspaceBackup::restore(const juce::File& backupDirectory, const juc
         report = "Backup and restore directories must not contain one another.";
         return false;
     }
-    if (destination.exists())
-        destination.deleteFile();
+    const auto staging = destination.getSiblingFile(destination.getFileName() + ".restore-staging");
+    if (staging.exists())
+    {
+        report = "A restore staging directory already exists; inspect it before retrying.";
+        return false;
+    }
     juce::StringArray visited;
-    const bool ok = restoreChain(backupDirectory, destination, report, 0, visited);
-    if (ok)
-        report = "Checksum-verified workspace restored from snapshot chain to " + destination.getFullPathName();
-    return ok;
+    const bool restored = restoreChain(backupDirectory, staging, report, 0, visited);
+    if (!restored)
+    {
+        staging.deleteRecursively();
+        return false;
+    }
+    if (destination.exists() && !destination.deleteFile())
+    {
+        staging.deleteRecursively();
+        report = "Could not replace the empty restore destination.";
+        return false;
+    }
+    if (!staging.moveFileTo(destination))
+    {
+        staging.deleteRecursively();
+        report = "Verified data was staged, but final rename to destination failed.";
+        return false;
+    }
+    report = "Checksum-verified workspace restored transactionally from snapshot chain to " + destination.getFullPathName();
+    return true;
 }
 }
