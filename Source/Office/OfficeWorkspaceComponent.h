@@ -39,7 +39,7 @@ private:
     juce::String activeLearningTaskId, activeLearningMaterialId;
     juce::File whisperModelFile;
     juce::TextButton chooseWhisperModelButton { "WHISPER MODEL" };
-    juce::TextButton trainTablaButton { "TRAIN TABLA BOLS" }, classifyTablaButton { "CLASSIFY BOL" }, importTalaButton { "IMPORT TALA REFERENCES" };
+    juce::TextButton trainTablaButton { "TRAIN TABLA BOLS" }, classifyTablaButton { "CLASSIFY BOL" }, importTalaButton { "IMPORT TALA REFERENCES" }, matchTalaButton { "MATCH TALA" };
     juce::Label rhythmStatusLabel;
     TablaBolLearningModel tablaBolModel;
     NamedTalaReferenceLibrary namedTalaLibrary;

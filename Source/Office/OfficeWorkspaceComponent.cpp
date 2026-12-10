@@ -174,6 +174,23 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
                 rhythmStatusLabel.setText(report, juce::dontSendNotification);
             });
     };
+    matchTalaButton.onClick = [this]
+    {
+        rhythmFileChooser = std::make_unique<juce::FileChooser>("Choose rhythm recording for named-tala reference matching", juce::File(), "*.wav;*.aif;*.aiff;*.flac;*.ogg");
+        rhythmFileChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+            [this](const juce::FileChooser& chooser)
+            {
+                const auto audio = chooser.getResult(); if (!audio.existsAsFile()) return;
+                AudioAnalysisResult analysis; juce::String report;
+                if (!OfficeAudioAnalyzer::analyseAudioFile(audio, analysis, report))
+                { rhythmStatusLabel.setText("Audio analysis failed: " + report, juce::dontSendNotification); return; }
+                const auto match = namedTalaLibrary.match(analysis.beatAccentProfile);
+                rhythmStatusLabel.setText(match.matched
+                    ? "TALA REFERENCE HYPOTHESIS: " + match.talaName + " | " + juce::String(match.beatCount) + " beats | similarity " + juce::String(match.confidence, 2) + " | " + match.status
+                    : "NO NAMED TALA MATCH | " + match.status, juce::dontSendNotification);
+            });
+    };
+    addAndMakeVisible(matchTalaButton);
     addAndMakeVisible(trainTablaButton); addAndMakeVisible(classifyTablaButton); addAndMakeVisible(importTalaButton);
     rhythmStatusLabel.setColour(juce::Label::textColourId, Theme::sky);
     rhythmStatusLabel.setText("Tabla model: untrained. Import labelled samples to train; tala references are user-supplied.", juce::dontSendNotification);
@@ -809,7 +826,8 @@ void OfficeWorkspaceComponent::resized()
     auto rhythm = area.removeFromTop(30);
     trainTablaButton.setBounds(rhythm.removeFromLeft(135)); rhythm.removeFromLeft(5);
     classifyTablaButton.setBounds(rhythm.removeFromLeft(110)); rhythm.removeFromLeft(5);
-    importTalaButton.setBounds(rhythm.removeFromLeft(190));
+    importTalaButton.setBounds(rhythm.removeFromLeft(190)); rhythm.removeFromLeft(5);
+    matchTalaButton.setBounds(rhythm.removeFromLeft(120));
     area.removeFromTop(2); rhythmStatusLabel.setBounds(area.removeFromTop(22)); area.removeFromTop(4);
     auto presets = area.removeFromTop(30);
     presetStyleChoice.setBounds(presets.removeFromLeft(170)); presets.removeFromLeft(5);
