@@ -25,7 +25,7 @@ public:
         g.fillRect(header);
         g.setColour(Theme::muted);
         g.setFont(10.0f);
-        g.drawText("PIANO ROLL  •  16 BEATS  •  C3–B4  •  1/8 SNAP  •  DRAG TO RESIZE  •  RIGHT-CLICK TO DELETE",
+        g.drawText("PIANO ROLL  •  16 BEATS  •  C3–B4  •  1/8 SNAP  •  DRAG TO MOVE  •  EDGE-DRAG TO RESIZE  •  RIGHT-CLICK TO DELETE",
                    header.reduced(6, 0), juce::Justification::centredLeft);
 
         const auto grid = getGridBounds();
@@ -67,7 +67,8 @@ public:
             g.drawHorizontalLine(y, static_cast<float>(grid.getX()), static_cast<float>(grid.getRight()));
         }
 
-        for (const auto& note : fi.getTrack(selectedTrack).notes)
+        const auto& displayedNotes = hasPendingEdit ? editingNotes : fi.getTrack(selectedTrack).notes;
+        for (const auto& note : displayedNotes)
         {
             if (note.note < 48 || note.note > 71 || !std::isfinite(note.startBeat)
                 || !std::isfinite(note.lengthBeats) || note.startBeat < 0.0 || note.lengthBeats <= 0.0)
@@ -106,21 +107,35 @@ public:
 
     void mouseDown(const juce::MouseEvent& event) override
     {
-        if (selectedTrack < 0 || fi.getTrack(selectedTrack).locked)
+        const auto& track = fi.getTrack(selectedTrack);
+        if (selectedTrack < 0 || !track.active || track.locked)
             return;
+
         const auto grid = getGridBounds();
         if (!grid.contains(event.getPosition()))
             return;
 
         const int step = positionToStep(event.x, grid);
         const int pitch = positionToPitch(event.y, grid);
-        auto notes = fi.getTrack(selectedTrack).notes;
-        const auto found = std::find_if(notes.begin(), notes.end(),
-            [pitch, step](const FITrackOffice::NoteEvent& note)
+        auto notes = track.notes;
+        auto found = notes.end();
+
+        // Search back-to-front so overlapping notes select the visually topmost note.
+        for (auto it = notes.end(); it != notes.begin();)
+        {
+            --it;
+            if (it->note != pitch || !std::isfinite(it->startBeat)
+                || !std::isfinite(it->lengthBeats) || it->startBeat < 0.0
+                || it->lengthBeats <= 0.0)
+                continue;
+            const int noteStart = static_cast<int>(std::floor(it->startBeat * 2.0 + 0.000001));
+            const int noteLength = juce::jmax(1, static_cast<int>(std::ceil(it->lengthBeats * 2.0 - 0.000001)));
+            if (step >= noteStart && step < noteStart + noteLength)
             {
-                return note.note == pitch
-                    && static_cast<int>(std::floor(note.startBeat * 2.0 + 0.000001)) == step;
-            });
+                found = it;
+                break;
+            }
+        }
 
         if (event.mods.isRightButtonDown())
         {
@@ -134,17 +149,34 @@ public:
         }
 
         originalNotes = notes;
+        dragStartStep = step;
+        dragStartPitch = pitch;
         if (found != notes.end())
+        {
             selectedNoteIndex = static_cast<int>(std::distance(notes.begin(), found));
+            const auto& note = *found;
+            const int noteStart = static_cast<int>(std::floor(note.startBeat * 2.0 + 0.000001));
+            const int noteLength = juce::jmax(1, static_cast<int>(std::ceil(note.lengthBeats * 2.0 - 0.000001)));
+            const float cellWidth = static_cast<float>(grid.getWidth()) / 32.0f;
+            const float noteRight = static_cast<float>(grid.getX()) + (noteStart + noteLength) * cellWidth;
+            const float resizeZone = juce::jmax(6.0f, cellWidth * 0.22f);
+            dragMode = event.x >= noteRight - resizeZone ? DragMode::Resize : DragMode::Move;
+            originalNoteStartStep = noteStart;
+        }
         else
         {
             if (notes.size() >= FINoteSnapshot::maximumNotesPerTrack)
+            {
+                originalNotes.clear();
                 return;
+            }
             notes.push_back({ pitch, 96, step * 0.5, 0.5 });
             selectedNoteIndex = static_cast<int>(notes.size()) - 1;
+            dragMode = DragMode::Create;
+            originalNoteStartStep = step;
         }
+
         editingNotes = std::move(notes);
-        dragStartStep = step;
         hasPendingEdit = true;
         repaint();
     }
@@ -154,9 +186,27 @@ public:
         if (!hasPendingEdit || selectedNoteIndex < 0
             || selectedNoteIndex >= static_cast<int>(editingNotes.size()))
             return;
-        const int endStep = positionToStep(event.x, getGridBounds());
+
+        const auto grid = getGridBounds();
+        const int currentStep = positionToStep(event.x, grid);
         auto& note = editingNotes[static_cast<size_t>(selectedNoteIndex)];
-        note.lengthBeats = static_cast<double>(juce::jmax(1, endStep - dragStartStep + 1)) * 0.5;
+        if (dragMode == DragMode::Move)
+        {
+            const int originalLength = juce::jmax(1, static_cast<int>(
+                std::ceil(note.lengthBeats * 2.0 - 0.000001)));
+            const int deltaStep = currentStep - dragStartStep;
+            const int deltaPitch = positionToPitch(event.y, grid) - dragStartPitch;
+            const int newStart = juce::jlimit(0, 32 - originalLength,
+                                               originalNoteStartStep + deltaStep);
+            note.startBeat = static_cast<double>(newStart) * 0.5;
+            note.note = juce::jlimit(48, 71, note.note + deltaPitch);
+        }
+        else
+        {
+            const int start = dragMode == DragMode::Create ? dragStartStep : originalNoteStartStep;
+            const int end = juce::jlimit(start, 31, currentStep);
+            note.lengthBeats = static_cast<double>(end - start + 1) * 0.5;
+        }
         repaint();
     }
 
@@ -178,6 +228,7 @@ public:
         originalNotes.clear();
         editingNotes.clear();
         selectedNoteIndex = -1;
+        dragMode = DragMode::None;
         repaint();
     }
 
@@ -205,9 +256,13 @@ private:
 
     FITrackOffice& fi;
     int& selectedTrack;
+    enum class DragMode { None, Create, Move, Resize };
     std::vector<FITrackOffice::NoteEvent> originalNotes, editingNotes;
     int selectedNoteIndex = -1;
     int dragStartStep = 0;
+    int dragStartPitch = 60;
+    int originalNoteStartStep = 0;
+    DragMode dragMode = DragMode::None;
     bool hasPendingEdit = false;
 };
 
