@@ -2,6 +2,7 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <cmath>
 #include <limits>
+#include <map>
 
 namespace mbp::office
 {
@@ -370,6 +371,44 @@ bool saveManifest(const juce::File& backup, const juce::String& base,
     return backup.getChildFile("manifest.json").replaceWithText(juce::JSON::toString(juce::var(root), true));
 }
 
+bool collectEffectiveHashes(const juce::File& backup,
+                           std::map<juce::String, juce::String>& hashes,
+                           int depth, juce::StringArray& visited)
+{
+    if (depth > 16 || !backup.isDirectory() || visited.contains(backup.getFullPathName()))
+        return false;
+    visited.add(backup.getFullPathName());
+    const auto manifest = loadManifest(backup);
+    auto* object = manifest.getDynamicObject();
+    if (object == nullptr || (int) object->getProperty("formatVersion") != 1)
+        return false;
+    const auto basePath = object->getProperty("baseBackup").toString();
+    if (basePath.isNotEmpty()
+        && !collectEffectiveHashes(juce::File(basePath), hashes, depth + 1, visited))
+        return false;
+    const auto deleted = object->getProperty("deleted");
+    if (auto* rows = deleted.getArray())
+        for (const auto& value : *rows)
+        {
+            const auto path = value.toString();
+            if (!safeRelative(path)) return false;
+            hashes.erase(path);
+        }
+    const auto files = object->getProperty("files");
+    auto* rows = files.getArray();
+    if (rows == nullptr) return false;
+    for (const auto& value : *rows)
+    {
+        auto* row = value.getDynamicObject();
+        if (row == nullptr) return false;
+        const auto path = row->getProperty("path").toString();
+        const auto digest = row->getProperty("sha256").toString();
+        if (!safeRelative(path) || digest.isEmpty()) return false;
+        hashes[path] = digest;
+    }
+    return true;
+}
+
 bool restoreChain(const juce::File& backup, const juce::File& destination,
                   juce::String& report, int depth, juce::StringArray& visited)
 {
@@ -511,11 +550,12 @@ bool OfficeWorkspaceBackup::createIncremental(const juce::File& workspace,
     }
 
     std::map<juce::String, juce::String> previousHashes;
-    const auto previousFiles = previousObject->getProperty("files");
-    if (auto* rows = previousFiles.getArray())
-        for (const auto& value : *rows)
-            if (auto* row = value.getDynamicObject())
-                previousHashes[row->getProperty("path").toString()] = row->getProperty("sha256").toString();
+    juce::StringArray visited;
+    if (!collectEffectiveHashes(previousBackup, previousHashes, 0, visited))
+    {
+        report = "Previous backup chain failed manifest validation.";
+        return false;
+    }
 
     juce::Array<juce::File> currentFiles;
     workspace.findChildFiles(currentFiles, juce::File::findFiles, true);
