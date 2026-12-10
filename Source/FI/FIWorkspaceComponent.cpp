@@ -858,10 +858,12 @@ private:
             case 5: beatsPerBar = 3.5; break;
             default: beatsPerBar = 4.0; break;
         }
-        zoomFactor = juce::jlimit(1.0, 4.0, static_cast<double>(root->getProperty("zoom", 1.0)));
+        zoomFactor = juce::jlimit(1.0, 4.0, root->hasProperty("zoom")
+            ? static_cast<double>(root->getProperty("zoom")) : 1.0);
         zoomChoice.setSelectedId(zoomFactor >= 3.5 ? 3 : zoomFactor >= 1.5 ? 2 : 1, juce::dontSendNotification);
         viewStartBeat = juce::jlimit(0.0, juce::jmax(0.0, visibleBeatCount() - viewportBeatSpan()),
-            static_cast<double>(root->getProperty("viewStartBeat", 0.0)));
+            (root->hasProperty("viewStartBeat")
+                ? static_cast<double>(root->getProperty("viewStartBeat")) : 0.0));
         noteGlowEnabled = getBool("noteGlow", false);
         playheadTrailEnabled = getBool("playheadTrail", true);
         noteNamesEnabled = getBool("noteNames", false);
