@@ -56,6 +56,7 @@ public:
                 case 5: beatsPerBar = 3.5; break;
                 default: beatsPerBar = 4.0; break;
             }
+            viewStartBeat = juce::jlimit(0.0, juce::jmax(0.0, visibleBeatCount() - viewportBeatSpan()), viewStartBeat);
             repaint();
         };
         addAndMakeVisible(timeSignatureChoice);
@@ -738,10 +739,10 @@ private:
             startBeat + static_cast<double>(x - grid.getX()) * span / juce::jmax(1, grid.getWidth()));
     }
 
-    void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails& wheel) override
+    void mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel) override
     {
         const double span = viewportBeatSpan();
-        if (wheel.mods.isShiftDown())
+        if (event.mods.isShiftDown())
             viewStartBeat = juce::jlimit(0.0, juce::jmax(0.0, visibleBeatCount() - span),
                 viewStartBeat + wheel.deltaY * span * 0.5);
         else
