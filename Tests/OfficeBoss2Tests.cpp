@@ -95,7 +95,9 @@ public:
         expect(evidenceOffice.send(MemberId::Boss3Research, MemberId::Boss2IntelligentCore,
             MessageKind::Report, "Research report", "Finding with source reference.", evidenceTask));
         expectEquals(evidenceBoss.collectReports(), 1);
-        // Research tasks use the explicit evidence-aware approval entry point below.
+        // With a ledger configured, generic BOSS-3 approval must not bypass evidence.
+        expect(!evidenceBoss.reviewTask(evidenceTask, true, "Generic approval must be blocked."));
+        expect(evidenceBoss.findTask(evidenceTask)->status == TaskStatus::AwaitingReview);
         expect(evidenceBoss.reviewTaskWithEvidence(evidenceTask, approvalEvidence.evidenceId,
             true, "Source verified and finding accepted."));
         expect(evidenceBoss.findTask(evidenceTask)->status == TaskStatus::Approved);
