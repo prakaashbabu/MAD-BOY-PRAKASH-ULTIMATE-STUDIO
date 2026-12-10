@@ -1,5 +1,6 @@
 #include "Boss3MusicKnowledgeMemory.h"
 #include <juce_cryptography/juce_cryptography.h>
+#include <cmath>
 #include <memory>
 namespace mbp::office {
 namespace {
@@ -47,10 +48,13 @@ bool Boss3MusicKnowledgeMemory::addFact(const Boss3KnowledgeFact& input,juce::St
   report="Fact requires topic, content, 64-character source SHA-256, method and evidence score in [0,1].";return false;
  }
  auto facts=search(input.topic,10000);int version=1;
- for(const auto& old:facts)if(old.sourceHash.equalsIgnoreCase(input.sourceHash)&&old.content==input.content) {
-  report="Duplicate fact detected: identical topic/content/source fingerprint already exists; no new event appended.";return false;
- } else if(old.topic.equalsIgnoreCase(input.topic))version=juce::jmax(version,old.version+1);
  Boss3KnowledgeFact f=input;f.factId=f.factId.trim().isEmpty()?juce::Uuid().toString():f.factId;
+ for(const auto& old:facts) {
+  if(old.sourceHash.equalsIgnoreCase(input.sourceHash)&&old.content==input.content) {
+   report="Duplicate fact detected: identical topic/content/source fingerprint already exists; no new event appended.";return false;
+  }
+  if(old.factId==f.factId) version=juce::jmax(version,old.version+1);
+ }
  f.version=juce::jmax(1,version);f.capturedAt=juce::Time::getCurrentTime().toISO8601(true);
  if(f.boss2Approved&&f.approvedBy.trim().isEmpty()){report="BOSS-2 approval flag requires an explicit approver identifier.";return false;}
  std::unique_ptr<juce::FileOutputStream> out(eventLog.createOutputStream());
@@ -64,14 +68,12 @@ bool Boss3MusicKnowledgeMemory::addFact(const Boss3KnowledgeFact& input,juce::St
 }
 juce::Array<Boss3KnowledgeFact> Boss3MusicKnowledgeMemory::search(const juce::String& topic,int maximum) const {
  juce::Array<Boss3KnowledgeFact> result;const auto rows=loadEvents();
- juce::HashMap<juce::String,int> latest;
  for(const auto& row:rows)if(row.getProperty("eventType",{}).toString()=="fact") {
-  const auto f=decode(row);if(topic.trim().isEmpty()||f.topic.containsIgnoreCase(topic))latest.set(f.factId,result.size());
-  if(topic.trim().isEmpty()||f.topic.containsIgnoreCase(topic))result.add(f);
+  const auto f=decode(row);if(topic.trim().isEmpty()||f.topic.containsIgnoreCase(topic))result.add(f);
  }
  juce::Array<Boss3KnowledgeFact> active;
  for(const auto& f:result){bool superseded=false;for(const auto& later:result)
-  if(later.topic.equalsIgnoreCase(f.topic)&&later.version>f.version)superseded=true;
+  if(later.factId==f.factId&&later.version>f.version)superseded=true;
   if(!superseded)active.add(f);}
  if(active.size()>juce::jlimit(1,500,maximum))active.removeRange(juce::jlimit(1,500,maximum),active.size()-juce::jlimit(1,500,maximum));
  return active;
@@ -98,18 +100,18 @@ bool Boss3MusicKnowledgeMemory::importSnapshot(const juce::File& source,juce::St
  if(obj==nullptr||(int)obj->getProperty("schemaVersion",0)!=1){report="Unsupported knowledge snapshot schema.";return false;}
  const auto eventsValue=obj->getProperty("events");const auto* events=eventsValue.getArray();
  if(events==nullptr||events->size()>100000){report="Knowledge snapshot event list is invalid or too large.";return false;}
- juce::StringArray existingIds;for(const auto& row:loadEvents())existingIds.add(row.getProperty("factId",{}).toString());
+ juce::StringArray existingIds;for(const auto& row:loadEvents())existingIds.add(row.getProperty("factId",{}).toString()+"#"+row.getProperty("version",1).toString());
  int imported=0,rejected=0;
  for(const auto& row:*events) {
   if(row.getProperty("eventType",{}).toString()!="fact"||(int)row.getProperty("schemaVersion",0)!=1){++rejected;continue;}
   auto f=decode(row);if(f.factId.isEmpty()||f.topic.isEmpty()||f.content.isEmpty()||f.sourceHash.length()!=64||f.method.isEmpty()
    ||!std::isfinite(f.evidenceScore)||f.evidenceScore<0||f.evidenceScore>1){++rejected;continue;}
-  if(existingIds.contains(f.factId)){continue;}
+  const auto eventKey=f.factId+"#"+juce::String(f.version);if(existingIds.contains(eventKey)){continue;}
   if(f.boss2Approved&&f.approvedBy.trim().isEmpty()){++rejected;continue;}
   std::unique_ptr<juce::FileOutputStream> out(eventLog.createOutputStream());
   if(!out||!out->openedOk()||!out->setPosition(eventLog.getSize())||!out->writeText(juce::JSON::toString(row,true)+"\n",false,false,"\n")){report="Import stopped after "+juce::String(imported)+" events; append failed.";return false;}
   out->flush();if(!out->getStatus().wasOk()){report="Import flush failed.";return false;}
-  existingIds.add(f.factId);++imported;
+  existingIds.add(eventKey);++imported;
  }
  report="Imported "+juce::String(imported)+" events; rejected "+juce::String(rejected)+". Existing IDs were preserved.";return true;
 }
