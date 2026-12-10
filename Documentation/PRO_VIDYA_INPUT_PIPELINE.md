@@ -19,3 +19,12 @@ Call stage() from a controlled non-audio thread. Never call it from AudioProcess
 2. Replace legacy 64 MB evidence and learning limits with streaming fingerprints and staged references.
 3. Add resumable segment manifests and bounded worker scheduling.
 4. Add format-specific extraction adapters and evidence-ledger linkage.
+
+
+## Core foundation added in the next implementation batch
+
+BOSS-3 now owns a core configuration, a hardware probe, a bounded CPU worker scheduler and a persistent model catalog. The initial catalog lists MERT, MT3, Demucs, BS-RoFormer and MOSS-Music as catalog entries only; no weights are bundled, downloaded or silently enabled. A model can only be marked locally available after a weights file exists and a matching license identifier is supplied.
+
+The hardware probe currently reports logical CPU capacity. GPU is deliberately reported as unavailable until a supported runtime/backend is actually integrated; selecting GPU safely falls back to CPU. Memory-heavy tasks are limited to at most half the configured worker budget. BOSS3_STATUS returns the local core configuration and detected capabilities.
+
+This is architecture and scheduling groundwork, not a claim that any listed model is installed or that GPU inference is working.

@@ -20,7 +20,7 @@ Only completed source/documentation changes count. Builds, tests, benchmarks and
 
 | Phase | Status |
 |---|---|
-| 1. Core foundation | Planned / in progress |
+| 1. Core foundation | Initial configuration, hardware probe, CPU worker scheduler, model catalog/registry and status command implemented; persistent settings and real GPU backends pending |
 | 2. Universal input | Streaming intake and BOSS-3 STAGE_INPUT command implemented; extraction and recovery pending |
 | 3–12 | Pending |
 
