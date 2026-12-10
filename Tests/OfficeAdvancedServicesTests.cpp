@@ -123,14 +123,35 @@ public:
         expect(RegionalArtistValidation::validatePacket(juce::var(packetObject), ledger, artistReport));
         std::cerr << "[OFFICE ADV TEST] after artist packet validation" << std::endl;
         expect(artistReport.contains("not independently certified"));
-        auto wrongHashPerformances = performances;
+        // Build a detached invalid fixture instead of mutating nested DynamicObjects
+        // shared by JUCE var/Array copies (which can alias the original packet).
+        juce::Array<juce::var> wrongHashPerformances;
+        for (int i = 0; i < performances.size(); ++i)
+        {
+            const auto* original = performances.getReference(i).getDynamicObject();
+            if (original == nullptr)
+                continue;
+            auto* detached = new juce::DynamicObject();
+            detached->setProperty("performerName", original->getProperty("performerName"));
+            detached->setProperty("sourceEvidenceId", original->getProperty("sourceEvidenceId"));
+            detached->setProperty("sha256", original->getProperty("sha256"));
+            detached->setProperty("region", original->getProperty("region"));
+            detached->setProperty("context", original->getProperty("context"));
+            detached->setProperty("consentGranted", original->getProperty("consentGranted"));
+            wrongHashPerformances.add(juce::var(detached));
+        }
         juce::String invalidHash;
         for (int i = 0; i < 64; ++i) invalidHash << "0";
-        wrongHashPerformances.getReference(0).getDynamicObject()->setProperty("sha256", invalidHash);
+        if (wrongHashPerformances.size() > 0)
+            wrongHashPerformances.getReference(0).getDynamicObject()->setProperty("sha256", invalidHash);
         packetObject->setProperty("performances", wrongHashPerformances);
+        std::cerr << "[OFFICE ADV TEST] before tampered hash rejection" << std::endl;
         expect(!RegionalArtistValidation::validatePacket(juce::var(packetObject), ledger, artistReport));
+        std::cerr << "[OFFICE ADV TEST] after tampered hash rejection" << std::endl;
         packetObject->setProperty("performances", juce::Array<juce::var>());
+        std::cerr << "[OFFICE ADV TEST] before missing performances rejection" << std::endl;
         expect(!RegionalArtistValidation::validatePacket(juce::var(packetObject), ledger, artistReport));
+        std::cerr << "[OFFICE ADV TEST] after missing performances rejection" << std::endl;
         reviewRoot.deleteRecursively();
 
         std::cerr << "[OFFICE ADV TEST] artist review complete" << std::endl;
