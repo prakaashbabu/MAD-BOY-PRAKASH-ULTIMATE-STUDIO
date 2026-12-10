@@ -47,17 +47,14 @@ The selected base already contains the active FI Workspace and 20-slot realtime 
 No duplicate second 20-slot model has been added. The existing FI model remains the single active model.
 
 ## 4. BOSS-3 PDF extraction and audio ASR
-**Existing integration verified by source inspection**
-- `Boss3ResearchEngine` accepts an `EvidenceExtractionProvider` interface for PDF extraction and audio transcription.
-- It routes `INGEST_PDF:` and `INGEST_AUDIO:` through that provider when one is configured, and records source evidence through `ResearchEvidenceLedger`.
-- The fallback PDF parser is best-effort only; it does not decode compressed object streams, OCR scanned pages, encrypted documents or font-encoded glyph maps.
-- Audio metadata reading is not ASR. Without a configured provider, the code explicitly reports that speech transcription did not occur.
+**New implementation staged**
+- Added `OfflineEvidenceExtractionProvider` and wired it into `OfficeCoordinator`; BOSS-3 now receives a real local provider by default rather than requiring an external caller to inject one.
+- Text PDFs use Poppler `pdftotext`; scanned PDFs can fall back to Poppler `pdftoppm` plus Tesseract OCR (bounded to 40 pages).
+- Audio uses a local `whisper-cli` executable and a user-installed multilingual whisper.cpp model; language auto-detection is requested.
+- Added `Documentation/BOSS3_OFFLINE_INGESTION.md` with executable/model setup and language-pack configuration, plus provider rejection-path tests.
+- No network access is used by this provider; subprocess output is drained while running and temporary OCR/transcript files are removed.
 
-**Test added**
-- `Tests/Boss3EvidenceProviderTests.cpp`: creates a real PDF fixture and WAV audio fixture and verifies BOSS-3 dispatches both inputs to the configured provider and attaches returned text/transcript to the BOSS-2 review report.
-
-**Outstanding release blocker:** this repository still has no concrete bundled/local PDF extraction + OCR provider and no concrete ASR engine/model/provider implementation. The new test uses a deterministic provider double to test the integration contract; it does not prove real-world OCR or speech recognition. Do not mark this work package complete until a real offline provider and supported language/model configuration are selected, implemented and tested against real PDF/audio fixtures.
-
+**Important deployment boundary:** Poppler, Tesseract traineddata and whisper.cpp/model weights are external local prerequisites and are not bundled in this repository. Configure `MBP_PDFTOTEXT`, `MBP_PDFTOPPM`, `MBP_TESSERACT`, `MBP_TESSERACT_LANG`, `MBP_WHISPER_CLI` and `MBP_WHISPER_MODEL` as documented. Until these tools/models are installed and tested with real Odia/Hindi/English material, real-world extraction/ASR must not be marked verified.
 ## 5. Chamber Assistant folder and backup lifecycle
 **Code changed**
 - `Source/Plugin/PluginProcessor.cpp`: restores the Chamber Assistant custom root from settings after host state has populated `ConfigService`; writes the root path back into host state when saving plug-in state.
