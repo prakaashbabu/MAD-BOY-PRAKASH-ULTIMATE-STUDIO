@@ -70,3 +70,10 @@ This is a source-navigation and evidence-indexing foundation, not an AI tutor or
 - The C++ activation API requires a license identifier explicitly supplied in BOSS-2's reviewed allow-list. A model package cannot self-approve its license.
 - Runtime compatibility, GPU fallback and memory fit are reported conservatively. GPU execution, model inference adapters, network downloads and quantization remain unavailable until separately implemented and explicitly enabled.
 - Model package manifest schema version 1 fields: `modelId`, `family`, `version`, `purpose`, `architecture`, `runtime`, `minimumRuntimeVersion`, `precision`, `licenseId`, `licenseUrl`, `weightsPath` (relative path), `weightsBytes`, `weightsSha256`, `requiredMemoryMegabytes`, `gpuCapable`, and optional `supportedQuantization`.
+
+
+## Evidence and confidence validation
+
+Command: `EVIDENCE_VALIDATE|claims.json|validation-report.json`. Schema version 1 expects a `claims` array. Each claim has `claimId`, `taskType`, `claim` and an `evidence` array. Each evidence item provides `evidenceId`, `sourceType`, `method`, numeric `confidence` from 0 to 1, `sourceIntegrityVerified`, `independentlyCorroborated`, and optional `candidateLabel`.
+
+Only integrity-verified, structurally complete evidence contributes to the score. Acceptance eligibility requires score >=0.85, at least two independently corroborated evidence items and no candidate-label conflict. Scores 0.70–0.849 are provisional; below 0.70 is uncertain. Conflicting labels reduce the score and prevent acceptance eligibility. This deterministic score is not a calibrated probability, does not independently verify the supplied integrity flag, and never auto-approves: eligible claims go to BOSS-2 for human/office review.
