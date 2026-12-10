@@ -51,6 +51,7 @@ private:
     int selectedTrack = 0;
     bool boss2DashboardVisible = false;
     juce::String selectedBoss2TaskId;
+    juce::String lastBoss2DashboardSignature = "__initial__";
     juce::TextButton boss2DashboardToggle { "BOSS-2 DASHBOARD" };
     juce::ComboBox taskAssigneeChoice, taskPriorityChoice, boss2TaskChoice;
     juce::TextEditor taskTitleEditor, taskInstructionsEditor, taskReportViewer, taskReviewNoteEditor;
