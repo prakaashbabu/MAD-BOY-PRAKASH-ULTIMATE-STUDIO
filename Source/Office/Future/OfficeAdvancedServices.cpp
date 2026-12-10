@@ -173,7 +173,7 @@ bool Boss1MidiComposer::render(const CompositionBrief& brief, const juce::File& 
         error = "MIDI render currently supports quarter-note or eighth-note denominator meters.";
         return false;
     }
-    const int beatsPerBar = brief.meterNumerator * (4 / brief.meterDenominator);
+    const int beatsPerBar = (brief.meterNumerator * 4) / brief.meterDenominator;
     const int bars = juce::jlimit(4, 64, juce::jmax(4, brief.sectionPlan.size() * 4));
     juce::MidiFile midi;
     midi.setTicksPerQuarterNote(960);
