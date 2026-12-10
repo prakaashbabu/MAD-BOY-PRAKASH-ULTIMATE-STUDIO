@@ -106,5 +106,16 @@ Added/extended:
 - [ ] Record commit SHA, toolchain, exact test commands and results.
 - [ ] Do not merge until all gates pass.
 
+## A–Z audit: additional product-level release blockers
+These are outside the original seven work packages and are not being hidden as “complete”:
+- BOSS-1 is currently a deterministic offline seed/role composer. Production multi-style composition with professionally validated Odia/Sambalpuri folk grammar, Indian classical raga/tala constraints and section-level phrase development remains to be implemented and reviewed.
+- FI's eight section selectors currently switch realtime step-pattern masks; section-specific Piano Roll note banks and arrangement editing are not yet complete.
+- External MIDI reference files are validated and stored, but reference-note extraction, beat/key analysis and automatic alignment to FI tracks remain outstanding.
+- BOSS-3 speech ASR does not equal music-audio analysis. Pitch, rhythm, onset, tempo and performance analysis for recorded music remains outstanding.
+- Chamber Assistant still needs whole-project backup/restore with integrity manifests, interrupted-restore recovery and a missing-root recovery test.
+- Overview, Rhythm, Instruments, Library and parts of Settings still contain preview/scaffolding controls documented in `Documentation/ARCHITECTURE.md`; they must be connected to approved engines or clearly removed/disabled before a full product-completion claim.
+- Automatic Patcher graph/module/cable editing remains behind a host-supported integration proof gate. The VST3 alone has no standard API for editing FL Studio's Patcher graph; retain the guided Patcher Setup Assistant until a supported bridge is demonstrated.
+- Final release still requires Windows x64 compile/test, package artifact inspection and manual FL Studio 20+ host validation. These cannot be honestly certified from source uploads alone.
+
 ## Actions policy
 No Actions workflow has been started, re-run, or cancelled by this implementation batch. User retains control of the Actions buttons.
