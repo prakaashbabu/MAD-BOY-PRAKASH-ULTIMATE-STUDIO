@@ -76,7 +76,7 @@ public:
         {
             if (playheadBeat >= 16.0) playheadBeat = 0.0;
             previewPlaying = true;
-            realtime.setPianoRollPreview(true, previewTempoBpm);
+            realtime.setPianoRollPreview(true, previewTempoBpm, playheadBeat);
             startTimerHz(30);
             repaint();
         };
