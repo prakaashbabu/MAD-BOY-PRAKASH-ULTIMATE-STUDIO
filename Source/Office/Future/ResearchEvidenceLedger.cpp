@@ -18,6 +18,16 @@ bool ResearchEvidenceLedger::isReady() const {
  if(ledgerFile==juce::File()||ledgerFile.isDirectory()) return false;
  auto p=ledgerFile.getParentDirectory(); return p.exists()?p.isDirectory():p.createDirectory().wasOk();
 }
+bool ResearchEvidenceLedger::setLedgerFile(const juce::File& nextFile) {
+ if(nextFile==juce::File()||nextFile.isDirectory()||nextFile.getFileName().isEmpty()) return false;
+ const auto parent=nextFile.getParentDirectory();
+ if(!parent.exists()&&!parent.createDirectory()) return false;
+ if(nextFile==ledgerFile) return true;
+ // Preserve the accumulated evidence history when the user changes the Chamber root.
+ if(ledgerFile.existsAsFile()&&!nextFile.existsAsFile()&&!ledgerFile.copyFileTo(nextFile)) return false;
+ ledgerFile=nextFile;
+ return true;
+}
 bool ResearchEvidenceLedger::recordSource(const juce::File& source,const juce::String& type,const juce::String& method,const juce::String& text,const juce::String& limits,ResearchEvidenceRecord* output) {
  if(!isReady()||!source.existsAsFile()||source.getSize()<=0||source.getSize()>64*1024*1024||type.trim().isEmpty()||method.trim().isEmpty()) return false;
  juce::MemoryBlock data; if(!source.loadFileAsData(data)) return false;
