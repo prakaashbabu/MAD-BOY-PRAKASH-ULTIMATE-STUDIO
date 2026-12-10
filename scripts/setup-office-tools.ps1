@@ -24,7 +24,10 @@ if (-not $tesseractCommand) {
     if ($found) { Add-UserPath $found.DirectoryName; $tesseractCommand = $found }
 }
 if (-not $tesseractCommand) { throw "Tesseract executable was not located after installation." }
-$tessdata = Join-Path (Split-Path -Parent $tesseractCommand.Source) "tessdata"
+$tesseractExePath = if ($tesseractCommand -is [System.IO.FileInfo]) { $tesseractCommand.FullName } else { $tesseractCommand.Source }
+$tesseractDirectory = Split-Path -Parent $tesseractExePath
+Add-UserPath $tesseractDirectory
+$tessdata = Join-Path $tesseractDirectory "tessdata"
 New-Item -ItemType Directory -Force -Path $tessdata | Out-Null
 foreach ($language in @("eng", "hin", "ori")) {
     $target = Join-Path $tessdata "$language.traineddata"
@@ -57,10 +60,11 @@ if (-not (Test-Path $modelFile)) {
 $popplerCommand = Get-Command pdftotext.exe -ErrorAction SilentlyContinue
 if (-not $popplerCommand) {
     $popplerCommand = Get-ChildItem $searchRoots -Filter pdftotext.exe -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($popplerCommand) { Add-UserPath $popplerCommand.DirectoryName }
 }
 if (-not $popplerCommand) { throw "pdftotext.exe was not located after Poppler installation." }
 Write-Host "Ready. Poppler: $($popplerCommand.Source)"
-Write-Host "Tesseract: $($tesseractCommand.Source)"
+Write-Host "Tesseract: $tesseractExePath"
 Write-Host "Whisper: $($whisperExe.FullName)"
 Write-Host "Model: $modelFile"
 Write-Host "Tesseract languages: eng, hin, ori. Restart FL Studio and MAD BOY PRAKASH."
