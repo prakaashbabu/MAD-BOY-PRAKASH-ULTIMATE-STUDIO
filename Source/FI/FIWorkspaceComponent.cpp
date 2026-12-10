@@ -149,10 +149,24 @@ public:
         auto header = bounds.removeFromTop(headerHeight);
         g.setColour(backgroundColour.brighter(0.10f));
         g.fillRect(header);
+        // The MIDI-FX plugin cannot enumerate FL Studio's downstream instrument plugins.
+        // Show the track's explicitly assigned instrument label/name instead of inventing a VST identity.
+        const auto& activeTrack = fi.getTrack(selectedTrack);
+        juce::String targetName = activeTrack.instrumentLabel.isNotEmpty()
+            ? activeTrack.instrumentLabel : activeTrack.name;
+        if (targetName.isEmpty())
+            targetName = "MAD BOY MIDI OUT";
+        juce::String headerInfo = targetName + "  •  CH " + juce::String(activeTrack.midiChannel)
+            + "  •  16 BEATS  •  C3–B4  •  1/8 SNAP";
+        g.setColour(Theme::sky.withAlpha(0.18f));
+        g.fillRoundedRectangle(4.0f, 3.0f, 27.0f, 16.0f, 4.0f);
+        g.setColour(Theme::ice);
+        g.setFont(juce::Font(juce::FontOptions(8.5f, juce::Font::bold)));
+        g.drawText("VST", 4, 3, 27, 16, juce::Justification::centred);
         g.setColour(Theme::muted);
         g.setFont(10.0f);
-        g.drawText("PIANO ROLL  •  16 BEATS  •  C3–B4  •  1/8 SNAP  •  DRAG TO MOVE  •  EDGE-DRAG TO RESIZE  •  RIGHT-CLICK TO DELETE",
-                   header.reduced(6, 0).withTrimmedRight(86), juce::Justification::centredLeft);
+        g.drawText(headerInfo, header.withTrimmedLeft(35).reduced(2, 0).withTrimmedRight(250),
+                   juce::Justification::centredLeft);
 
         const auto grid = getGridBounds();
         if (grid.isEmpty())
