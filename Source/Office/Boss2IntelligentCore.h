@@ -47,6 +47,8 @@ public:
     void setResearchEvidenceLedger(ResearchEvidenceLedger* ledger) noexcept { evidenceLedger = ledger; }
     bool reviewTaskWithEvidence(const juce::String& taskId, const juce::String& evidenceId,
                                 bool approve, const juce::String& reviewNote);
+    bool reviewTaskWithEvidenceReport(const juce::String& taskId, const juce::String& validationReportJson,
+                                      const juce::String& claimId, const juce::String& reviewNote);
     juce::String delegateTask(MemberId assignee, const juce::String& title, const juce::String& instructions,
                               TaskPriority priority = TaskPriority::Normal, const juce::String& prerequisiteTaskId = {});
     int collectReports();
@@ -79,6 +81,7 @@ public:
     std::size_t decisionCount() const noexcept { return decisions.size(); }
 private:
     bool dispatchTask(OfficeTask& task);
+    bool approveReviewedResearchTask(const juce::String& taskId, const juce::String& reviewNote);
     static bool isValidPriority(TaskPriority priority) noexcept;
     void recordDecision(const juce::String& taskId, DecisionEventType event, const juce::String& note);
     OfficeCore& office;

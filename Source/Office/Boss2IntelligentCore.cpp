@@ -1,4 +1,5 @@
 #include "Boss2IntelligentCore.h"
+#include <cmath>
 #include "Future/MusicVidyaKnowledgeBase.h"
 #include <algorithm>
 #include <unordered_set>
@@ -43,7 +44,127 @@ bool Boss2IntelligentCore::reviewTaskWithEvidence(const juce::String& taskId,
     recordDecision(taskId, DecisionEventType::EvidenceReviewed,
                    "Evidence " + evidenceId + " integrity verified; review status "
                    + juce::String(static_cast<int>(latestStatus)) + ". " + latestNote);
-    return reviewTask(taskId, approve, reviewNote + " [Evidence " + evidenceId + " verified and reviewed.]");
+    if (!approve) return reviewTask(taskId, false, reviewNote);
+    return approveReviewedResearchTask(taskId, reviewNote + " [Evidence " + evidenceId + " verified and reviewed.]");
+}
+
+
+bool Boss2IntelligentCore::approveReviewedResearchTask(const juce::String& taskId,
+    const juce::String& reviewNote)
+{
+    auto it = std::find_if(officeTasks.begin(), officeTasks.end(),
+        [&taskId](const OfficeTask& task) { return task.taskId == taskId; });
+    if (it == officeTasks.end() || it->assignee != MemberId::Boss3Research
+        || it->status != TaskStatus::AwaitingReview || reviewNote.trim().isEmpty()
+        || it->reportSchemaVersion != 1 || it->reportComponent != "BOSS-3/PRO VIDYA"
+        || !it->reportSucceeded || !it->reportRequiresReview)
+        return false;
+    it->status = TaskStatus::Approved;
+    it->reviewNote = reviewNote.trim();
+    recordDecision(taskId, DecisionEventType::TaskApproved, reviewNote.trim());
+    dispatchReadyTasks();
+    return true;
+}
+
+bool Boss2IntelligentCore::reviewTaskWithEvidenceReport(const juce::String& taskId,
+    const juce::String& validationReportJson, const juce::String& claimId,
+    const juce::String& reviewNote)
+{
+    const auto* task = findTask(taskId);
+    if (evidenceLedger == nullptr || !evidenceLedger->isReady()
+        || task == nullptr || task->assignee != MemberId::Boss3Research
+        || task->status != TaskStatus::AwaitingReview || taskId.trim().isEmpty()
+        || claimId.trim().isEmpty() || reviewNote.trim().isEmpty())
+        return false;
+
+    const auto parsed = juce::JSON::parse(validationReportJson);
+    auto* root = parsed.getDynamicObject();
+    if (root == nullptr || (int) root->getProperty("schemaVersion", 0) != 1
+        || (bool) root->getProperty("automaticApproval", true))
+        return false;
+    const auto claimsValue = root->getProperty("claims");
+    const auto* claims = claimsValue.getArray();
+    if (claims == nullptr) return false;
+
+    const juce::var* selectedClaim = nullptr;
+    for (const auto& item : *claims)
+    {
+        auto* object = item.getDynamicObject();
+        if (object != nullptr && object->getProperty("claimId").toString() == claimId)
+        {
+            if (selectedClaim != nullptr) return false;
+            selectedClaim = &item;
+        }
+    }
+    if (selectedClaim == nullptr) return false;
+    auto* claim = selectedClaim->getDynamicObject();
+    const auto tier = claim->getProperty("tier").toString();
+    const double confidence = (double) claim->getProperty("confidence");
+    if (tier != "ACCEPTANCE_ELIGIBLE_FOR_BOSS2_REVIEW"
+        || !std::isfinite(confidence) || confidence < 0.85 || confidence > 1.0
+        || (bool) claim->getProperty("conflictDetected", true)
+        || (int) claim->getProperty("validEvidenceCount", 0) < 2
+        || (int) claim->getProperty("independentSourceCount", 0) < 2)
+        return false;
+
+    const auto evidenceValue = claim->getProperty("evidenceIds");
+    const auto independentValue = claim->getProperty("independentEvidenceIds");
+    const auto* evidenceIds = evidenceValue.getArray();
+    const auto* independentIds = independentValue.getArray();
+    if (evidenceIds == nullptr || independentIds == nullptr
+        || evidenceIds->size() < 2 || independentIds->size() < 2
+        || evidenceIds->size() > 100 || independentIds->size() > 100)
+        return false;
+
+    juce::StringArray seenIds, seenIndependentIds, seenIndependentHashes;
+    const auto ledgerRows = evidenceLedger->loadRecords();
+    for (const auto& value : *evidenceIds)
+    {
+        const auto id = value.toString().trim();
+        if (id.isEmpty() || seenIds.contains(id)) return false;
+        seenIds.add(id);
+    }
+    for (const auto& value : *independentIds)
+    {
+        const auto id = value.toString().trim();
+        if (id.isEmpty() || seenIndependentIds.contains(id) || !seenIds.contains(id))
+            return false;
+        seenIndependentIds.add(id);
+    }
+    if (seenIndependentIds.size() < 2) return false;
+
+    for (const auto& id : seenIds)
+    {
+        juce::String integrityReport;
+        if (!evidenceLedger->verifySourceIntegrity(id, integrityReport))
+        {
+            recordDecision(taskId, DecisionEventType::EvidenceReviewed,
+                "Validator report rejected: source integrity failed for " + id + ". " + integrityReport);
+            return false;
+        }
+    }
+    for (const auto& id : seenIndependentIds)
+    {
+        juce::String hash;
+        for (const auto& row : ledgerRows)
+            if (row.getProperty("recordType", {}).toString() == "research-evidence"
+                && row.getProperty("evidenceId", {}).toString() == id)
+                hash = row.getProperty("sha256", {}).toString().toLowerCase();
+        if (hash.length() != 64 || seenIndependentHashes.contains(hash))
+            return false;
+        seenIndependentHashes.add(hash);
+    }
+    for (const auto& id : seenIds)
+        if (!evidenceLedger->setReviewStatus(id, EvidenceReviewStatus::Accepted, reviewNote))
+            return false;
+
+    recordDecision(taskId, DecisionEventType::EvidenceReviewed,
+        "Validator claim " + claimId + " passed BOSS-2 source re-verification; "
+        + juce::String(seenIds.size()) + " unique sources, "
+        + juce::String(seenIndependentIds.size()) + " distinct-hash corroborators; score "
+        + juce::String(confidence, 3) + ". " + reviewNote.trim());
+    return approveReviewedResearchTask(taskId,
+        reviewNote.trim() + " [Validator claim " + claimId + " re-verified against the BOSS-3 evidence ledger.]");
 }
 
 

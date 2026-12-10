@@ -98,6 +98,77 @@ public:
         // With a ledger configured, generic BOSS-3 approval must not bypass evidence.
         expect(!evidenceBoss.reviewTask(evidenceTask, true, "Generic approval must be blocked."));
         expect(evidenceBoss.findTask(evidenceTask)->status == TaskStatus::AwaitingReview);
+
+        beginTest("BOSS-2 validator-report approval rechecks unique ledger sources and independent hashes");
+        auto sourceTwo = evidenceRoot.getChildFile("research-second.txt");
+        expect(sourceTwo.replaceWithText("A separately authored second research source."));
+        ResearchEvidenceRecord secondEvidence;
+        expect(approvalLedger.recordSource(sourceTwo, "text", "independent manual review",
+            "Second source content.", "Independence requires human review.", &secondEvidence));
+        auto reportRoot = new juce::DynamicObject();
+        reportRoot->setProperty("schemaVersion", 1);
+        reportRoot->setProperty("automaticApproval", false);
+        auto* claimObject = new juce::DynamicObject();
+        claimObject->setProperty("claimId", "claim-accepted");
+        claimObject->setProperty("tier", "ACCEPTANCE_ELIGIBLE_FOR_BOSS2_REVIEW");
+        claimObject->setProperty("confidence", 0.91);
+        claimObject->setProperty("validEvidenceCount", 2);
+        claimObject->setProperty("independentSourceCount", 2);
+        claimObject->setProperty("conflictDetected", false);
+        juce::Array<juce::var> evidenceIds, independentIds;
+        evidenceIds.add(approvalEvidence.evidenceId);
+        evidenceIds.add(secondEvidence.evidenceId);
+        independentIds.add(approvalEvidence.evidenceId);
+        independentIds.add(secondEvidence.evidenceId);
+        claimObject->setProperty("evidenceIds", evidenceIds);
+        claimObject->setProperty("independentEvidenceIds", independentIds);
+        juce::Array<juce::var> claims;
+        claims.add(juce::var(claimObject));
+        reportRoot->setProperty("claims", claims);
+        const auto validationJson = juce::JSON::toString(juce::var(reportRoot));
+        const auto reportTask = evidenceBoss.delegateTask(MemberId::Boss3Research,
+            "Validator-backed review", "Return a schema-v1 PRO VIDYA report.");
+        OfficeMessage reportCommand;
+        expect(evidenceOffice.tryReceive(MemberId::Boss3Research, reportCommand));
+        auto* envelope = new juce::DynamicObject();
+        envelope->setProperty("schemaVersion", 1);
+        envelope->setProperty("component", "BOSS-3/PRO VIDYA");
+        envelope->setProperty("success", true);
+        envelope->setProperty("reviewRequired", true);
+        expect(evidenceOffice.send(MemberId::Boss3Research, MemberId::Boss2IntelligentCore,
+            MessageKind::Report, "Validator-backed report", juce::JSON::toString(juce::var(envelope)), reportTask));
+        expectEquals(evidenceBoss.collectReports(), 1);
+        expect(evidenceBoss.reviewTaskWithEvidenceReport(reportTask, validationJson,
+            "claim-accepted", "Reviewed two distinct source files and accepted the supported claim."));
+        expect(evidenceBoss.findTask(reportTask)->status == TaskStatus::Approved);
+
+        const auto duplicateTask = evidenceBoss.delegateTask(MemberId::Boss3Research,
+            "Duplicate-source rejection", "Return another research report.");
+        OfficeMessage duplicateCommand;
+        expect(evidenceOffice.tryReceive(MemberId::Boss3Research, duplicateCommand));
+        expect(evidenceOffice.send(MemberId::Boss3Research, MemberId::Boss2IntelligentCore,
+            MessageKind::Report, "Duplicate-source report", juce::JSON::toString(juce::var(envelope)), duplicateTask));
+        expectEquals(evidenceBoss.collectReports(), 1);
+        auto* duplicateClaim = new juce::DynamicObject();
+        duplicateClaim->setProperty("claimId", "duplicate-claim");
+        duplicateClaim->setProperty("tier", "ACCEPTANCE_ELIGIBLE_FOR_BOSS2_REVIEW");
+        duplicateClaim->setProperty("confidence", 0.95);
+        duplicateClaim->setProperty("validEvidenceCount", 2);
+        duplicateClaim->setProperty("independentSourceCount", 2);
+        duplicateClaim->setProperty("conflictDetected", false);
+        juce::Array<juce::var> repeatedIds;
+        repeatedIds.add(approvalEvidence.evidenceId);
+        repeatedIds.add(approvalEvidence.evidenceId);
+        duplicateClaim->setProperty("evidenceIds", repeatedIds);
+        duplicateClaim->setProperty("independentEvidenceIds", repeatedIds);
+        juce::Array<juce::var> duplicateClaims;
+        duplicateClaims.add(juce::var(duplicateClaim));
+        reportRoot->setProperty("claims", duplicateClaims);
+        expect(!evidenceBoss.reviewTaskWithEvidenceReport(duplicateTask,
+            juce::JSON::toString(juce::var(reportRoot)), "duplicate-claim",
+            "Duplicate source IDs must not count as independent evidence."));
+        expect(evidenceBoss.findTask(duplicateTask)->status == TaskStatus::AwaitingReview);
+
         expect(evidenceBoss.reviewTaskWithEvidence(evidenceTask, approvalEvidence.evidenceId,
             true, "Source verified and finding accepted."));
         expect(evidenceBoss.findTask(evidenceTask)->status == TaskStatus::Approved);
