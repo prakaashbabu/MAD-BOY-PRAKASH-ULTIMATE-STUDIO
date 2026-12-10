@@ -9,7 +9,8 @@ namespace mbp::fi
 class FIPianoRollComponent final : public juce::Component, private juce::Timer
 {
 public:
-    FIPianoRollComponent(FITrackOffice& owner, int& track) : fi(owner), selectedTrack(track)
+    FIPianoRollComponent(FITrackOffice& owner, FIRealtimeEngine& engine, float& tempoBpm, int& track)
+        : fi(owner), realtime(engine), previewTempoBpm(tempoBpm), selectedTrack(track)
     {
         setMouseCursor(juce::MouseCursor::CrosshairCursor);
         settingsButton.setButtonText("SETTINGS");
@@ -75,18 +76,21 @@ public:
         {
             if (playheadBeat >= 16.0) playheadBeat = 0.0;
             previewPlaying = true;
+            realtime.setPianoRollPreview(true, previewTempoBpm);
             startTimerHz(30);
             repaint();
         };
         pauseButton.onClick = [this]
         {
             previewPlaying = false;
+            realtime.setPianoRollPreview(false);
             stopTimer();
             repaint();
         };
         stopButton.onClick = [this]
         {
             previewPlaying = false;
+            realtime.setPianoRollPreview(false);
             stopTimer();
             playheadBeat = 0.0;
             repaint();
@@ -109,11 +113,12 @@ public:
     void timerCallback() override
     {
         if (!previewPlaying) return;
-        playheadBeat += (110.0 / 60.0) / 30.0;
+        playheadBeat += (static_cast<double>(previewTempoBpm) / 60.0) / 30.0;
         if (playheadBeat >= visibleBeatCount())
         {
             playheadBeat = visibleBeatCount();
             previewPlaying = false;
+            realtime.setPianoRollPreview(false);
             stopTimer();
         }
         repaint(getGridBounds());
@@ -631,6 +636,11 @@ public:
         repaint();
     }
 
+    ~FIPianoRollComponent() override
+    {
+        realtime.setPianoRollPreview(false);
+    }
+
 private:
     static constexpr int headerHeight = 40;
     static constexpr int rulerHeight = 18;
@@ -670,6 +680,8 @@ private:
     }
 
     FITrackOffice& fi;
+    FIRealtimeEngine& realtime;
+    float& previewTempoBpm;
     int& selectedTrack;
     enum class DragMode { None, Create, Move, Resize };
     std::vector<FITrackOffice::NoteEvent> originalNotes, editingNotes;
@@ -817,7 +829,7 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngin
     lock.onClick = [this] { const auto& t=fi.getTrack(selectedTrack); fi.setTrackLock(selectedTrack,!t.locked); refresh(); };
     undo.onClick = [this] { status.setText(fi.undoTrack(selectedTrack) ? "Previous track version restored." : "No unlocked history version available.", juce::dontSendNotification); refresh(); };
 
-    pianoRoll = std::make_unique<FIPianoRollComponent>(fi, selectedTrack);
+    pianoRoll = std::make_unique<FIPianoRollComponent>(fi, realtime, selectedParameters.tempoBpm, selectedTrack);
     addAndMakeVisible(*pianoRoll);
     pianoRoll->setVisible(false);
     pianoRollToggle.onClick = [this] { pianoRollVisible = !pianoRollVisible; refresh(); };
