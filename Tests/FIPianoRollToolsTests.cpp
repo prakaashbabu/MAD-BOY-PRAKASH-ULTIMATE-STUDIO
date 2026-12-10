@@ -64,6 +64,22 @@ public:
         expectWithinAbsoluteError(strummed[1].startBeat, 0.125, 1.0e-9);
         expectWithinAbsoluteError(strummed[2].startBeat, 0.25, 1.0e-9);
 
+        beginTest("Waveform peak envelope aggregates channels and clamps amplitudes");
+        juce::AudioBuffer<float> audioBlock(2, 4);
+        audioBlock.clear();
+        audioBlock.setSample(0, 0, 0.25f);
+        audioBlock.setSample(1, 1, -0.75f);
+        audioBlock.setSample(0, 2, 1.5f);
+        std::vector<float> peaks(2, 0.0f);
+        Tools::accumulateWaveformPeaks(peaks, audioBlock, 4, 0, 4);
+        expectWithinAbsoluteError(peaks[0], 0.75f, 1.0e-6f);
+        expectWithinAbsoluteError(peaks[1], 1.0f, 1.0e-6f);
+        beginTest("Waveform follows beat-to-seconds mapping and clamps to loaded audio");
+        expectEquals(Tools::waveformPeakIndex(120.0, 120.0, 120.0, 2048), 1024);
+        expectEquals(Tools::waveformPeakIndex(-4.0, 120.0, 120.0, 2048), 0);
+        expectEquals(Tools::waveformPeakIndex(500.0, 120.0, 120.0, 2048), 2047);
+        expectEquals(Tools::waveformPeakIndex(4.0, 0.0, 120.0, 2048), 0);
+
         beginTest("Randomize is deterministic for a fixed seed");
         std::vector<Note> a { { 60, 90, 1.0, 1.0 }, { 64, 90, 2.0, 1.0 } }, b = a;
         Tools::randomize(a, 8, 0.05, 1234);
