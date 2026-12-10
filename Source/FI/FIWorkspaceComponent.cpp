@@ -11,7 +11,6 @@ public:
     FIPianoRollComponent(FITrackOffice& owner, int& track) : fi(owner), selectedTrack(track)
     {
         setMouseCursor(juce::MouseCursor::CrosshairCursor);
-        setTooltip("Left-click: add/select note. Drag: resize on the 1/8 grid. Right-click: delete. Locked tracks are read-only.");
     }
 
     void paint(juce::Graphics& g) override
