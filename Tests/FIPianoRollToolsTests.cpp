@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <JuceHeader.h>
 #include "FI/FIPianoRollTools.h"
 
