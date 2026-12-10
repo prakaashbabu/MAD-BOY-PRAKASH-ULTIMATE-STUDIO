@@ -319,6 +319,7 @@ void OfficeWorkspaceComponent::refreshSelectedTask()
                            juce::dontSendNotification);
         statusButton.setEnabled(false);
         approveButton.setEnabled(false);
+        approveEvidenceButton.setEnabled(false);
         reviseButton.setEnabled(false);
         return;
     }
@@ -335,7 +336,9 @@ void OfficeWorkspaceComponent::refreshSelectedTask()
     taskReport.setText(report, juce::dontSendNotification);
     const bool awaiting = task->status == TaskStatus::AwaitingReview;
     statusButton.setEnabled(task->status == TaskStatus::Dispatched || task->status == TaskStatus::NeedsRevision);
-    approveButton.setEnabled(awaiting);
+    const bool researchTask = task->assignee == MemberId::Boss3Research;
+    approveButton.setEnabled(awaiting && !researchTask);
+    approveEvidenceButton.setEnabled(awaiting && researchTask);
     reviseButton.setEnabled(awaiting);
 }
 
