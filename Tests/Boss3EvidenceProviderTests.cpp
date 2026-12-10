@@ -4,6 +4,34 @@
 
 namespace
 {
+void putLe16(juce::uint8* bytes, int offset, std::uint16_t value)
+{
+    bytes[offset] = static_cast<juce::uint8>(value & 0xff);
+    bytes[offset + 1] = static_cast<juce::uint8>((value >> 8) & 0xff);
+}
+void putLe32(juce::uint8* bytes, int offset, std::uint32_t value)
+{
+    for (int i = 0; i < 4; ++i)
+        bytes[offset + i] = static_cast<juce::uint8>((value >> (i * 8)) & 0xff);
+}
+bool writeSilentWave(const juce::File& file)
+{
+    constexpr int sampleRate = 16000;
+    constexpr int sampleCount = 1600;
+    constexpr int dataBytes = sampleCount * 2;
+    juce::MemoryBlock wav(static_cast<size_t>(44 + dataBytes), true);
+    auto* b = static_cast<juce::uint8*>(wav.getData());
+    std::memcpy(b, "RIFF", 4); putLe32(b, 4, 36 + dataBytes);
+    std::memcpy(b + 8, "WAVEfmt ", 8); putLe32(b, 16, 16);
+    putLe16(b, 20, 1); putLe16(b, 22, 1); putLe32(b, 24, sampleRate);
+    putLe32(b, 28, sampleRate * 2); putLe16(b, 32, 2); putLe16(b, 34, 16);
+    std::memcpy(b + 36, "data", 4); putLe32(b, 40, dataBytes);
+    return file.replaceWithData(wav.getData(), wav.getSize());
+}
+}
+
+namespace
+{
 class DeterministicExtractionProvider final : public mbp::office::EvidenceExtractionProvider
 {
 public:
@@ -64,9 +92,26 @@ public:
             expect(task->status == TaskStatus::AwaitingReview);
         }
 
+        beginTest("Audio lecture reaches ASR provider and attaches transcript to BOSS-2 report");
+        const auto wave = root.getChildFile("lecture.wav");
+        expect(writeSilentWave(wave));
+        const auto audioTask = boss2.delegateTask(MemberId::Boss3Research,
+            "Transcribe audio lecture", "INGEST_AUDIO:" + wave.getFullPathName());
+        expect(audioTask.isNotEmpty());
+        expect(boss3.processPendingCommands() > 0);
+        expectEquals(boss2.collectReports(), 1);
+        const auto* audioReport = boss2.findTask(audioTask);
+        expect(audioReport != nullptr);
+        if (audioReport != nullptr)
+        {
+            expect(audioReport->latestReport.contains("test-asr-provider"));
+            expect(audioReport->latestReport.contains("Sambalpuri folk rhythm"));
+            expect(audioReport->latestReport.contains("ASR transcript"));
+        }
+
         beginTest("ASR provider contract returns transcript, language and provider identity");
         juce::String transcript, language, asrProvider;
-        expect(provider.transcribeAudio(pdf, transcript, language, asrProvider));
+        expect(provider.transcribeAudio(wave, transcript, language, asrProvider));
         expect(transcript.contains("Sambalpuri folk rhythm"));
         expectEquals(language, juce::String("en"));
         expectEquals(asrProvider, juce::String("test-asr-provider"));
