@@ -186,3 +186,11 @@ BOSS-2 knowledge-promotion commands now carry the originating approved PRO VIDYA
 
 
 - Follow-up hardening: `appendEvent()` and `saveSnapshot()` also refuse writes while the journal is corrupt, preventing new decisions or snapshots from being appended over an unresolved damaged history.
+
+
+### Authenticated BOSS-2 reviewer identity gate (Audit Batch 15)
+- BOSS-2 approvals now fail closed unless a trusted host-supplied `ReviewerIdentityProvider` returns a non-empty authenticated principal.
+- The principal is bounded and rejects command delimiters/newlines; it is written into the durable decision rationale.
+- Single-evidence and recomputed multi-evidence research approvals require the same authenticated principal. Knowledge-approval routing rejects a caller-supplied reviewer label unless it matches the authenticated host principal.
+- Test source covers rejection with no provider and acceptance after a trusted test provider is installed.
+- Trust boundary: this is an authentication integration interface, not a built-in password/credential system. Production must wire it to the host's authenticated account/session provider. No provider means no approvals. No builds or tests were run.

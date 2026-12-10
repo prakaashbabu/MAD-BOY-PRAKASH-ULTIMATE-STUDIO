@@ -44,6 +44,9 @@ class Boss2IntelligentCore
 {
 public:
     explicit Boss2IntelligentCore(OfficeCore& office, const MusicVidyaKnowledgeBase* knowledge = nullptr) noexcept;
+    using ReviewerIdentityProvider = std::function<juce::String()>;
+    // Must be wired by the trusted host sign-in/session layer; unset means deny approvals.
+    void setReviewerIdentityProvider(ReviewerIdentityProvider provider) { reviewerIdentityProvider = std::move(provider); }
     void setResearchEvidenceLedger(ResearchEvidenceLedger* ledger) noexcept { evidenceLedger = ledger; }
     bool reviewTaskWithEvidence(const juce::String& taskId, const juce::String& evidenceId,
                                 bool approve, const juce::String& reviewNote);
@@ -81,7 +84,9 @@ public:
     std::size_t decisionCount() const noexcept { return decisions.size(); }
 private:
     bool dispatchTask(OfficeTask& task);
-    bool approveReviewedResearchTask(const juce::String& taskId, const juce::String& reviewNote);
+    bool approveReviewedResearchTask(const juce::String& taskId, const juce::String& reviewNote,
+                                     const juce::String& reviewerId);
+    juce::String authenticatedReviewerId() const;
     static bool isValidPriority(TaskPriority priority) noexcept;
     void recordDecision(const juce::String& taskId, DecisionEventType event, const juce::String& note);
     OfficeCore& office;
@@ -92,5 +97,6 @@ private:
     std::vector<OfficeDecisionRecord> decisions;
     std::uint64_t nextDecisionSequence = 1;
     std::function<void(const OfficeDecisionRecord&)> decisionObserver;
+    ReviewerIdentityProvider reviewerIdentityProvider;
 };
 }

@@ -286,6 +286,22 @@ public:
         expectEquals(static_cast<int>(boss2.findTask(taskId)->status),
                      static_cast<int>(TaskStatus::Approved));
         expect(!boss2.reviewTask("unknown-task", true));
+        beginTest("BOSS-2 approval fails closed without authenticated reviewer identity");
+        OfficeCore unauthOffice;
+        Boss2IntelligentCore unauthBoss(unauthOffice);
+        const auto unauthTask = unauthBoss.delegateTask(MemberId::Boss1Composer,
+            "Unauthenticated approval", "Return a draft.");
+        OfficeMessage unauthCommand;
+        expect(unauthOffice.tryReceive(MemberId::Boss1Composer, unauthCommand));
+        expect(unauthOffice.send(MemberId::Boss1Composer, MemberId::Boss2IntelligentCore,
+            MessageKind::Report, "Draft", "Draft complete.", unauthTask));
+        expectEquals(unauthBoss.collectReports(), 1);
+        expect(!unauthBoss.reviewTask(unauthTask, true, "Must not approve without identity."));
+        expect(unauthBoss.findTask(unauthTask)->status == TaskStatus::AwaitingReview);
+        unauthBoss.setReviewerIdentityProvider([] { return juce::String("trusted-test-reviewer"); });
+        expect(unauthBoss.reviewTask(unauthTask, true, "Authenticated approval test."));
+        expect(unauthBoss.decisionLog().back().note.startsWith("Authenticated reviewer trusted-test-reviewer:"));
+
         beginTest("BOSS-2 approval requires an explicit rationale");
         const auto rationaleTask = boss2.delegateTask(MemberId::Boss1Composer,
             "Rationale required", "Submit a short composition draft.");

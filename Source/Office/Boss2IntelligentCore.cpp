@@ -14,6 +14,8 @@ Boss2IntelligentCore::Boss2IntelligentCore(OfficeCore& officeCore, const MusicVi
 bool Boss2IntelligentCore::reviewTaskWithEvidence(const juce::String& taskId,
     const juce::String& evidenceId, bool approve, const juce::String& reviewNote)
 {
+    const auto reviewerId = approve ? authenticatedReviewerId() : juce::String();
+    if (approve && reviewerId.isEmpty()) return false;
     const auto* task = findTask(taskId);
     if (evidenceLedger == nullptr || !evidenceLedger->isReady()
         || task == nullptr || task->assignee != MemberId::Boss3Research
@@ -48,23 +50,35 @@ bool Boss2IntelligentCore::reviewTaskWithEvidence(const juce::String& taskId,
                    "Evidence " + evidenceId + " integrity verified; review status "
                    + juce::String(static_cast<int>(latestStatus)) + ". " + latestNote);
     if (!approve) return reviewTask(taskId, false, reviewNote);
-    return approveReviewedResearchTask(taskId, reviewNote + " [Evidence " + evidenceId + " verified and reviewed.]");
+    return approveReviewedResearchTask(taskId, reviewNote + " [Evidence " + evidenceId + " verified and reviewed.]", reviewerId);
 }
 
 
+juce::String Boss2IntelligentCore::authenticatedReviewerId() const
+{
+    if (!reviewerIdentityProvider) return {};
+    const auto identity = reviewerIdentityProvider().trim();
+    if (identity.isEmpty() || identity.length() > 128
+        || identity.contains("|") || identity.contains("\\n") || identity.contains("\\r"))
+        return {};
+    return identity;
+}
+
 bool Boss2IntelligentCore::approveReviewedResearchTask(const juce::String& taskId,
-    const juce::String& reviewNote)
+    const juce::String& reviewNote, const juce::String& reviewerId)
 {
     auto it = std::find_if(officeTasks.begin(), officeTasks.end(),
         [&taskId](const OfficeTask& task) { return task.taskId == taskId; });
     if (it == officeTasks.end() || it->assignee != MemberId::Boss3Research
         || it->status != TaskStatus::AwaitingReview || reviewNote.trim().isEmpty()
+        || reviewerId.trim().isEmpty() || reviewerId != authenticatedReviewerId()
         || it->reportSchemaVersion != 1 || it->reportComponent != "BOSS-3/PRO VIDYA"
         || !it->reportSucceeded || !it->reportRequiresReview)
         return false;
     it->status = TaskStatus::Approved;
     it->reviewNote = reviewNote.trim();
-    recordDecision(taskId, DecisionEventType::TaskApproved, reviewNote.trim());
+    recordDecision(taskId, DecisionEventType::TaskApproved,
+        "Authenticated reviewer " + reviewerId + ": " + reviewNote.trim());
     dispatchReadyTasks();
     return true;
 }
@@ -73,6 +87,8 @@ bool Boss2IntelligentCore::reviewTaskWithEvidenceReport(const juce::String& task
     const juce::String& originalClaimsJson, const juce::String& claimId,
     const juce::String& reviewNote)
 {
+    const auto reviewerId = authenticatedReviewerId();
+    if (reviewerId.isEmpty()) return false;
     const auto* task = findTask(taskId);
     if (evidenceLedger == nullptr || !evidenceLedger->isReady()
         || task == nullptr || task->assignee != MemberId::Boss3Research
@@ -167,7 +183,8 @@ bool Boss2IntelligentCore::reviewTaskWithEvidenceReport(const juce::String& task
         + " distinct-hash corroborators; recomputed score " + juce::String(result.confidence, 3)
         + ". " + reviewNote.trim());
     return approveReviewedResearchTask(taskId,
-        reviewNote.trim() + " [Original claim recomputed and source hashes re-verified by BOSS-2.]");
+        reviewNote.trim() + " [Original claim recomputed and source hashes re-verified by BOSS-2.]",
+        reviewerId);
 }
 
 
@@ -335,12 +352,13 @@ juce::String Boss2IntelligentCore::delegateComposerFromApprovedResearch(
 juce::String Boss2IntelligentCore::requestKnowledgeApproval(
  const juce::String& researchTaskId,const juce::String& factId,
  const juce::String& reviewer,const juce::String& note) {
+ const auto authenticatedReviewer = authenticatedReviewerId();
  const auto* research=findTask(researchTaskId);
  if(research==nullptr||research->assignee!=MemberId::Boss3Research
     ||research->status!=TaskStatus::Approved||research->reportSchemaVersion!=1
     ||!research->reportSucceeded||!research->reportRequiresReview||factId.trim().isEmpty()
-    ||reviewer.trim().isEmpty()||note.trim().isEmpty()) return {};
- const auto safeReviewer=reviewer.trim().replace("|","/").replace("\n"," ").replace("\r"," ");
+    ||authenticatedReviewer.isEmpty()||reviewer.trim()!=authenticatedReviewer||note.trim().isEmpty()) return {};
+ const auto safeReviewer=authenticatedReviewer.replace("|","/").replace("\n"," ").replace("\r"," ");
  const auto safeNote=note.trim().replace("|","/").replace("\n"," ").replace("\r"," ");
  const auto command="KNOWLEDGE_APPROVE|"+factId.trim()+"|"+safeReviewer+"|"+safeNote+"|"+researchTaskId.trim();
  return delegateTask(MemberId::Boss3Research,"BOSS-2 knowledge approval: "+factId.trim(),
@@ -366,6 +384,8 @@ bool Boss2IntelligentCore::reviewTask(const juce::String& taskId, bool approve, 
     // persisted in the decision log and is required for both approval and revision.
     // When a ledger is configured, BOSS-3 research cannot use the generic
     // approval path; it must pass source-integrity verification first.
+    const auto reviewerId = approve ? authenticatedReviewerId() : juce::String();
+    if (approve && reviewerId.isEmpty()) return false;
     if (approve && evidenceLedger != nullptr && it->assignee == MemberId::Boss3Research)
         return false;
     if (approve && it->assignee == MemberId::Boss3Research
@@ -374,7 +394,8 @@ bool Boss2IntelligentCore::reviewTask(const juce::String& taskId, bool approve, 
         return false;
     if (approve) {
         it->status = TaskStatus::Approved; it->reviewNote = reviewNote;
-        recordDecision(taskId, DecisionEventType::TaskApproved, reviewNote.trim());
+        recordDecision(taskId, DecisionEventType::TaskApproved,
+            "Authenticated reviewer " + reviewerId + ": " + reviewNote.trim());
         dispatchReadyTasks(); return true;
     }
     if (reviewNote.trim().isEmpty()) return false;
