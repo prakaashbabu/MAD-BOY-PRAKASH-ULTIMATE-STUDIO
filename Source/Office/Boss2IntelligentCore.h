@@ -50,6 +50,9 @@ public:
     void setResearchEvidenceLedger(ResearchEvidenceLedger* ledger) noexcept { evidenceLedger = ledger; }
     bool reviewTaskWithEvidence(const juce::String& taskId, const juce::String& evidenceId,
                                 bool approve, const juce::String& reviewNote);
+    bool reviewEvidenceSourceIndependence(const juce::StringArray& evidenceIds,
+                                          const juce::StringArray& sourceGroupIds,
+                                          const juce::String& reviewNote);
     bool reviewTaskWithEvidenceReport(const juce::String& taskId, const juce::String& originalClaimsJson,
                                       const juce::String& claimId, const juce::String& reviewNote);
     juce::String delegateTask(MemberId assignee, const juce::String& title, const juce::String& instructions,

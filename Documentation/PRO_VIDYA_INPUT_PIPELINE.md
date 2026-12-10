@@ -189,6 +189,12 @@ BOSS-2 knowledge-promotion commands now carry the originating approved PRO VIDYA
 
 
 ### Authenticated BOSS-2 reviewer identity gate (Audit Batch 15)
+- BOSS-2 approvals fail closed unless the trusted host reviewer identity provider supplies a bounded authenticated principal. This is an integration interface, not a built-in sign-in system; production must wire it to the host session provider.
+
+### Human-reviewed evidence provenance gate (Audit Batch 16)
+- BOSS-2 can record a provenance review for a set of evidence IDs, assigning each a source-origin group and storing the authenticated reviewer, rationale, timestamp and transaction ID in the append-only Evidence Ledger.
+- The evidence approval path ignores caller-supplied `independentlyCorroborated` flags. It counts only evidence with a BOSS-2 provenance-review event and requires distinct reviewed source-origin groups as well as distinct SHA-256 values.
+- This records a human-reviewed provenance assertion; it does not cryptographically prove publisher identity, authorship or independence. The reviewer must inspect original publications and source chains. No builds or tests were run.
 - BOSS-2 approvals now fail closed unless a trusted host-supplied `ReviewerIdentityProvider` returns a non-empty authenticated principal.
 - The principal is bounded and rejects command delimiters/newlines; it is written into the durable decision rationale.
 - Single-evidence and recomputed multi-evidence research approvals require the same authenticated principal. Knowledge-approval routing rejects a caller-supplied reviewer label unless it matches the authenticated host principal.

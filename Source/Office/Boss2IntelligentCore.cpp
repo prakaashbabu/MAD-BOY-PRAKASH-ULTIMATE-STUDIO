@@ -83,6 +83,23 @@ bool Boss2IntelligentCore::approveReviewedResearchTask(const juce::String& taskI
     return true;
 }
 
+bool Boss2IntelligentCore::reviewEvidenceSourceIndependence(const juce::StringArray& ids,
+    const juce::StringArray& groups, const juce::String& note)
+{
+    const auto reviewerId = authenticatedReviewerId();
+    if (reviewerId.isEmpty() || evidenceLedger == nullptr || ids.size() < 2
+        || ids.size() != groups.size() || note.trim().isEmpty()) return false;
+    juce::StringArray uniqueGroups;
+    for (int i = 0; i < ids.size(); ++i)
+    {
+        juce::String integrity;
+        if (ids[i].trim().isEmpty() || !evidenceLedger->verifySourceIntegrity(ids[i], integrity)
+            || groups[i].trim().isEmpty() || uniqueGroups.contains(groups[i].trim())) return false;
+        uniqueGroups.add(groups[i].trim());
+    }
+    return evidenceLedger->setSourceProvenanceReview(ids, groups, reviewerId, note);
+}
+
 bool Boss2IntelligentCore::reviewTaskWithEvidenceReport(const juce::String& taskId,
     const juce::String& originalClaimsJson, const juce::String& claimId,
     const juce::String& reviewNote)
@@ -141,7 +158,8 @@ bool Boss2IntelligentCore::reviewTaskWithEvidenceReport(const juce::String& task
         juce::String integrity;
         e.sourceIntegrityVerified = !e.evidenceId.isEmpty()
             && evidenceLedger->verifySourceIntegrity(e.evidenceId, integrity);
-        e.independentlyCorroborated = (bool) ev->getProperty("independentlyCorroborated", false);
+        // Caller-supplied independence flags are ignored. Only a BOSS-2 provenance review counts.
+        e.independentlyCorroborated = !evidenceLedger->reviewedSourceGroup(e.evidenceId).isEmpty();
         if (!e.sourceIntegrityVerified || seenIds.contains(e.evidenceId)) return false;
         seenIds.add(e.evidenceId);
         claim.evidence.add(e);
@@ -153,8 +171,12 @@ bool Boss2IntelligentCore::reviewTaskWithEvidenceReport(const juce::String& task
         || result.validEvidenceCount < 2 || result.independentSourceCount < 2)
         return false;
 
-    // Corroboration declarations are cross-checked against distinct local hashes.
+    // Corroboration must have distinct human-reviewed source-origin groups as well as distinct hashes.
+    juce::StringArray independentGroups;
     for (const auto& id : result.independentEvidenceIds) {
+        const auto group = evidenceLedger->reviewedSourceGroup(id);
+        if (group.isEmpty() || independentGroups.contains(group)) return false;
+        independentGroups.add(group);
         juce::String hash;
         for (const auto& row : ledgerRows)
             if (row.getProperty("recordType", {}).toString() == "research-evidence"

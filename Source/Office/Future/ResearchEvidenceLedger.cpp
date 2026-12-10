@@ -74,6 +74,63 @@ bool ResearchEvidenceLedger::recordSource(const juce::File& source,
     return true;
 }
 
+bool ResearchEvidenceLedger::setSourceProvenanceReview(const juce::StringArray& ids,
+    const juce::StringArray& groups, const juce::String& reviewer, const juce::String& note)
+{
+    if (!isReady() || hasCorruptRecords() || ids.size() < 2 || ids.size() > 100
+        || ids.size() != groups.size() || reviewer.trim().isEmpty() || note.trim().isEmpty()) return false;
+    const auto records = loadRecords();
+    juce::StringArray seenIds;
+    auto* entries = new juce::Array<juce::var>();
+    for (int i = 0; i < ids.size(); ++i)
+    {
+        const auto id = ids[i].trim();
+        const auto group = groups[i].trim();
+        if (id.isEmpty() || group.isEmpty() || seenIds.contains(id)) return false;
+        bool exists = false;
+        for (const auto& row : records)
+            if (row.getProperty("recordType", {}).toString() == "research-evidence"
+                && row.getProperty("evidenceId", {}).toString() == id) exists = true;
+        if (!exists) return false;
+        seenIds.add(id);
+        auto* entry = new juce::DynamicObject();
+        entry->setProperty("evidenceId", id);
+        entry->setProperty("sourceGroupId", group);
+        entries->add(juce::var(entry));
+    }
+    auto* event = new juce::DynamicObject();
+    event->setProperty("recordType", "evidence-provenance-review");
+    event->setProperty("entries", juce::var(entries));
+    event->setProperty("reviewerId", reviewer.trim());
+    event->setProperty("reviewNote", note.trim().substring(0, 4000));
+    event->setProperty("reviewedAt", juce::Time::getCurrentTime().toISO8601(true));
+    event->setProperty("transactionId", juce::Uuid().toString());
+    std::unique_ptr<juce::FileOutputStream> stream(ledgerFile.createOutputStream());
+    if (!stream || !stream->openedOk() || !stream->setPosition(ledgerFile.getSize())
+        || !stream->writeText(juce::JSON::toString(juce::var(event), true) + "\n", false, false, "\n")) return false;
+    stream->flush();
+    return stream->getStatus().wasOk();
+}
+
+juce::String ResearchEvidenceLedger::reviewedSourceGroup(const juce::String& id) const
+{
+    if (hasCorruptRecords() || id.trim().isEmpty()) return {};
+    juce::String group;
+    for (const auto& row : loadRecords())
+    {
+        if (row.getProperty("recordType", {}).toString() != "evidence-provenance-review"
+            || row.getProperty("reviewerId", {}).toString().trim().isEmpty()
+            || row.getProperty("reviewNote", {}).toString().trim().isEmpty()) continue;
+        const auto entriesValue = row.getProperty("entries");
+        const auto* entries = entriesValue.getArray();
+        if (entries == nullptr) continue;
+        for (const auto& entry : *entries)
+            if (entry.getProperty("evidenceId", {}).toString() == id)
+                group = entry.getProperty("sourceGroupId", {}).toString();
+    }
+    return group;
+}
+
 bool ResearchEvidenceLedger::setReviewStatus(const juce::String& id,
                                              EvidenceReviewStatus status,
                                              const juce::String& note)

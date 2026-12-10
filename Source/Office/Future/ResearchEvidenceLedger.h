@@ -51,6 +51,12 @@ public:
                       const juce::String& extractedText,
                       const juce::String& limitations,
                       ResearchEvidenceRecord* output = nullptr);
+    // Records a BOSS-2 human review grouping evidence by genuinely distinct source origins.
+    bool setSourceProvenanceReview(const juce::StringArray& evidenceIds,
+                                   const juce::StringArray& sourceGroupIds,
+                                   const juce::String& reviewerId,
+                                   const juce::String& reviewNote);
+    juce::String reviewedSourceGroup(const juce::String& evidenceId) const;
     bool setReviewStatus(const juce::String& evidenceId,
                          EvidenceReviewStatus status,
                          const juce::String& note);

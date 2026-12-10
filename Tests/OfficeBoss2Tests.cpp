@@ -166,6 +166,11 @@ public:
         juce::Array<juce::var> claims;
         claims.add(juce::var(claimObject));
         reportRoot->setProperty("claims", claims);
+        juce::StringArray provenanceIds, provenanceGroups;
+        provenanceIds.add(approvalEvidence.evidenceId); provenanceIds.add(secondEvidence.evidenceId);
+        provenanceGroups.add("publisher:regional-archive-A"); provenanceGroups.add("publisher:university-library-B");
+        expect(evidenceBoss.reviewEvidenceSourceIndependence(provenanceIds, provenanceGroups,
+            "Reviewed the original publications and confirmed separate originating publishers."));
         const auto validationJson = juce::JSON::toString(juce::var(reportRoot));
         const auto reportTask = evidenceBoss.delegateTask(MemberId::Boss3Research,
             "Validator-backed review", "Return a schema-v1 PRO VIDYA report.");
