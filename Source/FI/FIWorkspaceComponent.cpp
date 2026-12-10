@@ -11,22 +11,68 @@ public:
     FIPianoRollComponent(FITrackOffice& owner, int& track) : fi(owner), selectedTrack(track)
     {
         setMouseCursor(juce::MouseCursor::CrosshairCursor);
+        settingsButton.setButtonText("SETTINGS");
+        settingsButton.setTooltip("Piano Roll colour settings");
+        settingsButton.onClick = [this] { showColourSettings(); };
+        settingsButton.setColour(juce::TextButton::buttonColourId, Theme::panelRaised);
+        settingsButton.setColour(juce::TextButton::textColourOffId, Theme::ice);
+        addAndMakeVisible(settingsButton);
+    }
+
+    void resized() override
+    {
+        settingsButton.setBounds(getLocalBounds().removeFromTop(headerHeight).removeFromRight(82).reduced(2));
+    }
+
+    void showColourSettings()
+    {
+        juce::PopupMenu notes, borders, backgrounds, grids, menu;
+        const juce::StringArray palette { "FF55B8E8", "FF55D6A5", "FFAA88EE", "FFE987A8", "FFE6B85C", "FFE8EDF2" };
+        const juce::StringArray names { "Sky Blue", "Mint", "Violet", "Rose", "Amber", "White" };
+        for (int i = 0; i < names.size(); ++i) { notes.addItem(i + 1, names[i]); borders.addItem(i + 7, names[i]); }
+        backgrounds.addItem(13, "Deep Charcoal");
+        backgrounds.addItem(14, "Midnight Blue");
+        backgrounds.addItem(15, "Dark Plum");
+        grids.addItem(16, "Soft Grey");
+        grids.addItem(17, "Blue Grey");
+        grids.addItem(18, "Muted Violet");
+        menu.addSubMenu("Note Fill", notes);
+        menu.addSubMenu("Note Border", borders);
+        menu.addSubMenu("Background", backgrounds);
+        menu.addSubMenu("Grid Lines", grids);
+        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&settingsButton),
+            [this, palette](int result)
+            {
+                if (result >= 1 && result <= 6) noteColour = juce::Colour::fromString(palette[result - 1]);
+                else if (result >= 7 && result <= 12) noteOutlineColour = juce::Colour::fromString(palette[result - 7]);
+                else if (result >= 13 && result <= 15)
+                {
+                    const juce::StringArray colours { "FF171B22", "FF111C2B", "FF211827" };
+                    backgroundColour = juce::Colour::fromString(colours[result - 13]);
+                }
+                else if (result >= 16 && result <= 18)
+                {
+                    const juce::StringArray colours { "FF46515E", "FF40566B", "FF57465F" };
+                    gridColour = juce::Colour::fromString(colours[result - 16]);
+                }
+                repaint();
+            });
     }
 
     void paint(juce::Graphics& g) override
     {
         auto bounds = getLocalBounds();
-        g.fillAll(Theme::panel);
+        g.fillAll(backgroundColour);
         g.setColour(Theme::panelEdge);
         g.drawRect(bounds, 1);
 
         auto header = bounds.removeFromTop(headerHeight);
-        g.setColour(Theme::panelRaised);
+        g.setColour(backgroundColour.brighter(0.10f));
         g.fillRect(header);
         g.setColour(Theme::muted);
         g.setFont(10.0f);
         g.drawText("PIANO ROLL  •  16 BEATS  •  C3–B4  •  1/8 SNAP  •  DRAG TO MOVE  •  EDGE-DRAG TO RESIZE  •  RIGHT-CLICK TO DELETE",
-                   header.reduced(6, 0), juce::Justification::centredLeft);
+                   header.reduced(6, 0).withTrimmedRight(86), juce::Justification::centredLeft);
 
         const auto grid = getGridBounds();
         if (grid.isEmpty())
@@ -40,7 +86,7 @@ public:
             const int pitchClass = pitch % 12;
             const bool blackKey = pitchClass == 1 || pitchClass == 3 || pitchClass == 6
                                || pitchClass == 8 || pitchClass == 10;
-            g.setColour(blackKey ? Theme::panelRaised : Theme::panel);
+            g.setColour(blackKey ? backgroundColour.brighter(0.16f) : backgroundColour);
             g.fillRect(grid.getX(), grid.getY() + juce::roundToInt(row * cellH),
                        grid.getWidth(), juce::jmax(1, juce::roundToInt(cellH) + 1));
             g.setColour(Theme::muted);
@@ -54,15 +100,15 @@ public:
         {
             const bool barLine = step % 8 == 0;
             const bool beatLine = step % 2 == 0;
-            g.setColour(barLine ? Theme::panelEdge
-                : (beatLine ? Theme::panelEdge.withAlpha(0.72f)
-                            : Theme::panelEdge.withAlpha(0.28f)));
+            g.setColour(barLine ? gridColour
+                : (beatLine ? gridColour.withAlpha(0.72f)
+                            : gridColour.withAlpha(0.28f)));
             const int x = grid.getX() + juce::roundToInt(step * cellW);
             g.drawVerticalLine(x, static_cast<float>(grid.getY()), static_cast<float>(grid.getBottom()));
         }
         for (int row = 0; row <= 24; ++row)
         {
-            g.setColour(row % 12 == 0 ? Theme::panelEdge : Theme::panelEdge.withAlpha(0.30f));
+            g.setColour(row % 12 == 0 ? gridColour : gridColour.withAlpha(0.30f));
             const int y = grid.getY() + juce::roundToInt(row * cellH);
             g.drawHorizontalLine(y, static_cast<float>(grid.getX()), static_cast<float>(grid.getRight()));
         }
@@ -81,9 +127,9 @@ public:
             const float y = static_cast<float>(grid.getY()) + row * cellH + 1.0f;
             const float width = juce::jmax(1.0f, widthSteps * cellW - 2.0f);
             const float height = juce::jmax(1.0f, cellH - 2.0f);
-            g.setColour(Theme::sky.withAlpha(0.86f));
+            g.setColour(noteColour.withAlpha(0.88f));
             g.fillRoundedRectangle(x, y, width, height, 3.0f);
-            g.setColour(Theme::ice);
+            g.setColour(noteOutlineColour);
             g.drawRoundedRectangle(x, y, width, height, 3.0f, 1.0f);
             if (width > 26.0f)
             {
@@ -235,6 +281,11 @@ public:
 private:
     static constexpr int headerHeight = 22;
     static constexpr int pitchGutter = 36;
+    juce::TextButton settingsButton;
+    juce::Colour noteColour { Theme::sky };
+    juce::Colour noteOutlineColour { Theme::ice };
+    juce::Colour backgroundColour { Theme::panel };
+    juce::Colour gridColour { Theme::panelEdge };
 
     juce::Rectangle<int> getGridBounds() const
     {
