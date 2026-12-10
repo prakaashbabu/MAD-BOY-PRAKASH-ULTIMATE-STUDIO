@@ -1,13 +1,7 @@
 name: Windows Build
+# Automatic CI is intentionally disabled during the coding/arrangement phase.
+# Keep manual dispatch available for a later phase, but do not run it until the user explicitly authorizes it.
 on:
-  push:
-    branches:
-      - main
-      - work/regional-audio-final
-  pull_request:
-    branches:
-      - main
-    types: [opened, synchronize, reopened]
   workflow_dispatch:
     inputs:
       enable_final_package:
@@ -25,11 +19,6 @@ jobs:
       - uses: microsoft/setup-msbuild@v2
 
       - name: Set up Python for FL Studio script validation
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Validate FL Studio companion script
         run: python Tests/validate_fl_studio_script.py
 
       - name: Validate Patcher routing manifest
