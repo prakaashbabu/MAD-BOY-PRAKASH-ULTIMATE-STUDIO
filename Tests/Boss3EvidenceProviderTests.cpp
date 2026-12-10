@@ -3,6 +3,7 @@
 #include <cstring>
 #include "../Source/Office/Boss2IntelligentCore.h"
 #include "../Source/Office/Future/Boss3ResearchEngine.h"
+#include "../Source/Office/Future/OfficeRuntime.h"
 
 namespace
 {
@@ -70,9 +71,9 @@ public:
         root.deleteRecursively();
         expect(root.createDirectory().wasOk());
 
-        OfficeCore transport;
-        Boss2IntelligentCore boss2(transport);
-        Boss3ResearchEngine boss3(transport);
+        OfficeRuntime runtime(root.getChildFile("Assistant"), root.getChildFile("office-events.jsonl"));
+        auto& boss2 = runtime.boss2();
+        auto& boss3 = runtime.coordinator().boss3();
         DeterministicExtractionProvider provider;
         boss3.setExtractionProvider(&provider);
 
@@ -82,8 +83,7 @@ public:
         const auto taskId = boss2.delegateTask(MemberId::Boss3Research,
             "Ingest PDF lecture", "INGEST_PDF:" + pdf.getFullPathName());
         expect(taskId.isNotEmpty());
-        expect(boss3.processPendingCommands() > 0);
-        expectEquals(boss2.collectReports(), 1);
+        expect(runtime.tick() > 0);
         const auto* task = boss2.findTask(taskId);
         expect(task != nullptr);
         if (task != nullptr)
@@ -93,6 +93,14 @@ public:
             expect(task->latestReport.contains("BOSS-2 review required"));
             expect(task->status == TaskStatus::AwaitingReview);
         }
+        expect(boss2.reviewTask(taskId, true, "PDF evidence accepted after review."));
+        const auto pdfLedger = runtime.coordinator().evidenceLedger().loadRecords();
+        bool pdfEvidenceAccepted = false;
+        for (const auto& item : pdfLedger)
+            if (item.getProperty("recordType", {}).toString() == "evidence-review"
+                && item.getProperty("reviewStatus", 0) == static_cast<int>(EvidenceReviewStatus::Accepted))
+                pdfEvidenceAccepted = true;
+        expect(pdfEvidenceAccepted);
 
         beginTest("Audio lecture reaches ASR provider and attaches transcript to BOSS-2 report");
         const auto wave = root.getChildFile("lecture.wav");
@@ -100,8 +108,7 @@ public:
         const auto audioTask = boss2.delegateTask(MemberId::Boss3Research,
             "Transcribe audio lecture", "INGEST_AUDIO:" + wave.getFullPathName());
         expect(audioTask.isNotEmpty());
-        expect(boss3.processPendingCommands() > 0);
-        expectEquals(boss2.collectReports(), 1);
+        expect(runtime.tick() > 0);
         const auto* audioReport = boss2.findTask(audioTask);
         expect(audioReport != nullptr);
         if (audioReport != nullptr)
@@ -110,6 +117,14 @@ public:
             expect(audioReport->latestReport.contains("Sambalpuri folk rhythm"));
             expect(audioReport->latestReport.contains("ASR transcript"));
         }
+        expect(boss2.reviewTask(audioTask, false, "Audio transcript needs specialist terminology review."));
+        const auto audioLedger = runtime.coordinator().evidenceLedger().loadRecords();
+        bool audioNeedsFollowUp = false;
+        for (const auto& item : audioLedger)
+            if (item.getProperty("recordType", {}).toString() == "evidence-review"
+                && item.getProperty("reviewStatus", 0) == static_cast<int>(EvidenceReviewStatus::NeedsFollowUp))
+                audioNeedsFollowUp = true;
+        expect(audioNeedsFollowUp);
 
         beginTest("ASR provider contract returns transcript, language and provider identity");
         juce::String transcript, language, asrProvider;
