@@ -25,8 +25,13 @@ MusicPresetProfile Boss2IntelligentCore::buildMusicPresetFor(const juce::String&
     request.targetBpm = 100.0;
     if (brief.containsIgnoreCase("bpm")) {
         const auto bpmPrefix = brief.upToFirstOccurrenceOf("bpm", false, true).trim();
-        const int requestedBpm = bpmPrefix.getTrailingIntValue();
-        if (requestedBpm > 0) request.targetBpm = static_cast<double>(requestedBpm);
+        const auto bpmSuffix = brief.fromFirstOccurrenceOf("bpm", false, true).trimStart();
+        // Accept both common forms: "110 BPM" and "BPM 110".
+        int requestedBpm = bpmSuffix.getIntValue();
+        if (requestedBpm <= 0)
+            requestedBpm = bpmPrefix.getTrailingIntValue();
+        if (requestedBpm >= 20 && requestedBpm <= 300)
+            request.targetBpm = static_cast<double>(requestedBpm);
     }
     if (brief.containsIgnoreCase("sambalpuri") || brief.containsIgnoreCase("kosli"))
         request.style = MusicStyleId::Sambalpuri;
