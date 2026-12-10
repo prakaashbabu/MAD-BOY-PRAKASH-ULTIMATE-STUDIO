@@ -57,6 +57,7 @@ public:
                 default: beatsPerBar = 4.0; break;
             }
             viewStartBeat = juce::jlimit(0.0, juce::jmax(0.0, visibleBeatCount() - viewportBeatSpan()), viewStartBeat);
+            saveSettings();
             repaint();
         };
         addAndMakeVisible(timeSignatureChoice);
@@ -69,6 +70,7 @@ public:
             zoomFactor = zoomChoice.getSelectedId() == 3 ? 4.0 : zoomChoice.getSelectedId() == 2 ? 2.0 : 1.0;
             viewStartBeat = juce::jlimit(0.0, juce::jmax(0.0, visibleBeatCount() - viewportBeatSpan()),
                 centre - viewportBeatSpan() * 0.5);
+            saveSettings();
             repaint();
         };
         addAndMakeVisible(zoomChoice);
@@ -108,6 +110,7 @@ public:
             playheadBeat = 0.0;
             repaint();
         };
+        loadSettings();
     }
 
     void resized() override
@@ -173,6 +176,7 @@ public:
                 else if (colourTarget == 1) noteOutlineColour = converted;
                 else if (colourTarget == 2) backgroundColour = converted;
                 else gridColour = converted;
+                saveSettings();
                 repaint();
             }), true);
     }
@@ -286,17 +290,19 @@ public:
                 else if (result == 5)
                 {
                     noteGlowEnabled = !noteGlowEnabled;
+                    saveSettings();
                     repaint();
                 }
                 else if (result == 6)
                 {
                     playheadTrailEnabled = !playheadTrailEnabled;
+                    saveSettings();
                     repaint();
                 }
-                else if (result == 7) { noteNamesEnabled = !noteNamesEnabled; repaint(); }
-                else if (result == 8) { ghostNotesEnabled = !ghostNotesEnabled; repaint(); }
-                else if (result == 9) { scaleHighlightEnabled = !scaleHighlightEnabled; repaint(); }
-                else if (result == 10) { noteShadowsEnabled = !noteShadowsEnabled; repaint(); }
+                else if (result == 7) { noteNamesEnabled = !noteNamesEnabled; saveSettings(); repaint(); }
+                else if (result == 8) { ghostNotesEnabled = !ghostNotesEnabled; saveSettings(); repaint(); }
+                else if (result == 9) { scaleHighlightEnabled = !scaleHighlightEnabled; saveSettings(); repaint(); }
+                else if (result == 10) { noteShadowsEnabled = !noteShadowsEnabled; saveSettings(); repaint(); }
             });
     }
 
@@ -553,23 +559,41 @@ public:
                 if (distance < nearestDistance) { nearestDistance = distance; nearest = it; }
             }
             juce::PopupMenu markerMenu;
-            markerMenu.addSectionHeader("ADD ARRANGEMENT MARKER");
-            markerMenu.addItem(1, "Bar / Section Marker");
-            markerMenu.addItem(2, "Key Marker");
-            markerMenu.addItem(3, "Time Signature Marker");
-            if (nearest != timeMarkers.end()) markerMenu.addItem(4, "Remove nearby marker");
+            markerMenu.addSectionHeader("ARRANGEMENT MARKERS");
+            markerMenu.addItem(1, "Add Bar / Section Marker");
+            markerMenu.addItem(2, "Add Key Marker");
+            markerMenu.addItem(3, "Add Time Signature Marker");
+            const int nearestIndex = nearest == timeMarkers.end() ? -1
+                : static_cast<int>(std::distance(timeMarkers.begin(), nearest));
+            if (nearestIndex >= 0)
+            {
+                markerMenu.addSeparator();
+                markerMenu.addItem(4, "Edit nearby marker label");
+                markerMenu.addItem(5, "Remove nearby marker");
+            }
             markerMenu.showMenuAsync(juce::PopupMenu::Options(),
-                [this, markerBeat, nearestIndex = nearest == timeMarkers.end() ? -1
-                    : static_cast<int>(std::distance(timeMarkers.begin(), nearest))](int result)
+                [this, markerBeat, nearestIndex](int result)
                 {
                     if (result >= 1 && result <= 3 && timeMarkers.size() < 64)
                     {
-                        const auto prefix = result == 1 ? "BAR " : result == 2 ? "KEY " : "TIME ";
-                        timeMarkers.push_back({ markerBeat, prefix + juce::String(timeMarkers.size() + 1) });
+                        const auto suggested = result == 1 ? juce::String("SECTION")
+                            : result == 2 ? juce::String("KEY C") : juce::String("TIME 4/4");
+                        timeMarkers.push_back({ markerBeat, suggested });
+                        std::stable_sort(timeMarkers.begin(), timeMarkers.end(),
+                            [](const TimeMarker& a, const TimeMarker& b) { return a.beat < b.beat; });
+                        int addedIndex = -1;
+                        for (int i = static_cast<int>(timeMarkers.size()) - 1; i >= 0; --i)
+                            if (std::abs(timeMarkers[static_cast<size_t>(i)].beat - markerBeat) < 0.0001
+                                && timeMarkers[static_cast<size_t>(i)].label == suggested) { addedIndex = i; break; }
+                        if (addedIndex >= 0) showMarkerLabelEditor(addedIndex, suggested);
+                        saveSettings();
                     }
-                    else if (result == 4 && nearestIndex >= 0 && nearestIndex < static_cast<int>(timeMarkers.size()))
-                        timeMarkers.erase(timeMarkers.begin() + nearestIndex);
-                    repaint();
+                    else if ((result == 4 || result == 5) && nearestIndex >= 0
+                        && nearestIndex < static_cast<int>(timeMarkers.size()))
+                    {
+                        if (result == 4) showMarkerLabelEditor(nearestIndex, timeMarkers[static_cast<size_t>(nearestIndex)].label);
+                        else { timeMarkers.erase(timeMarkers.begin() + nearestIndex); saveSettings(); repaint(); }
+                    }
                 });
             return;
         }
@@ -732,10 +756,130 @@ public:
 
     ~FIPianoRollComponent() override
     {
+        saveSettings();
         realtime.setPianoRollPreview(false);
     }
 
 private:
+    juce::File getSettingsFile() const
+    {
+        auto directory = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+            .getChildFile("MAD BOY PRAKASH").getChildFile("PianoRoll");
+        directory.createDirectory();
+        return directory.getChildFile("settings.json");
+    }
+
+    void saveSettings() const
+    {
+        juce::DynamicObject::Ptr root = new juce::DynamicObject();
+        root->setProperty("version", 1);
+        root->setProperty("snap", snapChoice.getSelectedId());
+        root->setProperty("tool", toolChoice.getSelectedId());
+        root->setProperty("timeSignature", timeSignatureChoice.getSelectedId());
+        root->setProperty("zoom", zoomFactor);
+        root->setProperty("viewStartBeat", viewStartBeat);
+        root->setProperty("noteGlow", noteGlowEnabled);
+        root->setProperty("playheadTrail", playheadTrailEnabled);
+        root->setProperty("noteNames", noteNamesEnabled);
+        root->setProperty("ghostNotes", ghostNotesEnabled);
+        root->setProperty("scaleHighlight", scaleHighlightEnabled);
+        root->setProperty("noteShadows", noteShadowsEnabled);
+        root->setProperty("noteColour", static_cast<juce::int64>(noteColour.getARGB()));
+        root->setProperty("noteOutlineColour", static_cast<juce::int64>(noteOutlineColour.getARGB()));
+        root->setProperty("backgroundColour", static_cast<juce::int64>(backgroundColour.getARGB()));
+        root->setProperty("gridColour", static_cast<juce::int64>(gridColour.getARGB()));
+        juce::Array<juce::var> markers;
+        for (const auto& marker : timeMarkers)
+        {
+            juce::DynamicObject::Ptr item = new juce::DynamicObject();
+            item->setProperty("beat", marker.beat);
+            item->setProperty("label", marker.label);
+            markers.add(juce::var(item.get()));
+        }
+        root->setProperty("markers", markers);
+        getSettingsFile().replaceWithText(juce::JSON::toString(juce::var(root.get()), true));
+    }
+
+    void loadSettings()
+    {
+        const auto file = getSettingsFile();
+        if (!file.existsAsFile()) return;
+        const auto parsed = juce::JSON::parse(file);
+        auto* root = parsed.getDynamicObject();
+        if (root == nullptr) return;
+        const auto getInt = [root](const juce::Identifier& key, int fallback)
+            { return root->hasProperty(key) ? static_cast<int>(root->getProperty(key)) : fallback; };
+        const auto getBool = [root](const juce::Identifier& key, bool fallback)
+            { return root->hasProperty(key) ? static_cast<bool>(root->getProperty(key)) : fallback; };
+        snapChoice.setSelectedId(juce::jlimit(1, 11, getInt("snap", 1)), juce::dontSendNotification);
+        toolChoice.setSelectedId(juce::jlimit(1, 4, getInt("tool", 1)), juce::dontSendNotification);
+        timeSignatureChoice.setSelectedId(juce::jlimit(1, 5, getInt("timeSignature", 1)), juce::dontSendNotification);
+        switch (timeSignatureChoice.getSelectedId())
+        {
+            case 2: case 3: beatsPerBar = 3.0; break;
+            case 4: beatsPerBar = 5.0; break;
+            case 5: beatsPerBar = 3.5; break;
+            default: beatsPerBar = 4.0; break;
+        }
+        zoomFactor = juce::jlimit(1.0, 4.0, static_cast<double>(root->getProperty("zoom", 1.0)));
+        zoomChoice.setSelectedId(zoomFactor >= 3.5 ? 3 : zoomFactor >= 1.5 ? 2 : 1, juce::dontSendNotification);
+        viewStartBeat = juce::jlimit(0.0, juce::jmax(0.0, visibleBeatCount() - viewportBeatSpan()),
+            static_cast<double>(root->getProperty("viewStartBeat", 0.0)));
+        noteGlowEnabled = getBool("noteGlow", false);
+        playheadTrailEnabled = getBool("playheadTrail", true);
+        noteNamesEnabled = getBool("noteNames", false);
+        ghostNotesEnabled = getBool("ghostNotes", false);
+        scaleHighlightEnabled = getBool("scaleHighlight", false);
+        noteShadowsEnabled = getBool("noteShadows", true);
+        const auto restoreColour = [root](const juce::Identifier& key, juce::Colour fallback)
+        {
+            return root->hasProperty(key)
+                ? juce::Colour(static_cast<juce::uint32>(static_cast<juce::int64>(root->getProperty(key))))
+                : fallback;
+        };
+        noteColour = restoreColour("noteColour", noteColour);
+        noteOutlineColour = restoreColour("noteOutlineColour", noteOutlineColour);
+        backgroundColour = restoreColour("backgroundColour", backgroundColour);
+        gridColour = restoreColour("gridColour", gridColour);
+        timeMarkers.clear();
+        const auto markerArray = root->getProperty("markers");
+        if (auto* array = markerArray.getArray())
+        {
+            for (const auto& value : *array)
+            {
+                auto* item = value.getDynamicObject();
+                if (item == nullptr || timeMarkers.size() >= 64) continue;
+                const double beat = static_cast<double>(item->getProperty("beat"));
+                const auto label = item->getProperty("label").toString().trim();
+                if (std::isfinite(beat) && beat >= 0.0 && beat <= 4096.0 && label.isNotEmpty())
+                    timeMarkers.push_back({ beat, label.substring(0, 48) });
+            }
+        }
+        std::stable_sort(timeMarkers.begin(), timeMarkers.end(),
+            [](const TimeMarker& a, const TimeMarker& b) { return a.beat < b.beat; });
+        repaint();
+    }
+
+    void showMarkerLabelEditor(int markerIndex, const juce::String& initialLabel)
+    {
+        if (markerIndex < 0 || markerIndex >= static_cast<int>(timeMarkers.size())) return;
+        auto* dialog = new juce::AlertWindow("Edit Arrangement Marker",
+            "Enter a short marker label (for example: CHORUS, KEY D, TIME 6/8).", juce::AlertWindow::NoIcon);
+        dialog->addTextEditor("label", initialLabel, "Marker label");
+        dialog->addButton("Save", 1);
+        dialog->addButton("Cancel", 0);
+        dialog->enterModalState(true, juce::ModalCallbackFunction::create(
+            [this, dialog, markerIndex](int result)
+            {
+                if (result == 1 && markerIndex >= 0 && markerIndex < static_cast<int>(timeMarkers.size()))
+                {
+                    const auto label = dialog->getTextEditorContents("label").trim().substring(0, 48);
+                    if (label.isNotEmpty()) timeMarkers[static_cast<size_t>(markerIndex)].label = label;
+                    saveSettings();
+                    repaint();
+                }
+            }), true);
+    }
     static constexpr int headerHeight = 40;
     static constexpr int rulerHeight = 18;
     static constexpr int pitchGutter = 36;
@@ -793,6 +937,7 @@ private:
             zoomChoice.setSelectedId(zoomFactor >= 3.5 ? 3 : zoomFactor >= 1.5 ? 2 : 1,
                                      juce::dontSendNotification);
         }
+        saveSettings();
         repaint();
     }
 
