@@ -14,9 +14,10 @@ function Add-UserPath([string]$Directory) {
 }
 if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { throw "WinGet is unavailable; install Microsoft's App Installer first." }
 New-Item -ItemType Directory -Force -Path $ToolRoot | Out-Null
-Write-Host "Installing Poppler and Tesseract..."
+Write-Host "Installing Poppler, Tesseract and Pandoc..."
 winget install --id oschwartz10612.Poppler --exact --source winget --accept-package-agreements --accept-source-agreements
 winget install --id tesseract-ocr.tesseract --exact --source winget --accept-package-agreements --accept-source-agreements
+winget install --id JohnMacFarlane.Pandoc --exact --source winget --accept-package-agreements --accept-source-agreements
 $searchRoots = @("$env:LOCALAPPDATA\Microsoft\WinGet\Packages", "$env:ProgramFiles", [Environment]::GetFolderPath("ProgramFilesX86"))
 $tesseractCommand = Get-Command tesseract.exe -ErrorAction SilentlyContinue
 if (-not $tesseractCommand) {
@@ -57,6 +58,12 @@ if (-not (Test-Path $modelFile)) {
     Write-Host "Downloading Whisper model '$WhisperModel'..."
     Invoke-WebRequest "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-$WhisperModel.bin" -OutFile $modelFile
 }
+$pandocCommand = Get-Command pandoc.exe -ErrorAction SilentlyContinue
+if (-not $pandocCommand) {
+    $pandocCommand = Get-ChildItem $searchRoots -Filter pandoc.exe -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($pandocCommand) { Add-UserPath $pandocCommand.DirectoryName }
+}
+if (-not $pandocCommand) { throw "Pandoc executable was not located after installation." }
 $popplerCommand = Get-Command pdftotext.exe -ErrorAction SilentlyContinue
 if (-not $popplerCommand) {
     $popplerCommand = Get-ChildItem $searchRoots -Filter pdftotext.exe -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -65,6 +72,7 @@ if (-not $popplerCommand) {
 if (-not $popplerCommand) { throw "pdftotext.exe was not located after Poppler installation." }
 Write-Host "Ready. Poppler: $($popplerCommand.Source)"
 Write-Host "Tesseract: $tesseractExePath"
+Write-Host "Pandoc: $($pandocCommand.Source)"
 Write-Host "Whisper: $($whisperExe.FullName)"
 Write-Host "Model: $modelFile"
 Write-Host "Tesseract languages: eng, hin, ori. Restart FL Studio and MAD BOY PRAKASH."

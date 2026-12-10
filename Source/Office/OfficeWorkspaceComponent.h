@@ -1,6 +1,7 @@
 #pragma once
 #include <JuceHeader.h>
 #include "Future/OfficeRuntime.h"
+#include "Future/Boss2MusicRuleEngine.h"
 
 namespace mbp::office
 {
@@ -32,6 +33,12 @@ private:
     juce::String activeLearningTaskId, activeLearningMaterialId;
     juce::File whisperModelFile;
     juce::TextButton chooseWhisperModelButton { "WHISPER MODEL" };
+    juce::ComboBox presetStyleChoice, presetFamilyChoice;
+    juce::TextButton buildPresetButton { "BUILD PRESET" }, approvePresetButton { "APPROVE PRESET" };
+    juce::Label presetStatusLabel;
+    Boss2MusicRuleEngine presetEngine;
+    juce::var pendingPreset;
+    juce::File approvedPresetDirectory;
     juce::String selectedTaskId;
 };
 }

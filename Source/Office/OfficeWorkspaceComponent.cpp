@@ -118,6 +118,92 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
             [this](const juce::FileChooser& chooser) { const auto f = chooser.getResult(); if (f.existsAsFile()) { whisperModelFile = f; learningStatusLabel.setText("Whisper model: " + f.getFileName(), juce::dontSendNotification); } });
     };
     addAndMakeVisible(chooseWhisperModelButton);
+
+    presetStyleChoice.addItem("CUSTOM", 1);
+    presetStyleChoice.addItem("ODIA", 2);
+    presetStyleChoice.addItem("SAMBALPURI / KOSLI", 3);
+    presetStyleChoice.addItem("HINDUSTANI", 4);
+    presetStyleChoice.addItem("BHAJAN", 5);
+    presetStyleChoice.addItem("HINDI FILM", 6);
+    presetStyleChoice.addItem("GHAZAL", 7);
+    presetStyleChoice.setSelectedId(3, juce::dontSendNotification);
+    addAndMakeVisible(presetStyleChoice);
+    presetFamilyChoice.addItem("FOLK ACOUSTIC", 1);
+    presetFamilyChoice.addItem("FOLK DANCE", 2);
+    presetFamilyChoice.addItem("DEVOTIONAL", 3);
+    presetFamilyChoice.addItem("CLASSICAL", 4);
+    presetFamilyChoice.addItem("CINEMATIC", 5);
+    presetFamilyChoice.addItem("HYBRID", 6);
+    presetFamilyChoice.setSelectedId(2, juce::dontSendNotification);
+    addAndMakeVisible(presetFamilyChoice);
+    approvedPresetDirectory = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+        .getChildFile("MadBoyPrakash").getChildFile("ApprovedMusicPresets");
+    buildPresetButton.onClick = [this]
+    {
+        MusicPresetRequest request;
+        switch (presetStyleChoice.getSelectedId())
+        {
+            case 2: request.style = MusicStyleId::Odia; break;
+            case 3: request.style = MusicStyleId::Sambalpuri; break;
+            case 4: request.style = MusicStyleId::Hindustani; break;
+            case 5: request.style = MusicStyleId::Bhajan; break;
+            case 6: request.style = MusicStyleId::HindiFilm; break;
+            case 7: request.style = MusicStyleId::Ghazal; break;
+            default: request.style = MusicStyleId::Custom; break;
+        }
+        switch (presetFamilyChoice.getSelectedId())
+        {
+            case 2: request.family = PresetFamily::FolkDance; break;
+            case 3: request.family = PresetFamily::Devotional; break;
+            case 4: request.family = PresetFamily::Classical; break;
+            case 5: request.family = PresetFamily::Cinematic; break;
+            case 6: request.family = PresetFamily::Hybrid; break;
+            default: request.family = PresetFamily::FolkAcoustic; break;
+        }
+        request.targetBpm = 100.0;
+        const auto profile = presetEngine.buildPreset(request);
+        pendingPreset = presetEngine.exportPreset(profile);
+        approvePresetButton.setEnabled(true);
+        presetStatusLabel.setText("DRAFT: " + profile.displayName + " / " + profile.family
+            + " / " + juce::String(profile.bpmMin, 0) + "-" + juce::String(profile.bpmMax, 0)
+            + " BPM. Regional details need artist review.", juce::dontSendNotification);
+    };
+    approvePresetButton.setEnabled(false);
+    approvePresetButton.onClick = [this]
+    {
+        if (pendingPreset.isVoid() || pendingPreset.getDynamicObject() == nullptr)
+            return;
+        if (!approvedPresetDirectory.createDirectory().wasOk() && !approvedPresetDirectory.isDirectory())
+        {
+            presetStatusLabel.setText("Could not create the local approved-preset folder.", juce::dontSendNotification);
+            return;
+        }
+        auto approved = pendingPreset;
+        if (auto* object = approved.getDynamicObject())
+        {
+            object->setProperty("approvalStatus", "user-approved-template-artist-review-pending");
+            object->setProperty("approvedBy", "local-user");
+            object->setProperty("approvedAt", juce::Time::getCurrentTime().toISO8601(true));
+            object->setProperty("regionalAuthenticity", "NOT_VERIFIED_ARTIST_REVIEW_REQUIRED");
+        }
+        auto safeId = pendingPreset.getProperty("id", "preset").toString();
+        safeId = safeId.replaceCharacter('/', '_').replaceCharacter('\\', '_').replaceCharacter(':', '_');
+        const auto file = approvedPresetDirectory.getChildFile(safeId + ".json");
+        if (file.replaceWithText(juce::JSON::toString(approved, true)))
+        {
+            pendingPreset = approved;
+            approvePresetButton.setEnabled(false);
+            presetStatusLabel.setText("Saved locally. User-approved template; artist validation remains pending.",
+                                      juce::dontSendNotification);
+        }
+        else presetStatusLabel.setText("Could not save preset approval.", juce::dontSendNotification);
+    };
+    addAndMakeVisible(buildPresetButton);
+    addAndMakeVisible(approvePresetButton);
+    presetStatusLabel.setColour(juce::Label::textColourId, Theme::sky);
+    presetStatusLabel.setJustificationType(juce::Justification::centredLeft);
+    addAndMakeVisible(presetStatusLabel);
+
     processResearchButton.onClick = [this] { processNextResearchItem(); };
     addAndMakeVisible(addMaterialButton); addAndMakeVisible(researchToggleButton); addAndMakeVisible(processResearchButton);
     learningStatusLabel.setColour(juce::Label::textColourId, Theme::sky);
@@ -331,7 +417,7 @@ void OfficeWorkspaceComponent::resized()
     area.removeFromTop(8);
     taskChoice.setBounds(area.removeFromTop(30));
     area.removeFromTop(6);
-    taskReport.setBounds(area.removeFromTop(juce::jmax(70, area.getHeight() - 172)));
+    taskReport.setBounds(area.removeFromTop(juce::jmax(70, area.getHeight() - 226)));
     area.removeFromTop(6);
     reviewNote.setBounds(area.removeFromTop(30));
     area.removeFromTop(6);
@@ -349,5 +435,13 @@ void OfficeWorkspaceComponent::resized()
     processResearchButton.setBounds(learning.removeFromLeft(110)); learning.removeFromLeft(5);
     chooseWhisperModelButton.setBounds(learning.removeFromLeft(130));
     area.removeFromTop(3); learningStatusLabel.setBounds(area.removeFromTop(22));
+    area.removeFromTop(4);
+    auto presets = area.removeFromTop(30);
+    presetStyleChoice.setBounds(presets.removeFromLeft(170)); presets.removeFromLeft(5);
+    presetFamilyChoice.setBounds(presets.removeFromLeft(145)); presets.removeFromLeft(5);
+    buildPresetButton.setBounds(presets.removeFromLeft(112)); presets.removeFromLeft(5);
+    approvePresetButton.setBounds(presets.removeFromLeft(132));
+    area.removeFromTop(2);
+    presetStatusLabel.setBounds(area.removeFromTop(22));
 }
 }

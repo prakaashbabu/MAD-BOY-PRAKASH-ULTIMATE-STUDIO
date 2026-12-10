@@ -23,6 +23,18 @@ public:
         const auto polyphonic = OfficeAudioAnalyzer::analyse(chord, 48000.0);
         expect(polyphonic.prominentPitchHz.size() >= 2);
 
+        beginTest("Rhythm analysis estimates a synthetic 120 BPM pulse");
+        juce::AudioBuffer<float> clicks(1, 48000 * 8);
+        clicks.clear();
+        for (int beat = 0; beat < 16; ++beat)
+        {
+            const int at = beat * 24000;
+            for (int sample = 0; sample < 120; ++sample)
+                clicks.setSample(0, at + sample, sample == 0 ? 0.9f : 0.0f);
+        }
+        const auto pulse = OfficeAudioAnalyzer::analyse(clicks, 48000.0);
+        expect(pulse.estimatedTempoBpm > 108.0 && pulse.estimatedTempoBpm < 132.0);
+
         beginTest("Composer writes independently editable MIDI tracks");
         auto root = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("MBP_OfficeAdvancedTests");
         root.deleteRecursively();
@@ -75,6 +87,19 @@ public:
         expect(OfficeWorkspaceBackup::restore(incremental, restoredIncremental, message));
         expect(restoredIncremental.getChildFile("boss2.json").loadFileAsString().contains("[1]"));
         expect(!restoredIncremental.getChildFile("obsolete.txt").exists());
+
+        beginTest("Restore rejects modified backup payloads and non-empty destinations");
+        const auto tamperedBackup = root.getChildFile("tampered-backup");
+        expect(OfficeWorkspaceBackup::create(workspace, tamperedBackup, message));
+        expect(tamperedBackup.getChildFile("boss2.json").replaceWithText("tampered"));
+        const auto rejectedRestore = root.getChildFile("rejected-restore");
+        expect(!OfficeWorkspaceBackup::restore(tamperedBackup, rejectedRestore, message));
+        expect(!rejectedRestore.exists());
+        const auto nonEmptyDestination = root.getChildFile("non-empty-destination");
+        expect(nonEmptyDestination.createDirectory().wasOk());
+        expect(nonEmptyDestination.getChildFile("keep.txt").replaceWithText("keep"));
+        expect(!OfficeWorkspaceBackup::restore(backup, nonEmptyDestination, message));
+        expectEquals(nonEmptyDestination.getChildFile("keep.txt").loadFileAsString(), juce::String("keep"));
         root.deleteRecursively();
     }
 };

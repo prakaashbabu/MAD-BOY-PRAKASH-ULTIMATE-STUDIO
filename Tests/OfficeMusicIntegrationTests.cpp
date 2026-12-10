@@ -57,6 +57,9 @@ public:
         std::vector<MusicNoteEvent> notes {{60, 0.0, 1.0, 100}, {62, 1.0, 1.0, 95}, {64, 2.0, 1.0, 90}};
         const auto evaluation = boss2.evaluateMusicMelody(notes, preset);
         expect(evaluation.compliance >= 0.0 && evaluation.compliance <= 100.0);
+        const auto presetJson = preset.toVar();
+        expect(presetJson.getProperty("generationPolicy", {}).toString().containsIgnoreCase("confidence-tagged"));
+        expect(presetJson.getProperty("rhythmRoles", {}).isArray());
         const auto ruleCatalog = boss2.exportMusicRuleCatalog();
         expect(ruleCatalog.isObject());
         expect(ruleCatalog.getProperty("rules", {}).isArray());

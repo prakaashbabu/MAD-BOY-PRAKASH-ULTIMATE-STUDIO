@@ -7,7 +7,7 @@ Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 .\scripts\setup-office-tools.ps1
 \`\`\`
 
-The setup script uses WinGet to install Poppler and Tesseract, downloads English/Hindi/Odia Tesseract language data, downloads the official whisper.cpp Windows CPU CLI and a local multilingual Whisper model, and adds tool folders to the current-user PATH. Restart FL Studio and MAD BOY PRAKASH after installation.
+The setup script uses WinGet to install Poppler, Tesseract and Pandoc, downloads English/Hindi/Odia Tesseract language data, downloads the official whisper.cpp Windows CPU CLI and a local multilingual Whisper model, and adds tool folders to the current-user PATH. Restart FL Studio and MAD BOY PRAKASH after installation.
 
 Choose a larger model when system RAM and disk space permit:
 
@@ -24,3 +24,18 @@ The large-v3 model is a multi-gigabyte download. Odia speech recognition quality
 - Transcription: \`whisper-cli -m <model-path> -f audio.wav -otxt\`
 
 No local tools or models are bundled inside the VST.
+
+
+## Verification and limitations
+
+After installation, open a fresh PowerShell window and run `pdftotext -v`,
+`tesseract --list-langs`, `pandoc --version`, and `whisper-cli --help`.
+Confirm that `eng`, `hin`, and `ori` appear in the Tesseract language list
+and that the selected Whisper model exists under the local models directory.
+The installer runs on the user's Windows PC; GitHub CI cannot prove that these
+machine-local binaries or models are installed on that PC.
+
+The built-in audio analyzer is a first-pass offline estimator (autocorrelation,
+spectral peak candidates and envelope periodicity over a bounded window). It
+does not perform source separation, polyphonic transcription, beat tracking,
+or verified tala recognition. Treat estimates as review aids, not ground truth.

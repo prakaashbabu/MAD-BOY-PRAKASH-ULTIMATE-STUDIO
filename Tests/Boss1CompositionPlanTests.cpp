@@ -21,6 +21,8 @@ public:
         expectEquals(brief.meterNumerator, 6);
         expectEquals(brief.meterDenominator, 8);
         expectEquals(brief.language, juce::String("Sambalpuri"));
+        expect(brief.constraints.contains("regional variant"));
+        expect(brief.instrumentRoles.joinIntoString(" ").contains("verify local tuning"));
         expect(brief.instrumentRoles.size() >= 4);
         expect(brief.sectionPlan.size() >= 5);
         expect(brief.constraints.contains("separate MIDI channels"));

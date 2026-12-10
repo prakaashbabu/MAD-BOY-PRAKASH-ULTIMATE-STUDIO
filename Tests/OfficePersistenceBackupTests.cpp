@@ -11,6 +11,22 @@ public:
         using namespace mbp::office;
         auto root = juce::File::getSpecialLocation(juce::File::tempDirectory)
                         .getChildFile("MBP_OfficePersistenceBackupTests");
+        beginTest("Event journal appends valid records and ignores a truncated final line");
+        auto* eventA = new juce::DynamicObject();
+        eventA->setProperty("event", "created");
+        expect(store.appendEvent(juce::var(eventA)));
+        auto* eventB = new juce::DynamicObject();
+        eventB->setProperty("event", "approved");
+        expect(store.appendEvent(juce::var(eventB)));
+        expectEquals(store.loadEvents().size(), 2);
+        {
+            juce::FileOutputStream stream(journal);
+            expect(stream.openedOk());
+            expect(stream.setPosition(journal.getSize()));
+            expect(stream.writeText("{ truncated", false, false, "\n"));
+        }
+        expectEquals(store.loadEvents().size(), 2);
+
         root.deleteRecursively();
         expect(root.createDirectory().wasOk());
 
