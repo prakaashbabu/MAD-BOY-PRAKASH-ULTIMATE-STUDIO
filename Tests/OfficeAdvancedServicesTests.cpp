@@ -45,6 +45,16 @@ public:
         expect(parsed.readFrom(midiStream));
         expectEquals(parsed.getNumTracks(), 5);
 
+        beginTest("Lyrics-to-MIDI creates separate vocal and accompaniment parts");
+        CompositionBrief lyricBrief = brief;
+        lyricBrief.style = "Sambalpuri";
+        const auto lyricMidi = root.getChildFile("lyrics.mid");
+        expect(Boss1MidiComposer::renderLyrics(lyricBrief, "ମୋ ମାଟି ମୋ ଗୀତ", "Sambalpuri", lyricMidi, message));
+        juce::FileInputStream lyricStream(lyricMidi);
+        juce::MidiFile lyricParsed;
+        expect(lyricParsed.readFrom(lyricStream));
+        expectEquals(lyricParsed.getNumTracks(), 5);
+
         beginTest("Workspace backup and safe restore round-trip");
         const auto workspace = root.getChildFile("workspace");
         const auto backup = root.getChildFile("backup");
