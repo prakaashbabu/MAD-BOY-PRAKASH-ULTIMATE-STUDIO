@@ -2,6 +2,7 @@
 
 #include "OfficeCore.h"
 #include "Future/Boss2MusicRuleEngine.h"
+#include "Future/ResearchEvidenceLedger.h"
 #include <vector>
 #include <functional>
 
@@ -11,7 +12,7 @@ class MusicVidyaKnowledgeBase;
 enum class TaskStatus { Dispatched, Blocked, AwaitingReview, Approved, NeedsRevision, Failed, Cancelled };
 enum class TaskPriority { Low = 0, Normal = 1, High = 2, Critical = 3 };
 enum class DecisionEventType { TaskDelegated, TaskBlocked, TaskDispatched, ReportReceived, RevisionRequested,
-    TaskApproved, PriorityChanged, TaskFailed, TaskRetried, TaskReassigned, TaskCancelled, StatusRequested, StatusUpdated };
+    TaskApproved, PriorityChanged, TaskFailed, TaskRetried, TaskReassigned, TaskCancelled, StatusRequested, StatusUpdated, EvidenceReviewed };
 struct OfficeDecisionRecord
 {
     std::uint64_t sequence = 0;
@@ -39,6 +40,9 @@ class Boss2IntelligentCore
 {
 public:
     explicit Boss2IntelligentCore(OfficeCore& office, const MusicVidyaKnowledgeBase* knowledge = nullptr) noexcept;
+    void setResearchEvidenceLedger(ResearchEvidenceLedger* ledger) noexcept { evidenceLedger = ledger; }
+    bool reviewTaskWithEvidence(const juce::String& taskId, const juce::String& evidenceId,
+                                bool approve, const juce::String& reviewNote);
     juce::String delegateTask(MemberId assignee, const juce::String& title, const juce::String& instructions,
                               TaskPriority priority = TaskPriority::Normal, const juce::String& prerequisiteTaskId = {});
     int collectReports();
@@ -73,6 +77,7 @@ private:
     void recordDecision(const juce::String& taskId, DecisionEventType event, const juce::String& note);
     OfficeCore& office;
     const MusicVidyaKnowledgeBase* knowledgeBase = nullptr;
+    ResearchEvidenceLedger* evidenceLedger = nullptr;
     Boss2MusicRuleEngine musicRules;
     std::vector<OfficeTask> officeTasks;
     std::vector<OfficeDecisionRecord> decisions;
