@@ -174,8 +174,6 @@ public:
             {
                 const auto key = "ui.page." + juce::String(current) + ".control." + juce::String(i);
                 config.setInt(key, static_cast<int>(std::lround(sliders[(size_t)i].getValue())));
-                if (current == 4)
-                    publishSelectedTrackParameters();
             };
             addAndMakeVisible(sliders[(size_t)i]);
         }
@@ -419,46 +417,6 @@ public:
                 item.setBounds(area.removeFromTop(48).reduced(8, 2));
             }
             patcherChecklistReset.setBounds(area.removeFromBottom(34).removeFromRight(170));
-            return;
-        }
-        if (current == 4)
-        {
-            auto sectionRow = area.removeFromTop(38);
-            sectionChoice.setBounds(sectionRow.removeFromLeft(210).reduced(2));
-            sectionRow.removeFromLeft(8);
-            sectionBarsChoice.setBounds(sectionRow.removeFromLeft(110).reduced(2));
-            area.removeFromTop(4);
-            auto top = area.removeFromTop(42);
-            scaleChoice.setBounds(top.removeFromLeft(150).reduced(2));
-            top.removeFromLeft(6);
-            trackChoice.setBounds(top.removeFromLeft(205).reduced(2));
-            top.removeFromLeft(6);
-            divisionChoice.setBounds(top.removeFromLeft(125).reduced(2));
-            top.removeFromLeft(6);
-            generatorEnabled.setBounds(top.removeFromLeft(150).reduced(2));
-            area.removeFromTop(8);
-            auto stepArea = area.removeFromTop(176);
-            const int stepGap = 7;
-            const int stepWidth = (stepArea.getWidth() - stepGap * 7) / 8;
-            for (int i = 0; i < 16; ++i)
-            {
-                const int row = i / 8;
-                const int column = i % 8;
-                auto bounds = juce::Rectangle<int>(stepArea.getX() + column * (stepWidth + stepGap),
-                    stepArea.getY() + row * 76, stepWidth, 62);
-                stepButtons[(size_t)i].setBounds(bounds);
-            }
-            area.removeFromTop(12);
-            const int gap = 12;
-            const int cardWidth = (area.getWidth() - gap * 3) / 4;
-            for (int i = 0; i < 4; ++i)
-            {
-                auto card = area.removeFromLeft(cardWidth);
-                auto content = card.reduced(8);
-                labels[(size_t)i].setBounds(content.removeFromTop(24));
-                sliders[(size_t)i].setBounds(content);
-                area.removeFromLeft(gap);
-            }
             return;
         }
         const int gap = 12;
