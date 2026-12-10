@@ -1,5 +1,6 @@
 #include "OfflineEvidenceExtractionProvider.h"
 #include <algorithm>
+#include <vector>
 
 namespace mbp::office
 {
@@ -100,20 +101,23 @@ bool OfflineEvidenceExtractionProvider::extractPdfText(const juce::File& source,
     rasterArgs.add(prefix.getFullPathName());
 
     bool success = runTool(rasterArgs, toolOutput, 180000);
-    juce::Array<juce::File> pages;
+    juce::Array<juce::File> pageArray;
     if (success)
-        tempRoot.findChildFiles(pages, juce::File::findFiles, false, "page-*.png");
+        tempRoot.findChildFiles(pageArray, juce::File::findFiles, false, "page-*.png");
+    std::vector<juce::File> pages;
+    for (const auto& page : pageArray)
+        pages.push_back(page);
     std::sort(pages.begin(), pages.end(), [](const juce::File& a, const juce::File& b)
     {
-        return a.getFileName().compareNatural(b.getFileName()) < 0;
+        return a.getFileName() < b.getFileName();
     });
 
     juce::String combined;
-    for (int i = 0; success && i < juce::jmin(40, pages.size()); ++i)
+    for (int i = 0; success && i < juce::jmin(40, static_cast<int>(pages.size())); ++i)
     {
         juce::StringArray ocrArgs;
         ocrArgs.add(tesseractExecutable);
-        ocrArgs.add(pages.getReference(i).getFullPathName());
+        ocrArgs.add(pages[static_cast<size_t>(i)].getFullPathName());
         ocrArgs.add("stdout");
         ocrArgs.add("-l");
         ocrArgs.add(tesseractLanguages);
