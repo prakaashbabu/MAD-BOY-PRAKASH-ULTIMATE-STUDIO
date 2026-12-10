@@ -192,6 +192,10 @@ bool Boss2IntelligentCore::reviewTask(const juce::String& taskId, bool approve, 
 {
     auto it = std::find_if(officeTasks.begin(), officeTasks.end(), [&taskId](const OfficeTask& task) { return task.taskId == taskId; });
     if (it == officeTasks.end() || it->status != TaskStatus::AwaitingReview) return false;
+    // When a ledger is configured, BOSS-3 research cannot use the generic
+    // approval path; it must pass source-integrity verification first.
+    if (approve && evidenceLedger != nullptr && it->assignee == MemberId::Boss3Research)
+        return false;
     if (approve) {
         it->status = TaskStatus::Approved; it->reviewNote = reviewNote;
         recordDecision(taskId, DecisionEventType::TaskApproved, reviewNote.isNotEmpty() ? reviewNote : "Approved by BOSS-2.");
