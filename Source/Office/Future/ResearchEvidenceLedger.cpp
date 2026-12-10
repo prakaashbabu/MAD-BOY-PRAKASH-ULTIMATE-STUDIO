@@ -82,6 +82,14 @@ bool ResearchEvidenceLedger::setReviewStatus(const juce::String& id,
         || static_cast<int>(status) > 3 || note.trim().isEmpty())
         return false;
 
+    bool evidenceExists = false;
+    for (const auto& row : loadRecords())
+        if (row.getProperty("recordType", {}).toString() == "research-evidence"
+            && row.getProperty("evidenceId", {}).toString() == id)
+            evidenceExists = true;
+    if (!evidenceExists)
+        return false;
+
     auto* object = new juce::DynamicObject();
     object->setProperty("recordType", "evidence-review");
     object->setProperty("evidenceId", id);
@@ -143,6 +151,13 @@ bool ResearchEvidenceLedger::verifySourceIntegrity(const juce::String& id, juce:
         report = "Original evidence source is missing; integrity cannot be verified.";
         return false;
     }
+    const auto expectedSize = static_cast<juce::int64>(matching->getProperty("byteSize", 0));
+    if (expectedSize <= 0 || expectedSize > 64 * 1024 * 1024
+        || source.getSize() != expectedSize)
+    {
+        report = "Evidence source size differs from the captured size or exceeds the 64 MB verification limit.";
+        return false;
+    }
     juce::MemoryBlock data;
     if (!source.loadFileAsData(data))
     {
@@ -151,7 +166,6 @@ bool ResearchEvidenceLedger::verifySourceIntegrity(const juce::String& id, juce:
     }
 
     const auto expectedHash = matching->getProperty("sha256", {}).toString();
-    const auto expectedSize = static_cast<juce::int64>(matching->getProperty("byteSize", 0));
     const auto actualHash = juce::SHA256(data).toHexString();
     if (data.getSize() != static_cast<size_t>(expectedSize)
         || !actualHash.equalsIgnoreCase(expectedHash))
