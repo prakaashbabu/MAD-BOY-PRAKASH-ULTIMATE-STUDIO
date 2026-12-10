@@ -229,7 +229,7 @@ bool Boss1MidiComposer::render(const CompositionBrief& brief, const juce::File& 
 bool Boss3IngestionService::extractPdfText(const juce::File& pdf, const juce::File& outputText,
                                            juce::String& report)
 {
-    if (!pdf.existsAsFile() || !pdf.hasFileExtension("pdf")) { report = "Select an existing PDF file."; return false; }
+    if (!pdf.existsAsFile() || !pdf.hasFileExtension(".pdf")) { report = "Select an existing PDF file."; return false; }
 #if JUCE_WINDOWS
     const juce::String tool = "pdftotext.exe";
 #else
@@ -252,7 +252,7 @@ bool Boss3IngestionService::runImageOcr(const juce::File& image, const juce::Fil
 #else
     const juce::String tool = "tesseract";
 #endif
-    juce::StringArray args { tool, image.getFullPathName(), outputText.getFullPathNameWithoutExtension(), "txt" };
+    juce::StringArray args { tool, image.getFullPathName(), outputText.getSiblingFile(outputText.getFileNameWithoutExtension()).getFullPathName(), "txt" };
     juce::String output; int code = -1;
     const bool ok = runTool(args, 120000, output, code) && outputText.existsAsFile();
     report = ok ? "OCR completed: " + outputText.getFullPathName()
@@ -298,7 +298,7 @@ bool OfficeWorkspaceBackup::restore(const juce::File& backupDirectory, const juc
                                     juce::String& report)
 {
     if (!backupDirectory.isDirectory()) { report = "Backup directory does not exist."; return false; }
-    if (destination.exists() && (!destination.isDirectory() || !destination.getNumberOfChildFiles(juce::File::findFilesAndDirectories).isZero()))
+    if (destination.exists() && (!destination.isDirectory() || !destination.getNumberOfChildFiles(juce::File::findFilesAndDirectories) != 0))
     { report = "Restore destination must be missing or an empty directory; existing files are never overwritten."; return false; }
     if (backupDirectory.isAChildOf(destination) || destination.isAChildOf(backupDirectory))
     { report = "Backup and restore directories must not contain one another."; return false; }
