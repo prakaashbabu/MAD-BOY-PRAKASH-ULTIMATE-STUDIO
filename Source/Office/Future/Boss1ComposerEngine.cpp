@@ -1,5 +1,6 @@
 #include "Boss1ComposerEngine.h"
 #include "MusicVidyaKnowledgeBase.h"
+#include <cmath>
 
 namespace mbp::office
 {
@@ -9,9 +10,55 @@ bool mentions(const juce::String& text, const juce::String& term)
 {
     return text.containsIgnoreCase(term);
 }
+
+juce::String valueAfter(const juce::String& text, const juce::String& marker)
+{
+    const auto position = text.indexOfIgnoreCase(marker);
+    if (position < 0)
+        return {};
+    auto value = text.substring(position + marker.length()).trimStart();
+    if (value.startsWithChar(':') || value.startsWithChar('='))
+        value = value.substring(1).trimStart();
+    const auto end = value.indexOfAnyOf(";,\n\r");
+    if (end >= 0)
+        value = value.substring(0, end);
+    return value.trim();
 }
 
-Boss1ComposerEngine::Boss1ComposerEngine(OfficeCore& office, const MusicVidyaKnowledgeBase* knowledge) noexcept
+void addRole(juce::StringArray& roles, const juce::String& instrument,
+             const juce::String& role)
+{
+    if (roles.contains(instrument))
+        return;
+    roles.add(instrument + " — " + role);
+}
+
+void buildRegionalRoles(const juce::String& text, juce::StringArray& roles)
+{
+    if (mentions(text, "dhol")) addRole(roles, "Dhol", "primary pulse and section accents");
+    if (mentions(text, "madal")) addRole(roles, "Madal", "subdivision and rolling rhythmic response");
+    if (mentions(text, "nishan")) addRole(roles, "Nishan", "low ceremonial emphasis; verify local tuning and pattern");
+    if (mentions(text, "muhuri")) addRole(roles, "Muhuri", "melodic calls and phrase responses");
+    if (mentions(text, "tasha")) addRole(roles, "Tasha", "high-energy rhythmic punctuation");
+    if (mentions(text, "ghumura")) addRole(roles, "Ghumura", "rhythmic motif; confirm the selected regional variant");
+    if (mentions(text, "flute") || mentions(text, "bansi"))
+        addRole(roles, "Flute/Bansi", "secondary melodic response and breath-shaped fills");
+    if (mentions(text, "harmonium"))
+        addRole(roles, "Harmonium", "tonal support; keep voicing subordinate to the lead");
+    if (mentions(text, "bass"))
+        addRole(roles, "Bass", "root movement and low-frequency rhythmic support");
+    if (mentions(text, "strings") || mentions(text, "violin"))
+        addRole(roles, "Strings", "sustained harmonic colour and transitions");
+}
+
+juce::String listOrUnspecified(const juce::StringArray& values)
+{
+    return values.isEmpty() ? "Not specified; leave the part unassigned." : values.joinIntoString("\n  - ");
+}
+}
+
+Boss1ComposerEngine::Boss1ComposerEngine(OfficeCore& office,
+                                         const MusicVidyaKnowledgeBase* knowledge) noexcept
     : OfficeWorker(office, MemberId::Boss1Composer), knowledgeBase(knowledge) {}
 
 CompositionBrief Boss1ComposerEngine::analyseBrief(const juce::String& instructions)
@@ -19,32 +66,102 @@ CompositionBrief Boss1ComposerEngine::analyseBrief(const juce::String& instructi
     CompositionBrief brief;
     const auto text = instructions.trim();
     brief.objective = text;
-    brief.style = "Not specified - classify the requested genre before arranging.";
+    brief.style = "Custom / unclassified; request clarification or use a neutral draft.";
     brief.constraints =
-        "Extract and preserve user-stated BPM, key/scale, tala/meter, language, vocal range "
-        "and instrument restrictions. Do not invent missing musical facts.";
+        "Preserve every explicit user constraint. Missing key, scale, tala, meter, language or "
+        "instrument details remain unspecified; do not silently invent them.";
     brief.deliverable =
-        "Composition plan, section map, groove and bass direction, instrument roles, "
-        "vocal phrasing notes, and separate MIDI-generation requirements.";
+        "A structured composition brief with section plan, instrument-role map, groove direction, "
+        "vocal phrasing notes and independently editable MIDI-part requirements.";
 
-    if (mentions(text, "sambalpuri") || mentions(text, "kosli") || mentions(text, "odia"))
-        brief.style = "Regional Odia/Sambalpuri folk context; preserve dialect, call-and-response "
-                      "and distinguish local variants from documented general traits.";
+    if (mentions(text, "sambalpuri") || mentions(text, "kosli"))
+        brief.style = "Sambalpuri/Kosli folk request; regional variant must be identified before tradition-specific claims are treated as rules.";
+    else if (mentions(text, "odia") || mentions(text, "odissi"))
+        brief.style = "Odia music request; distinguish Odissi classical, devotional and regional folk contexts.";
     else if (mentions(text, "classical") || mentions(text, "raga") || mentions(text, "raag"))
-        brief.style = "Indian classical context; identify raga grammar, tala and laya before composition.";
+        brief.style = "Indian classical request; raga grammar, pakad, chalan, tala and laya require explicit identification.";
+    else if (mentions(text, "bhajan") || mentions(text, "devotional"))
+        brief.style = "Devotional request; preserve the requested language, lyrical prosody and congregational phrasing.";
     else if (mentions(text, "rock") || mentions(text, "metal"))
-        brief.style = "Band-oriented context; define guitar, bass and drum roles.";
+        brief.style = "Band-oriented request; define guitar, bass, drum and vocal roles.";
     else if (mentions(text, "electronic") || mentions(text, "edm"))
-        brief.style = "Electronic context; define pulse, sound palette and transitions.";
+        brief.style = "Electronic request; define pulse, sound palette, bass design and transitions.";
 
-    juce::String detected;
-    if (mentions(text, "bpm")) detected << "Preserve the exact requested BPM. ";
-    if (mentions(text, "scale") || mentions(text, "key")) detected << "Verify the requested key/scale before writing notes. ";
+    if (mentions(text, "odia")) brief.language = "Odia";
+    else if (mentions(text, "sambalpuri") || mentions(text, "kosli")) brief.language = "Sambalpuri";
+    else if (mentions(text, "hindi")) brief.language = "Hindi";
+
+    auto bpmText = valueAfter(text, "bpm");
+    if (bpmText.isEmpty()) bpmText = valueAfter(text, "tempo");
+    if (bpmText.isNotEmpty())
+    {
+        const auto bpm = bpmText.getDoubleValue();
+        if (std::isfinite(bpm) && bpm >= 30.0 && bpm <= 300.0)
+        {
+            brief.tempoBpm = bpm;
+            brief.tempoWasSpecified = true;
+        }
+    }
+
+    const auto slash = text.indexOfChar('/');
+    if (slash > 0 && slash < text.length() - 1)
+    {
+        auto left = text.substring(juce::jmax(0, slash - 2), slash).trim();
+        auto right = text.substring(slash + 1, juce::jmin(text.length(), slash + 3)).trim();
+        const int numerator = left.getIntValue();
+        const int denominator = right.getIntValue();
+        if (numerator >= 1 && numerator <= 16
+            && (denominator == 2 || denominator == 4 || denominator == 8 || denominator == 16))
+        {
+            brief.meterNumerator = numerator;
+            brief.meterDenominator = denominator;
+            brief.meterWasSpecified = true;
+        }
+    }
+
+    brief.requestedKey = valueAfter(text, "key");
+    brief.requestedScale = valueAfter(text, "scale");
+    if (brief.requestedKey.isNotEmpty())
+        brief.constraints = "Requested key: " + brief.requestedKey + ". " + brief.constraints;
+    if (brief.requestedScale.isNotEmpty())
+        brief.constraints = "Requested scale: " + brief.requestedScale + ". " + brief.constraints;
+
+    if (mentions(text, "intro")) brief.sectionPlan.add("Intro — establish tonal centre and groove without crowding the lead.");
+    else brief.sectionPlan.add("Intro — establish the tonal centre and introduce the rhythmic identity.");
+    brief.sectionPlan.add("Main theme / hook — present a short, memorable motif.");
+    if (mentions(text, "verse") || mentions(text, "antara") || mentions(text, "lyrics"))
+        brief.sectionPlan.add("Verse / antara — fit melodic stresses to the supplied lyric prosody; leave singer breathing space.");
+    brief.sectionPlan.add("Interlude — use a distinct instrumental response; avoid duplicating the vocal hook.");
+    brief.sectionPlan.add("Return / variation — restate the hook with controlled melodic or rhythmic variation.");
+    brief.sectionPlan.add("Outro — resolve the phrase and release percussion deliberately.");
+
+    buildRegionalRoles(text, brief.instrumentRoles);
+    if (brief.instrumentRoles.isEmpty())
+    {
+        if (mentions(text, "folk"))
+        {
+            addRole(brief.instrumentRoles, "Lead instrument", "carry the main motif");
+            addRole(brief.instrumentRoles, "Percussion", "establish the selected folk groove; instrument not yet specified");
+            addRole(brief.instrumentRoles, "Bass / drone", "support the tonal centre without masking the lead");
+        }
+        else
+        {
+            addRole(brief.instrumentRoles, "Lead", "carry the main motif");
+            addRole(brief.instrumentRoles, "Rhythm", "support the requested meter and energy");
+            addRole(brief.instrumentRoles, "Bass / harmony", "support the tonal centre and section movement");
+        }
+    }
+
+    if (brief.tempoWasSpecified)
+        brief.constraints = "Tempo locked to user request: " + juce::String(brief.tempoBpm, 2) + " BPM. " + brief.constraints;
+    if (brief.meterWasSpecified)
+        brief.constraints = "Meter locked to user request: " + juce::String(brief.meterNumerator)
+            + "/" + juce::String(brief.meterDenominator) + ". " + brief.constraints;
     if (mentions(text, "tala") || mentions(text, "jhaptal") || mentions(text, "dadra")
         || mentions(text, "keherwa") || mentions(text, "kaharwa"))
-        detected << "Preserve tala cycle, matra count and accents. ";
-    if (mentions(text, "midi")) detected << "Keep instrument parts independently editable. ";
-    if (detected.isNotEmpty()) brief.constraints = detected + brief.constraints;
+        brief.constraints = "Preserve the named tala cycle and verify its regional/performer-specific accent pattern. " + brief.constraints;
+    if (mentions(text, "midi"))
+        brief.constraints = "Keep instrument parts independently editable and assign separate MIDI channels. " + brief.constraints;
     return brief;
 }
 
@@ -52,22 +169,29 @@ juce::String Boss1ComposerEngine::handleCommand(const OfficeMessage& command)
 {
     const auto brief = analyseBrief(command.payload);
     juce::String result;
-    result << "BOSS-1 COMPOSITION INTAKE\n"
+    result << "BOSS-1 COMPOSITION PLAN\n"
            << "Objective: " << brief.objective << "\n"
            << "Style assessment: " << brief.style << "\n"
+           << "Language: " << (brief.language.isNotEmpty() ? brief.language : "Not specified") << "\n"
+           << "Tempo: " << (brief.tempoWasSpecified ? juce::String(brief.tempoBpm, 2) + " BPM" : "Not specified") << "\n"
+           << "Meter: " << (brief.meterWasSpecified ? juce::String(brief.meterNumerator) + "/" + juce::String(brief.meterDenominator) : "Not specified") << "\n"
+           << "Key: " << (brief.requestedKey.isNotEmpty() ? brief.requestedKey : "Not specified") << "\n"
+           << "Scale: " << (brief.requestedScale.isNotEmpty() ? brief.requestedScale : "Not specified") << "\n"
            << "Constraints: " << brief.constraints << "\n"
+           << "Section plan:\n  - " << brief.sectionPlan.joinIntoString("\n  - ") << "\n"
+           << "Instrument-role map:\n  - " << listOrUnspecified(brief.instrumentRoles) << "\n"
            << "Planned deliverable: " << brief.deliverable << "\n";
     if (knowledgeBase != nullptr && knowledgeBase->isReady())
         result << "MUSIC VIDYA CONTEXT USED\n" << knowledgeBase->contextFor(command.payload) << "\n";
     else
         result << "MUSIC VIDYA: unavailable; regional claims remain unverified.\n";
-    result << "Execution boundary: prepares a knowledge-backed composition brief; "
-              "audio/MIDI generation remains a separate execution stage.";
+    result << "Execution boundary: this pass creates an explicit arrangement plan, not finished MIDI/audio. "
+              "Tradition-specific patterns require reviewed source performances before being promoted to hard rules.";
     return result;
 }
 
 juce::String Boss1ComposerEngine::reportSubject(const OfficeMessage& command) const
 {
-    return "Composer brief prepared: " + command.subject;
+    return "Composer plan prepared: " + command.subject;
 }
 }
