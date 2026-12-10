@@ -15,11 +15,13 @@ public:
   auto rows=memory.search("tala");expectEquals(rows.size(),1);expect(!rows.getReference(0).boss2Approved);
   expect(!memory.approveFact(fact.factId,{},"note","research-task-1",report));
   expect(!memory.approveFact(fact.factId,"BOSS-2-reviewer","note",{},report));
+  expect(!memory.approveFact("missing-fact","BOSS-2-reviewer","note","research-task-1",report));
   expect(memory.approveFact(fact.factId,"BOSS-2-reviewer","Source and method reviewed.","research-task-1",report));
   rows=memory.search("tala");expect(rows.getReference(0).boss2Approved);
   expectEquals(rows.getReference(0).approvedBy,juce::String("BOSS-2-reviewer"));
   expectEquals(rows.getReference(0).approvalTaskId,juce::String("research-task-1"));
   expectEquals(rows.getReference(0).approvalNote,juce::String("Source and method reviewed."));
+  expect(!memory.approveFact(fact.factId,"BOSS-2-reviewer","A second approval must not overwrite provenance.","research-task-2",report));
   const auto snapshot=root.getChildFile("snapshot.json");
   expect(memory.exportSnapshot(snapshot,report));
   auto otherRoot=root.getChildFile("restored");expect(otherRoot.createDirectory().wasOk());
@@ -27,6 +29,20 @@ public:
   expect(restored.importSnapshot(snapshot,report));
   rows=restored.search("tala");expectEquals(rows.size(),1);
   expect(rows.getReference(0).boss2Approved);
+  expectEquals(rows.getReference(0).approvalTaskId,juce::String("research-task-1"));
+
+  auto malformedRoot=root.getChildFile("malformed");expect(malformedRoot.createDirectory().wasOk());
+  Boss3MusicKnowledgeMemory malformed(malformedRoot);
+  const auto malformedSnapshot=malformedRoot.getChildFile("malformed.json");
+  auto* snapshotObject=new juce::DynamicObject();snapshotObject->setProperty("schemaVersion",1);
+  juce::Array<juce::var> badEvents;auto* badApproval=new juce::DynamicObject();
+  badApproval->setProperty("schemaVersion",1);badApproval->setProperty("eventType","approval");
+  badApproval->setProperty("factId","not-imported");badApproval->setProperty("approvedBy","reviewer");
+  badApproval->setProperty("reviewNote","orphan approval");
+  badEvents.add(juce::var(badApproval));snapshotObject->setProperty("events",badEvents);
+  expect(malformedSnapshot.replaceWithText(juce::JSON::toString(juce::var(snapshotObject),true)));
+  expect(malformed.importSnapshot(malformedSnapshot,report));
+  expectEquals(malformed.search({}).size(),0);
   root.deleteRecursively();
  }
 };

@@ -123,3 +123,10 @@ The BOSS-2 report gate also requires the report's valid-evidence and independent
 ## Knowledge approval provenance link
 
 BOSS-2 knowledge-promotion commands now carry the originating approved PRO VIDYA research task ID. BOSS-3 requires this fifth command field before it appends a knowledge approval event. The append-only event stores the originating task ID, approver identifier and review rationale; replay and export/import preserve the fields because the event itself is persisted. This creates an auditable task-to-fact approval link. The approver identifier remains a supplied BOSS-2 workflow identity, not cryptographic user authentication.
+
+
+### Knowledge approval provenance hardening (Audit Batch 6)
+- Approval replay ignores malformed approval events missing approver, rationale, or originating research task ID.
+- Snapshot import rejects orphan approval events that do not reference a fact already present in the local log or earlier in the imported event stream. Imported approval rows must include all provenance fields.
+- Duplicate approval by the same reviewer for the same fact is rejected; import idempotency keys include the originating task ID.
+- These checks preserve traceability but do not authenticate the reviewer or independently prove that a supplied task ID was approved by BOSS-2; that remains a separate trust-boundary requirement.

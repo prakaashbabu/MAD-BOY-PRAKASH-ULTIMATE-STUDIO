@@ -71,7 +71,10 @@ juce::Array<Boss3KnowledgeFact> Boss3MusicKnowledgeMemory::search(const juce::St
  for(const auto& row:rows)if(row.getProperty("eventType",{}).toString()=="fact") {
   auto f=decode(row);
   for(const auto& event:rows)if(event.getProperty("eventType",{}).toString()=="approval"
-      &&event.getProperty("factId",{}).toString()==f.factId) {
+      &&event.getProperty("factId",{}).toString()==f.factId
+      &&event.getProperty("approvedBy",{}).toString().trim().isNotEmpty()
+      &&event.getProperty("reviewNote",{}).toString().trim().isNotEmpty()
+      &&event.getProperty("approvalTaskId",{}).toString().trim().isNotEmpty()) {
    f.boss2Approved=true;f.approvedBy=event.getProperty("approvedBy",{}).toString();
    f.approvalTaskId=event.getProperty("approvalTaskId",{}).toString();
    f.approvalNote=event.getProperty("reviewNote",{}).toString();
@@ -101,6 +104,12 @@ bool Boss3MusicKnowledgeMemory::approveFact(const juce::String& factId,
  }
  bool found=false;for(const auto& f:search({},10000))if(f.factId==factId){found=true;break;}
  if(!found){report="Knowledge fact ID was not found; approval event was not appended.";return false;}
+ for(const auto& row:loadEvents())
+  if(row.getProperty("eventType",{}).toString()=="approval"
+     &&row.getProperty("factId",{}).toString()==factId
+     &&row.getProperty("approvedBy",{}).toString()==approverId.trim()) {
+   report="This fact already has an approval event from this reviewer; duplicate approval was rejected.";return false;
+  }
  auto* event=new juce::DynamicObject();event->setProperty("schemaVersion",1);
  event->setProperty("eventType","approval");event->setProperty("factId",factId);
  event->setProperty("approvedBy",approverId.trim());event->setProperty("reviewNote",reviewNote.trim());
@@ -131,11 +140,17 @@ bool Boss3MusicKnowledgeMemory::importSnapshot(const juce::File& source,juce::St
  if(obj==nullptr||(int)obj->getProperty("schemaVersion",0)!=1){report="Unsupported knowledge snapshot schema.";return false;}
  const auto eventsValue=obj->getProperty("events");const auto* events=eventsValue.getArray();
  if(events==nullptr||events->size()>100000){report="Knowledge snapshot event list is invalid or too large.";return false;}
- juce::StringArray existingIds;
+ juce::StringArray existingIds, knownFactIds;
  for(const auto& row:loadEvents()) {
   const auto eventType=row.getProperty("eventType",{}).toString();
-  if(eventType=="approval") existingIds.add(row.getProperty("factId",{}).toString()+"#approval#"+row.getProperty("approvedBy",{}).toString());
-  else existingIds.add(row.getProperty("factId",{}).toString()+"#"+row.getProperty("version",1).toString());
+  if(eventType=="approval")
+   existingIds.add(row.getProperty("factId",{}).toString()+"#approval#"
+       +row.getProperty("approvedBy",{}).toString()+"#"
+       +row.getProperty("approvalTaskId",{}).toString());
+  else if(eventType=="fact") {
+   existingIds.add(row.getProperty("factId",{}).toString()+"#"+row.getProperty("version",1).toString());
+   knownFactIds.addIfNotAlreadyThere(row.getProperty("factId",{}).toString());
+  }
  }
  int imported=0,rejected=0;
  for(const auto& row:*events) {
@@ -144,15 +159,19 @@ bool Boss3MusicKnowledgeMemory::importSnapshot(const juce::File& source,juce::St
   juce::String eventKey;
   if(eventType=="approval") {
    const auto factId=row.getProperty("factId",{}).toString();
-   const auto approver=row.getProperty("approvedBy",{}).toString();
-   if(factId.isEmpty()||approver.isEmpty()||row.getProperty("reviewNote",{}).toString().isEmpty()){++rejected;continue;}
-   eventKey=factId+"#approval#"+approver;
+   const auto approver=row.getProperty("approvedBy",{}).toString().trim();
+   const auto taskId=row.getProperty("approvalTaskId",{}).toString().trim();
+   const auto note=row.getProperty("reviewNote",{}).toString().trim();
+   if(factId.isEmpty()||approver.isEmpty()||taskId.isEmpty()||note.isEmpty()
+      ||!knownFactIds.contains(factId)){++rejected;continue;}
+   eventKey=factId+"#approval#"+approver+"#"+taskId;
   } else if(eventType=="fact") {
    auto f=decode(row);
    if(f.factId.isEmpty()||f.topic.isEmpty()||f.content.isEmpty()||f.sourceHash.length()!=64||f.method.isEmpty()
     ||!std::isfinite(f.evidenceScore)||f.evidenceScore<0||f.evidenceScore>1){++rejected;continue;}
    eventKey=f.factId+"#"+juce::String(f.version);
    if(f.boss2Approved&&f.approvedBy.trim().isEmpty()){++rejected;continue;}
+   knownFactIds.addIfNotAlreadyThere(f.factId);
   } else {++rejected;continue;}
   if(existingIds.contains(eventKey)){continue;}
   std::unique_ptr<juce::FileOutputStream> out(eventLog.createOutputStream());
