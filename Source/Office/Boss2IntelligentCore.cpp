@@ -12,7 +12,10 @@ Boss2IntelligentCore::Boss2IntelligentCore(OfficeCore& officeCore, const MusicVi
 bool Boss2IntelligentCore::reviewTaskWithEvidence(const juce::String& taskId,
     const juce::String& evidenceId, bool approve, const juce::String& reviewNote)
 {
+    const auto* task = findTask(taskId);
     if (evidenceLedger == nullptr || !evidenceLedger->isReady()
+        || task == nullptr || task->assignee != MemberId::Boss3Research
+        || task->status != TaskStatus::AwaitingReview
         || taskId.trim().isEmpty() || evidenceId.trim().isEmpty()
         || reviewNote.trim().isEmpty())
         return false;
