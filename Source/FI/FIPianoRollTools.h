@@ -33,5 +33,9 @@ public:
     static bool slice(std::vector<FITrackOffice::NoteEvent>& notes, double beat) noexcept;
     static bool glue(std::vector<FITrackOffice::NoteEvent>& notes, int pitch, double toleranceBeats = 0.001) noexcept;
     static void sort(std::vector<FITrackOffice::NoteEvent>& notes) noexcept;
+    static void accumulateWaveformPeaks(std::vector<float>& peaks, const juce::AudioBuffer<float>& block,
+                                        int sampleCount, juce::int64 absoluteOffset,
+                                        juce::int64 totalSamples) noexcept;
+    static int waveformPeakIndex(double beat, double bpm, double durationSeconds, int peakCount) noexcept;
 };
 }
