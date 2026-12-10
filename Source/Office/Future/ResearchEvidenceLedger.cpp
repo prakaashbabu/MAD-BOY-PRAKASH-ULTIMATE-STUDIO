@@ -114,4 +114,53 @@ juce::Array<juce::var> ResearchEvidenceLedger::loadRecords() const
     }
     return records;
 }
+
+bool ResearchEvidenceLedger::verifySourceIntegrity(const juce::String& id, juce::String& report) const
+{
+    if (id.trim().isEmpty())
+    {
+        report = "Evidence ID is required.";
+        return false;
+    }
+
+    const auto records = loadRecords();
+    const juce::var* matching = nullptr;
+    for (const auto& row : records)
+    {
+        if (row.getProperty("recordType", {}).toString() == "research-evidence"
+            && row.getProperty("evidenceId", {}).toString() == id)
+            matching = &row;
+    }
+    if (matching == nullptr)
+    {
+        report = "Evidence record was not found.";
+        return false;
+    }
+
+    const juce::File source(matching->getProperty("sourcePath", {}).toString());
+    if (!source.existsAsFile())
+    {
+        report = "Original evidence source is missing; integrity cannot be verified.";
+        return false;
+    }
+    juce::MemoryBlock data;
+    if (!source.loadFileAsData(data))
+    {
+        report = "Original evidence source could not be read.";
+        return false;
+    }
+
+    const auto expectedHash = matching->getProperty("sha256", {}).toString();
+    const auto expectedSize = static_cast<juce::int64>(matching->getProperty("byteSize", 0));
+    const auto actualHash = juce::SHA256(data).toHexString();
+    if (data.getSize() != static_cast<size_t>(expectedSize)
+        || !actualHash.equalsIgnoreCase(expectedHash))
+    {
+        report = "Evidence source changed after capture; SHA-256 or byte size differs.";
+        return false;
+    }
+
+    report = "Evidence source integrity verified: SHA-256 and byte size match the captured record.";
+    return true;
+}
 }
