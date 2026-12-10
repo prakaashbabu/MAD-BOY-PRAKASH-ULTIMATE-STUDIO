@@ -1,0 +1,53 @@
+#include <JuceHeader.h>
+#include "../Source/Office/Future/OfficeAdvancedServices.h"
+
+class OfficeAdvancedServicesTests final : public juce::UnitTest
+{
+public:
+    OfficeAdvancedServicesTests() : UnitTest("Office Advanced Services", "Office") {}
+    void runTest() override
+    {
+        using namespace mbp::office;
+        beginTest("Audio analyzer estimates a stable sine pitch");
+        juce::AudioBuffer<float> tone(1, 48000);
+        for (int i = 0; i < tone.getNumSamples(); ++i)
+            tone.setSample(0, i, 0.5f * std::sin(juce::MathConstants<double>::twoPi * 220.0 * i / 48000.0));
+        const auto analysis = OfficeAudioAnalyzer::analyse(tone, 48000.0);
+        expect(analysis.estimatedPitchHz > 205.0 && analysis.estimatedPitchHz < 235.0);
+        expect(analysis.rms > 0.30 && analysis.rms < 0.40);
+
+        beginTest("Composer writes independently editable MIDI tracks");
+        auto root = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("MBP_OfficeAdvancedTests");
+        root.deleteRecursively();
+        expect(root.createDirectory().wasOk());
+        CompositionBrief brief;
+        brief.requestedKey = "C";
+        brief.requestedScale = "major";
+        brief.tempoBpm = 104.0;
+        brief.tempoWasSpecified = true;
+        brief.meterNumerator = 4;
+        brief.meterDenominator = 4;
+        brief.meterWasSpecified = true;
+        brief.sectionPlan.add("Intro");
+        juce::String message;
+        const auto midiFile = root.getChildFile("draft.mid");
+        expect(Boss1MidiComposer::render(brief, midiFile, message));
+        expect(midiFile.existsAsFile());
+        juce::FileInputStream midiStream(midiFile);
+        juce::MidiFile parsed;
+        expect(parsed.readFrom(midiStream));
+        expectEquals(parsed.getNumTracks(), 5);
+
+        beginTest("Workspace backup and safe restore round-trip");
+        const auto workspace = root.getChildFile("workspace");
+        const auto backup = root.getChildFile("backup");
+        const auto restored = root.getChildFile("restored");
+        expect(workspace.createDirectory().wasOk());
+        expect(workspace.getChildFile("boss2.json").replaceWithText("{\"tasks\":[]}"));
+        expect(OfficeWorkspaceBackup::create(workspace, backup, message));
+        expect(OfficeWorkspaceBackup::restore(backup, restored, message));
+        expect(restored.getChildFile("boss2.json").loadFileAsString().contains("tasks"));
+        root.deleteRecursively();
+    }
+};
+static OfficeAdvancedServicesTests officeAdvancedServicesTests;
