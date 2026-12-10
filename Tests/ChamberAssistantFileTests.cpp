@@ -11,19 +11,28 @@ public:
         using namespace mbp::office;
         auto root = juce::File::getSpecialLocation(juce::File::tempDirectory)
                         .getChildFile("MBP_ChamberAssistantFileTests");
+        std::cerr << "[CHAMBER TEST] Preparing temporary root" << std::endl;
         root.deleteRecursively();
         expect(root.createDirectory().wasOk());
+        std::cerr << "[CHAMBER TEST] Temporary root ready" << std::endl;
 
         OfficeCore office;
+        std::cerr << "[CHAMBER TEST] Constructing OfficeCore and assistant" << std::endl;
         ChamberAssistantService assistant(office, root);
+        std::cerr << "[CHAMBER TEST] Assistant constructed" << std::endl;
 
         auto execute = [this, &office, &assistant](const juce::String& payload)
         {
+            std::cerr << "[CHAMBER TEST] Sending: " << payload << std::endl;
             expect(office.send(MemberId::Boss2IntelligentCore, MemberId::ChamberAssistant,
                                MessageKind::Command, "Assistant file operation", payload));
+            std::cerr << "[CHAMBER TEST] Processing command" << std::endl;
             expectEquals(assistant.processPendingCommands(), 1);
+            std::cerr << "[CHAMBER TEST] Command processed" << std::endl;
             OfficeMessage report;
+            std::cerr << "[CHAMBER TEST] Receiving report" << std::endl;
             expect(office.tryReceive(MemberId::Boss2IntelligentCore, report));
+            std::cerr << "[CHAMBER TEST] Report received" << std::endl;
             return report.payload;
         };
 
