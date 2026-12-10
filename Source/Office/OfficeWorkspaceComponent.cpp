@@ -1,0 +1,242 @@
+#include "OfficeWorkspaceComponent.h"
+#include "../UI/Theme.h"
+
+namespace mbp::office
+{
+juce::String OfficeWorkspaceComponent::statusName(TaskStatus status)
+{
+    switch (status)
+    {
+        case TaskStatus::Dispatched: return "DISPATCHED";
+        case TaskStatus::Blocked: return "BLOCKED";
+        case TaskStatus::AwaitingReview: return "AWAITING REVIEW";
+        case TaskStatus::Approved: return "APPROVED";
+        case TaskStatus::NeedsRevision: return "NEEDS REVISION";
+        case TaskStatus::Failed: return "FAILED";
+        case TaskStatus::Cancelled: return "CANCELLED";
+    }
+    return "UNKNOWN";
+}
+
+OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
+    : officeRuntime(runtime)
+{
+    assigneeChoice.addItem("BOSS-1 — COMPOSER", 1);
+    assigneeChoice.addItem("BOSS-3 — R&D ENGINE", 2);
+    assigneeChoice.addItem("CHAMBER ASSISTANT", 3);
+    assigneeChoice.setSelectedId(1, juce::dontSendNotification);
+    addAndMakeVisible(assigneeChoice);
+
+    priorityChoice.addItem("LOW", 1);
+    priorityChoice.addItem("NORMAL", 2);
+    priorityChoice.addItem("HIGH", 3);
+    priorityChoice.addItem("CRITICAL", 4);
+    priorityChoice.setSelectedId(2, juce::dontSendNotification);
+    addAndMakeVisible(priorityChoice);
+
+    taskTitle.setText("Prepare composition brief", juce::dontSendNotification);
+    taskTitle.setMultiLine(false);
+    taskTitle.setColour(juce::TextEditor::backgroundColourId, Theme::panel);
+    taskTitle.setColour(juce::TextEditor::textColourId, Theme::ice);
+    taskTitle.setTooltip("Task title. BOSS-2 remains the only Office task issuer.");
+    addAndMakeVisible(taskTitle);
+
+    taskInstructions.setMultiLine(true);
+    taskInstructions.setReturnKeyStartsNewLine(true);
+    taskInstructions.setScrollbarsShown(true);
+    taskInstructions.setText("Describe the work, required output and any exact constraints.", juce::dontSendNotification);
+    taskInstructions.setColour(juce::TextEditor::backgroundColourId, Theme::panel);
+    taskInstructions.setColour(juce::TextEditor::textColourId, Theme::ice);
+    taskInstructions.setTooltip("Detailed instructions sent by BOSS-2 to the selected Office member.");
+    addAndMakeVisible(taskInstructions);
+
+    taskChoice.onChange = [this]
+    {
+        const auto index = taskChoice.getSelectedId() - 1;
+        const auto& tasks = officeRuntime.boss2().tasks();
+        if (index >= 0 && index < static_cast<int>(tasks.size()))
+            selectedTaskId = tasks[static_cast<size_t>(index)].taskId;
+        refreshSelectedTask();
+    };
+    addAndMakeVisible(taskChoice);
+
+    taskReport.setMultiLine(true);
+    taskReport.setReadOnly(true);
+    taskReport.setScrollbarsShown(true);
+    taskReport.setColour(juce::TextEditor::backgroundColourId, Theme::panel);
+    taskReport.setColour(juce::TextEditor::textColourId, Theme::muted);
+    taskReport.setTooltip("Latest worker report and BOSS-2 review state.");
+    addAndMakeVisible(taskReport);
+
+    reviewNote.setMultiLine(false);
+    reviewNote.setColour(juce::TextEditor::backgroundColourId, Theme::panel);
+    reviewNote.setColour(juce::TextEditor::textColourId, Theme::ice);
+    reviewNote.setTooltip("BOSS-2 approval note or revision instructions.");
+    addAndMakeVisible(reviewNote);
+
+    statusLabel.setColour(juce::Label::textColourId, Theme::sky);
+    statusLabel.setJustificationType(juce::Justification::centredLeft);
+    statusLabel.setText("BOSS-2 controls assignments, receives reports and approves completed work.",
+                        juce::dontSendNotification);
+    addAndMakeVisible(statusLabel);
+
+    delegateButton.onClick = [this]
+    {
+        const auto title = taskTitle.getText().trim();
+        const auto instructions = taskInstructions.getText().trim();
+        MemberId member = MemberId::Boss1Composer;
+        if (assigneeChoice.getSelectedId() == 2) member = MemberId::Boss3Research;
+        else if (assigneeChoice.getSelectedId() == 3) member = MemberId::ChamberAssistant;
+        const auto priority = static_cast<TaskPriority>(
+            juce::jlimit(0, 3, priorityChoice.getSelectedId() - 1));
+        const auto taskId = officeRuntime.boss2().delegateTask(member, title, instructions, priority);
+        statusLabel.setText(taskId.isNotEmpty()
+            ? "BOSS-2 dispatched task " + taskId.substring(0, 8) + "."
+            : "Task rejected. Check title, instructions and assignee.",
+            juce::dontSendNotification);
+        if (taskId.isNotEmpty()) selectedTaskId = taskId;
+        refreshTasks();
+    };
+
+    refreshButton.onClick = [this] { refreshTasks(); };
+    statusButton.onClick = [this]
+    {
+        if (!selectedTaskId.isNotEmpty() || !officeRuntime.boss2().requestTaskStatus(selectedTaskId))
+            statusLabel.setText("Status request is available only for dispatched or revision tasks.",
+                                juce::dontSendNotification);
+        else
+            statusLabel.setText("BOSS-2 requested a worker status update.", juce::dontSendNotification);
+    };
+    approveButton.onClick = [this]
+    {
+        if (officeRuntime.boss2().reviewTask(selectedTaskId, true,
+                reviewNote.getText().trim().isNotEmpty() ? reviewNote.getText().trim() : "Approved in Office workspace."))
+            statusLabel.setText("BOSS-2 approved the selected report.", juce::dontSendNotification);
+        else
+            statusLabel.setText("Approval requires a report awaiting review.", juce::dontSendNotification);
+        refreshTasks();
+    };
+    reviseButton.onClick = [this]
+    {
+        const auto note = reviewNote.getText().trim();
+        if (officeRuntime.boss2().reviewTask(selectedTaskId, false, note))
+            statusLabel.setText("Revision instructions returned by BOSS-2.", juce::dontSendNotification);
+        else
+            statusLabel.setText("Enter revision instructions and select a report awaiting review.",
+                                juce::dontSendNotification);
+        refreshTasks();
+    };
+    addAndMakeVisible(delegateButton);
+    addAndMakeVisible(refreshButton);
+    addAndMakeVisible(statusButton);
+    addAndMakeVisible(approveButton);
+    addAndMakeVisible(reviseButton);
+
+    refreshTasks();
+    startTimerHz(2);
+}
+
+void OfficeWorkspaceComponent::refreshTasks()
+{
+    const auto previous = selectedTaskId;
+    taskChoice.clear(juce::dontSendNotification);
+    const auto& tasks = officeRuntime.boss2().tasks();
+    int selectedId = 0;
+    for (size_t i = 0; i < tasks.size(); ++i)
+    {
+        const auto& task = tasks[i];
+        const int itemId = static_cast<int>(i + 1);
+        taskChoice.addItem(task.title + "  •  " + statusName(task.status), itemId);
+        if (task.taskId == previous)
+            selectedId = itemId;
+    }
+    if (selectedId == 0 && !tasks.empty())
+    {
+        selectedId = static_cast<int>(tasks.size());
+        selectedTaskId = tasks.back().taskId;
+    }
+    taskChoice.setSelectedId(selectedId, juce::dontSendNotification);
+    refreshSelectedTask();
+}
+
+void OfficeWorkspaceComponent::refreshSelectedTask()
+{
+    const auto* task = officeRuntime.boss2().findTask(selectedTaskId);
+    if (task == nullptr)
+    {
+        taskReport.setText("No task selected. Create a task and BOSS-2 will dispatch it to an Office member.",
+                           juce::dontSendNotification);
+        statusButton.setEnabled(false);
+        approveButton.setEnabled(false);
+        reviseButton.setEnabled(false);
+        return;
+    }
+    juce::String report;
+    report << "TASK: " << task->title << "\n"
+           << "ASSIGNEE: " << getMemberDescriptors()[static_cast<size_t>(task->assignee)].displayName << "\n"
+           << "STATUS: " << statusName(task->status) << "\n"
+           << "PRIORITY: " << static_cast<int>(task->priority) << "\n"
+           << "INSTRUCTIONS:\n" << task->instructions << "\n\n"
+           << "LATEST REPORT:\n"
+           << (task->latestReport.isNotEmpty() ? task->latestReport : "No report received yet.") << "\n"
+           << "REVIEW NOTE: " << task->reviewNote << "\n"
+           << "FAILURE: " << task->failureReason;
+    taskReport.setText(report, juce::dontSendNotification);
+    const bool awaiting = task->status == TaskStatus::AwaitingReview;
+    statusButton.setEnabled(task->status == TaskStatus::Dispatched || task->status == TaskStatus::NeedsRevision);
+    approveButton.setEnabled(awaiting);
+    reviseButton.setEnabled(awaiting);
+}
+
+void OfficeWorkspaceComponent::timerCallback()
+{
+    refreshTasks();
+}
+
+void OfficeWorkspaceComponent::paint(juce::Graphics& g)
+{
+    auto area = getLocalBounds().toFloat();
+    g.setColour(Theme::panelRaised);
+    g.fillRoundedRectangle(area, 10.0f);
+    g.setColour(Theme::panelEdge);
+    g.drawRoundedRectangle(area.reduced(0.5f), 10.0f, 1.0f);
+    g.setColour(Theme::sky);
+    g.setFont(juce::Font(juce::FontOptions(14.0f, juce::Font::bold)));
+    g.drawText("BOSS OFFICE  /  CENTRAL COMMAND & REVIEW", getLocalBounds().reduced(14).removeFromTop(24),
+               juce::Justification::centredLeft);
+}
+
+void OfficeWorkspaceComponent::resized()
+{
+    auto area = getLocalBounds().reduced(14);
+    area.removeFromTop(30);
+    statusLabel.setBounds(area.removeFromTop(26));
+    area.removeFromTop(6);
+    auto assignment = area.removeFromTop(34);
+    assigneeChoice.setBounds(assignment.removeFromLeft(210));
+    assignment.removeFromLeft(8);
+    priorityChoice.setBounds(assignment.removeFromLeft(120));
+    assignment.removeFromLeft(8);
+    taskTitle.setBounds(assignment);
+    area.removeFromTop(6);
+    auto action = area.removeFromTop(32);
+    delegateButton.setBounds(action.removeFromLeft(150));
+    action.removeFromLeft(6);
+    refreshButton.setBounds(action.removeFromLeft(90));
+    area.removeFromTop(8);
+    taskInstructions.setBounds(area.removeFromTop(100));
+    area.removeFromTop(8);
+    taskChoice.setBounds(area.removeFromTop(30));
+    area.removeFromTop(6);
+    taskReport.setBounds(area.removeFromTop(juce::jmax(100, area.getHeight() - 116)));
+    area.removeFromTop(6);
+    reviewNote.setBounds(area.removeFromTop(30));
+    area.removeFromTop(6);
+    auto review = area.removeFromTop(32);
+    statusButton.setBounds(review.removeFromLeft(112));
+    review.removeFromLeft(6);
+    approveButton.setBounds(review.removeFromLeft(90));
+    review.removeFromLeft(6);
+    reviseButton.setBounds(review.removeFromLeft(180));
+}
+}
