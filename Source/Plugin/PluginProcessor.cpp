@@ -28,6 +28,7 @@ MadBoyPrakashAudioProcessor::MadBoyPrakashAudioProcessor()
     if (!officeRuntime->startupRestoreSucceeded())
         mbp::Logger::warning("Office snapshot recovery failed; check the Office snapshot file");
     fiOffice = std::make_unique<mbp::fi::FITrackOffice>(officeRuntime->boss2());
+    fiRealtime.setNoteSnapshot(&fiOffice->noteSnapshot());
     // OfficeRuntime restores its snapshot during construction; do not restore twice,
     // because startup recovery re-dispatches unfinished tasks to the Office workers.
     mbp::Logger::info("Plugin processor constructed; Office runtime "
@@ -65,7 +66,7 @@ void MadBoyPrakashAudioProcessor::prepareToPlay(double sampleRate, int samplesPe
     juce::ignoreUnused(samplesPerBlock);
     modules.prepareAll();
     midiGenerator.prepare(sampleRate);
-    arrangement.prepare(sampleRate);
+    fiRealtime.prepare(sampleRate);
 }
 
 void MadBoyPrakashAudioProcessor::releaseResources()
@@ -127,13 +128,12 @@ void MadBoyPrakashAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
             }
         }
     }
-    arrangement.setHostTransport(hasHostTransport, hostIsPlaying, hostBpm,
-                                 hostPpq, hasHostPpq);
+    fiRealtime.setHostTransport(hasHostTransport, hostIsPlaying, hostBpm,
+                                hostPpq, hasHostPpq);
 
     // Preserve incoming host MIDI and append generated events when enabled.
     // Audio generation and independent audio mixer outputs remain separate work.
-    midiGenerator.generateMidi(midi, buffer.getNumSamples());
-    arrangement.generateMidi(midi, buffer.getNumSamples());
+    fiRealtime.generateMidi(midi, buffer.getNumSamples());
 }
 
 juce::AudioProcessorEditor* MadBoyPrakashAudioProcessor::createEditor()
@@ -143,8 +143,11 @@ juce::AudioProcessorEditor* MadBoyPrakashAudioProcessor::createEditor()
 
 void MadBoyPrakashAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
-    arrangement.saveToConfig(config);
+    arrangement.saveToConfig(config); // legacy compatibility snapshot
+    fiRealtime.saveToConfig(config);
     if (fiOffice != nullptr) fiOffice->saveToConfig(config);
+    if (officeRuntime != nullptr)
+        officeRuntime->coordinator().assistant().saveRootToSettings(config);
     state.saveTo(destData, config);
 }
 
@@ -155,7 +158,56 @@ void MadBoyPrakashAudioProcessor::setStateInformation(const void* data, int size
     else
     {
         arrangement.loadFromConfig(config);
+        const bool hasFIState = config.getString("fi.office.state").isNotEmpty();
         if (fiOffice != nullptr) fiOffice->loadFromConfig(config);
+        // Restore the user's Chamber Assistant folder only after the host state
+        // has populated ConfigService. Keep the first-launch default if the saved
+        // folder is missing or inaccessible; never silently invent a new path.
+        if (officeRuntime != nullptr)
+            officeRuntime->coordinator().assistant().loadRootFromSettings(config);
+        fiRealtime.loadFromConfig(config);
+        if (!hasFIState && fiOffice != nullptr)
+        {
+            // Migrate every legacy section pattern into FI's 20-slot section bank.
+            const int legacyActiveSection = arrangement.getActiveSection();
+            for (int section = 0; section < mbp::MultiTrackArrangement::sectionCount; ++section)
+            {
+                arrangement.setActiveSection(section);
+                fiRealtime.setActiveSection(section);
+                fiRealtime.setSectionBars(section, arrangement.getSectionBars(section));
+                for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
+                {
+                    const auto oldTrack = arrangement.getTrack(i);
+                    if (section == 0)
+                    {
+                        const int id = fiOffice->createTrack(oldTrack.name, oldTrack.midiChannel);
+                        if (id >= 0)
+                        {
+                            fiOffice->setTrackRouting(id, oldTrack.midiChannel, oldTrack.instrument);
+                            fiOffice->setTrackMute(id, oldTrack.muted);
+                            fiOffice->setTrackSolo(id, oldTrack.solo);
+                            fiOffice->setTrackVolumePan(id, oldTrack.volume, oldTrack.pan);
+                        }
+                    }
+                    const auto& fiTrack = fiOffice->getTrack(i);
+                    if (fiTrack.active)
+                        fiRealtime.setTrack(i, oldTrack.generator, true, oldTrack.muted, oldTrack.solo,
+                                            oldTrack.volume, oldTrack.pan);
+                }
+            }
+            arrangement.setActiveSection(legacyActiveSection);
+            fiRealtime.setActiveSection(legacyActiveSection);
+        }
+        if (fiOffice != nullptr)
+        {
+            for (int i = 0; i < mbp::fi::FITrackOffice::maximumTracks; ++i)
+            {
+                const auto& track = fiOffice->getTrack(i);
+                auto parameters = fiRealtime.getParameters(i);
+                parameters.midiChannel = track.midiChannel;
+                fiRealtime.setTrack(i, parameters, track.active, track.muted, track.solo, track.volume, track.pan);
+            }
+        }
     }
 }
 

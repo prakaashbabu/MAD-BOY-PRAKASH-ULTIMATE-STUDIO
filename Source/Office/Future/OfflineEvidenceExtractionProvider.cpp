@@ -1,0 +1,218 @@
+#include "OfflineEvidenceExtractionProvider.h"
+#include <algorithm>
+#include <vector>
+#include <string>
+
+namespace mbp::office
+{
+namespace
+{
+juce::String env(const char* name, const juce::String& fallback = {})
+{
+    return juce::SystemStats::getEnvironmentVariable(name, fallback).trim();
+}
+
+bool runTool(const juce::StringArray& arguments, juce::String& output,
+             int timeoutMs = 120000)
+{
+    if (arguments.isEmpty() || arguments[0].trim().isEmpty())
+        return false;
+
+    juce::ChildProcess process;
+    if (!process.start(arguments, juce::ChildProcess::wantStdOut))
+        return false;
+
+    std::string captured;
+    captured.reserve(8192);
+    char buffer[4096] {};
+    const auto startedAt = juce::Time::getMillisecondCounter();
+    while (process.isRunning())
+    {
+        const int bytes = process.readProcessOutput(buffer, static_cast<int>(sizeof(buffer)));
+        if (bytes > 0 && captured.size() < 512u * 1024u)
+            captured.append(buffer, static_cast<size_t>(juce::jmin(bytes,
+                static_cast<int>(512u * 1024u - captured.size()))));
+
+        if (juce::Time::getMillisecondCounter() - startedAt > static_cast<juce::uint32>(timeoutMs))
+        {
+            process.kill();
+            return false;
+        }
+        juce::Thread::sleep(10);
+    }
+
+    int bytes = 0;
+    while ((bytes = process.readProcessOutput(buffer, static_cast<int>(sizeof(buffer)))) > 0
+           && captured.size() < 512u * 1024u)
+        captured.append(buffer, static_cast<size_t>(juce::jmin(bytes,
+            static_cast<int>(512u * 1024u - captured.size()))));
+
+    // Decode only after all bytes have been collected so a UTF-8 code point
+    // split across pipe reads (Hindi/Odia text) is never decoded mid-sequence.
+    output = juce::String::fromUTF8(captured.data(), static_cast<int>(captured.size()));
+    return process.getExitCode() == 0;
+}
+
+juce::String readTextLimited(const juce::File& file, juce::int64 maximumBytes)
+{
+    if (!file.existsAsFile() || file.getSize() <= 0 || file.getSize() > maximumBytes)
+        return {};
+    return file.loadFileAsString().substring(0, 256 * 1024);
+}
+}
+
+OfflineEvidenceExtractionProvider::OfflineEvidenceExtractionProvider()
+    : pdfToTextExecutable(env("MBP_PDFTOTEXT", "pdftotext")),
+      pdfToImageExecutable(env("MBP_PDFTOPPM", "pdftoppm")),
+      tesseractExecutable(env("MBP_TESSERACT", "tesseract")),
+      tesseractLanguages(env("MBP_TESSERACT_LANG", "eng+hin+ori")),
+      whisperExecutable(env("MBP_WHISPER_CLI", "whisper-cli")),
+      whisperModel(env("MBP_WHISPER_MODEL")) {}
+
+bool OfflineEvidenceExtractionProvider::isPdfExtractionConfigured() const noexcept
+{
+    return pdfToTextExecutable.isNotEmpty();
+}
+
+bool OfflineEvidenceExtractionProvider::isAudioTranscriptionConfigured() const noexcept
+{
+    return whisperExecutable.isNotEmpty() && whisperModel.isNotEmpty()
+        && juce::File(whisperModel).existsAsFile();
+}
+
+bool OfflineEvidenceExtractionProvider::extractPdfText(const juce::File& source,
+    juce::String& text, juce::String& provider)
+{
+    text.clear();
+    if (!source.existsAsFile() || !source.hasFileExtension(".pdf")
+        || source.getSize() < 8 || source.getSize() > 16 * 1024 * 1024)
+        return false;
+
+    juce::String toolOutput;
+    juce::StringArray args;
+    args.add(pdfToTextExecutable);
+    args.add("-layout");
+    args.add(source.getFullPathName());
+    args.add("-");
+    if (runTool(args, toolOutput) && toolOutput.trim().length() > 16)
+    {
+        text = toolOutput.substring(0, 24000);
+        provider = "Poppler pdftotext (local)";
+        return true;
+    }
+
+    // Scanned-page fallback: rasterize a bounded number of pages, then OCR each page.
+    if (pdfToImageExecutable.isEmpty() || tesseractExecutable.isEmpty())
+        return false;
+
+    const auto tempRoot = juce::File::getSpecialLocation(juce::File::tempDirectory)
+        .getChildFile("MBP-BOSS3-OCR-" + juce::Uuid().toString());
+    if (!tempRoot.createDirectory())
+        return false;
+
+    const auto prefix = tempRoot.getChildFile("page");
+    juce::StringArray rasterArgs;
+    rasterArgs.add(pdfToImageExecutable);
+    rasterArgs.add("-f"); rasterArgs.add("1");
+    rasterArgs.add("-l"); rasterArgs.add("40");
+    rasterArgs.add("-r"); rasterArgs.add("180");
+    rasterArgs.add("-png");
+    rasterArgs.add(source.getFullPathName());
+    rasterArgs.add(prefix.getFullPathName());
+
+    bool success = runTool(rasterArgs, toolOutput, 180000);
+    juce::Array<juce::File> pageArray;
+    if (success)
+        tempRoot.findChildFiles(pageArray, juce::File::findFiles, false, "page-*.png");
+    std::vector<juce::File> pages;
+    for (const auto& page : pageArray)
+        pages.push_back(page);
+    std::sort(pages.begin(), pages.end(), [](const juce::File& a, const juce::File& b)
+    {
+        return a.getFileName() < b.getFileName();
+    });
+
+    juce::String combined;
+    for (int i = 0; success && i < juce::jmin(40, static_cast<int>(pages.size())); ++i)
+    {
+        juce::StringArray ocrArgs;
+        ocrArgs.add(tesseractExecutable);
+        ocrArgs.add(pages[static_cast<size_t>(i)].getFullPathName());
+        ocrArgs.add("stdout");
+        ocrArgs.add("-l");
+        ocrArgs.add(tesseractLanguages);
+        juce::String pageText;
+        success = runTool(ocrArgs, pageText, 90000);
+        if (!success && tesseractLanguages == "eng+hin+ori")
+        {
+            // A machine may have only a subset of the language packs installed.
+            // Retry individually so an absent Odia/Hindi pack does not block English OCR.
+            success = false;
+            for (int languageIndex = 0; languageIndex < 3; ++languageIndex)
+            {
+                const char* language = languageIndex == 0 ? "eng" : (languageIndex == 1 ? "hin" : "ori");
+                juce::StringArray fallbackArgs;
+                fallbackArgs.add(tesseractExecutable);
+                fallbackArgs.add(pages[static_cast<size_t>(i)].getFullPathName());
+                fallbackArgs.add("stdout");
+                fallbackArgs.add("-l");
+                fallbackArgs.add(language);
+                juce::String fallbackText;
+                if (runTool(fallbackArgs, fallbackText, 90000) && fallbackText.trim().isNotEmpty())
+                {
+                    if (pageText.isNotEmpty()) pageText << "\n";
+                    pageText << "[" << language << "]\n" << fallbackText;
+                    success = true;
+                }
+            }
+        }
+        if (success && pageText.trim().isNotEmpty())
+            combined << "\n[Page " << (i + 1) << "]\n" << pageText.substring(0, 24000 - combined.length());
+        if (combined.length() >= 24000) break;
+    }
+
+    tempRoot.deleteRecursively();
+    if (!success || combined.trim().isEmpty())
+        return false;
+
+    text = combined.substring(0, 24000);
+    provider = "Poppler pdftoppm + Tesseract OCR (local; " + tesseractLanguages + ")";
+    return true;
+}
+
+bool OfflineEvidenceExtractionProvider::transcribeAudio(const juce::File& source,
+    juce::String& transcript, juce::String& language, juce::String& provider)
+{
+    transcript.clear();
+    if (!source.existsAsFile() || source.getSize() <= 0 || source.getSize() > 64 * 1024 * 1024
+        || !isAudioTranscriptionConfigured())
+        return false;
+
+    const auto tempRoot = juce::File::getSpecialLocation(juce::File::tempDirectory)
+        .getChildFile("MBP-BOSS3-ASR-" + juce::Uuid().toString());
+    if (!tempRoot.createDirectory())
+        return false;
+
+    const auto outputPrefix = tempRoot.getChildFile("transcript");
+    juce::StringArray args;
+    args.add(whisperExecutable);
+    args.add("-m"); args.add(whisperModel);
+    args.add("-f"); args.add(source.getFullPathName());
+    args.add("-otxt");
+    args.add("-of"); args.add(outputPrefix.getFullPathName());
+    args.add("-l"); args.add("auto");
+
+    juce::String toolOutput;
+    const bool ran = runTool(args, toolOutput, 15 * 60 * 1000);
+    const auto transcriptFile = tempRoot.getChildFile("transcript.txt");
+    const auto extracted = ran ? readTextLimited(transcriptFile, 2 * 1024 * 1024) : juce::String();
+    tempRoot.deleteRecursively();
+    if (extracted.trim().isEmpty())
+        return false;
+
+    transcript = extracted.substring(0, 24000);
+    language = "auto-detected by whisper.cpp";
+    provider = "whisper.cpp local ASR";
+    return true;
+}
+}

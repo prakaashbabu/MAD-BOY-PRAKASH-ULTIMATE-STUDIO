@@ -1,4 +1,5 @@
 #include "OfficeRuntime.h"
+#include "ResearchEvidenceLedger.h"
 namespace mbp::office {
 namespace {
 juce::var makeDecisionEvent(const OfficeDecisionRecord& decision) {
@@ -18,11 +19,47 @@ OfficeRuntime::OfficeRuntime(juce::File assistantRoot, juce::File persistenceFil
    store(std::move(persistenceFile)) {
  intelligentCore.setDecisionObserver([this](const OfficeDecisionRecord& decision) {
   store.appendEvent(makeDecisionEvent(decision));
+
+  // Persist BOSS-2's decision against the source evidence emitted by BOSS-3.
+  // The task report is the correlation boundary; no evidence ID is guessed.
+  const auto* task = intelligentCore.findTask(decision.taskId);
+  if (task == nullptr || task->latestReport.isEmpty())
+   return;
+  const juce::String marker = "EVIDENCE_LEDGER_ID: ";
+  const int markerPosition = task->latestReport.indexOf(marker);
+  if (markerPosition < 0)
+   return;
+  const auto evidenceId = task->latestReport.substring(markerPosition + marker.length())
+      .upToFirstOccurrenceOf("\n", false, true).trim();
+  if (evidenceId.isEmpty())
+   return;
+
+  EvidenceReviewStatus reviewStatus = EvidenceReviewStatus::Unreviewed;
+  switch (decision.event)
+  {
+   case DecisionEventType::TaskApproved:
+    reviewStatus = EvidenceReviewStatus::Accepted;
+    break;
+   case DecisionEventType::RevisionRequested:
+    reviewStatus = EvidenceReviewStatus::NeedsFollowUp;
+    break;
+   case DecisionEventType::TaskFailed:
+   case DecisionEventType::TaskCancelled:
+    reviewStatus = EvidenceReviewStatus::Rejected;
+    break;
+   default:
+    return;
+  }
+  workers.evidenceLedger().setReviewStatus(evidenceId, reviewStatus,
+      decision.note.isNotEmpty() ? decision.note : "BOSS-2 decision recorded.");
  });
  // Restore the last committed office state before the runtime accepts new work.
  // A missing snapshot is a clean first launch; a corrupt snapshot is reported
  // by restoreOfficeSnapshot() and does not prevent the host plug-in from loading.
  startupRestoreOk = restoreOfficeSnapshot();
+ const auto events = store.loadEvents();
+ journalEventCount = events.size();
+ if (recoveryReportText.isEmpty()) recoveryReportText = startupRestoreOk ? ("Office recovery complete. Journal events read: " + juce::String(journalEventCount) + ".") : "Office recovery failed validation; inspect snapshot and journal.";
 }
 int OfficeRuntime::tick() {
  const auto completed = workers.tick();
@@ -74,10 +111,20 @@ bool OfficeRuntime::saveOfficeSnapshot() {
 }
 bool OfficeRuntime::restoreOfficeSnapshot() {
  if (!store.isReady()) return false;
+ const auto snapshotFile = store.file().getSiblingFile(
+     store.file().getFileNameWithoutExtension() + ".snapshot.json");
+ if (!snapshotFile.existsAsFile()) return true;
  const auto snapshot = store.loadSnapshot();
- if (snapshot.isVoid()) return true;
- if (!intelligentCore.restoreFromSnapshot(snapshot)) return false;
- intelligentCore.resumeOutstandingTasks();
+ if (snapshot.isVoid() || !snapshot.isObject()) {
+  recoveryReportText = "Office snapshot exists but is unreadable or invalid JSON; recovery was refused to protect prior task history.";
+  return false;
+ }
+ if (!intelligentCore.restoreFromSnapshot(snapshot)) {
+  recoveryReportText = "Office snapshot failed schema or task validation; recovery was refused to protect prior task history.";
+  return false;
+ }
+ const auto resumed = intelligentCore.resumeOutstandingTasks();
+ recoveryReportText = "Snapshot restored; outstanding tasks re-dispatched: " + juce::String(resumed) + ".";
  return true;
 }
 bool OfficeRuntime::isPersistenceReady() const { return store.isReady(); }

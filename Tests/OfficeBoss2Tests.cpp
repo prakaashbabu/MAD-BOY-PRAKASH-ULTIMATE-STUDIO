@@ -4,7 +4,7 @@
 class Boss2IntelligentCoreTests final : public juce::UnitTest
 {
 public:
-    Boss2IntelligentCoreTests() : UnitTest("BOSS-2 Intelligent Core", "Office") {}
+    Boss2IntelligentCoreTests() : UnitTest("BOSS-2 Intelligent Core", "Office-BOSS2") {}
 
     void runTest() override
     {
@@ -72,6 +72,12 @@ public:
         const auto normalId = priorityBoss.delegateTask(MemberId::ChamberAssistant,
             "Normal office task", "Organise project notes.", TaskPriority::Normal);
         expectEquals(priorityBoss.nextTaskForAttention()->taskId, urgentId);
+        // Priority changes do not outrank an unapproved Critical task. Complete
+        // BOSS-2 review first, then verify that the High task becomes next.
+        expect(priorityOffice.send(MemberId::Boss3Research, MemberId::Boss2IntelligentCore,
+            MessageKind::Report, "Critical research complete", "Research report ready.", urgentId));
+        expectEquals(priorityBoss.collectReports(), 1);
+        expect(priorityBoss.reviewTask(urgentId, true, "Critical research approved."));
         expect(priorityBoss.setTaskPriority(lowId, TaskPriority::High));
         expectEquals(priorityBoss.nextTaskForAttention()->taskId, lowId);
         expect(!priorityBoss.setTaskPriority("missing", TaskPriority::Critical));

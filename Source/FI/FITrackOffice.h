@@ -1,8 +1,10 @@
 #pragma once
-#include "../Office/Future/OfficeRuntime.h"
 #include "../Core/ConfigService.h"
+#include "FINoteSnapshot.h"
 #include <array>
 #include <vector>
+
+namespace mbp::office { class Boss2IntelligentCore; }
 
 namespace mbp::fi
 {
@@ -60,11 +62,17 @@ public:
     explicit FITrackOffice(office::Boss2IntelligentCore& boss2);
 
     const Track& getTrack(int trackId) const noexcept;
+    FINoteSnapshot& noteSnapshot() noexcept { return noteSnapshotPublisher; }
+    const FINoteSnapshot& noteSnapshot() const noexcept { return noteSnapshotPublisher; }
     int activeTrackCount() const noexcept;
     int compositionTrackCount() const noexcept { return activeTrackCount(); }
     int externalReferenceSlotCount() const noexcept { return reference == ReferenceMode::ExternalMidi ? 1 : 0; }
     int totalUsedSlots() const noexcept { return compositionTrackCount() + externalReferenceSlotCount(); }
     int availableCompositionTrackCapacity() const noexcept { return maximumTracks - externalReferenceSlotCount(); }
+    // Apply a complete role/count plan only after BOSS-2 approves the associated BOSS-1 task.
+    // The operation is atomic: invalid plans or locked tracks leave the current project unchanged.
+    bool applyApprovedCompositionPlan(const juce::String& approvedTaskId,
+                                      const std::vector<juce::String>& trackRoles);
     int createTrack(const juce::String& name, int midiChannel = 1);
     int duplicateTrack(int trackId);
     bool replaceTrack(int targetTrackId, int sourceTrackId);
@@ -77,6 +85,12 @@ public:
     juce::String requestTrackWork(int trackId, Operation operation,
                                   const juce::String& additionalInstructions = {});
     bool applyApprovedResult(const juce::String& taskId, const std::vector<NoteEvent>& notes);
+    bool setTrackNotes(int trackId, const std::vector<NoteEvent>& notes);
+    bool applyApprovedComposerReport(const juce::String& taskId);
+    bool applyApprovedArrangementReport(const juce::String& taskId);
+    bool approveAndApplyComposerResult(const juce::String& taskId, const juce::String& reviewNote);
+    bool exportTrackMidiFile(int trackId, const juce::File& destination) const;
+    bool exportAllTracksMidiFile(const juce::File& destination) const;
     bool rejectResult(const juce::String& taskId, const juce::String& reason);
     bool undoTrack(int trackId);
     int historyDepth(int trackId) const noexcept;
@@ -97,10 +111,12 @@ public:
 
 private:
     bool isValidTrack(int trackId) const noexcept;
+    bool publishTrackSnapshot(int trackId) noexcept;
     void pushHistory(int trackId);
     static bool validateNotes(const std::vector<NoteEvent>& notes) noexcept;
 
     office::Boss2IntelligentCore& boss2;
+    FINoteSnapshot noteSnapshotPublisher;
     std::array<Track, maximumTracks> tracks {};
     std::array<Pad, percussionPadCount> pads {};
     std::array<std::vector<Track>, maximumTracks> history;

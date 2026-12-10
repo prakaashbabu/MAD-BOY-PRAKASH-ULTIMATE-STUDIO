@@ -136,10 +136,16 @@ public:
         bass.generator.stepMask=1; pluck.generator.stepMask=4;
         arrangement.setTrack(0,bass); arrangement.setTrack(1,pluck);
         arrangement.setLock(0,true);
-        expect(!arrangement.regenerateTrack(0,1234u));
-        expect(arrangement.regenerateTrack(1,1234u));
-        expect(static_cast<int>(arrangement.getTrack(0).generator.stepMask) == 1);
-        expect(static_cast<int>(arrangement.getTrack(1).generator.stepMask) != 4);
+        const auto lockedResult = arrangement.regenerateTrack(0,1234u);
+        const auto unlockedResult = arrangement.regenerateTrack(1,1234u);
+        std::cout << "[DIAG TrackLock] lockedResult=" << lockedResult
+                  << " unlockedResult=" << unlockedResult
+                  << " lockedMask=" << arrangement.getTrack(0).generator.stepMask
+                  << " regeneratedMask=" << arrangement.getTrack(1).generator.stepMask << std::endl;
+        expect(!lockedResult, "locked track must reject regeneration");
+        expect(unlockedResult, "unlocked track must accept regeneration");
+        expect(static_cast<int>(arrangement.getTrack(0).generator.stepMask) == 1, "locked track pattern must remain unchanged");
+        expect(static_cast<int>(arrangement.getTrack(1).generator.stepMask) != 4, "unlocked track pattern must change");
         beginTest("Track instrument labels, controls and patterns survive state save/restore");
         mbp::MultiTrackArrangement assignmentSource;
         assignmentSource.setInstrumentName(0, "FLEX - Warm Strings");
@@ -240,13 +246,16 @@ public:
         a.generator.stepMask=1;b.generator.stepMask=1;mix.setTrack(0,a);mix.setTrack(1,b);
         mix.prepare(48000.0);mix.setSolo(1,true);juce::MidiBuffer events;mix.generateMidi(events,128);
         juce::MidiBuffer::Iterator ev(events);int count=0;
-        while(ev.getNextEvent(message,samplePosition)){if(message.isNoteOn()||message.isNoteOff()){expectEquals(message.getChannel(),2);++count;}}
-        expectEquals(count,1);
+        while(ev.getNextEvent(message,samplePosition)){if(message.isNoteOn()||message.isNoteOff()){std::cout << "[DIAG Solo] type=" << (message.isNoteOn() ? "on" : "off") << " channel=" << message.getChannel() << " sample=" << samplePosition << std::endl;expect(message.getChannel() == 2, "solo routing emitted a note event on a non-solo MIDI channel");++count;}}
+        std::cout << "[DIAG Solo] noteEventCount=" << count << std::endl;
+        expect(count == 1, "solo routing must emit exactly one note event");
         beginTest("Per-track volume and pan emit MIDI CC 7 and CC 10");
         mbp::MultiTrackArrangement controls; controls.setVolumePan(2,0.5f,-1.0f); juce::MidiBuffer controlEvents; controls.generateMidi(controlEvents,64);
         bool sawVolume=false,sawPan=false; juce::MidiBuffer::Iterator controlIt(controlEvents);
-        while(controlIt.getNextEvent(message,samplePosition)){if(message.isController()&&message.getChannel()==3&&message.getControllerNumber()==7){sawVolume=true;expectEquals(message.getControllerValue(),64);}if(message.isController()&&message.getChannel()==3&&message.getControllerNumber()==10){sawPan=true;expectEquals(message.getControllerValue(),0);}}
-        expect(sawVolume);expect(sawPan);
+        while(controlIt.getNextEvent(message,samplePosition)){if(message.isController()&&message.getChannel()==3&&message.getControllerNumber()==7){sawVolume=true;std::cout << "[DIAG CC] channel=3 CC7 value=" << message.getControllerValue() << std::endl;expect(message.getControllerValue() == 64, "track 3 volume CC7 must be 64 for 0.5 gain");}if(message.isController()&&message.getChannel()==3&&message.getControllerNumber()==10){sawPan=true;std::cout << "[DIAG CC] channel=3 CC10 value=" << message.getControllerValue() << std::endl;expect(message.getControllerValue() == 0, "track 3 hard-left pan CC10 must be 0");}}
+        std::cout << "[DIAG CC] sawVolume=" << sawVolume << " sawPan=" << sawPan << std::endl;
+        expect(sawVolume, "track 3 must emit volume CC7");
+        expect(sawPan, "track 3 must emit pan CC10");
         beginTest("Host transport stop releases notes and host tempo controls step timing");
         mbp::StepMidiGenerator transportGenerator;
         mbp::StepMidiGenerator::Parameters transportParameters;
@@ -398,9 +407,20 @@ static CoreTests coreTests;
 
 int main()
 {
-    juce::ScopedJuceInitialiser_GUI initialiseJuce;
+    // This is a headless console test runner. Initialising JUCE's GUI subsystem
+    // here is unnecessary and can crash on Windows CI agents without an
+    // interactive desktop. UnitTestRunner and the tested modules only require
+    // JUCE core/events/audio primitives.
     juce::UnitTestRunner runner;
-    runner.runAllTests();
+    // Run categories separately so the last printed category identifies a
+    // crashing test group on headless Windows CI agents.
+    const juce::String categories[] { "Foundation", "FI-MidiVoice", "FI-NoteSnapshot", "FI-RealtimeEngine", "FI-TrackOffice", "Office-BOSS2", "Office-Music", "Office-Runtime" };
+    for (const auto& category : categories)
+    {
+        std::cout << "MBP_CoreTests: starting category [" << category << "]..." << std::endl;
+        runner.runTestsInCategory(category);
+        std::cout << "MBP_CoreTests: finished category [" << category << "]." << std::endl;
+    }
 
     // A test executable must fail CI when any JUCE assertion fails.
     int failureCount = 0;

@@ -4,7 +4,7 @@
 class OfficeRuntimeTests final : public juce::UnitTest
 {
 public:
-    OfficeRuntimeTests() : UnitTest("Office Runtime - Four Member Integration", "Office") {}
+    OfficeRuntimeTests() : UnitTest("Office Runtime - Four Member Integration", "Office-Runtime") {}
 
     void runTest() override
     {
@@ -57,11 +57,43 @@ public:
         const auto* research = runtime.boss2().findTask(researchTask);
         const auto* assistant = runtime.boss2().findTask(assistantTask);
         if (composer != nullptr)
-            expect(composer->latestReport.contains("BOSS-1 COMPOSITION INTAKE"));
+            expect(composer->latestReport.contains("BOSS-1 COMPOSITION RESULT"));
         if (research != nullptr)
-            expect(research->latestReport.contains("BOSS-3 RESEARCH PLAN"));
+            expect(research->latestReport.contains("BOSS-3 RESEARCH INTAKE"));
         if (assistant != nullptr)
             expect(assistant->latestReport.contains("welcome.txt"));
+
+        beginTest("Chamber Assistant creates, reads and protects Office files");
+        const auto makeFolderTask = runtime.boss2().delegateTask(
+            MemberId::ChamberAssistant, "Create Composer briefs folder",
+            "CREATE_DIR:BOSS1/briefs");
+        const auto writeTask = runtime.boss2().delegateTask(
+            MemberId::ChamberAssistant, "Write Composer brief",
+            "WRITE:BOSS1/briefs/smoke.md\nFirst generated Office brief.");
+        const auto readTask = runtime.boss2().delegateTask(
+            MemberId::ChamberAssistant, "Read Composer brief",
+            "READ:BOSS1/briefs/smoke.md");
+        const auto overwriteTask = runtime.boss2().delegateTask(
+            MemberId::ChamberAssistant, "Protect existing brief",
+            "WRITE:BOSS1/briefs/smoke.md\nReplacement must be refused.");
+        expect(makeFolderTask.isNotEmpty());
+        expect(writeTask.isNotEmpty());
+        expect(readTask.isNotEmpty());
+        expect(overwriteTask.isNotEmpty());
+        expectEquals(runtime.tick(), 4);
+
+        const auto* makeFolder = runtime.boss2().findTask(makeFolderTask);
+        const auto* written = runtime.boss2().findTask(writeTask);
+        const auto* read = runtime.boss2().findTask(readTask);
+        const auto* overwrite = runtime.boss2().findTask(overwriteTask);
+        if (makeFolder != nullptr)
+            expect(makeFolder->latestReport.contains("Directory created"));
+        if (written != nullptr)
+            expect(written->latestReport.contains("File created"));
+        if (read != nullptr)
+            expect(read->latestReport.contains("First generated Office brief."));
+        if (overwrite != nullptr)
+            expect(overwrite->latestReport.contains("never overwritten"));
 
         beginTest("Chamber Assistant rejects parent traversal");
         const auto unsafeTask = runtime.boss2().delegateTask(
@@ -74,10 +106,10 @@ public:
             expect(unsafe->latestReport.contains("Rejected"));
 
         beginTest("BOSS-2 approval releases completed office work and snapshot restores");
-        expect(runtime.boss2().reviewTask(composerTask, true, "Composition brief accepted."));
-        expect(runtime.boss2().reviewTask(researchTask, true, "Research plan accepted."));
-        expect(runtime.boss2().reviewTask(assistantTask, true, "Assistant listing accepted."));
-        expect(runtime.boss2().reviewTask(unsafeTask, true, "Path rejection verified."));
+        for (const auto* taskId : { &composerTask, &researchTask, &assistantTask,
+                                    &makeFolderTask, &writeTask, &readTask,
+                                    &overwriteTask, &unsafeTask })
+            expect(runtime.boss2().reviewTask(*taskId, true, "Office task validated."));
 
         // Leave one dispatched task unfinished to verify restart recovery.
         const auto resumeTask = runtime.boss2().delegateTask(
@@ -88,7 +120,9 @@ public:
         // A fresh runtime restores state and re-dispatches unfinished work automatically.
         OfficeRuntime restored(assistantRoot, journal);
         expect(restored.startupRestoreSucceeded());
-        expectEquals(static_cast<int>(restored.boss2().taskCount()), 5);
+        expect(restored.recoveryReport().containsIgnoreCase("re-dispatched"));
+        expect(restored.recoveredJournalEventCount() > 0);
+        expectEquals(static_cast<int>(restored.boss2().taskCount()), 9);
         OfficeMessage resumedCommand;
         expect(restored.transport().tryReceive(MemberId::Boss3Research, resumedCommand));
         expectEquals(resumedCommand.correlationId, resumeTask);
@@ -102,10 +136,21 @@ public:
         if (restoredComposer != nullptr)
             expect(restoredComposer->status == TaskStatus::Approved);
 
+        beginTest("Corrupt snapshot is rejected and reported instead of silently resetting Office history");
+        const auto corruptRoot = root.getChildFile("corrupt-snapshot-case");
+        const auto corruptAssistant = corruptRoot.getChildFile("assistant");
+        expect(corruptAssistant.createDirectory().wasOk());
+        const auto corruptJournal = corruptRoot.getChildFile("office-events.jsonl");
+        const auto corruptSnapshot = corruptJournal.getSiblingFile("office-events.snapshot.json");
+        expect(corruptSnapshot.replaceWithText("{ this is not valid JSON"));
+        OfficeRuntime corruptRuntime(corruptAssistant, corruptJournal);
+        expect(!corruptRuntime.startupRestoreSucceeded());
+        expect(corruptRuntime.recoveryReport().containsIgnoreCase("invalid JSON"));
+
         journal.deleteFile();
         snapshot.deleteFile();
-        assistantRoot.getChildFile("welcome.txt").deleteFile();
         assistantRoot.deleteRecursively();
+        corruptRoot.deleteRecursively();
         root.deleteRecursively();
     }
 };

@@ -1,10 +1,59 @@
 #include "FIWorkspaceComponent.h"
 #include "../UI/Theme.h"
 #include <memory>
+#include <algorithm>
+#include <cmath>
 namespace mbp::fi
 {
-FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner)
-    : fi(owner)
+class FIPianoRollComponent final : public juce::Component
+{
+public:
+    FIPianoRollComponent(FITrackOffice& owner, int& track) : fi(owner), selectedTrack(track) {}
+    void paint(juce::Graphics& g) override
+    {
+        auto area=getLocalBounds().toFloat();
+        g.fillAll(Theme::panel);
+        g.setColour(Theme::panelEdge); g.drawRect(area,1.0f);
+        const float cellW=area.getWidth()/32.0f, cellH=area.getHeight()/24.0f;
+        for(int x=0;x<=32;++x){g.setColour(x%4==0?Theme::panelEdge:Theme::panelEdge.withAlpha(0.35f));g.drawVerticalLine((int)(x*cellW),0.0f,area.getHeight());}
+        for(int y=0;y<=24;++y){g.setColour(y%12==0?Theme::panelEdge:Theme::panelEdge.withAlpha(0.25f));g.drawHorizontalLine((int)(y*cellH),0.0f,area.getWidth());}
+        const auto& track=fi.getTrack(selectedTrack);
+        for(const auto& note:track.notes)
+        {
+            if(note.note<48||note.note>71) continue;
+            const int x=juce::jlimit(0,31,(int)std::floor(note.startBeat*2.0));
+            const int y=71-note.note;
+            const int width=juce::jmax(1,(int)std::ceil(note.lengthBeats*2.0));
+            g.setColour(Theme::sky.withAlpha(0.82f));
+            g.fillRoundedRectangle((float)x*cellW+1.0f,(float)y*cellH+1.0f,
+                juce::jmin(area.getWidth()-((float)x*cellW),(float)width*cellW-2.0f),cellH-2.0f,3.0f);
+        }
+        g.setColour(Theme::muted); g.setFont(10.0f);
+        g.drawText("PIANO ROLL  •  16 BEATS  •  C3–B4 RANGE  •  CLICK TO ADD / REMOVE  •  1/8 GRID",
+            getLocalBounds().removeFromTop(18),juce::Justification::centredLeft);
+    }
+    void mouseDown(const juce::MouseEvent& e) override
+    {
+        if(fi.getTrack(selectedTrack).locked) return;
+        const float w=juce::jmax(1.0f,(float)getWidth());
+        const float h=juce::jmax(1.0f,(float)getHeight()-18.0f);
+        const int step=juce::jlimit(0,31,(int)(e.x/(w/32.0f)));
+        const int pitch=juce::jlimit(48,71,71-(int)((e.y-18.0f)/(h/24.0f)));
+        auto notes=fi.getTrack(selectedTrack).notes;
+        const double beat=step*0.5;
+        auto found=std::find_if(notes.begin(),notes.end(),[&](const FITrackOffice::NoteEvent& n){return n.note==pitch&&std::abs(n.startBeat-beat)<0.001;});
+        if(found!=notes.end()) notes.erase(found);
+        else if(notes.size()<FINoteSnapshot::maximumNotesPerTrack) notes.push_back({pitch,96,beat,0.5});
+        fi.setTrackNotes(selectedTrack,notes);
+        repaint();
+    }
+private:
+    FITrackOffice& fi; int& selectedTrack;
+};
+
+
+FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngine& engine, office::Boss2IntelligentCore& intelligentCore)
+    : fi(owner), realtime(engine), boss2(intelligentCore)
 {
     for (int i = 0; i < FITrackOffice::maximumTracks; ++i)
         trackChoice.addItem("COMPOSITION SLOT " + juce::String(i + 1), i + 1);
@@ -35,13 +84,77 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner)
         refresh();
     };
     addAndMakeVisible(referenceChoice);
-
-    addAndMakeVisible(addTrack); addAndMakeVisible(duplicate);
-    addAndMakeVisible(recreate); addAndMakeVisible(regenerate);
+    for (int section=0; section<FIRealtimeEngine::sectionCount; ++section)
+        sectionChoice.addItem(FIRealtimeEngine::getSectionName(section), section+1);
+    sectionChoice.setSelectedId(1);
+    sectionChoice.onChange=[this]{realtime.setActiveSection(sectionChoice.getSelectedId()-1);refresh();};
+    addAndMakeVisible(sectionChoice);
+    sectionBars.setSliderStyle(juce::Slider::LinearHorizontal);
+    sectionBars.setRange(1,64,1);
+    sectionBars.setTextBoxStyle(juce::Slider::TextBoxRight,false,38,22);
+    sectionBars.setTooltip("Section length in bars");
+    sectionBars.onValueChange=[this]{realtime.setSectionBars(realtime.getActiveSection(),(int)sectionBars.getValue());};
+    addAndMakeVisible(sectionBars);
+    tempo.setSliderStyle(juce::Slider::LinearHorizontal);
+    tempo.setRange(30.0, 300.0, 1.0);
+    tempo.setTextBoxStyle(juce::Slider::TextBoxRight, false, 58, 22);
+    tempo.setTextValueSuffix(" BPM");
+    tempo.onValueChange = [this] {
+        selectedParameters.tempoBpm = static_cast<float>(tempo.getValue());
+        const auto& t = fi.getTrack(selectedTrack);
+        realtime.setTrack(selectedTrack, selectedParameters, t.active, t.muted, t.solo, t.volume, t.pan);
+    };
+    addAndMakeVisible(tempo);
+    rootNote.setSliderStyle(juce::Slider::LinearHorizontal); rootNote.setRange(0,127,1); rootNote.setTextBoxStyle(juce::Slider::TextBoxRight,false,38,22); rootNote.setTooltip("MIDI root note");
+    velocity.setSliderStyle(juce::Slider::LinearHorizontal); velocity.setRange(1,127,1); velocity.setTextBoxStyle(juce::Slider::TextBoxRight,false,38,22); velocity.setTooltip("MIDI velocity");
+    gate.setSliderStyle(juce::Slider::LinearHorizontal); gate.setRange(0.10,1.0,0.01); gate.setTextBoxStyle(juce::Slider::TextBoxRight,false,38,22); gate.setTooltip("Note gate length");
+    auto updateGenerator = [this] { const auto& t=fi.getTrack(selectedTrack); realtime.setTrack(selectedTrack,selectedParameters,t.active,t.muted,t.solo,t.volume,t.pan); };
+    rootNote.onValueChange=[this,updateGenerator]{selectedParameters.rootNote=(int)rootNote.getValue();updateGenerator();};
+    velocity.onValueChange=[this,updateGenerator]{selectedParameters.velocity=(int)velocity.getValue();updateGenerator();};
+    gate.onValueChange=[this,updateGenerator]{selectedParameters.gate=(float)gate.getValue();updateGenerator();};
+    addAndMakeVisible(rootNote); addAndMakeVisible(velocity); addAndMakeVisible(gate);
+    divisionChoice.addItem("1/4",1); divisionChoice.addItem("1/8",2); divisionChoice.addItem("1/16",4);
+    divisionChoice.onChange=[this,updateGenerator]{selectedParameters.stepDivision=divisionChoice.getSelectedId();updateGenerator();};
+    addAndMakeVisible(divisionChoice);
+    volume.setSliderStyle(juce::Slider::LinearHorizontal);
+    volume.setRange(0.0, 1.0, 0.01);
+    volume.setTextBoxStyle(juce::Slider::TextBoxRight, false, 42, 22);
+    pan.setSliderStyle(juce::Slider::LinearHorizontal);
+    pan.setRange(-1.0, 1.0, 0.01);
+    pan.setTextBoxStyle(juce::Slider::TextBoxRight, false, 42, 22);
+    volume.onValueChange = [this] { fi.setTrackVolumePan(selectedTrack, (float) volume.getValue(), (float) pan.getValue()); const auto& t=fi.getTrack(selectedTrack); realtime.setTrack(selectedTrack,selectedParameters,t.active,t.muted,t.solo,t.volume,t.pan); };
+    pan.onValueChange = [this] { fi.setTrackVolumePan(selectedTrack, (float) volume.getValue(), (float) pan.getValue()); const auto& t=fi.getTrack(selectedTrack); realtime.setTrack(selectedTrack,selectedParameters,t.active,t.muted,t.solo,t.volume,t.pan); };
+    addAndMakeVisible(volume); addAndMakeVisible(pan);
+    scaleChoice.addItem("MAJOR", 1); scaleChoice.addItem("NATURAL MINOR", 2);
+    scaleChoice.onChange = [this] {
+        selectedParameters.scale = scaleChoice.getSelectedId() == 2 ? 1 : 0;
+        const auto& t = fi.getTrack(selectedTrack);
+        realtime.setTrack(selectedTrack, selectedParameters, t.active, t.muted, t.solo, t.volume, t.pan);
+    };
+    addAndMakeVisible(scaleChoice);
+    generatorEnabled.setClickingTogglesState(true);
+    generatorEnabled.onClick = [this] {
+        selectedParameters.enabled = generatorEnabled.getToggleState();
+        const auto& t = fi.getTrack(selectedTrack);
+        realtime.setTrack(selectedTrack, selectedParameters, t.active, t.muted, t.solo, t.volume, t.pan);
+    };
+    addAndMakeVisible(generatorEnabled);
+    for (int i = 0; i < 16; ++i) {
+        auto& b = stepButtons[(size_t)i];
+        b.setButtonText(juce::String(i + 1)); b.setClickingTogglesState(true);
+        b.onClick = [this, i] {
+            selectedParameters.stepMask = static_cast<std::uint16_t>(selectedParameters.stepMask ^ (1u << i));
+            const auto& t = fi.getTrack(selectedTrack);
+            realtime.setTrack(selectedTrack, selectedParameters, t.active, t.muted, t.solo, t.volume, t.pan);
+        };
+        addAndMakeVisible(b);
+    }
+        addAndMakeVisible(addTrack); addAndMakeVisible(duplicate);
+    addAndMakeVisible(recreate); addAndMakeVisible(regenerate); addAndMakeVisible(approveApply);
     addAndMakeVisible(mute); addAndMakeVisible(solo); addAndMakeVisible(lock); addAndMakeVisible(undo);
     addTrack.onClick = [this]
     {
-        const int id = fi.createTrack("Instrument " + juce::String(fi.compositionTrackCount() + 1), 1);
+        const int id = fi.createTrack("Instrument " + juce::String(fi.compositionTrackCount() + 1), (fi.compositionTrackCount() % 16) + 1);
         if (id >= 0) { selectedTrack = id; refresh(); }
     };
     duplicate.onClick = [this]
@@ -61,35 +174,383 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner)
         status.setText(task.isNotEmpty() ? "BOSS-2 assigned RE-GENERATE to BOSS-1. Awaiting BOSS-2 review." :
             "Request rejected: track is inactive or locked.", juce::dontSendNotification);
     };
+    approveApply.onClick = [this]
+    {
+        if (fi.pendingRequests().empty()) { status.setText("No pending BOSS-1 proposal.", juce::dontSendNotification); return; }
+        const auto taskId = fi.pendingRequests().back().taskId;
+        const bool applied = fi.approveAndApplyComposerResult(taskId, "Approved by user in FI Workspace.");
+        status.setText(applied ? "BOSS-2 approved and applied BOSS-1 MIDI notes." :
+            "Result not ready or rejected; check BOSS-2 task report.", juce::dontSendNotification);
+        refresh();
+    };
     mute.onClick = [this] { const auto& t=fi.getTrack(selectedTrack); fi.setTrackMute(selectedTrack,!t.muted); refresh(); };
     solo.onClick = [this] { const auto& t=fi.getTrack(selectedTrack); fi.setTrackSolo(selectedTrack,!t.solo); refresh(); };
     lock.onClick = [this] { const auto& t=fi.getTrack(selectedTrack); fi.setTrackLock(selectedTrack,!t.locked); refresh(); };
     undo.onClick = [this] { status.setText(fi.undoTrack(selectedTrack) ? "Previous track version restored." : "No unlocked history version available.", juce::dontSendNotification); refresh(); };
 
+    pianoRoll = std::make_unique<FIPianoRollComponent>(fi, selectedTrack);
+    addAndMakeVisible(*pianoRoll);
+    pianoRoll->setVisible(false);
+    pianoRollToggle.onClick = [this] { pianoRollVisible = !pianoRollVisible; refresh(); };
+    addAndMakeVisible(pianoRollToggle);
+    exportMidi.onClick = [this]
+    {
+        midiExportChooser = std::make_unique<juce::FileChooser>("Export selected FI track as MIDI",
+            juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
+                .getChildFile(fi.getTrack(selectedTrack).name + ".mid"), "*.mid");
+        midiExportChooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
+            [this](const juce::FileChooser& chooser)
+            {
+                const auto destination = chooser.getResult();
+                const bool ok = destination != juce::File() && fi.exportTrackMidiFile(selectedTrack, destination);
+                status.setText(ok ? "MIDI exported: " + destination.getFileName()
+                    : "MIDI export cancelled or rejected; existing files are not overwritten.", juce::dontSendNotification);
+            });
+    };
+    addAndMakeVisible(exportMidi);
+    exportAllMidi.onClick = [this]
+    {
+        midiExportChooser = std::make_unique<juce::FileChooser>("Export all FI composition tracks as one multi-track MIDI",
+            juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("MAD_BOY_FI_Multitrack.mid"), "*.mid");
+        midiExportChooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
+            [this](const juce::FileChooser& chooser)
+            {
+                const auto destination=chooser.getResult();
+                const bool ok=destination!=juce::File()&&fi.exportAllTracksMidiFile(destination);
+                status.setText(ok?"Multi-track MIDI exported: "+destination.getFileName()
+                    :"Multi-track export cancelled or rejected; no note data or destination already exists.",juce::dontSendNotification);
+            });
+    };
+    addAndMakeVisible(exportAllMidi);
     status.setColour(juce::Label::textColourId, Theme::sky);
     status.setJustificationType(juce::Justification::centredLeft);
     addAndMakeVisible(status);
-    for (int i = 0; i < FITrackOffice::percussionPadCount; ++i)
+    padSelectionStatus.setColour(juce::Label::textColourId, Theme::sky);
+    padSelectionStatus.setJustificationType(juce::Justification::centredLeft);
+    addAndMakeVisible(padSelectionStatus);
+    padLayerChoice.addItem("LOW", 1);
+    padLayerChoice.addItem("MID", 2);
+    padLayerChoice.addItem("HIGH", 3);
+    padLayerChoice.addItem("FX", 4);
+    padLayerChoice.onChange = [this]
     {
-        auto& button = padButtons[static_cast<size_t>(i)];
-        button.setButtonText(juce::String(i + 1));
-        button.setClickingTogglesState(true);
-        button.onClick = [this, i]
+        if (selectedPad < 0) return;
+        auto pad = fi.getPercussionPad(selectedPad);
+        if (pad.locked) return;
+        pad.layer = static_cast<FITrackOffice::PadLayer>(padLayerChoice.getSelectedId() - 1);
+        if (fi.setPercussionPad(selectedPad, pad))
+            realtime.setPad(selectedPad, pad.enabled, false, pad.locked, pad.velocity, pad.stepMask);
+        refresh();
+    };
+    addAndMakeVisible(padLayerChoice);
+    padVelocity.setSliderStyle(juce::Slider::LinearHorizontal);
+    padVelocity.setRange(1, 127, 1);
+    padVelocity.setTextBoxStyle(juce::Slider::TextBoxRight, false, 42, 20);
+    padVelocity.setTooltip("Selected percussion pad MIDI velocity");
+    padVelocity.onValueChange = [this]
+    {
+        if (selectedPad < 0) return;
+        auto pad = fi.getPercussionPad(selectedPad);
+        if (pad.locked) return;
+        pad.velocity = static_cast<int>(padVelocity.getValue());
+        if (fi.setPercussionPad(selectedPad, pad))
+            realtime.setPad(selectedPad, pad.enabled, false, pad.locked, pad.velocity, pad.stepMask);
+    };
+    addAndMakeVisible(padVelocity);
+    padLockToggle.onClick = [this]
+    {
+        if (selectedPad < 0) return;
+        const auto& pad = fi.getPercussionPad(selectedPad);
+        fi.setPercussionPadLock(selectedPad, !pad.locked);
+        refresh();
+    };
+    addAndMakeVisible(padLockToggle);
+    for (int step = 0; step < 16; ++step)
+    {
+        auto& button = padStepButtons[static_cast<size_t>(step)];
+        button.setButtonText(juce::String(step + 1));
+        button.setClickingTogglesState(false);
+        button.onClick = [this, step]
         {
-            auto pad = fi.getPercussionPad(i);
-            if (pad.locked) { status.setText("Pad is locked.", juce::dontSendNotification); return; }
-            pad.enabled = !pad.enabled;
-            fi.setPercussionPad(i, pad);
+            if (selectedPad < 0) return;
+            auto pad = fi.getPercussionPad(selectedPad);
+            if (pad.locked) return;
+            pad.stepMask = static_cast<std::uint16_t>(pad.stepMask ^ (1u << step));
+            if (fi.setPercussionPad(selectedPad, pad))
+                realtime.setPad(selectedPad, pad.enabled, false, pad.locked, pad.velocity, pad.stepMask);
             refresh();
         };
         addAndMakeVisible(button);
     }
+
+    for (int i = 0; i < FITrackOffice::percussionPadCount; ++i)
+    {
+        auto& button = padButtons[static_cast<size_t>(i)];
+        button.setButtonText((i < 10 ? "LOW " : (i < 20 ? "MID " : (i < 30 ? "HIGH " : "FX "))) + juce::String((i % 10) + 1));
+        button.setClickingTogglesState(false);
+        button.onClick = [this, i]
+        {
+            selectedPad = i;
+            auto pad = fi.getPercussionPad(i);
+            if (pad.locked) { status.setText("Pad is locked.", juce::dontSendNotification); return; }
+            pad.enabled = !pad.enabled;
+            fi.setPercussionPad(i, pad);
+            realtime.setPad(i, pad.enabled, false, pad.locked, pad.velocity, pad.stepMask);
+            refresh();
+        };
+        addAndMakeVisible(button);
+    }
+    boss2DashboardToggle.onClick = [this]
+    {
+        boss2DashboardVisible = !boss2DashboardVisible;
+        setDashboardVisibility();
+        resized();
+        refresh();
+    };
+    addAndMakeVisible(boss2DashboardToggle);
+
+    taskAssigneeChoice.addItem("BOSS-1 Composer", static_cast<int>(office::MemberId::Boss1Composer) + 1);
+    taskAssigneeChoice.addItem("BOSS-3 R&D", static_cast<int>(office::MemberId::Boss3Research) + 1);
+    taskAssigneeChoice.addItem("Chamber Assistant", static_cast<int>(office::MemberId::ChamberAssistant) + 1);
+    taskAssigneeChoice.setSelectedId(static_cast<int>(office::MemberId::Boss1Composer) + 1);
+    addAndMakeVisible(taskAssigneeChoice);
+    taskPriorityChoice.addItem("LOW", static_cast<int>(office::TaskPriority::Low) + 1);
+    taskPriorityChoice.addItem("NORMAL", static_cast<int>(office::TaskPriority::Normal) + 1);
+    taskPriorityChoice.addItem("HIGH", static_cast<int>(office::TaskPriority::High) + 1);
+    taskPriorityChoice.addItem("CRITICAL", static_cast<int>(office::TaskPriority::Critical) + 1);
+    taskPriorityChoice.setSelectedId(static_cast<int>(office::TaskPriority::Normal) + 1);
+    addAndMakeVisible(taskPriorityChoice);
+    taskTitleEditor.setTextToShowWhenEmpty("Work order title", Theme::muted);
+    taskTitleEditor.setMultiLine(false);
+    addAndMakeVisible(taskTitleEditor);
+    taskInstructionsEditor.setTextToShowWhenEmpty("BOSS-2 instructions, requirements and expected deliverable", Theme::muted);
+    taskInstructionsEditor.setMultiLine(true);
+    taskInstructionsEditor.setReturnKeyStartsNewLine(true);
+    addAndMakeVisible(taskInstructionsEditor);
+    boss2TaskChoice.onChange = [this]
+    {
+        const int selected = boss2TaskChoice.getSelectedId() - 1;
+        if (selected >= 0 && selected < static_cast<int>(boss2.tasks().size()))
+            selectedBoss2TaskId = boss2.tasks()[static_cast<size_t>(selected)].taskId;
+        showSelectedBoss2Task();
+    };
+    addAndMakeVisible(boss2TaskChoice);
+    taskReportViewer.setMultiLine(true);
+    taskReportViewer.setReadOnly(true);
+    taskReportViewer.setScrollbarsShown(true);
+    taskReportViewer.setColour(juce::TextEditor::backgroundColourId, Theme::panel);
+    taskReportViewer.setColour(juce::TextEditor::textColourId, Theme::text);
+    addAndMakeVisible(taskReportViewer);
+    taskReviewNoteEditor.setMultiLine(true);
+    taskReviewNoteEditor.setReturnKeyStartsNewLine(true);
+    taskReviewNoteEditor.setTextToShowWhenEmpty("BOSS-2 review note / revision instructions", Theme::muted);
+    addAndMakeVisible(taskReviewNoteEditor);
+    officeDashboardStatus.setColour(juce::Label::textColourId, Theme::sky);
+    officeDashboardStatus.setJustificationType(juce::Justification::centredLeft);
+    addAndMakeVisible(officeDashboardStatus);
+
+    createOfficeTask.onClick = [this]
+    {
+        const auto title = taskTitleEditor.getText().trim();
+        const auto instructions = taskInstructionsEditor.getText().trim();
+        if (title.isEmpty() || instructions.isEmpty())
+        {
+            officeDashboardStatus.setText("Enter both a title and complete instructions.", juce::dontSendNotification);
+            return;
+        }
+        const auto assignee = static_cast<office::MemberId>(taskAssigneeChoice.getSelectedId() - 1);
+        const auto priority = static_cast<office::TaskPriority>(taskPriorityChoice.getSelectedId() - 1);
+        selectedBoss2TaskId = boss2.delegateTask(assignee, title, instructions, priority);
+        officeDashboardStatus.setText(selectedBoss2TaskId.isNotEmpty()
+            ? "BOSS-2 created and dispatched the work order." : "BOSS-2 rejected the work order.", juce::dontSendNotification);
+        refreshBoss2Dashboard();
+    };
+    addAndMakeVisible(createOfficeTask);
+    refreshOfficeTasks.onClick = [this] { boss2.collectReports(); refreshBoss2Dashboard(); };
+    addAndMakeVisible(refreshOfficeTasks);
+    approveOfficeTask.onClick = [this]
+    {
+        const auto note = taskReviewNoteEditor.getText().trim();
+        const bool ok = boss2.reviewTask(selectedBoss2TaskId, true, note);
+        officeDashboardStatus.setText(ok ? "BOSS-2 approved the selected task." : "Task is not awaiting review.", juce::dontSendNotification);
+        refreshBoss2Dashboard();
+    };
+    addAndMakeVisible(approveOfficeTask);
+    reviseOfficeTask.onClick = [this]
+    {
+        const auto note = taskReviewNoteEditor.getText().trim();
+        const bool ok = boss2.reviewTask(selectedBoss2TaskId, false, note);
+        officeDashboardStatus.setText(ok ? "Revision instructions sent to the assignee." : "Enter a revision note for a task awaiting review.", juce::dontSendNotification);
+        refreshBoss2Dashboard();
+    };
+    addAndMakeVisible(reviseOfficeTask);
+    retryOfficeTask.onClick = [this]
+    {
+        const bool ok = boss2.retryTask(selectedBoss2TaskId);
+        officeDashboardStatus.setText(ok ? "BOSS-2 redispatched the task." : "Only failed or revision tasks can be retried.", juce::dontSendNotification);
+        refreshBoss2Dashboard();
+    };
+    addAndMakeVisible(retryOfficeTask);
+    cancelOfficeTask.onClick = [this]
+    {
+        const bool ok = boss2.cancelTask(selectedBoss2TaskId, taskReviewNoteEditor.getText().trim().isNotEmpty()
+            ? taskReviewNoteEditor.getText().trim() : "Cancelled by user in BOSS-2 dashboard.");
+        officeDashboardStatus.setText(ok ? "BOSS-2 cancelled the selected task." : "Task cannot be cancelled in its current state.", juce::dontSendNotification);
+        refreshBoss2Dashboard();
+    };
+    addAndMakeVisible(cancelOfficeTask);
+    requestOfficeTaskStatus.onClick = [this]
+    {
+        const bool ok = boss2.requestTaskStatus(selectedBoss2TaskId);
+        officeDashboardStatus.setText(ok ? "Status request sent to the assignee." : "Status request is unavailable for this task.", juce::dontSendNotification);
+        refreshBoss2Dashboard();
+    };
+    addAndMakeVisible(requestOfficeTaskStatus);
+    applyApprovedOfficeTask.onClick = [this]
+    {
+        const bool ok = fi.applyApprovedArrangementReport(selectedBoss2TaskId);
+        officeDashboardStatus.setText(ok ? "Approved BOSS-1 arrangement applied to FI." : "Selected task has no applicable approved arrangement.", juce::dontSendNotification);
+        refresh();
+    };
+    addAndMakeVisible(applyApprovedOfficeTask);
+
+    refreshBoss2Dashboard();
+    setDashboardVisibility();
     refresh();
     startTimerHz(3);
 }
 
+FIWorkspaceComponent::~FIWorkspaceComponent() = default;
+
+void FIWorkspaceComponent::setDashboardVisibility()
+{
+    const bool showComposition = !boss2DashboardVisible;
+    juce::Component* compositionComponents[] = { &trackChoice, &referenceChoice, &addTrack,
+        &duplicate, &recreate, &regenerate, &approveApply, &mute, &solo, &lock, &undo,
+        &sectionChoice, &sectionBars, &tempo, &rootNote, &velocity, &gate, &divisionChoice,
+        &volume, &pan, &scaleChoice, &generatorEnabled, &pianoRollToggle, &exportMidi,
+        &exportAllMidi, &status, &padLayerChoice, &padVelocity, &padLockToggle, &padSelectionStatus };
+    for (auto* component : compositionComponents)
+        component->setVisible(showComposition);
+    for (auto& button : stepButtons) button.setVisible(showComposition);
+    for (auto& button : padStepButtons) button.setVisible(showComposition);
+    for (auto& button : padButtons) button.setVisible(showComposition && !pianoRollVisible);
+    if (pianoRoll != nullptr) pianoRoll->setVisible(showComposition && pianoRollVisible);
+
+    const bool showDashboard = boss2DashboardVisible;
+    juce::Component* dashboardComponents[] = { &taskAssigneeChoice, &taskPriorityChoice,
+        &taskTitleEditor, &taskInstructionsEditor, &boss2TaskChoice, &taskReportViewer,
+        &taskReviewNoteEditor, &createOfficeTask, &refreshOfficeTasks, &approveOfficeTask,
+        &reviseOfficeTask, &retryOfficeTask, &cancelOfficeTask, &requestOfficeTaskStatus,
+        &applyApprovedOfficeTask, &officeDashboardStatus };
+    for (auto* component : dashboardComponents)
+        component->setVisible(showDashboard);
+    boss2DashboardToggle.setButtonText(showDashboard ? "BACK TO FI COMPOSITION" : "BOSS-2 DASHBOARD");
+}
+
+void FIWorkspaceComponent::showSelectedBoss2Task()
+{
+    const auto* task = boss2.findTask(selectedBoss2TaskId);
+    if (task == nullptr)
+    {
+        taskReportViewer.clear();
+        officeDashboardStatus.setText("No BOSS-2 task selected.", juce::dontSendNotification);
+        approveOfficeTask.setEnabled(false);
+        reviseOfficeTask.setEnabled(false);
+        retryOfficeTask.setEnabled(false);
+        cancelOfficeTask.setEnabled(false);
+        requestOfficeTaskStatus.setEnabled(false);
+        applyApprovedOfficeTask.setEnabled(false);
+        return;
+    }
+
+    juce::String assignee;
+    switch (task->assignee)
+    {
+        case office::MemberId::Boss1Composer: assignee = "BOSS-1 Composer"; break;
+        case office::MemberId::Boss2IntelligentCore: assignee = "BOSS-2"; break;
+        case office::MemberId::Boss3Research: assignee = "BOSS-3 R&D"; break;
+        case office::MemberId::ChamberAssistant: assignee = "Chamber Assistant"; break;
+    }
+    juce::String state;
+    switch (task->status)
+    {
+        case office::TaskStatus::Dispatched: state = "DISPATCHED"; break;
+        case office::TaskStatus::Blocked: state = "BLOCKED"; break;
+        case office::TaskStatus::AwaitingReview: state = "AWAITING REVIEW"; break;
+        case office::TaskStatus::Approved: state = "APPROVED"; break;
+        case office::TaskStatus::NeedsRevision: state = "NEEDS REVISION"; break;
+        case office::TaskStatus::Failed: state = "FAILED"; break;
+        case office::TaskStatus::Cancelled: state = "CANCELLED"; break;
+    }
+    juce::String report;
+    report << "TASK: " << task->title << "\nASSIGNEE: " << assignee << "\nSTATUS: " << state
+           << "\nPRIORITY: " << static_cast<int>(task->priority) << "\nTASK ID: " << task->taskId
+           << "\n\nINSTRUCTIONS\n" << task->instructions
+           << "\n\nLATEST STATUS\n" << task->latestStatusUpdate
+           << "\n\nREPORT\n" << task->latestReport
+           << (task->reviewNote.isNotEmpty() ? "\n\nREVIEW NOTE\n" + task->reviewNote : juce::String())
+           << (task->failureReason.isNotEmpty() ? "\n\nFAILURE\n" + task->failureReason : juce::String());
+    taskReportViewer.setText(report, false);
+    officeDashboardStatus.setText("Selected: " + state + "  •  " + assignee, juce::dontSendNotification);
+    const bool awaiting = task->status == office::TaskStatus::AwaitingReview;
+    approveOfficeTask.setEnabled(awaiting);
+    reviseOfficeTask.setEnabled(awaiting);
+    retryOfficeTask.setEnabled(task->status == office::TaskStatus::Failed
+        || task->status == office::TaskStatus::NeedsRevision);
+    cancelOfficeTask.setEnabled(task->status != office::TaskStatus::Approved
+        && task->status != office::TaskStatus::Cancelled && task->status != office::TaskStatus::Failed);
+    requestOfficeTaskStatus.setEnabled(task->status == office::TaskStatus::Dispatched
+        || task->status == office::TaskStatus::NeedsRevision);
+    applyApprovedOfficeTask.setEnabled(task->status == office::TaskStatus::Approved
+        && task->latestReport.contains("ARRANGEMENT_ROLE_DATA_V1"));
+}
+
+void FIWorkspaceComponent::refreshBoss2Dashboard()
+{
+    juce::String signature;
+    for (const auto& task : boss2.tasks())
+        signature << task.taskId << ":" << static_cast<int>(task.status) << ":"
+                  << task.latestReport.hashCode64() << ":" << task.latestStatusUpdate.hashCode64()
+                  << ":" << task.reviewNote.hashCode64() << ":" << task.failureReason.hashCode64() << "\n";
+    if (signature == lastBoss2DashboardSignature)
+        return;
+    lastBoss2DashboardSignature = signature;
+
+    const auto previousId = selectedBoss2TaskId;
+    boss2TaskChoice.clear(juce::dontSendNotification);
+    int itemId = 1;
+    int selectedId = 0;
+    for (const auto& task : boss2.tasks())
+    {
+        juce::String state;
+        switch (task.status)
+        {
+            case office::TaskStatus::Dispatched: state = "DISPATCHED"; break;
+            case office::TaskStatus::Blocked: state = "BLOCKED"; break;
+            case office::TaskStatus::AwaitingReview: state = "REVIEW"; break;
+            case office::TaskStatus::Approved: state = "APPROVED"; break;
+            case office::TaskStatus::NeedsRevision: state = "REVISION"; break;
+            case office::TaskStatus::Failed: state = "FAILED"; break;
+            case office::TaskStatus::Cancelled: state = "CANCELLED"; break;
+        }
+        boss2TaskChoice.addItem(state + "  •  " + task.title.substring(0, 52), itemId);
+        if (task.taskId == previousId) selectedId = itemId;
+        ++itemId;
+    }
+    if (selectedId == 0 && !boss2.tasks().empty())
+    {
+        selectedId = static_cast<int>(boss2.tasks().size());
+        selectedBoss2TaskId = boss2.tasks().back().taskId;
+    }
+    boss2TaskChoice.setSelectedId(selectedId, juce::dontSendNotification);
+    if (boss2.tasks().empty()) selectedBoss2TaskId.clear();
+    showSelectedBoss2Task();
+}
+
 void FIWorkspaceComponent::refresh()
 {
+    if (boss2DashboardVisible) { refreshBoss2Dashboard(); return; }
     const auto& track = fi.getTrack(selectedTrack);
     if (!track.active)
     {
@@ -99,6 +560,21 @@ void FIWorkspaceComponent::refresh()
         if (selectedTrack < 0) selectedTrack = 0;
     }
     const auto& selected = fi.getTrack(selectedTrack);
+    selectedParameters = realtime.getParameters(selectedTrack);
+    realtime.setTrack(selectedTrack, selectedParameters, selected.active, selected.muted, selected.solo, selected.volume, selected.pan);
+    sectionChoice.setSelectedId(realtime.getActiveSection()+1,juce::dontSendNotification);
+    sectionBars.setValue(realtime.getSectionBars(realtime.getActiveSection()),juce::dontSendNotification);
+    tempo.setValue(selectedParameters.tempoBpm, juce::dontSendNotification);
+    rootNote.setValue(selectedParameters.rootNote,juce::dontSendNotification);
+    velocity.setValue(selectedParameters.velocity,juce::dontSendNotification);
+    gate.setValue(selectedParameters.gate,juce::dontSendNotification);
+    divisionChoice.setSelectedId(selectedParameters.stepDivision,juce::dontSendNotification);
+    volume.setValue(selected.volume, juce::dontSendNotification);
+    pan.setValue(selected.pan, juce::dontSendNotification);
+    scaleChoice.setSelectedId(selectedParameters.scale + 1, juce::dontSendNotification);
+    generatorEnabled.setToggleState(selectedParameters.enabled, juce::dontSendNotification);
+    for (int i = 0; i < 16; ++i)
+        stepButtons[(size_t)i].setToggleState((selectedParameters.stepMask & (1u << i)) != 0, juce::dontSendNotification);
     trackChoice.clear(juce::dontSendNotification);
     for (int i = 0; i < FITrackOffice::maximumTracks; ++i)
     {
@@ -113,15 +589,39 @@ void FIWorkspaceComponent::refresh()
     duplicate.setEnabled(selected.active && fi.activeTrackCount() < fi.availableCompositionTrackCapacity());
     addTrack.setEnabled(fi.activeTrackCount() < fi.availableCompositionTrackCapacity());
     undo.setEnabled(fi.historyDepth(selectedTrack) > 0 && !selected.locked);
+    approveApply.setEnabled(!fi.pendingRequests().empty());
+    const auto& selectedPadData = fi.getPercussionPad(selectedPad);
+    const juce::String padGroup = selectedPad < 10 ? "LOW" : (selectedPad < 20 ? "MID" : (selectedPad < 30 ? "HIGH" : "FX"));
+    padSelectionStatus.setText("PAD " + juce::String(selectedPad + 1) + "  /  " + padGroup
+        + "  /  " + (selectedPadData.enabled ? "ON" : "OFF"), juce::dontSendNotification);
+    padLayerChoice.setSelectedId(static_cast<int>(selectedPadData.layer) + 1, juce::dontSendNotification);
+    padVelocity.setValue(selectedPadData.velocity, juce::dontSendNotification);
+    padLayerChoice.setEnabled(!selectedPadData.locked);
+    padVelocity.setEnabled(!selectedPadData.locked);
+    padLockToggle.setButtonText(selectedPadData.locked ? "UNLOCK PAD" : "LOCK PAD");
+    for (int step = 0; step < 16; ++step)
+    {
+        const bool active = (selectedPadData.stepMask & static_cast<std::uint16_t>(1u << step)) != 0;
+        auto& button = padStepButtons[static_cast<size_t>(step)];
+        button.setEnabled(!selectedPadData.locked);
+        button.setColour(juce::TextButton::buttonColourId,
+            active ? Theme::sky.withAlpha(0.24f) : Theme::panelRaised);
+        button.setColour(juce::TextButton::textColourOffId, active ? Theme::ice : Theme::muted);
+    }
     for (int i = 0; i < FITrackOffice::percussionPadCount; ++i)
     {
         const auto& pad = fi.getPercussionPad(i);
+        realtime.setPad(i, pad.enabled, false, pad.locked, pad.velocity, pad.stepMask);
         auto& button = padButtons[static_cast<size_t>(i)];
         button.setToggleState(pad.enabled, juce::dontSendNotification);
         button.setEnabled(!pad.locked);
+        button.setVisible(!pianoRollVisible);
         button.setColour(juce::TextButton::buttonColourId,
             pad.enabled ? Theme::sky.withAlpha(0.18f) : Theme::panelRaised);
     }
+    pianoRoll->setVisible(pianoRollVisible);
+    pianoRollToggle.setButtonText(pianoRollVisible ? "SHOW PADS" : "PIANO ROLL");
+    pianoRoll->repaint();
     repaint();
 }
 
@@ -140,10 +640,12 @@ void FIWorkspaceComponent::paint(juce::Graphics& g)
     auto header = getLocalBounds().reduced(12);
     g.setColour(Theme::sky);
     g.setFont(juce::Font(juce::FontOptions(14.0f, juce::Font::bold)));
-    g.drawText("FI OFFICE  /  TRACK EXECUTION & PERCUSSION", header.removeFromTop(24), juce::Justification::centredLeft);
+    g.drawText(boss2DashboardVisible ? "BOSS-2  /  INTELLIGENT CORE TASK CONTROL" : "FI OFFICE  /  TRACK EXECUTION & PERCUSSION", header.removeFromTop(24), juce::Justification::centredLeft);
     g.setColour(Theme::muted);
     g.setFont(11.0f);
-    g.drawText("MAX 20 SLOTS (COMPOSITION + OPTIONAL EXTERNAL MIDI)  •  40 PERCUSSION PADS OUTSIDE SLOT COUNT",
+    g.drawText(boss2DashboardVisible
+        ? "WORK ORDERS  •  REPORT REVIEW  •  APPROVAL GATE  •  TASK LIFECYCLE"
+        : "MAX 20 SLOTS (COMPOSITION + OPTIONAL EXTERNAL MIDI)  •  40 PERCUSSION PADS OUTSIDE SLOT COUNT",
         header.removeFromTop(20), juce::Justification::centredLeft);
 }
 
@@ -151,6 +653,40 @@ void FIWorkspaceComponent::resized()
 {
     auto area = getLocalBounds().reduced(14);
     area.removeFromTop(48);
+    auto dashboardHeader = area.removeFromTop(28);
+    boss2DashboardToggle.setBounds(dashboardHeader.removeFromLeft(190).reduced(1));
+    area.removeFromTop(4);
+    if (boss2DashboardVisible)
+    {
+        auto createRow = area.removeFromTop(30);
+        taskAssigneeChoice.setBounds(createRow.removeFromLeft(150).reduced(1));
+        taskPriorityChoice.setBounds(createRow.removeFromLeft(100).reduced(1));
+        taskTitleEditor.setBounds(createRow.removeFromLeft(juce::jmax(160, createRow.getWidth() - 112)).reduced(1));
+        createOfficeTask.setBounds(createRow.removeFromRight(108).reduced(1));
+        area.removeFromTop(4);
+        taskInstructionsEditor.setBounds(area.removeFromTop(64).reduced(1));
+        area.removeFromTop(4);
+        auto selectionRow = area.removeFromTop(30);
+        boss2TaskChoice.setBounds(selectionRow.removeFromLeft(juce::jmax(220, selectionRow.getWidth() - 112)).reduced(1));
+        refreshOfficeTasks.setBounds(selectionRow.removeFromRight(108).reduced(1));
+        area.removeFromTop(4);
+        taskReportViewer.setBounds(area.removeFromTop(juce::jmin(190, juce::jmax(120, area.getHeight() / 2))).reduced(1));
+        area.removeFromTop(4);
+        taskReviewNoteEditor.setBounds(area.removeFromTop(54).reduced(1));
+        area.removeFromTop(4);
+        auto actions = area.removeFromTop(32);
+        juce::Component* buttons[] = { &approveOfficeTask, &reviseOfficeTask, &retryOfficeTask,
+            &cancelOfficeTask, &requestOfficeTaskStatus, &applyApprovedOfficeTask };
+        const int widths[] = { 82, 132, 72, 82, 130, 112 };
+        for (size_t i = 0; i < 6; ++i)
+        {
+            buttons[i]->setBounds(actions.removeFromLeft(widths[i]).reduced(1));
+            actions.removeFromLeft(3);
+        }
+        area.removeFromTop(3);
+        officeDashboardStatus.setBounds(area.removeFromTop(24));
+        return;
+    }
     auto row = area.removeFromTop(34);
     trackChoice.setBounds(row.removeFromLeft(220)); row.removeFromLeft(8);
     referenceChoice.setBounds(row.removeFromLeft(190)); row.removeFromLeft(8);
@@ -158,18 +694,57 @@ void FIWorkspaceComponent::resized()
     duplicate.setBounds(row.removeFromLeft(100));
     area.removeFromTop(6);
     auto actions = area.removeFromTop(34);
-    juce::Component* controls[] = { &recreate, &regenerate, &mute, &solo, &lock, &undo };
-    const int widths[] = { 104, 112, 76, 76, 76, 76 };
-    for (size_t i=0;i<6;++i) { controls[i]->setBounds(actions.removeFromLeft(widths[i]).reduced(2)); actions.removeFromLeft(4); }
+    juce::Component* controls[] = { &recreate, &regenerate, &approveApply, &mute, &solo, &lock, &undo };
+    const int widths[] = { 104, 112, 124, 76, 76, 76, 76 };
+    for (size_t i=0;i<7;++i) { controls[i]->setBounds(actions.removeFromLeft(widths[i]).reduced(2)); actions.removeFromLeft(4); }
     area.removeFromTop(5);
-    status.setBounds(area.removeFromTop(26));
-    area.removeFromTop(6);
+    auto sectionRow = area.removeFromTop(28);
+    sectionChoice.setBounds(sectionRow.removeFromLeft(180)); sectionRow.removeFromLeft(8);
+    sectionBars.setBounds(sectionRow.removeFromLeft(180));
+    area.removeFromTop(4);
+    auto generatorRow = area.removeFromTop(28);
+    tempo.setBounds(generatorRow.removeFromLeft(170)); generatorRow.removeFromLeft(5);
+    scaleChoice.setBounds(generatorRow.removeFromLeft(132)); generatorRow.removeFromLeft(5);
+    generatorEnabled.setBounds(generatorRow.removeFromLeft(118)); generatorRow.removeFromLeft(5);
+    volume.setBounds(generatorRow.removeFromLeft(112)); generatorRow.removeFromLeft(4);
+    pan.setBounds(generatorRow.removeFromLeft(100)); generatorRow.removeFromLeft(3);
+    rootNote.setBounds(generatorRow.removeFromLeft(100)); generatorRow.removeFromLeft(3);
+    velocity.setBounds(generatorRow.removeFromLeft(100)); generatorRow.removeFromLeft(3);
+    gate.setBounds(generatorRow.removeFromLeft(100)); generatorRow.removeFromLeft(3);
+    divisionChoice.setBounds(generatorRow.removeFromLeft(80));
+    area.removeFromTop(3);
+    auto steps = area.removeFromTop(26);
+    const int stepWidth = juce::jmax(20, (steps.getWidth() - 30) / 16);
+    for (int i = 0; i < 16; ++i) { stepButtons[(size_t)i].setBounds(steps.removeFromLeft(stepWidth).reduced(1)); steps.removeFromLeft(1); }
+    area.removeFromTop(3);
+    auto padEditRow = area.removeFromTop(28);
+    padSelectionStatus.setBounds(padEditRow.removeFromLeft(150));
+    padLayerChoice.setBounds(padEditRow.removeFromLeft(92).reduced(1));
+    padVelocity.setBounds(padEditRow.removeFromLeft(180).reduced(1));
+    padLockToggle.setBounds(padEditRow.removeFromLeft(100).reduced(1));
+    area.removeFromTop(2);
+    auto padSteps = area.removeFromTop(22);
+    const int padStepWidth = juce::jmax(16, (padSteps.getWidth() - 30) / 16);
+    for (int step = 0; step < 16; ++step)
+    {
+        padStepButtons[static_cast<size_t>(step)].setBounds(padSteps.removeFromLeft(padStepWidth).reduced(1));
+        padSteps.removeFromLeft(1);
+    }
+    auto statusRow = area.removeFromTop(26);
+    status.setBounds(statusRow.removeFromLeft(juce::jmax(140,statusRow.getWidth()-354)));
+    exportAllMidi.setBounds(statusRow.removeFromRight(108).reduced(2));
+    exportMidi.setBounds(statusRow.removeFromRight(112).reduced(2));
+    pianoRollToggle.setBounds(statusRow.removeFromRight(126).reduced(2));
+    area.removeFromTop(4);
+    pianoRoll->setBounds(area);
+    pianoRoll->setVisible(pianoRollVisible);
     const int gap = 5;
     const int cellW = (area.getWidth() - gap * 9) / 10;
     const int cellH = juce::jmax(26, (area.getHeight() - gap * 3) / 4);
     for (int i=0;i<FITrackOffice::percussionPadCount;++i)
     {
         const int r=i/10, c=i%10;
+        padButtons[static_cast<size_t>(i)].setVisible(!pianoRollVisible);
         padButtons[static_cast<size_t>(i)].setBounds(area.getX()+c*(cellW+gap),
             area.getY()+r*(cellH+gap),cellW,cellH);
     }

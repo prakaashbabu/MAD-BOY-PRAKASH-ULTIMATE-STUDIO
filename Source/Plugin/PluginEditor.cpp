@@ -6,14 +6,14 @@ namespace
 constexpr int pageCount = 8;
 const std::array<juce::String, pageCount> pageNames {
     "Studio Overview", "Song Composition", "Rhythm & Percussion", "Instrument Rack",
-    "MIDI Generation", "Sound Library", "FI Office", "Preferences"
+    "FI MIDI Chamber", "Sound Library", "FI Office", "Preferences"
 };
 const std::array<juce::String, pageCount> pageDescriptions {
     "Your creative command centre. Choose a workspace and shape the next idea.",
     "Build a song with sections, hooks, melodies and connected arrangement ideas.",
     "Organise percussion layers, groove ideas and rhythmic building blocks.",
     "Route generated MIDI to multiple FL Studio instruments through Patcher.",
-    "Generate MIDI and distribute event streams to multiple instrument destinations.",
+    "Live MIDI generation is managed in the FI Chamber with the composition tracks and percussion pads.",
     "Organise the planned preset, kit and favourites browsing workflow.",
     "FI Office: track execution, BOSS-2 controlled regeneration and dedicated percussion management.",
     "Interface, workflow, performance and project preferences."
@@ -86,101 +86,23 @@ public:
         : config(owner.getConfig()), audioProcessor(owner)
     {
         setLookAndFeel(&look);
-        fiWorkspace = std::make_unique<mbp::fi::FIWorkspaceComponent>(audioProcessor.getFIOffice());
+        const bool firstChamberLaunch = config.getString("chamber.rootPath").isEmpty();
+        auto& chamber = audioProcessor.getOfficeRuntime().coordinator().assistant();
+        const bool chamberRootLoaded = chamber.loadRootFromSettings(config);
+        chamberRootStatus.setColour(juce::Label::textColourId, mbp::Theme::sky);
+        chamberRootStatus.setText("CHAMBER ROOT: " + chamber.permittedRoot().getFullPathName(), juce::dontSendNotification);
+        addAndMakeVisible(chamberRootStatus);
+        chamberChooseRoot.setButtonText("CHOOSE CHAMBER FOLDER");
+        chamberChooseRoot.onClick = [this] { chooseChamberRoot(); };
+        addAndMakeVisible(chamberChooseRoot);
+        chamberImport.setButtonText("IMPORT FILE");
+        chamberImport.onClick = [this] { importChamberFile(); };
+        addAndMakeVisible(chamberImport);
+        chamberExport.setButtonText("EXPORT FILE");
+        chamberExport.onClick = [this] { exportChamberFile(); };
+        addAndMakeVisible(chamberExport);
+        fiWorkspace = std::make_unique<mbp::fi::FIWorkspaceComponent>(audioProcessor.getFIOffice(), audioProcessor.getFIRealtimeEngine(), audioProcessor.getOfficeRuntime().boss2());
         addAndMakeVisible(*fiWorkspace);
-        for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
-        {
-            auto track = audioProcessor.getArrangement().getTrack(i);
-            trackChoice.addItem(track.name + "  •  CH " + juce::String(track.midiChannel).paddedLeft('0', 2), i + 1);
-        }
-        trackChoice.setSelectedId(1, juce::dontSendNotification);
-        trackChoice.setTooltip("Select which independent instrument track you are editing.");
-        trackChoice.onChange = [this]
-        {
-            selectedTrack = juce::jlimit(0, mbp::MultiTrackArrangement::trackCount - 1, trackChoice.getSelectedId() - 1);
-            refreshSelectedTrackControls();
-        };
-        addAndMakeVisible(trackChoice);
-
-        for (int i = 0; i < 16; ++i)
-        {
-            stepButtons[(size_t)i].setButtonText(juce::String(i + 1));
-            stepButtons[(size_t)i].setClickingTogglesState(true);
-            stepButtons[(size_t)i].setTooltip("Toggle MIDI step " + juce::String(i + 1));
-            stepButtons[(size_t)i].onClick = [this, i]
-            {
-                auto track = audioProcessor.getArrangement().getTrack(selectedTrack);
-                const auto bit = static_cast<std::uint16_t>(1u << i);
-                track.generator.stepMask = static_cast<std::uint16_t>(track.generator.stepMask ^ bit);
-                audioProcessor.getArrangement().setTrack(selectedTrack, track);
-                refreshStepButtons();
-            };
-            addAndMakeVisible(stepButtons[(size_t)i]);
-        }
-        scaleChoice.addItem("MAJOR", 1);
-        scaleChoice.addItem("NATURAL MINOR", 2);
-        scaleChoice.onChange = [this]
-        {
-            auto track = audioProcessor.getArrangement().getTrack(selectedTrack);
-            track.generator.scale = scaleChoice.getSelectedId() == 2 ? 1 : 0;
-            audioProcessor.getArrangement().setTrack(selectedTrack, track);
-        };
-        scaleChoice.setTooltip("Choose the note scale used by the step generator.");
-        addAndMakeVisible(scaleChoice);
-        divisionChoice.addItem("1/4 NOTE", 1);
-        divisionChoice.addItem("1/8 NOTE", 2);
-        divisionChoice.addItem("1/16 NOTE", 4);
-        divisionChoice.setTooltip("Choose how many generated steps fit inside one quarter-note beat.");
-        divisionChoice.onChange = [this]
-        {
-            auto track = audioProcessor.getArrangement().getTrack(selectedTrack);
-            const auto selected = divisionChoice.getSelectedId();
-            track.generator.stepDivision = selected == 2 ? 2 : (selected == 4 ? 4 : 1);
-            audioProcessor.getArrangement().setTrack(selectedTrack, track);
-        };
-        addAndMakeVisible(divisionChoice);
-
-        for (int section = 0; section < mbp::MultiTrackArrangement::sectionCount; ++section)
-            sectionChoice.addItem(mbp::MultiTrackArrangement::getSectionName(section), section + 1);
-        sectionChoice.setTooltip("Choose the song section whose independent track patterns you are editing.");
-        sectionChoice.onChange = [this]
-        {
-            auto& arrangement = audioProcessor.getArrangement();
-            arrangement.setActiveSection(sectionChoice.getSelectedId() - 1);
-            refreshSelectedTrackControls();
-        };
-        sectionChoice.setSelectedId(audioProcessor.getArrangement().getActiveSection() + 1,
-                                    juce::dontSendNotification);
-        addAndMakeVisible(sectionChoice);
-
-        sectionBarsChoice.addItem("1 BAR", 1);
-        sectionBarsChoice.addItem("2 BARS", 2);
-        sectionBarsChoice.addItem("4 BARS", 4);
-        sectionBarsChoice.addItem("8 BARS", 8);
-        sectionBarsChoice.addItem("16 BARS", 16);
-        sectionBarsChoice.addItem("32 BARS", 32);
-        sectionBarsChoice.setTooltip("Set the selected song section length.");
-        sectionBarsChoice.onChange = [this]
-        {
-            auto& arrangement = audioProcessor.getArrangement();
-            arrangement.setSectionBars(arrangement.getActiveSection(), sectionBarsChoice.getSelectedId());
-        };
-        sectionBarsChoice.setSelectedId(
-            audioProcessor.getArrangement().getSectionBars(audioProcessor.getArrangement().getActiveSection()),
-            juce::dontSendNotification);
-        addAndMakeVisible(sectionBarsChoice);
-
-        generatorEnabled.setClickingTogglesState(true);
-        generatorEnabled.setButtonText("GENERATOR OFF");
-        generatorEnabled.onClick = [this]
-        {
-            auto track = audioProcessor.getArrangement().getTrack(selectedTrack);
-            track.generator.enabled = generatorEnabled.getToggleState();
-            audioProcessor.getArrangement().setTrack(selectedTrack, track);
-            updateGeneratorButton();
-        };
-        generatorEnabled.setTooltip("Enable or disable generated MIDI events. Route the event output to one or more instrument nodes in FL Studio Patcher.");
-        addAndMakeVisible(generatorEnabled);
         lowCpuModeButton.setClickingTogglesState(true);
         lowCpuModeButton.onClick = [this]
         {
@@ -198,6 +120,15 @@ public:
             "4. Check MIDI channel filters and confirm each instrument receives the intended notes.",
             "5. Save the Patcher preset, then reopen it to verify the routing is retained."
         };
+        const bool isPatcherAssistantPage = current == 3;
+        const bool isFIOfficePage = current == 1 || current == 4 || current == 6;
+        fiWorkspace->setVisible(isFIOfficePage);
+        for (int i = 0; i < 4; ++i)
+        {
+            labels[(size_t)i].setVisible(!isPatcherAssistantPage && !isFIOfficePage);
+            sliders[(size_t)i].setVisible(!isPatcherAssistantPage && !isFIOfficePage);
+        }
+
         for (int i = 0; i < static_cast<int>(patcherChecklist.size()); ++i)
         {
             auto& item = patcherChecklist[(size_t)i];
@@ -236,55 +167,6 @@ public:
             updatePatcherChecklistStatus();
         };
         addAndMakeVisible(patcherChecklistReset);
-        for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
-        {
-            trackNames[(size_t)i].setColour(juce::Label::textColourId, mbp::Theme::text);
-            trackNames[(size_t)i].setFont(juce::Font(juce::FontOptions(12.0f, juce::Font::bold)));
-            addAndMakeVisible(trackNames[(size_t)i]);
-            auto& instrumentEditor = trackInstrument[(size_t)i];
-            instrumentEditor.setMultiLine(false);
-            instrumentEditor.setReturnKeyStartsNewLine(false);
-            instrumentEditor.setTextToShowWhenEmpty("FL Studio VST name (label only)", mbp::Theme::muted);
-            instrumentEditor.setColour(juce::TextEditor::backgroundColourId, mbp::Theme::panelRaised);
-            instrumentEditor.setColour(juce::TextEditor::textColourId, mbp::Theme::text);
-            instrumentEditor.setColour(juce::TextEditor::outlineColourId, mbp::Theme::panelEdge);
-            instrumentEditor.setTooltip("Record the instrument you manually selected in FL Studio Patcher. This is a saved label and routing note; it does not select or load a plugin.");
-            const auto commitInstrumentLabel = [this, i]
-            {
-                const auto value = trackInstrument[(size_t)i].getText().trim();
-                audioProcessor.getArrangement().setInstrumentName(i, value);
-                config.setString("arrangement.track." + juce::String(i) + ".instrument", value);
-            };
-            instrumentEditor.onReturnKey = commitInstrumentLabel;
-            instrumentEditor.onFocusLost = commitInstrumentLabel;
-            addAndMakeVisible(instrumentEditor);
-            const std::array<juce::String, 4> actions { "MUTE", "SOLO", "LOCK", "REGEN" };
-            for (int a = 0; a < 4; ++a)
-            {
-                auto& button = trackButtons[(size_t)i][(size_t)a];
-                button.setButtonText(actions[(size_t)a]);
-                button.setClickingTogglesState(a != 3);
-                button.onClick = [this, i, a]
-                {
-                    auto& arrangement = audioProcessor.getArrangement();
-                    if (a == 0) arrangement.setMute(i, trackButtons[(size_t)i][0].getToggleState());
-                    else if (a == 1) arrangement.setSolo(i, trackButtons[(size_t)i][1].getToggleState());
-                    else if (a == 2) arrangement.setLock(i, trackButtons[(size_t)i][2].getToggleState());
-                    else arrangement.regenerateTrack(i, (std::uint32_t)juce::Time::getMillisecondCounter());
-                    refreshTrackControls();
-                };
-                addAndMakeVisible(button);
-            }
-        }
-        for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
-        {
-            auto& volume = trackVolume[(size_t)i]; auto& pan = trackPan[(size_t)i];
-            volume.setSliderStyle(juce::Slider::LinearHorizontal); volume.setTextBoxStyle(juce::Slider::TextBoxRight, false, 38, 20); volume.setRange(0.0, 100.0, 1.0); volume.setTooltip("Track MIDI Volume (CC 7)");
-            pan.setSliderStyle(juce::Slider::LinearHorizontal); pan.setTextBoxStyle(juce::Slider::TextBoxRight, false, 38, 20); pan.setRange(-100.0, 100.0, 1.0); pan.setTooltip("Track MIDI Pan (CC 10)");
-            volume.onValueChange = [this, i] { auto& a = audioProcessor.getArrangement(); const auto t = a.getTrack(i); a.setVolumePan(i, (float)(trackVolume[(size_t)i].getValue()/100.0), t.pan); };
-            pan.onValueChange = [this, i] { auto& a = audioProcessor.getArrangement(); const auto t = a.getTrack(i); a.setVolumePan(i, t.volume, (float)(trackPan[(size_t)i].getValue()/100.0)); };
-            addAndMakeVisible(volume); addAndMakeVisible(pan);
-        }
         for (int i = 0; i < 4; ++i)
         {
             labels[(size_t)i].setJustificationType(juce::Justification::centred);
@@ -301,11 +183,11 @@ public:
             {
                 const auto key = "ui.page." + juce::String(current) + ".control." + juce::String(i);
                 config.setInt(key, static_cast<int>(std::lround(sliders[(size_t)i].getValue())));
-                if (current == 4)
-                    publishSelectedTrackParameters();
             };
             addAndMakeVisible(sliders[(size_t)i]);
         }
+        if (firstChamberLaunch || !chamberRootLoaded)
+            juce::MessageManager::callAsync([this] { chooseChamberRoot(); });
     }
 
     ~StudioPage() override { setLookAndFeel(nullptr); }
@@ -313,6 +195,7 @@ public:
     void setPage(int index)
     {
         current = juce::jlimit(0, pageCount - 1, index);
+        const bool isPatcherAssistantPage = current == 3;
         const std::array<std::array<juce::String, 4>, pageCount> captions {{
             { "PROJECT", "TEMPO", "OUTPUT", "CPU" },
             { "SECTIONS", "HOOK", "MELODY", "VARIATION" },
@@ -403,24 +286,6 @@ public:
             labels[slot].setTooltip(helpText[(size_t)current][slot]);
         }
 
-        const bool isTrackPage = current == 1;
-        const bool isPatcherAssistantPage = current == 3;
-        const bool isFIOfficePage = current == 6;
-        fiWorkspace->setVisible(isFIOfficePage);
-        for (int i = 0; i < 4; ++i)
-        {
-            labels[(size_t)i].setVisible(!isPatcherAssistantPage && !isTrackPage && !isFIOfficePage);
-            sliders[(size_t)i].setVisible(!isPatcherAssistantPage && !isTrackPage && !isFIOfficePage);
-        }
-        for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
-        {
-            trackNames[(size_t)i].setVisible(isTrackPage);
-            trackInstrument[(size_t)i].setVisible(isTrackPage);
-            trackVolume[(size_t)i].setVisible(isTrackPage);
-            trackPan[(size_t)i].setVisible(isTrackPage);
-            for (auto& button : trackButtons[(size_t)i]) button.setVisible(isTrackPage);
-        }
-        if (isTrackPage) refreshTrackControls();
         for (int i = 0; i < static_cast<int>(patcherChecklist.size()); ++i)
         {
             patcherChecklist[(size_t)i].setVisible(isPatcherAssistantPage);
@@ -434,100 +299,16 @@ public:
         updatePatcherChecklistStatus();
 
         const bool isSettingsPage = current == 7;
+        chamberRootStatus.setVisible(isSettingsPage);
+        chamberChooseRoot.setVisible(isSettingsPage);
+        chamberImport.setVisible(isSettingsPage);
+        chamberExport.setVisible(isSettingsPage);
         lowCpuModeButton.setVisible(isSettingsPage);
         lowCpuModeButton.setToggleState(config.getInt("performance.lowCpuMode", 0) != 0,
                                         juce::dontSendNotification);
         updateLowCpuModeButton();
 
-        const bool isMidiPage = current == 4;
-        for (auto& button : stepButtons) button.setVisible(isMidiPage);
-        scaleChoice.setVisible(isMidiPage);
-        trackChoice.setVisible(isMidiPage);
-        generatorEnabled.setVisible(isMidiPage);
-        if (isMidiPage)
-        {
-            auto parameters = audioProcessor.getArrangement().getTrack(selectedTrack).generator;
-            sliders[0].setRange(30.0, 300.0, 1.0);
-            sliders[1].setRange(36.0, 84.0, 1.0);
-            sliders[2].setRange(0.05, 1.0, 0.01);
-            sliders[3].setRange(1.0, 127.0, 1.0);
-            sliders[0].setValue(parameters.tempoBpm, juce::dontSendNotification);
-            sliders[1].setValue(parameters.rootNote, juce::dontSendNotification);
-            sliders[2].setValue(parameters.gate, juce::dontSendNotification);
-            sliders[3].setValue(parameters.velocity, juce::dontSendNotification);
-            sliders[0].setTextValueSuffix(" BPM");
-            sliders[1].setTextValueSuffix(" MIDI");
-            sliders[2].setTextValueSuffix(" %");
-            sliders[3].setTextValueSuffix("");
-            scaleChoice.setSelectedId(parameters.scale == 1 ? 2 : 1, juce::dontSendNotification);
-        divisionChoice.setSelectedId(parameters.stepDivision, juce::dontSendNotification);
-            trackChoice.setSelectedId(selectedTrack + 1, juce::dontSendNotification);
-            generatorEnabled.setToggleState(parameters.enabled, juce::dontSendNotification);
-            updateGeneratorButton();
-            refreshStepButtons();
-        }
         repaint();
-    }
-
-    void publishSelectedTrackParameters()
-    {
-        auto track = audioProcessor.getArrangement().getTrack(selectedTrack);
-        track.generator.tempoBpm = static_cast<float>(sliders[0].getValue());
-        track.generator.rootNote = static_cast<int>(sliders[1].getValue());
-        track.generator.gate = static_cast<float>(sliders[2].getValue());
-        track.generator.velocity = static_cast<int>(sliders[3].getValue());
-        audioProcessor.getArrangement().setTrack(selectedTrack, track);
-    }
-
-    void refreshSelectedTrackControls()
-    {
-        const auto parameters = audioProcessor.getArrangement().getTrack(selectedTrack).generator;
-        sliders[0].setValue(parameters.tempoBpm, juce::dontSendNotification);
-        sliders[1].setValue(parameters.rootNote, juce::dontSendNotification);
-        sliders[2].setValue(parameters.gate, juce::dontSendNotification);
-        sliders[3].setValue(parameters.velocity, juce::dontSendNotification);
-        scaleChoice.setSelectedId(parameters.scale == 1 ? 2 : 1, juce::dontSendNotification);
-        divisionChoice.setSelectedId(parameters.stepDivision, juce::dontSendNotification);
-        const auto activeSection = audioProcessor.getArrangement().getActiveSection();
-        sectionChoice.setSelectedId(activeSection + 1, juce::dontSendNotification);
-        sectionBarsChoice.setSelectedId(
-            audioProcessor.getArrangement().getSectionBars(activeSection), juce::dontSendNotification);
-        generatorEnabled.setToggleState(parameters.enabled, juce::dontSendNotification);
-        updateGeneratorButton();
-        refreshStepButtons();
-    }
-
-    void refreshStepButtons()
-    {
-        const auto mask = audioProcessor.getArrangement().getTrack(selectedTrack).generator.stepMask;
-        for (int i = 0; i < 16; ++i)
-        {
-            const bool active = (mask & static_cast<std::uint16_t>(1u << i)) != 0;
-            stepButtons[(size_t)i].setToggleState(active, juce::dontSendNotification);
-            stepButtons[(size_t)i].setColour(juce::TextButton::buttonColourId,
-                active ? mbp::Theme::sky.withAlpha(0.22f) : mbp::Theme::panelRaised);
-            stepButtons[(size_t)i].setColour(juce::TextButton::textColourOffId,
-                active ? mbp::Theme::ice : mbp::Theme::muted);
-        }
-    }
-
-    void refreshTrackControls()
-    {
-        for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
-        {
-            const auto track = audioProcessor.getArrangement().getTrack(i);
-            trackNames[(size_t)i].setText(track.name + "  •  CH "
-                + juce::String(track.midiChannel).paddedLeft('0', 2)
-                + "  •  SLOT " + juce::String(i + 1).paddedLeft('0', 2),
-                juce::dontSendNotification);
-            if (trackInstrument[(size_t)i].getText() != track.instrument)
-                trackInstrument[(size_t)i].setText(track.instrument, false);
-            trackButtons[(size_t)i][0].setToggleState(track.muted, juce::dontSendNotification);
-            trackButtons[(size_t)i][1].setToggleState(track.solo, juce::dontSendNotification);
-            trackButtons[(size_t)i][2].setToggleState(track.locked, juce::dontSendNotification);
-            trackVolume[(size_t)i].setValue(track.volume * 100.0, juce::dontSendNotification);
-            trackPan[(size_t)i].setValue(track.pan * 100.0, juce::dontSendNotification);
-        }
     }
 
     void updatePatcherChecklistStatus()
@@ -550,16 +331,6 @@ public:
             enabled ? mbp::Theme::sky.withAlpha(0.22f) : mbp::Theme::panelRaised);
         lowCpuModeButton.setColour(juce::TextButton::textColourOffId,
             enabled ? mbp::Theme::ice : mbp::Theme::muted);
-    }
-
-    void updateGeneratorButton()
-    {
-        const bool active = generatorEnabled.getToggleState();
-        generatorEnabled.setButtonText(active ? "GENERATOR ON" : "GENERATOR OFF");
-        generatorEnabled.setColour(juce::TextButton::buttonColourId,
-            active ? mbp::Theme::sky.withAlpha(0.22f) : mbp::Theme::panelRaised);
-        generatorEnabled.setColour(juce::TextButton::textColourOffId,
-            active ? mbp::Theme::ice : mbp::Theme::muted);
     }
 
     void paint(juce::Graphics& g) override
@@ -612,16 +383,6 @@ public:
                        juce::Justification::centredLeft);
         }
 
-        if (current == 4)
-        {
-            auto midiArea = getLocalBounds().reduced(28);
-            midiArea.removeFromTop(112);
-            g.setColour(mbp::Theme::muted);
-            g.setFont(11.0f);
-            g.drawText("16-STEP PATTERN", midiArea.removeFromTop(20), juce::Justification::centredLeft);
-            g.drawText("GENERATOR SETTINGS", midiArea.removeFromBottom(20), juce::Justification::centredLeft);
-        }
-
         auto footer = getLocalBounds().reduced(28);
         g.setColour(mbp::Theme::muted.withAlpha(0.9f));
         g.setFont(11.0f);
@@ -635,34 +396,24 @@ public:
     {
         auto area = getLocalBounds().reduced(24);
         area.removeFromTop(112);
-        if (current == 6)
+        if (current == 1 || current == 4 || current == 6)
         {
             fiWorkspace->setBounds(area);
             return;
         }
         if (current == 7)
-            lowCpuModeButton.setBounds(getWidth() - 222, 72, 194, 28);
-        if (current == 1)
         {
-            area.removeFromTop(4);
-            for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
-            {
-                auto row = area.removeFromTop(66).reduced(2, 3);
-                trackNames[(size_t)i].setBounds(row.removeFromLeft(126)); row.removeFromLeft(5);
-                const int instrumentWidth = juce::jmin(170, juce::jmax(105, row.getWidth() / 6));
-                trackInstrument[(size_t)i].setBounds(row.removeFromLeft(instrumentWidth).reduced(2, 15)); row.removeFromLeft(4);
-                const int volumeWidth = juce::jmin(112, juce::jmax(70, row.getWidth() / 10));
-                trackVolume[(size_t)i].setBounds(row.removeFromLeft(volumeWidth).reduced(2, 12)); row.removeFromLeft(4);
-                const int panWidth = juce::jmin(112, juce::jmax(70, row.getWidth() / 10));
-                trackPan[(size_t)i].setBounds(row.removeFromLeft(panWidth).reduced(2, 12)); row.removeFromLeft(4);
-                const int buttonWidth = juce::jmin(62, juce::jmax(48, row.getWidth() / 9));
-                for (int a = 0; a < 4; ++a)
-                {
-                    trackButtons[(size_t)i][(size_t)a].setBounds(row.removeFromLeft(buttonWidth).reduced(2));
-                    row.removeFromLeft(3);
-                }
-            }
-            return;
+            lowCpuModeButton.setBounds(getWidth() - 222, 72, 194, 28);
+            auto settings = area.reduced(8);
+            settings.removeFromTop(12);
+            chamberRootStatus.setBounds(settings.removeFromTop(30));
+            settings.removeFromTop(8);
+            auto actions = settings.removeFromTop(38);
+            chamberChooseRoot.setBounds(actions.removeFromLeft(220).reduced(2));
+            actions.removeFromLeft(8);
+            chamberImport.setBounds(actions.removeFromLeft(130).reduced(2));
+            actions.removeFromLeft(8);
+            chamberExport.setBounds(actions.removeFromLeft(130).reduced(2));
         }
         if (current == 3)
         {
@@ -678,46 +429,6 @@ public:
             patcherChecklistReset.setBounds(area.removeFromBottom(34).removeFromRight(170));
             return;
         }
-        if (current == 4)
-        {
-            auto sectionRow = area.removeFromTop(38);
-            sectionChoice.setBounds(sectionRow.removeFromLeft(210).reduced(2));
-            sectionRow.removeFromLeft(8);
-            sectionBarsChoice.setBounds(sectionRow.removeFromLeft(110).reduced(2));
-            area.removeFromTop(4);
-            auto top = area.removeFromTop(42);
-            scaleChoice.setBounds(top.removeFromLeft(150).reduced(2));
-            top.removeFromLeft(6);
-            trackChoice.setBounds(top.removeFromLeft(205).reduced(2));
-            top.removeFromLeft(6);
-            divisionChoice.setBounds(top.removeFromLeft(125).reduced(2));
-            top.removeFromLeft(6);
-            generatorEnabled.setBounds(top.removeFromLeft(150).reduced(2));
-            area.removeFromTop(8);
-            auto stepArea = area.removeFromTop(176);
-            const int stepGap = 7;
-            const int stepWidth = (stepArea.getWidth() - stepGap * 7) / 8;
-            for (int i = 0; i < 16; ++i)
-            {
-                const int row = i / 8;
-                const int column = i % 8;
-                auto bounds = juce::Rectangle<int>(stepArea.getX() + column * (stepWidth + stepGap),
-                    stepArea.getY() + row * 76, stepWidth, 62);
-                stepButtons[(size_t)i].setBounds(bounds);
-            }
-            area.removeFromTop(12);
-            const int gap = 12;
-            const int cardWidth = (area.getWidth() - gap * 3) / 4;
-            for (int i = 0; i < 4; ++i)
-            {
-                auto card = area.removeFromLeft(cardWidth);
-                auto content = card.reduced(8);
-                labels[(size_t)i].setBounds(content.removeFromTop(24));
-                sliders[(size_t)i].setBounds(content);
-                area.removeFromLeft(gap);
-            }
-            return;
-        }
         const int gap = 12;
         const int cardWidth = (area.getWidth() - gap * 3) / 4;
         for (int i = 0; i < 4; ++i)
@@ -731,21 +442,73 @@ public:
     }
 
 private:
+    void chooseChamberRoot()
+    {
+        chamberChooser = std::make_unique<juce::FileChooser>("Choose the Chamber Assistant storage folder",
+            audioProcessor.getOfficeRuntime().coordinator().assistant().permittedRoot(), juce::String());
+        chamberChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+            [this](const juce::FileChooser& chooser)
+            {
+                const auto folder = chooser.getResult();
+                auto& assistant = audioProcessor.getOfficeRuntime().coordinator().assistant();
+                if (folder.isDirectory() && assistant.setPermittedRoot(folder) && assistant.saveRootToSettings(config))
+                    chamberRootStatus.setText("CHAMBER ROOT: " + assistant.permittedRoot().getFullPathName(), juce::dontSendNotification);
+                else if (folder != juce::File())
+                    chamberRootStatus.setText("Folder was not changed; verify access permissions.", juce::dontSendNotification);
+            });
+    }
+
+    void importChamberFile()
+    {
+        chamberChooser = std::make_unique<juce::FileChooser>("Import a file into Chamber Assistant / Shared",
+            juce::File{}, "*");
+        chamberChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+            [this](const juce::FileChooser& chooser)
+            {
+                const auto source = chooser.getResult();
+                if (source.existsAsFile())
+                {
+                    const auto relative = "Shared/" + source.getFileName();
+                    const bool ok = audioProcessor.getOfficeRuntime().coordinator().assistant().importFile(source, relative);
+                    chamberRootStatus.setText(ok ? "IMPORTED: " + relative : "Import rejected (file exists, too large or inaccessible).",
+                                              juce::dontSendNotification);
+                }
+            });
+    }
+
+    void exportChamberFile()
+    {
+        auto& assistant = audioProcessor.getOfficeRuntime().coordinator().assistant();
+        chamberChooser = std::make_unique<juce::FileChooser>("Select a Chamber Assistant file to export",
+            assistant.permittedRoot(), "*");
+        chamberChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+            [this](const juce::FileChooser& chooser)
+            {
+                const auto source = chooser.getResult();
+                auto& assistant = audioProcessor.getOfficeRuntime().coordinator().assistant();
+                if (!source.existsAsFile() || !source.isAChildOf(assistant.permittedRoot()))
+                    return;
+                const auto relative = source.getRelativePathFrom(assistant.permittedRoot());
+                chamberChooser = std::make_unique<juce::FileChooser>("Export Chamber Assistant file",
+                    juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile(source.getFileName()), "*");
+                chamberChooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
+                    [this, relative](const juce::FileChooser& saveChooser)
+                    {
+                        const auto destination = saveChooser.getResult();
+                        const bool ok = destination != juce::File()
+                            && audioProcessor.getOfficeRuntime().coordinator().assistant().exportFile(relative, destination);
+                        chamberRootStatus.setText(ok ? "EXPORTED: " + destination.getFullPathName()
+                            : "Export cancelled or rejected; existing files are not overwritten.", juce::dontSendNotification);
+                    });
+            });
+    }
+
     mbp::ConfigService& config;
     MadBoyPrakashAudioProcessor& audioProcessor;
+    juce::Label chamberRootStatus;
+    juce::TextButton chamberChooseRoot, chamberImport, chamberExport;
+    std::unique_ptr<juce::FileChooser> chamberChooser;
     std::unique_ptr<mbp::fi::FIWorkspaceComponent> fiWorkspace;
-    std::array<juce::TextButton, 16> stepButtons;
-    std::array<juce::Label, mbp::MultiTrackArrangement::trackCount> trackNames;
-    std::array<juce::TextEditor, mbp::MultiTrackArrangement::trackCount> trackInstrument;
-    std::array<std::array<juce::TextButton, 4>, mbp::MultiTrackArrangement::trackCount> trackButtons;
-    std::array<juce::Slider, mbp::MultiTrackArrangement::trackCount> trackVolume, trackPan;
-    juce::ComboBox trackChoice;
-    juce::ComboBox scaleChoice;
-    juce::ComboBox divisionChoice;
-    juce::ComboBox sectionChoice;
-    juce::ComboBox sectionBarsChoice;
-    int selectedTrack = 0;
-    juce::TextButton generatorEnabled { "GENERATOR OFF" };
     juce::TextButton lowCpuModeButton { "LOW CPU MODE: OFF" };
     std::array<juce::ToggleButton, 5> patcherChecklist;
     juce::Label patcherAssistantStatus;

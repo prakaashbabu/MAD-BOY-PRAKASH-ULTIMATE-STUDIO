@@ -1,10 +1,28 @@
 #include <JuceHeader.h>
+#include <memory>
 #include "../Source/FI/FITrackOffice.h"
+#include "../Source/Office/Future/OfficeRuntime.h"
+
+namespace
+{
+bool writeValidReferenceMidi(const juce::File& file)
+{
+    juce::MidiMessageSequence sequence;
+    auto on = juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(96));
+    auto off = juce::MidiMessage::noteOff(1, 60);
+    on.setTimeStamp(0.0); off.setTimeStamp(480.0);
+    sequence.addEvent(on); sequence.addEvent(off); sequence.updateMatchedPairs();
+    juce::MidiFile midi; midi.setTicksPerQuarterNote(960); midi.addTrack(sequence);
+    auto output = file.createOutputStream();
+    if (output == nullptr || !midi.writeTo(*output, 1)) return false;
+    output->flush(); return output->getStatus().wasOk();
+}
+}
 
 class FITrackOfficeTests final : public juce::UnitTest
 {
 public:
-    FITrackOfficeTests() : UnitTest("FI Office - Track and Percussion Management", "FI") {}
+    FITrackOfficeTests() : UnitTest("FI Office - Track and Percussion Management", "FI-TrackOffice") {}
     void runTest() override
     {
         using namespace mbp;
@@ -14,59 +32,198 @@ public:
         root.deleteRecursively();
         root.createDirectory();
         office::OfficeRuntime runtime(root, root.getChildFile("events.jsonl"));
-        FITrackOffice fi(runtime.boss2());
+        auto fi = std::make_unique<FITrackOffice>(runtime.boss2());
 
         beginTest("Composition tracks and external reference share a twenty-slot ceiling");
-        expectEquals(fi.activeTrackCount(), 0);
-        expectEquals(fi.compositionTrackCount(), 0);
-        expectEquals(fi.percussionTrackId(), -1);
-        expectEquals(fi.availableCompositionTrackCapacity(), 20);
+        expectEquals(fi->activeTrackCount(), 0);
+        expectEquals(fi->compositionTrackCount(), 0);
+        expectEquals(fi->percussionTrackId(), -1);
+        expectEquals(fi->availableCompositionTrackCapacity(), 20);
         int last = -1;
         for (int i = 0; i < 19; ++i)
-            last = fi.createTrack("Track " + juce::String(i + 1), (i % 16) + 1);
-        expectEquals(fi.activeTrackCount(), 19);
+            last = fi->createTrack("Track " + juce::String(i + 1), (i % 16) + 1);
+        expectEquals(fi->activeTrackCount(), 19);
         expectEquals(last, 18);
         const auto capacityMidi = root.getChildFile("capacity.mid");
-        capacityMidi.replaceWithText("MIDI placeholder");
-        expect(fi.setExternalMidiReference(capacityMidi));
-        expectEquals(fi.externalReferenceSlotCount(), 1);
-        expectEquals(fi.totalUsedSlots(), 20);
-        expectEquals(fi.availableCompositionTrackCapacity(), 19);
-        expectEquals(fi.createTrack("Overflow with reference"), -1);
-        fi.useVocalMainMelodyReference();
-        expectEquals(fi.availableCompositionTrackCapacity(), 20);
-        expectEquals(fi.createTrack("Track 20"), 19);
-        expectEquals(fi.compositionTrackCount(), 20);
-        expectEquals(fi.createTrack("Overflow"), -1);
+        expect(writeValidReferenceMidi(capacityMidi));
+        expect(fi->setExternalMidiReference(capacityMidi));
+        expectEquals(fi->externalReferenceSlotCount(), 1);
+        expectEquals(fi->totalUsedSlots(), 20);
+        expectEquals(fi->availableCompositionTrackCapacity(), 19);
+        expectEquals(fi->createTrack("Overflow with reference"), -1);
+        fi->useVocalMainMelodyReference();
+        expectEquals(fi->availableCompositionTrackCapacity(), 20);
+        expectEquals(fi->createTrack("Track 20"), 19);
+        expectEquals(fi->compositionTrackCount(), 20);
+        expectEquals(fi->createTrack("Overflow"), -1);
+
+        beginTest("Composition plan requires BOSS-2 approval and applies atomically");
+        const auto planTask = runtime.boss2().delegateTask(office::MemberId::Boss1Composer,
+            "Approve FI composition layout", "Prepare a three-track composition plan.");
+        expect(planTask.isNotEmpty());
+        expect(!fi->applyApprovedCompositionPlan(planTask, { "Lead", "Bass", "Drums" }));
+        expectEquals(fi->compositionTrackCount(), 20);
+        expect(runtime.transport().send(office::MemberId::Boss1Composer,
+            office::MemberId::Boss2IntelligentCore, office::MessageKind::Report,
+            "Three-track plan", "Proposed roles: Lead, Bass, Drums.", planTask));
+        expectEquals(runtime.boss2().collectReports(), 1);
+        expect(runtime.boss2().reviewTask(planTask, true, "BOSS-2 approves the three-role layout."));
+        expect(!fi->applyApprovedCompositionPlan(planTask, { "Lead", "", "Drums" }));
+        expectEquals(fi->compositionTrackCount(), 20);
+        expect(!fi->applyApprovedCompositionPlan(planTask, { "Lead", "Bass", "Lead" }));
+        expectEquals(fi->compositionTrackCount(), 20);
+        expect(fi->applyApprovedCompositionPlan(planTask, { "Lead", "Bass", "Drums" }));
+        expectEquals(fi->compositionTrackCount(), 3);
+        expectEquals(fi->getTrack(0).name, juce::String("Lead"));
+        expectEquals(fi->getTrack(1).name, juce::String("Bass"));
+        expectEquals(fi->getTrack(2).name, juce::String("Drums"));
+        expectEquals(fi->totalUsedSlots(), 3);
+
+
+        beginTest("Legacy reserved percussion slot migrates to composition-only FI slots");
+        auto* legacyRoot = new juce::DynamicObject();
+        juce::Array<juce::var> legacyTracks;
+        for (int i = 0; i < FITrackOffice::maximumTracks; ++i)
+        {
+            auto* item = new juce::DynamicObject();
+            item->setProperty("id", i);
+            item->setProperty("name", i == 0 ? juce::String("Legacy Percussion") : juce::String("Legacy Instrument ") + juce::String(i));
+            item->setProperty("instrument", "Legacy label");
+            item->setProperty("channel", (i % 16) + 1);
+            item->setProperty("active", i > 0 && i <= 8);
+            item->setProperty("percussion", i == 0);
+            juce::Array<juce::var> emptyNotes;
+            item->setProperty("notes", juce::var(emptyNotes));
+            legacyTracks.add(juce::var(item));
+        }
+        juce::Array<juce::var> legacyPads;
+        for (int i = 0; i < FITrackOffice::percussionPadCount; ++i)
+        {
+            auto* pad = new juce::DynamicObject();
+            pad->setProperty("enabled", false); pad->setProperty("locked", false);
+            pad->setProperty("velocity", 96); pad->setProperty("mask", 0x1111);
+            pad->setProperty("layer", i / 10);
+            legacyPads.add(juce::var(pad));
+        }
+        legacyRoot->setProperty("schemaVersion", 1);
+        legacyRoot->setProperty("referenceMode", 2);
+        legacyRoot->setProperty("tracks", legacyTracks);
+        legacyRoot->setProperty("pads", legacyPads);
+        ConfigService legacyConfig;
+        legacyConfig.setString("fi.office.state", juce::JSON::toString(juce::var(legacyRoot), false));
+        FITrackOffice legacyFi(runtime.boss2());
+        expect(legacyFi.loadFromConfig(legacyConfig));
+        expectEquals(legacyFi.compositionTrackCount(), 8);
+        expectEquals(legacyFi.getTrack(0).name, juce::String("Legacy Instrument 1"));
+        expect(!legacyFi.getTrack(0).percussion);
+
+        beginTest("Configure every pad's layer, velocity, step mask and lock state");
+        for (int i = 0; i < FITrackOffice::percussionPadCount; ++i)
+        {
+            auto editablePad = fi->getPercussionPad(i);
+            editablePad.enabled = (i % 2) == 0;
+            editablePad.velocity = 40 + i * 2;
+            editablePad.stepMask = static_cast<std::uint16_t>((0x1111u << (i % 4)) & 0xffffu);
+            editablePad.layer = static_cast<FITrackOffice::PadLayer>(i / 10);
+            editablePad.locked = (i % 7) == 0;
+            expect(fi->setPercussionPad(i, editablePad));
+        }
+
+        beginTest("Schema 2 round-trip preserves stable slot IDs and all 40 pads");
+        ConfigService savedConfig;
+        fi->saveToConfig(savedConfig);
+        FITrackOffice restoredFi(runtime.boss2());
+        expect(restoredFi.loadFromConfig(savedConfig));
+        expectEquals(restoredFi.compositionTrackCount(), fi->compositionTrackCount());
+        for (int slot = 0; slot < FITrackOffice::maximumTracks; ++slot)
+        {
+            expectEquals(restoredFi.getTrack(slot).id, slot);
+            expectEquals(restoredFi.getTrack(slot).name, fi->getTrack(slot).name);
+        }
+        for (int padIndex = 0; padIndex < FITrackOffice::percussionPadCount; ++padIndex)
+        {
+            const auto& restoredPad = restoredFi.getPercussionPad(padIndex);
+            const auto& sourcePad = fi->getPercussionPad(padIndex);
+            expectEquals(static_cast<int>(restoredPad.layer), static_cast<int>(sourcePad.layer));
+            expectEquals(restoredPad.velocity, sourcePad.velocity);
+            expectEquals(static_cast<int>(restoredPad.stepMask), static_cast<int>(sourcePad.stepMask));
+            expect(restoredPad.enabled == sourcePad.enabled);
+            expect(restoredPad.locked == sourcePad.locked);
+        }
+
+        beginTest("Unknown schema and mismatched/duplicate slot IDs are rejected without replacing live state");
+        ConfigService invalidConfig;
+        auto* invalidRoot = new juce::DynamicObject();
+        invalidRoot->setProperty("schemaVersion", 999);
+        invalidConfig.setString("fi.office.state", juce::JSON::toString(juce::var(invalidRoot), false));
+        expect(!restoredFi.loadFromConfig(invalidConfig));
+        expectEquals(restoredFi.compositionTrackCount(), fi->compositionTrackCount());
+        auto* duplicateRoot = new juce::DynamicObject();
+        auto parsedState = juce::JSON::parse(savedConfig.getString("fi.office.state"));
+        auto copiedTracks = parsedState.getProperty("tracks", {});
+        auto copiedPads = parsedState.getProperty("pads", {});
+        auto firstTrack = (*copiedTracks.getArray())[0];
+        auto secondTrack = (*copiedTracks.getArray())[1];
+        secondTrack.getDynamicObject()->setProperty("id", 0);
+        (*copiedTracks.getArray())[1] = secondTrack;
+        duplicateRoot->setProperty("schemaVersion", 2);
+        duplicateRoot->setProperty("tracks", copiedTracks);
+        duplicateRoot->setProperty("pads", copiedPads);
+        duplicateRoot->setProperty("referenceMode", parsedState.getProperty("referenceMode", 2));
+        duplicateRoot->setProperty("externalMidiPath", parsedState.getProperty("externalMidiPath", {}));
+        invalidConfig.setString("fi.office.state", juce::JSON::toString(juce::var(duplicateRoot), false));
+        expect(!restoredFi.loadFromConfig(invalidConfig));
+        expectEquals(restoredFi.compositionTrackCount(), fi->compositionTrackCount());
 
         beginTest("Reference fallback and explicit external MIDI validation");
-        FITrackOffice referenceFi(runtime.boss2());
-        referenceFi.useVocalMainMelodyReference();
-        expect(referenceFi.referenceDescription().contains("Vocal/Main Melody"));
+        auto referenceFi = std::make_unique<FITrackOffice>(runtime.boss2());
+        referenceFi->useVocalMainMelodyReference();
+        expect(referenceFi->referenceDescription().contains("Vocal/Main Melody"));
         const auto fakeMidi = root.getChildFile("reference.mid");
-        fakeMidi.replaceWithText("not a real MIDI file");
-        expect(referenceFi.setExternalMidiReference(fakeMidi));
-        expect(referenceFi.referenceMode() == FITrackOffice::ReferenceMode::ExternalMidi);
-        expectEquals(referenceFi.totalUsedSlots(), 1);
-        expect(!referenceFi.setExternalMidiReference(root.getChildFile("missing.mid")));
-        expect(referenceFi.referenceMode() == FITrackOffice::ReferenceMode::VocalMainMelody);
-        expect(!fi.setExternalMidiReference(fakeMidi)); // 20 composition tracks already occupy all slots.
+        expect(writeValidReferenceMidi(fakeMidi));
+        expect(referenceFi->setExternalMidiReference(fakeMidi));
+        expect(referenceFi->referenceMode() == FITrackOffice::ReferenceMode::ExternalMidi);
+        expectEquals(referenceFi->totalUsedSlots(), 1);
+        expect(!referenceFi->setExternalMidiReference(root.getChildFile("missing.mid")));
+        expect(referenceFi->referenceMode() == FITrackOffice::ReferenceMode::VocalMainMelody);
+        FITrackOffice fullReferenceFi(runtime.boss2());
+        for (int i = 0; i < FITrackOffice::maximumTracks; ++i)
+            expectEquals(fullReferenceFi.createTrack("Full slot " + juce::String(i + 1)), i);
+        expect(!fullReferenceFi.setExternalMidiReference(fakeMidi)); // All twenty slots are occupied.
+
+        beginTest("Piano Roll note edits are saved, published and lock protected");
+        expect(fi->setTrackNotes(0, {{60, 100, 0.0, 0.5}, {64, 92, 0.5, 0.5}}));
+        const auto exportedMidi = root.getChildFile("selected-track.mid");
+        expect(fi->exportTrackMidiFile(0, exportedMidi));
+        expect(exportedMidi.existsAsFile() && exportedMidi.getSize() > 32);
+        expect(fi->setTrackNotes(1, {{48, 88, 0.0, 1.0}}));
+        const auto allMidi = root.getChildFile("all-tracks.mid");
+        expect(fi->exportAllTracksMidiFile(allMidi));
+        expect(allMidi.existsAsFile() && allMidi.getSize() > exportedMidi.getSize());
+        expect(fi->setTrackNotes(1, {}));
+        expectEquals(static_cast<int>(fi->getTrack(0).notes.size()), 2);
+        expect(fi->setTrackLock(0, true));
+        expect(!fi->setTrackNotes(0, {{67, 100, 1.0, 0.5}}));
+        expect(fi->setTrackLock(0, false));
+        expect(fi->setTrackNotes(0, {}));
+        expect(fi->getTrack(0).notes.empty());
 
         beginTest("Forty pads are individually configurable and lock protected");
-        expect(!fi.setPercussionPad(40, {}));
-        auto pad = fi.getPercussionPad(0);
+        expect(!fi->setPercussionPad(40, {}));
+        expect(fi->setPercussionPadLock(0, false)); // Unlock the round-trip fixture before testing a new lock transition.
+        auto pad = fi->getPercussionPad(0);
         pad.enabled = false; pad.velocity = 111; pad.locked = true;
-        expect(fi.setPercussionPad(0, pad));
+        expect(fi->setPercussionPad(0, pad));
         pad.enabled = true;
-        expect(!fi.setPercussionPad(0, pad));
-        expect(!fi.getPercussionPad(0).enabled);
-        expect(fi.setPercussionPadLock(0, false));
+        expect(!fi->setPercussionPad(0, pad));
+        expect(!fi->getPercussionPad(0).enabled);
+        expect(fi->setPercussionPadLock(0, false));
         pad.enabled = true;
-        expect(fi.setPercussionPad(0, pad));
-        expect(fi.getPercussionPad(0).enabled);
+        expect(fi->setPercussionPad(0, pad));
+        expect(fi->getPercussionPad(0).enabled);
 
         beginTest("FI requests are delegated through BOSS-2 to BOSS-1");
-        const auto task = fi.requestTrackWork(1, FITrackOffice::Operation::Regenerate, "Preserve melody contour.");
+        const auto task = fi->requestTrackWork(1, FITrackOffice::Operation::Regenerate, "Preserve melody contour.");
         expect(task.isNotEmpty());
         const auto* work = runtime.boss2().findTask(task);
         expect(work != nullptr);
@@ -76,26 +233,31 @@ public:
             expect(work->instructions.contains("FI TRACK REQUEST"));
             expect(work->instructions.contains("BOSS-2 MUSIC RULES"));
         }
-        expect(fi.setTrackLock(1, true));
-        expect(fi.requestTrackWork(1, FITrackOffice::Operation::Recreate).isEmpty());
-        expect(fi.setTrackLock(1, false));
+        expect(fi->setTrackLock(1, true));
+        expect(fi->requestTrackWork(1, FITrackOffice::Operation::Recreate).isEmpty());
+        expect(fi->setTrackLock(1, false));
 
         beginTest("Approved result application preserves versions and supports undo");
+        // BOSS-2 can only review a delivered report, not a task that is still dispatched.
+        expect(runtime.transport().send(office::MemberId::Boss1Composer,
+            office::MemberId::Boss2IntelligentCore, office::MessageKind::Report,
+            "Initial FI proposal", "Initial proposal needs revision.", task));
+        expectEquals(runtime.boss2().collectReports(), 1);
         expect(runtime.boss2().reviewTask(task, false, "Await actual composition plan first."));
         const auto* taskAfterReview = runtime.boss2().findTask(task);
         expect(taskAfterReview != nullptr);
         if (taskAfterReview != nullptr)
             expect(taskAfterReview->status == office::TaskStatus::NeedsRevision);
-        expect(!fi.applyApprovedResult(task, {{60, 90, 0.0, 1.0}}));
+        expect(!fi->applyApprovedResult(task, {{60, 90, 0.0, 1.0}}));
         expect(runtime.transport().send(office::MemberId::Boss1Composer,
             office::MemberId::Boss2IntelligentCore, office::MessageKind::Report,
             "FI revised composition", "Proposed MIDI notes are ready.", task));
         expectEquals(runtime.boss2().collectReports(), 1);
         expect(runtime.boss2().reviewTask(task, true, "Approved by BOSS-2."));
-        expect(fi.applyApprovedResult(task, {{60, 90, 0.0, 1.0}, {64, 88, 1.0, 1.0}}));
-        expectEquals(static_cast<int>(fi.getTrack(1).notes.size()), 2);
-        expect(fi.undoTrack(1));
-        expect(fi.getTrack(1).notes.empty());
+        expect(fi->applyApprovedResult(task, {{60, 90, 0.0, 1.0}, {64, 88, 1.0, 1.0}}));
+        expectEquals(static_cast<int>(fi->getTrack(1).notes.size()), 2);
+        expect(fi->undoTrack(1));
+        expect(fi->getTrack(1).notes.empty());
         root.deleteRecursively();
     }
 };

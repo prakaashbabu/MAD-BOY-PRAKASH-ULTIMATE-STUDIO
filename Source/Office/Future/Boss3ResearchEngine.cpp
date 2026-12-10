@@ -1,48 +1,189 @@
 #include "Boss3ResearchEngine.h"
 #include "MusicVidyaKnowledgeBase.h"
+#include "ResearchEvidenceLedger.h"
+#include <algorithm>
+#include <cstring>
 
 namespace mbp::office
 {
+namespace
+{
+constexpr juce::int64 maximumSourceBytes = 16 * 1024 * 1024;
+ResearchFinding rejected(const juce::String& name, const juce::String& why)
+{
+    return { "Inspect source: " + name, "Source rejected: " + why, "Provide a supported local source.", "No content was interpreted." };
+}
+juce::String pdfLiteralText(const juce::String& data)
+{
+    juce::String output;
+    bool inString = false, escaped = false;
+    juce::String current;
+    for (int i = 0; i < data.length(); ++i)
+    {
+        const auto c = data[i];
+        if (!inString) { if (c == '(') { inString = true; current.clear(); } continue; }
+        if (escaped) { current += c; escaped = false; continue; }
+        if (c == '\\') { escaped = true; continue; }
+        if (c == ')') { if (current.trim().length() > 1) output << current.trim() << "\n"; inString = false; continue; }
+        if (c >= 32 && c <= 126) current += c;
+        if (current.length() > 4096) { current.clear(); inString = false; }
+    }
+    return output.substring(0, 256 * 1024);
+}
+}
 Boss3ResearchEngine::Boss3ResearchEngine(OfficeCore& office, const MusicVidyaKnowledgeBase* knowledge) noexcept
     : OfficeWorker(office, MemberId::Boss3Research), knowledgeBase(knowledge) {}
-
 ResearchFinding Boss3ResearchEngine::prepareResearch(const juce::String& question)
 {
-    ResearchFinding finding;
-    finding.question = question.trim();
-    finding.methodology =
-        "1) Convert the request into testable claims. 2) Identify primary sources or experiments. "
-        "3) Compare alternatives. 4) Record source, date, method and confidence. "
-        "5) Separate VERIFIED evidence, INFERENCE and OPEN questions.";
-    finding.evidenceNeeded =
-        "Prefer primary documentation, standards, source code, measured results and dated first-hand records. "
-        "Record the exact claim supported and corroborate important claims independently.";
-    finding.limitation =
-        "This local module does not browse the web or execute experiments. No claim becomes VERIFIED "
-        "until an actual source or test result is attached.";
-    return finding;
+    return { question.trim(),
+        "1) Convert the request into testable claims. 2) Identify primary sources or experiments. 3) Compare alternatives. 4) Record source, date, method and confidence. 5) Separate VERIFIED evidence, INFERENCE and OPEN questions.",
+        "Prefer primary documentation, standards, source code, measured results and dated first-hand records.",
+        "This local module does not browse the web or execute experiments. A plan is not a verified finding." };
 }
-
+ResearchFinding Boss3ResearchEngine::inspectMidiFile(const juce::File& file)
+{
+    if (!file.existsAsFile() || !(file.hasFileExtension(".mid") || file.hasFileExtension(".midi")))
+        return rejected(file.getFileName(), "expected .mid or .midi");
+    if (file.getSize() <= 0 || file.getSize() > maximumSourceBytes)
+        return rejected(file.getFileName(), "file must be between 1 byte and 16 MiB");
+    juce::FileInputStream input(file); juce::MidiFile midi;
+    if (!input.openedOk() || !midi.readFrom(input) || midi.getNumTracks() <= 0)
+        return rejected(file.getFileName(), "invalid Standard MIDI File");
+    int noteOns=0, noteOffs=0, controllers=0, programs=0;
+    for (int t=0;t<midi.getNumTracks();++t) if (auto* seq=midi.getTrack(t))
+        for (int e=0;e<seq->getNumEvents();++e) if (auto* event=seq->getEventPointer(e))
+        {
+            const auto& m=event->message;
+            if (m.isNoteOn()) ++noteOns; else if (m.isNoteOff()) ++noteOffs;
+            else if (m.isController()) ++controllers; else if (m.isProgramChange()) ++programs;
+        }
+    return { "Inspect MIDI: " + file.getFileName(),
+        "Parsed tracks=" + juce::String(midi.getNumTracks()) + ", note-ons=" + juce::String(noteOns)
+        + ", note-offs=" + juce::String(noteOffs) + ", controllers=" + juce::String(controllers)
+        + ", program changes=" + juce::String(programs),
+        "Local source: " + file.getFullPathName() + "; " + juce::String(file.getSize()) + " bytes.",
+        "Structural counts only; no genre, key, tempo or performance inference." };
+}
+ResearchFinding Boss3ResearchEngine::ingestTextFile(const juce::File& file)
+{
+    if (!file.existsAsFile() || file.getSize() <= 0 || file.getSize() > 2 * 1024 * 1024)
+        return rejected(file.getFileName(), "text input must be 1 byte to 2 MiB");
+    const auto ext=file.getFileExtension().toLowerCase();
+    if (ext!=".txt" && ext!=".md" && ext!=".csv" && ext!=".json" && ext!=".xml" && ext!=".yaml" && ext!=".yml")
+        return rejected(file.getFileName(), "unsupported text extension");
+    const auto content=file.loadFileAsString();
+    if (content.isEmpty()) return rejected(file.getFileName(), "empty or unreadable text");
+    int lineCount = 1;
+    for (int i = 0; i < content.length(); ++i) if (content[i] == '\n') ++lineCount;
+    return { "Ingest text: " + file.getFileName(),
+        "Read " + juce::String(content.length()) + " characters; lines=" + juce::String(lineCount)
+        + "; preview:\n" + content.substring(0, 12000),
+        "Source: " + file.getFullPathName() + "; preserve source text for later BOSS-2 review.",
+        "Text is extracted verbatim; musical interpretation and factual verification are not automatic." };
+}
+ResearchFinding Boss3ResearchEngine::inspectPdfFile(const juce::File& file)
+{
+    if (!file.existsAsFile() || !file.hasFileExtension(".pdf") || file.getSize() < 8 || file.getSize() > maximumSourceBytes)
+        return rejected(file.getFileName(), "PDF must be 8 bytes to 16 MiB");
+    juce::MemoryBlock raw;
+    if (!file.loadFileAsData(raw) || raw.getSize() < 5 || std::memcmp(raw.getData(), "%PDF-", 5) != 0)
+        return rejected(file.getFileName(), "PDF signature is invalid");
+    const auto bytes=juce::String::fromUTF8(static_cast<const char*>(raw.getData()), static_cast<int>(raw.getSize()));
+    const auto extracted=pdfLiteralText(bytes);
+    if (extracted.isEmpty())
+        return { "Inspect PDF: " + file.getFileName(), "PDF container recognized; no readable uncompressed literal text found.",
+                 "Use a text-extractable PDF or provide a companion .txt file.",
+                 "Compressed object streams, scanned pages/OCR, encrypted PDFs and font-encoded glyph maps are not decoded." };
+    return { "Inspect PDF: " + file.getFileName(), "Extracted literal text fragments:\n" + extracted,
+             "Source: " + file.getFullPathName() + "; bytes=" + juce::String(file.getSize()),
+             "Best-effort extraction only; compressed streams, OCR, encrypted PDFs and font mapping are unsupported." };
+}
+ResearchFinding Boss3ResearchEngine::inspectAudioLecture(const juce::File& file)
+{
+    if (!file.existsAsFile() || file.getSize() <= 0 || file.getSize() > 64 * 1024 * 1024)
+        return rejected(file.getFileName(), "audio must be 1 byte to 64 MiB");
+    juce::AudioFormatManager formats; formats.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(file));
+    if (!reader) return rejected(file.getFileName(), "unsupported or invalid audio format");
+    const auto sidecar=file.getSiblingFile(file.getFileNameWithoutExtension()+".txt");
+    juce::String transcript;
+    if (sidecar.existsAsFile() && sidecar.getSize() <= 2 * 1024 * 1024)
+        transcript=sidecar.loadFileAsString();
+    const auto duration=reader->sampleRate > 0.0 ? reader->lengthInSamples / reader->sampleRate : 0.0;
+    return { "Inspect audio lecture: " + file.getFileName(),
+        "Audio metadata: " + juce::String(reader->numChannels) + " channels, "
+        + juce::String(reader->sampleRate,1) + " Hz, duration " + juce::String(duration,1) + " s. "
+        + (transcript.isNotEmpty() ? "Companion transcript:\n"+transcript.substring(0,12000) : "No companion transcript found."),
+        "Audio source: " + file.getFullPathName() + (transcript.isNotEmpty() ? "; transcript: "+sidecar.getFileName() : ""),
+        "Audio is not speech-transcribed or semantically analysed. Provide a same-name .txt transcript for language/content review." };
+}
 juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
 {
-    const auto finding = prepareResearch(command.payload);
+    const auto request = command.payload.trim();
+    ResearchFinding finding;
+    juce::File sourceFile;
+    juce::String sourceType, extractionMethod;
+    if (request.startsWithIgnoreCase("INGEST_MIDI:"))
+    {
+        sourceFile = juce::File(request.substring(12).trim()); sourceType = "MIDI";
+        extractionMethod = "JUCE Standard MIDI File structural inspection"; finding = inspectMidiFile(sourceFile);
+    }
+    else if (request.startsWithIgnoreCase("INGEST_TEXT:"))
+    {
+        sourceFile = juce::File(request.substring(12).trim()); sourceType = "TEXT";
+        extractionMethod = "UTF-8 text extraction"; finding = ingestTextFile(sourceFile);
+    }
+    else if (request.startsWithIgnoreCase("INGEST_PDF:"))
+    {
+        sourceFile = juce::File(request.substring(11).trim()); sourceType = "PDF";
+        extractionMethod = "Best-effort PDF literal text extraction"; finding = inspectPdfFile(sourceFile);
+        if (extractionProvider)
+        {
+            juce::String extracted, provider;
+            if (extractionProvider->extractPdfText(sourceFile, extracted, provider) && extracted.isNotEmpty())
+            {
+                finding.methodology << "\nProvider OCR (" << provider << "):\n" << extracted.substring(0, 24000);
+                finding.limitation = "OCR supplied by provider; verify page references and language accuracy.";
+                extractionMethod = "PDF OCR provider: " + provider;
+            }
+        }
+    }
+    else if (request.startsWithIgnoreCase("INGEST_AUDIO:"))
+    {
+        sourceFile = juce::File(request.substring(13).trim()); sourceType = "AUDIO";
+        extractionMethod = "Audio metadata inspection; no speech transcription backend configured";
+        finding = inspectAudioLecture(sourceFile);
+        if (extractionProvider)
+        {
+            juce::String transcript, language, provider;
+            if (extractionProvider->transcribeAudio(sourceFile, transcript, language, provider) && transcript.isNotEmpty())
+            {
+                finding.methodology << "\nASR transcript (" << language << ", " << provider << "):\n" << transcript.substring(0, 24000);
+                finding.limitation = "Transcription supplied by provider; verify names, lyrics and specialist terms.";
+                extractionMethod = "Audio speech-to-text provider: " + provider + " (" + language + ")";
+            }
+        }
+    }
+    else finding = prepareResearch(request);
+
     juce::String result;
-    result << "BOSS-3 RESEARCH PLAN\n"
-           << "Question: " << finding.question << "\n"
-           << "Method: " << finding.methodology << "\n"
-           << "Evidence required: " << finding.evidenceNeeded << "\n";
+    result << "BOSS-3 RESEARCH INTAKE\nQuestion: " << finding.question << "\nMethod: " << finding.methodology
+           << "\nProvenance: " << finding.evidenceNeeded << "\nLimitations: " << finding.limitation;
     if (knowledgeBase != nullptr && knowledgeBase->isReady())
-        result << "MUSIC VIDYA DATA REVIEWED\n" << knowledgeBase->contextFor(command.payload) << "\n";
-    else
-        result << "MUSIC VIDYA: unavailable; curriculum review not performed.\n";
-    result << "Verification rule: label each statement VERIFIED, INFERENCE or OPEN; "
-           << "never treat a plan as a finding.\n"
-           << "Limitation: " << finding.limitation;
+        result << "\nMUSIC VIDYA DATA REVIEWED\n" << knowledgeBase->contextFor(request);
+    if (evidenceLedger != nullptr && sourceFile.existsAsFile() && sourceType.isNotEmpty()
+        && !finding.methodology.startsWith("Source rejected:"))
+    {
+        ResearchEvidenceRecord record;
+        if (evidenceLedger->recordSource(sourceFile, sourceType, extractionMethod, finding.methodology, finding.limitation, &record))
+            result << "\nEVIDENCE_LEDGER_ID: " << record.evidenceId;
+        else result << "\nEVIDENCE_LEDGER: source could not be recorded.";
+    }
+    result << "\nVerification: BOSS-2 review required; never promote an unverified extraction to VERIFIED.";
     return result;
 }
-
 juce::String Boss3ResearchEngine::reportSubject(const OfficeMessage& command) const
 {
-    return "Research protocol prepared: " + command.subject;
+    return "Research intake completed: " + command.subject;
 }
 }

@@ -27,12 +27,18 @@ public:
         int midiChannel = 1; // 1..16; destinations can filter this channel in the host/Patcher
         int stepDivision = 4; // denominator: 1 = quarter, 2 = eighth, 4 = sixteenth notes
         bool enabled = true;
+        bool fixedPitch = false;
     };
 
     StepMidiGenerator() = default;
 
     void setParameters(const Parameters& parameters) noexcept;
     Parameters getParameters() const noexcept;
+    // Runtime suppression is independent of user parameters and is safe to toggle on the audio thread.
+    void setRuntimeSuppressed(bool shouldSuppress) noexcept
+    {
+        runtimeSuppressed.store(shouldSuppress, std::memory_order_relaxed);
+    }
     void prepare(double sampleRate) noexcept;
     void reset() noexcept;
     void setHostTransport(bool available, bool playing, double bpm, double ppqPosition, bool ppqAvailable) noexcept;
@@ -48,6 +54,8 @@ private:
     std::atomic<int> midiChannel { 1 };
     std::atomic<int> stepDivision { 4 };
     std::atomic<bool> enabled { true };
+    std::atomic<bool> runtimeSuppressed { false };
+    std::atomic<bool> fixedPitch { false };
     std::atomic<bool> hostTransportAvailable { false };
     std::atomic<bool> hostTransportPlaying { true };
     std::atomic<double> hostTempoBpm { 110.0 };
