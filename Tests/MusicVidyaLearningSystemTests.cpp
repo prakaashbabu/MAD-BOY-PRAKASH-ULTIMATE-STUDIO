@@ -17,7 +17,6 @@ public:
         beginTest("Ingest validates categories and detects exact duplicates");
         MusicVidyaLearningSystem learning(root.getChildFile("library"));
         expect(learning.initialise(error));
-        expect(source.create());
         expect(source.replaceWithText("Odia folk rhythm study notes.\n"));
         LearningMaterial material;
         expect(learning.ingest(source, "odia-folk", material, error));
