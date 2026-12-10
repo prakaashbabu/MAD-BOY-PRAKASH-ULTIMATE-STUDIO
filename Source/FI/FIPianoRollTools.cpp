@@ -220,4 +220,40 @@ void FIPianoRollTools::sort(std::vector<FITrackOffice::NoteEvent>& notes) noexce
         return a.note < b.note;
     });
 }
+
+void FIPianoRollTools::accumulateWaveformPeaks(std::vector<float>& peaks,
+    const juce::AudioBuffer<float>& block, int sampleCount, juce::int64 absoluteOffset,
+    juce::int64 totalSamples) noexcept
+{
+    if (peaks.empty() || block.getNumChannels() <= 0 || totalSamples <= 0 || absoluteOffset < 0)
+        return;
+    const int count = juce::jlimit(0, block.getNumSamples(), sampleCount);
+    const int channels = block.getNumChannels();
+    const auto peakCount = static_cast<juce::int64>(peaks.size());
+    for (int sample = 0; sample < count; ++sample)
+    {
+        float magnitude = 0.0f;
+        for (int channel = 0; channel < channels; ++channel)
+            magnitude = juce::jmax(magnitude, std::abs(block.getSample(channel, sample)));
+        const auto absoluteSample = absoluteOffset + sample;
+        const auto index = juce::jlimit<juce::int64>(0, peakCount - 1,
+            static_cast<juce::int64>(static_cast<long double>(absoluteSample)
+                * static_cast<long double>(peakCount) / static_cast<long double>(totalSamples)));
+        auto& peak = peaks[static_cast<size_t>(index)];
+        peak = juce::jmax(peak, juce::jlimit(0.0f, 1.0f, magnitude));
+    }
+}
+
+int FIPianoRollTools::waveformPeakIndex(double beat, double bpm, double durationSeconds,
+                                         int peakCount) noexcept
+{
+    if (peakCount <= 1 || !std::isfinite(beat) || !std::isfinite(bpm)
+        || !std::isfinite(durationSeconds) || bpm <= 0.0 || durationSeconds <= 0.0)
+        return 0;
+    const double seconds = juce::jmax(0.0, beat) * 60.0 / bpm;
+    const double normalized = seconds / durationSeconds;
+    if (!std::isfinite(normalized) || normalized <= 0.0) return 0;
+    if (normalized >= 1.0) return peakCount - 1;
+    return juce::jlimit(0, peakCount - 1, static_cast<int>(normalized * peakCount));
+}
 }
