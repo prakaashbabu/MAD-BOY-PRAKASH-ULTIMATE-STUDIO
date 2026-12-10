@@ -18,6 +18,8 @@ bool Boss2IntelligentCore::reviewTaskWithEvidence(const juce::String& taskId,
     if (evidenceLedger == nullptr || !evidenceLedger->isReady()
         || task == nullptr || task->assignee != MemberId::Boss3Research
         || task->status != TaskStatus::AwaitingReview
+        || task->reportSchemaVersion != 1 || task->reportComponent != "BOSS-3/PRO VIDYA"
+        || !task->reportSucceeded || !task->reportRequiresReview
         || taskId.trim().isEmpty() || evidenceId.trim().isEmpty()
         || reviewNote.trim().isEmpty())
         return false;
@@ -74,8 +76,10 @@ bool Boss2IntelligentCore::reviewTaskWithEvidenceReport(const juce::String& task
     const auto* task = findTask(taskId);
     if (evidenceLedger == nullptr || !evidenceLedger->isReady()
         || task == nullptr || task->assignee != MemberId::Boss3Research
-        || task->status != TaskStatus::AwaitingReview || taskId.trim().isEmpty()
-        || claimId.trim().isEmpty() || reviewNote.trim().isEmpty())
+        || task->status != TaskStatus::AwaitingReview
+        || task->reportSchemaVersion != 1 || task->reportComponent != "BOSS-3/PRO VIDYA"
+        || !task->reportSucceeded || !task->reportRequiresReview
+        || taskId.trim().isEmpty() || claimId.trim().isEmpty() || reviewNote.trim().isEmpty())
         return false;
 
     // BOSS-2 accepts original claim inputs, never a caller-precomputed report.

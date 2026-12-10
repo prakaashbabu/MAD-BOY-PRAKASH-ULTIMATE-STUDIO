@@ -136,3 +136,8 @@ BOSS-2 knowledge-promotion commands now carry the originating approved PRO VIDYA
 - The BOSS-2 evidence review path now accepts original schema-v1 claim input and recomputes tier, score, conflicts and evidence counts internally using the shared deterministic evaluator. Precomputed tier/count/conflict/aggregate score fields are no longer used.
 - BOSS-2 ignores caller-supplied source-integrity flags and re-hashes every referenced source against its local Evidence Ledger. It additionally requires distinct authoritative hashes for items declared independently corroborated.
 - Per-evidence confidence values and independence declarations remain supplied claims, not cryptographically authenticated attestations. Distinct hashes do not prove independent authorship. Authenticated evidence/reviewer identity remains future work.
+
+
+### BOSS-2 approval precondition ordering (Audit Batch 8)
+- Both single-evidence and multi-evidence approval paths now verify the structured successful BOSS-3 report envelope before writing Accepted review events to the Evidence Ledger. This prevents a known partial-state case where evidence could be marked Accepted even though the research task could never pass the report-envelope approval gate.
+- The task's current AwaitingReview state and report identity/success/review-required metadata are checked before evidence ledger mutation. This is a source-level guard; concurrent mutation and durable multi-record transaction guarantees are not yet provided.
