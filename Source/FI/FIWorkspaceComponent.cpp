@@ -231,7 +231,7 @@ public:
                         const std::vector<int> intervals = result == 24
                             ? std::vector<int>{ 0, 2, 4, 5, 7, 9, 11, 12 }
                             : std::vector<int>{ 0, 2, 3, 5, 7, 8, 10, 12 };
-                        const auto stamped = FIPianoRollTools::makeScale(60, intervals, playheadBeat, snap);
+                        const auto stamped = FIPianoRollTools::makeScalePattern(60, intervals, playheadBeat, snap);
                         notes.insert(notes.end(), stamped.begin(), stamped.end());
                         break;
                     }
