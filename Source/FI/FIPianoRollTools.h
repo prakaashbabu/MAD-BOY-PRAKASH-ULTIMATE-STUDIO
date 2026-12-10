@@ -28,6 +28,8 @@ public:
         double startBeat, double lengthBeats, int velocity = 96);
     static std::vector<FITrackOffice::NoteEvent> makeScale(int root, const std::vector<int>& intervals,
         double startBeat, double lengthBeats, int velocity = 88);
+    static std::vector<FITrackOffice::NoteEvent> makeScalePattern(int root, const std::vector<int>& intervals,
+        double startBeat, double noteLengthBeats, int velocity = 88);
     static bool slice(std::vector<FITrackOffice::NoteEvent>& notes, double beat) noexcept;
     static bool glue(std::vector<FITrackOffice::NoteEvent>& notes, int pitch, double toleranceBeats = 0.001) noexcept;
     static void sort(std::vector<FITrackOffice::NoteEvent>& notes) noexcept;
