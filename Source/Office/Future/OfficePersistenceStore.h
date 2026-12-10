@@ -17,5 +17,6 @@ public:
 private:
     juce::File storageFile;
     juce::File snapshotFile;
+    juce::File backupFile;
 };
 }
