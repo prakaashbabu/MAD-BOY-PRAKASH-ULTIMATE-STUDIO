@@ -1,0 +1,57 @@
+#pragma once
+#include <JuceHeader.h>
+#include "Boss1ComposerEngine.h"
+
+namespace mbp::office
+{
+struct AudioAnalysisResult
+{
+    double durationSeconds = 0.0;
+    double rms = 0.0;
+    double peak = 0.0;
+    double estimatedPitchHz = 0.0;
+    double pitchConfidence = 0.0;
+    double estimatedTempoBpm = 0.0;
+    double tempoConfidence = 0.0;
+    juce::String summary() const;
+};
+
+class OfficeAudioAnalyzer
+{
+public:
+    static AudioAnalysisResult analyse(const juce::AudioBuffer<float>& audio,
+                                       double sampleRate,
+                                       double minTempoBpm = 55.0,
+                                       double maxTempoBpm = 220.0);
+};
+
+class Boss1MidiComposer
+{
+public:
+    // Renders editable multitrack MIDI. Key, scale, tempo and meter must be explicit.
+    static bool render(const CompositionBrief& brief, const juce::File& destination,
+                       juce::String& error);
+};
+
+class Boss3IngestionService
+{
+public:
+    static bool extractPdfText(const juce::File& pdf, const juce::File& outputText,
+                               juce::String& report);
+    static bool runImageOcr(const juce::File& image, const juce::File& outputText,
+                            juce::String& report);
+    static bool transcribeAudio(const juce::File& audio, const juce::File& whisperModel,
+                                const juce::File& outputText, juce::String& report);
+};
+
+class OfficeWorkspaceBackup
+{
+public:
+    // Creates a complete directory snapshot; never overwrites an existing backup.
+    static bool create(const juce::File& workspace, const juce::File& backupDirectory,
+                       juce::String& report);
+    // Restores only into a missing or empty destination to avoid destructive merges.
+    static bool restore(const juce::File& backupDirectory, const juce::File& destination,
+                        juce::String& report);
+};
+}
