@@ -8,49 +8,201 @@ namespace mbp::fi
 class FIPianoRollComponent final : public juce::Component
 {
 public:
-    FIPianoRollComponent(FITrackOffice& owner, int& track) : fi(owner), selectedTrack(track) {}
+    FIPianoRollComponent(FITrackOffice& owner, int& track) : fi(owner), selectedTrack(track)
+    {
+        setMouseCursor(juce::MouseCursor::CrosshairCursor);
+        setTooltip("Left-click: add/select note. Drag: resize on the 1/8 grid. Right-click: delete. Locked tracks are read-only.");
+    }
+
     void paint(juce::Graphics& g) override
     {
-        auto area=getLocalBounds().toFloat();
+        auto bounds = getLocalBounds();
         g.fillAll(Theme::panel);
-        g.setColour(Theme::panelEdge); g.drawRect(area,1.0f);
-        const float cellW=area.getWidth()/32.0f, cellH=area.getHeight()/24.0f;
-        for(int x=0;x<=32;++x){g.setColour(x%4==0?Theme::panelEdge:Theme::panelEdge.withAlpha(0.35f));g.drawVerticalLine((int)(x*cellW),0.0f,area.getHeight());}
-        for(int y=0;y<=24;++y){g.setColour(y%12==0?Theme::panelEdge:Theme::panelEdge.withAlpha(0.25f));g.drawHorizontalLine((int)(y*cellH),0.0f,area.getWidth());}
-        const auto& track=fi.getTrack(selectedTrack);
-        for(const auto& note:track.notes)
+        g.setColour(Theme::panelEdge);
+        g.drawRect(bounds, 1);
+
+        auto header = bounds.removeFromTop(headerHeight);
+        g.setColour(Theme::panelRaised);
+        g.fillRect(header);
+        g.setColour(Theme::muted);
+        g.setFont(10.0f);
+        g.drawText("PIANO ROLL  •  16 BEATS  •  C3–B4  •  1/8 SNAP  •  DRAG TO RESIZE  •  RIGHT-CLICK TO DELETE",
+                   header.reduced(6, 0), juce::Justification::centredLeft);
+
+        const auto grid = getGridBounds();
+        if (grid.isEmpty())
+            return;
+        const float cellW = static_cast<float>(grid.getWidth()) / 32.0f;
+        const float cellH = static_cast<float>(grid.getHeight()) / 24.0f;
+
+        for (int row = 0; row < 24; ++row)
         {
-            if(note.note<48||note.note>71) continue;
-            const int x=juce::jlimit(0,31,(int)std::floor(note.startBeat*2.0));
-            const int y=71-note.note;
-            const int width=juce::jmax(1,(int)std::ceil(note.lengthBeats*2.0));
-            g.setColour(Theme::sky.withAlpha(0.82f));
-            g.fillRoundedRectangle((float)x*cellW+1.0f,(float)y*cellH+1.0f,
-                juce::jmin(area.getWidth()-((float)x*cellW),(float)width*cellW-2.0f),cellH-2.0f,3.0f);
+            const int pitch = 71 - row;
+            const int pitchClass = pitch % 12;
+            const bool blackKey = pitchClass == 1 || pitchClass == 3 || pitchClass == 6
+                               || pitchClass == 8 || pitchClass == 10;
+            g.setColour(blackKey ? Theme::panelRaised : Theme::panel);
+            g.fillRect(grid.getX(), grid.getY() + juce::roundToInt(row * cellH),
+                       grid.getWidth(), juce::jmax(1, juce::roundToInt(cellH) + 1));
+            g.setColour(Theme::muted);
+            g.setFont(9.0f);
+            g.drawText(juce::String(pitch), 2, grid.getY() + juce::roundToInt(row * cellH),
+                       pitchGutter - 5, juce::jmax(1, juce::roundToInt(cellH)),
+                       juce::Justification::centredRight);
         }
-        g.setColour(Theme::muted); g.setFont(10.0f);
-        g.drawText("PIANO ROLL  •  16 BEATS  •  C3–B4 RANGE  •  CLICK TO ADD / REMOVE  •  1/8 GRID",
-            getLocalBounds().removeFromTop(18),juce::Justification::centredLeft);
+
+        for (int step = 0; step <= 32; ++step)
+        {
+            const bool barLine = step % 8 == 0;
+            const bool beatLine = step % 2 == 0;
+            g.setColour(barLine ? Theme::panelEdge
+                : (beatLine ? Theme::panelEdge.withAlpha(0.72f)
+                            : Theme::panelEdge.withAlpha(0.28f)));
+            const int x = grid.getX() + juce::roundToInt(step * cellW);
+            g.drawVerticalLine(x, static_cast<float>(grid.getY()), static_cast<float>(grid.getBottom()));
+        }
+        for (int row = 0; row <= 24; ++row)
+        {
+            g.setColour(row % 12 == 0 ? Theme::panelEdge : Theme::panelEdge.withAlpha(0.30f));
+            const int y = grid.getY() + juce::roundToInt(row * cellH);
+            g.drawHorizontalLine(y, static_cast<float>(grid.getX()), static_cast<float>(grid.getRight()));
+        }
+
+        for (const auto& note : fi.getTrack(selectedTrack).notes)
+        {
+            if (note.note < 48 || note.note > 71 || !std::isfinite(note.startBeat)
+                || !std::isfinite(note.lengthBeats) || note.startBeat < 0.0 || note.lengthBeats <= 0.0)
+                continue;
+            const int step = juce::jlimit(0, 31, static_cast<int>(std::floor(note.startBeat * 2.0 + 0.000001)));
+            const int row = 71 - note.note;
+            const int widthSteps = juce::jlimit(1, 32 - step,
+                static_cast<int>(std::ceil(note.lengthBeats * 2.0 - 0.000001)));
+            const float x = static_cast<float>(grid.getX()) + step * cellW + 1.0f;
+            const float y = static_cast<float>(grid.getY()) + row * cellH + 1.0f;
+            const float width = juce::jmax(1.0f, widthSteps * cellW - 2.0f);
+            const float height = juce::jmax(1.0f, cellH - 2.0f);
+            g.setColour(Theme::sky.withAlpha(0.86f));
+            g.fillRoundedRectangle(x, y, width, height, 3.0f);
+            g.setColour(Theme::ice);
+            g.drawRoundedRectangle(x, y, width, height, 3.0f, 1.0f);
+            if (width > 26.0f)
+            {
+                g.setColour(Theme::panel);
+                g.setFont(9.0f);
+                g.drawText(juce::String(note.velocity), juce::roundToInt(x + 3.0f),
+                           juce::roundToInt(y), juce::jmax(1, juce::roundToInt(width - 6.0f)),
+                           juce::roundToInt(height), juce::Justification::centredLeft);
+            }
+        }
+
+        if (selectedTrack >= 0 && fi.getTrack(selectedTrack).locked)
+        {
+            auto lockBadge = getLocalBounds().removeFromTop(headerHeight).removeFromRight(62);
+            g.setColour(Theme::panelEdge);
+            g.fillRect(lockBadge);
+            g.setColour(Theme::ice);
+            g.drawText("LOCKED", lockBadge, juce::Justification::centred);
+        }
     }
-    void mouseDown(const juce::MouseEvent& e) override
+
+    void mouseDown(const juce::MouseEvent& event) override
     {
-        if(fi.getTrack(selectedTrack).locked) return;
-        const float w=juce::jmax(1.0f,(float)getWidth());
-        const float h=juce::jmax(1.0f,(float)getHeight()-18.0f);
-        const int step=juce::jlimit(0,31,(int)(e.x/(w/32.0f)));
-        const int pitch=juce::jlimit(48,71,71-(int)((e.y-18.0f)/(h/24.0f)));
-        auto notes=fi.getTrack(selectedTrack).notes;
-        const double beat=step*0.5;
-        auto found=std::find_if(notes.begin(),notes.end(),[&](const FITrackOffice::NoteEvent& n){return n.note==pitch&&std::abs(n.startBeat-beat)<0.001;});
-        if(found!=notes.end()) notes.erase(found);
-        else if(notes.size()<FINoteSnapshot::maximumNotesPerTrack) notes.push_back({pitch,96,beat,0.5});
-        fi.setTrackNotes(selectedTrack,notes);
+        if (selectedTrack < 0 || fi.getTrack(selectedTrack).locked)
+            return;
+        const auto grid = getGridBounds();
+        if (!grid.contains(event.getPosition()))
+            return;
+
+        const int step = positionToStep(event.x, grid);
+        const int pitch = positionToPitch(event.y, grid);
+        auto notes = fi.getTrack(selectedTrack).notes;
+        const auto found = std::find_if(notes.begin(), notes.end(),
+            [pitch, step](const FITrackOffice::NoteEvent& note)
+            {
+                return note.note == pitch
+                    && static_cast<int>(std::floor(note.startBeat * 2.0 + 0.000001)) == step;
+            });
+
+        if (event.mods.isRightButtonDown())
+        {
+            if (found != notes.end())
+            {
+                notes.erase(found);
+                fi.setTrackNotes(selectedTrack, notes);
+                repaint();
+            }
+            return;
+        }
+
+        originalNotes = notes;
+        if (found != notes.end())
+            selectedNoteIndex = static_cast<int>(std::distance(notes.begin(), found));
+        else
+        {
+            if (notes.size() >= FINoteSnapshot::maximumNotesPerTrack)
+                return;
+            notes.push_back({ pitch, 96, step * 0.5, 0.5 });
+            selectedNoteIndex = static_cast<int>(notes.size()) - 1;
+        }
+        editingNotes = std::move(notes);
+        dragStartStep = step;
+        hasPendingEdit = true;
         repaint();
     }
-private:
-    FITrackOffice& fi; int& selectedTrack;
-};
 
+    void mouseDrag(const juce::MouseEvent& event) override
+    {
+        if (!hasPendingEdit || selectedNoteIndex < 0
+            || selectedNoteIndex >= static_cast<int>(editingNotes.size()))
+            return;
+        const int endStep = positionToStep(event.x, getGridBounds());
+        auto& note = editingNotes[static_cast<size_t>(selectedNoteIndex)];
+        note.lengthBeats = static_cast<double>(juce::jmax(1, endStep - dragStartStep + 1)) * 0.5;
+        repaint();
+    }
+
+    void mouseUp(const juce::MouseEvent&) override
+    {
+        if (!hasPendingEdit)
+            return;
+        hasPendingEdit = false;
+        if (editingNotes != originalNotes)
+            fi.setTrackNotes(selectedTrack, editingNotes);
+        originalNotes.clear();
+        editingNotes.clear();
+        selectedNoteIndex = -1;
+        repaint();
+    }
+
+private:
+    static constexpr int headerHeight = 22;
+    static constexpr int pitchGutter = 36;
+
+    juce::Rectangle<int> getGridBounds() const
+    {
+        return getLocalBounds().withTrimmedTop(headerHeight).withTrimmedLeft(pitchGutter);
+    }
+
+    static int positionToStep(int x, juce::Rectangle<int> grid)
+    {
+        return juce::jlimit(0, 31, static_cast<int>(
+            (x - grid.getX()) * 32.0 / juce::jmax(1, grid.getWidth())));
+    }
+
+    static int positionToPitch(int y, juce::Rectangle<int> grid)
+    {
+        const int row = juce::jlimit(0, 23, static_cast<int>(
+            (y - grid.getY()) * 24.0 / juce::jmax(1, grid.getHeight())));
+        return 71 - row;
+    }
+
+    FITrackOffice& fi;
+    int& selectedTrack;
+    std::vector<FITrackOffice::NoteEvent> originalNotes, editingNotes;
+    int selectedNoteIndex = -1;
+    int dragStartStep = 0;
+    bool hasPendingEdit = false;
+};
 
 FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngine& engine, office::Boss2IntelligentCore& intelligentCore)
     : fi(owner), realtime(engine), boss2(intelligentCore)
