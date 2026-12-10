@@ -107,21 +107,23 @@ public:
             "Second source content.", "Independence requires human review.", &secondEvidence));
         auto reportRoot = new juce::DynamicObject();
         reportRoot->setProperty("schemaVersion", 1);
-        reportRoot->setProperty("automaticApproval", false);
         auto* claimObject = new juce::DynamicObject();
         claimObject->setProperty("claimId", "claim-accepted");
-        claimObject->setProperty("tier", "ACCEPTANCE_ELIGIBLE_FOR_BOSS2_REVIEW");
-        claimObject->setProperty("confidence", 0.91);
-        claimObject->setProperty("validEvidenceCount", 2);
-        claimObject->setProperty("independentSourceCount", 2);
-        claimObject->setProperty("conflictDetected", false);
-        juce::Array<juce::var> evidenceIds, independentIds;
-        evidenceIds.add(approvalEvidence.evidenceId);
-        evidenceIds.add(secondEvidence.evidenceId);
-        independentIds.add(approvalEvidence.evidenceId);
-        independentIds.add(secondEvidence.evidenceId);
-        claimObject->setProperty("evidenceIds", evidenceIds);
-        claimObject->setProperty("independentEvidenceIds", independentIds);
+        claimObject->setProperty("taskType", "music-research");
+        claimObject->setProperty("claim", "Two source records support the reviewed finding.");
+        juce::Array<juce::var> evidenceItems;
+        for (const auto& source : { approvalEvidence, secondEvidence })
+        {
+            auto* item = new juce::DynamicObject();
+            item->setProperty("evidenceId", source.evidenceId);
+            item->setProperty("sourceType", "text");
+            item->setProperty("method", "source-review");
+            item->setProperty("confidence", 0.91);
+            item->setProperty("sourceIntegrityVerified", false);
+            item->setProperty("independentlyCorroborated", true);
+            evidenceItems.add(juce::var(item));
+        }
+        claimObject->setProperty("evidence", evidenceItems);
         juce::Array<juce::var> claims;
         claims.add(juce::var(claimObject));
         reportRoot->setProperty("claims", claims);
