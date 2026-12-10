@@ -16,6 +16,7 @@ public:
         expect(report.contains("Poppler pdftotext"));
         expect(report.contains("Tesseract OCR"));
         expect(report.contains("whisper.cpp CLI"));
+        expect(report.contains("Pandoc document converter"));
         // Availability is machine-specific; absence must be reported, not treated as a test failure.
 
         beginTest("Research protocol does not claim evidence before a source is attached");
