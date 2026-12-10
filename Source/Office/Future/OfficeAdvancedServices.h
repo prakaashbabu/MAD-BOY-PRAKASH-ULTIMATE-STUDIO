@@ -34,6 +34,9 @@ public:
     // Renders editable multitrack MIDI. Key, scale, tempo and meter must be explicit.
     static bool render(const CompositionBrief& brief, const juce::File& destination,
                        juce::String& error);
+    static bool renderLyrics(const CompositionBrief& brief, const juce::String& lyrics,
+                             const juce::String& style, const juce::File& destination,
+                             juce::String& error);
 };
 
 class Boss3IngestionService
