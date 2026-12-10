@@ -35,6 +35,11 @@ public:
         expectEquals(chord[2].note, 67);
         expectEquals(chord[3].note, 70);
         expectEquals(chord[0].velocity, 100);
+        auto scalePattern = Tools::makeScalePattern(60, { 0, 2, 4, 5, 7 }, 1.0, 0.25, 88);
+        expectEquals(static_cast<int>(scalePattern.size()), 5);
+        expectEquals(scalePattern[0].note, 60);
+        expectEquals(scalePattern[1].note, 62);
+        expectWithinAbsoluteError(scalePattern[1].startBeat, 1.25, 1.0e-9);
 
         beginTest("Slice splits only notes crossing the requested beat");
         std::vector<Note> sliced { { 60, 90, 0.0, 2.0 }, { 64, 90, 3.0, 1.0 } };
