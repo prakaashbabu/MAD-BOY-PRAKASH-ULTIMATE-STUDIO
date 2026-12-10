@@ -191,6 +191,36 @@ int Boss2IntelligentCore::collectReports()
     return matchedReports;
 }
 
+
+juce::String Boss2IntelligentCore::delegateComposerFromApprovedResearch(
+ const juce::String& researchTaskId,const juce::String& title,
+ const juce::String& instructions,TaskPriority priority) {
+ const auto* research=findTask(researchTaskId);
+ if(research==nullptr||research->assignee!=MemberId::Boss3Research
+    ||research->status!=TaskStatus::Approved||research->latestReport.trim().isEmpty()
+    ||title.trim().isEmpty()||instructions.trim().isEmpty()) return {};
+ juce::String routed=instructions;
+ routed << "\n\nBOSS-2 APPROVED PRO VIDYA RESEARCH CONTEXT (" << researchTaskId << "):\n"
+        << research->latestReport
+        << "\nUse only supported findings; preserve uncertainty and report conflicts.";
+ const auto id=delegateTask(MemberId::Boss1Composer,title,routed,priority,researchTaskId);
+ if(id.isNotEmpty()) recordDecision(id,DecisionEventType::TaskDelegated,
+    "BOSS-2 routed approved BOSS-3 findings to BOSS-1 with prerequisite "+researchTaskId+".");
+ return id;
+}
+juce::String Boss2IntelligentCore::requestKnowledgeApproval(
+ const juce::String& researchTaskId,const juce::String& factId,
+ const juce::String& reviewer,const juce::String& note) {
+ const auto* research=findTask(researchTaskId);
+ if(research==nullptr||research->assignee!=MemberId::Boss3Research
+    ||research->status!=TaskStatus::Approved||factId.trim().isEmpty()
+    ||reviewer.trim().isEmpty()||note.trim().isEmpty()) return {};
+ const auto safeNote=note.replace("|","/").replace("\n"," ").replace("\r"," ");
+ const auto command="KNOWLEDGE_APPROVE|"+factId.trim()+"|"+reviewer.trim()+"|"+safeNote;
+ return delegateTask(MemberId::Boss3Research,"BOSS-2 knowledge approval: "+factId.trim(),
+                     command,TaskPriority::High,researchTaskId);
+}
+
 bool Boss2IntelligentCore::requestTaskStatus(const juce::String& taskId)
 {
     auto it = std::find_if(officeTasks.begin(), officeTasks.end(), [&taskId](const OfficeTask& task) { return task.taskId == taskId; });
