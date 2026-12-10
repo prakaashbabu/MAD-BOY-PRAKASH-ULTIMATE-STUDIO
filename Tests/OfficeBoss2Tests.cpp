@@ -73,6 +73,35 @@ public:
         expect(!emptyReportBoss.reviewTask(emptyReportTask, true, "Cannot approve missing evidence."));
         expect(emptyReportBoss.decisionLog().back().note.contains("Empty report rejected"));
 
+        beginTest("BOSS-2 approval is linked to verified and accepted research evidence");
+        auto evidenceRoot = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                                .getChildFile("MBP_Boss2EvidenceApprovalTest");
+        evidenceRoot.deleteRecursively();
+        expect(evidenceRoot.createDirectory().wasOk());
+        auto evidenceSource = evidenceRoot.getChildFile("research.txt");
+        expect(evidenceSource.replaceWithText("Source-backed research finding."));
+        ResearchEvidenceLedger approvalLedger(evidenceRoot.getChildFile("ledger.jsonl"));
+        ResearchEvidenceRecord approvalEvidence;
+        expect(approvalLedger.recordSource(evidenceSource, "text", "UTF-8",
+            "Source-backed research finding.", "Requires domain expert validation.", &approvalEvidence));
+        OfficeCore evidenceOffice;
+        Boss2IntelligentCore evidenceBoss(evidenceOffice);
+        evidenceBoss.setResearchEvidenceLedger(&approvalLedger);
+        const auto evidenceTask = evidenceBoss.delegateTask(MemberId::Boss3Research,
+            "Review sourced research", "Return a report tied to source evidence.");
+        expect(evidenceTask.isNotEmpty());
+        OfficeMessage evidenceCommand;
+        expect(evidenceOffice.tryReceive(MemberId::Boss3Research, evidenceCommand));
+        expect(evidenceOffice.send(MemberId::Boss3Research, MemberId::Boss2IntelligentCore,
+            MessageKind::Report, "Research report", "Finding with source reference.", evidenceTask));
+        expectEquals(evidenceBoss.collectReports(), 1);
+        expect(!evidenceBoss.reviewTask(evidenceTask, true, "Approve without evidence gate."));
+        expect(evidenceBoss.reviewTaskWithEvidence(evidenceTask, approvalEvidence.evidenceId,
+            true, "Source verified and finding accepted."));
+        expect(evidenceBoss.findTask(evidenceTask)->status == TaskStatus::Approved);
+        expect(evidenceBoss.decisionLog().back().event == DecisionEventType::TaskApproved);
+        evidenceRoot.deleteRecursively();
+
         beginTest("BOSS-2 can return work for revision and later approve it");
         expect(!boss2.reviewTask(taskId, false, {}));
         expect(boss2.reviewTask(taskId, false, "Revise the ending cadence."));
