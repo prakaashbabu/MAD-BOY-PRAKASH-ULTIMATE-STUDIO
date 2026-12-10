@@ -236,7 +236,10 @@ bool Boss2IntelligentCore::requestTaskStatus(const juce::String& taskId)
 bool Boss2IntelligentCore::reviewTask(const juce::String& taskId, bool approve, const juce::String& reviewNote)
 {
     auto it = std::find_if(officeTasks.begin(), officeTasks.end(), [&taskId](const OfficeTask& task) { return task.taskId == taskId; });
-    if (it == officeTasks.end() || it->status != TaskStatus::AwaitingReview) return false;
+    if (it == officeTasks.end() || it->status != TaskStatus::AwaitingReview
+        || reviewNote.trim().isEmpty()) return false;
+    // Every BOSS-2 decision must carry a human-readable rationale. This note is
+    // persisted in the decision log and is required for both approval and revision.
     // When a ledger is configured, BOSS-3 research cannot use the generic
     // approval path; it must pass source-integrity verification first.
     if (approve && evidenceLedger != nullptr && it->assignee == MemberId::Boss3Research)
@@ -247,7 +250,7 @@ bool Boss2IntelligentCore::reviewTask(const juce::String& taskId, bool approve, 
         return false;
     if (approve) {
         it->status = TaskStatus::Approved; it->reviewNote = reviewNote;
-        recordDecision(taskId, DecisionEventType::TaskApproved, reviewNote.isNotEmpty() ? reviewNote : "Approved by BOSS-2.");
+        recordDecision(taskId, DecisionEventType::TaskApproved, reviewNote.trim());
         dispatchReadyTasks(); return true;
     }
     if (reviewNote.trim().isEmpty()) return false;

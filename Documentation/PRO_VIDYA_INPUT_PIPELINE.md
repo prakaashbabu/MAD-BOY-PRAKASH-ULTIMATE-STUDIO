@@ -98,3 +98,8 @@ The report envelope does not imply calibrated confidence or verified domain trut
 ## Source-level integration audit follow-up
 
 The BOSS-2 snapshot now persists and restores the structured BOSS-3 report metadata (schema version, component identity, success and mandatory-review flags). Approval rejects a BOSS-3 task if this metadata is missing, malformed, unsuccessful, or not marked for review. This prevents a restored or legacy/plain-text report from being approved as a structured PRO VIDYA result. The associated runtime test source checks metadata before and after snapshot restoration; it has not been executed.
+
+
+## BOSS-2 decision rationale gate
+
+BOSS-2 now requires a non-empty review rationale for every approval as well as every revision request. Approval notes are trimmed and persisted as the decision event note; the previous implicit generic approval fallback has been removed. The office actor remains BOSS-2, while the rationale supplies the audit explanation. A separate authenticated human reviewer identity is not yet represented in the current Office identity model.

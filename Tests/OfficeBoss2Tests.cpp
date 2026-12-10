@@ -132,6 +132,18 @@ public:
         expectEquals(static_cast<int>(boss2.findTask(taskId)->status),
                      static_cast<int>(TaskStatus::Approved));
         expect(!boss2.reviewTask("unknown-task", true));
+        beginTest("BOSS-2 approval requires an explicit rationale");
+        const auto rationaleTask = boss2.delegateTask(MemberId::Boss1Composer,
+            "Rationale required", "Submit a short composition draft.");
+        expect(office.tryReceive(MemberId::Boss1Composer, command));
+        expect(office.send(MemberId::Boss1Composer, MemberId::Boss2IntelligentCore,
+            MessageKind::Report, "Draft ready", "Draft submitted.", rationaleTask));
+        expectEquals(boss2.collectReports(), 1);
+        expect(!boss2.reviewTask(rationaleTask, true, {}));
+        expectEquals(static_cast<int>(boss2.findTask(rationaleTask)->status),
+                     static_cast<int>(TaskStatus::AwaitingReview));
+        expect(boss2.reviewTask(rationaleTask, true, "BOSS-2 reviewed the draft and approved its cadence."));
+
 
         beginTest("BOSS-2 prioritises urgent work and skips approved tasks");
         OfficeCore priorityOffice;
