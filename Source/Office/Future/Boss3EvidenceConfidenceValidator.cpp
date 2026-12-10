@@ -1,4 +1,5 @@
 #include "Boss3EvidenceConfidenceValidator.h"
+#include <cmath>
 namespace mbp::office {
 namespace {
 juce::String tierName(EvidenceConfidenceTier t) {
@@ -12,8 +13,11 @@ juce::var encodeClaim(const EvidenceClaimResult& c) {
  o->setProperty("validEvidenceCount",c.validEvidenceCount);
  o->setProperty("independentSourceCount",c.independentSourceCount);
  o->setProperty("conflictDetected",c.conflictDetected);
- o->setProperty("conflictingLabels",juce::var(c.conflictingLabels));
- o->setProperty("limitations",juce::var(c.limitations)); o->setProperty("decision",c.decision);
+ juce::Array<juce::var> labels, limits;
+ for(const auto& label:c.conflictingLabels) labels.add(label);
+ for(const auto& limitation:c.limitations) limits.add(limitation);
+ o->setProperty("conflictingLabels",labels);
+ o->setProperty("limitations",limits); o->setProperty("decision",c.decision);
  return juce::var(o);
 }
 }
@@ -24,7 +28,7 @@ EvidenceClaimResult Boss3EvidenceConfidenceValidator::evaluate(const EvidenceCla
   r.decision="BLOCKED: insufficient claim/evidence input."; return r;
  }
  double weighted=0.0,totalWeight=0.0;
- juce::StringArray labels, sources;
+ juce::StringArray labels;
  for(const auto& e:claim.evidence) {
   if(e.evidenceId.trim().isEmpty()||e.sourceType.trim().isEmpty()||e.method.trim().isEmpty()
      ||!std::isfinite(e.confidence)||e.confidence<0.0||e.confidence>1.0) {
@@ -38,7 +42,6 @@ EvidenceClaimResult Boss3EvidenceConfidenceValidator::evaluate(const EvidenceCla
   const auto label=e.candidateLabel.trim().toLowerCase();
   if(label.isNotEmpty()&&!labels.contains(label)) labels.add(label);
   if(e.independentlyCorroborated) ++r.independentSourceCount;
-  sources.add(e.evidenceId);
  }
  if(totalWeight>0.0) r.confidence=weighted/totalWeight;
  r.conflictDetected=labels.size()>1;
@@ -82,7 +85,7 @@ bool Boss3EvidenceConfidenceValidator::validateFile(const juce::File& input,
  if(root==nullptr||(int)root->getProperty("schemaVersion")!=1) {
   report="Invalid evidence JSON or unsupported schemaVersion."; return false;
  }
- const auto* claims=root->getProperty("claims").getArray();
+ const auto claimsValue=root->getProperty("claims"); const auto* claims=claimsValue.getArray();
  if(claims==nullptr||claims->isEmpty()||claims->size()>500) {
   report="Input must contain 1–500 claims."; return false;
  }
@@ -90,7 +93,7 @@ bool Boss3EvidenceConfidenceValidator::validateFile(const juce::File& input,
   auto* o=item.getDynamicObject(); if(o==nullptr) continue;
   EvidenceClaimInput c; c.claimId=o->getProperty("claimId").toString();
   c.taskType=o->getProperty("taskType").toString(); c.claimText=o->getProperty("claim").toString();
-  const auto* evidence=o->getProperty("evidence").getArray();
+  const auto evidenceValue=o->getProperty("evidence"); const auto* evidence=evidenceValue.getArray();
   if(evidence!=nullptr) for(const auto& ev:*evidence) {
    auto* e=ev.getDynamicObject(); if(e==nullptr) continue;
    EvidenceValidationItem x; x.evidenceId=e->getProperty("evidenceId").toString();
