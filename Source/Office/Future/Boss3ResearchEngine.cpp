@@ -32,7 +32,8 @@ juce::String ResearchToolchainStatus::summary() const
     return juce::String("Local ingestion tools — Poppler pdftotext: ")
         + (popplerPdfText ? "available" : "missing")
         + "; Tesseract OCR: " + (tesseractOcr ? "available" : "missing")
-        + "; whisper.cpp CLI: " + (whisperCpp ? "available" : "missing") + ".";
+        + "; whisper.cpp CLI: " + (whisperCpp ? "available" : "missing")
+        + "; Pandoc document converter: " + (pandocDocument ? "available" : "missing") + ".";
 }
 
 ResearchToolchainStatus Boss3ResearchEngine::detectLocalToolchain()
@@ -42,14 +43,17 @@ ResearchToolchainStatus Boss3ResearchEngine::detectLocalToolchain()
     const juce::StringArray popplerNames { "pdftotext.exe" };
     const juce::StringArray tesseractNames { "tesseract.exe" };
     const juce::StringArray whisperNames { "whisper-cli.exe", "whisper-cpp.exe", "main.exe" };
+    const juce::StringArray pandocNames { "pandoc.exe" };
 #else
     const juce::StringArray popplerNames { "pdftotext" };
     const juce::StringArray tesseractNames { "tesseract" };
     const juce::StringArray whisperNames { "whisper-cli", "whisper-cpp", "main" };
+    const juce::StringArray pandocNames { "pandoc" };
 #endif
     status.popplerPdfText = executableOnPath(popplerNames);
     status.tesseractOcr = executableOnPath(tesseractNames);
     status.whisperCpp = executableOnPath(whisperNames);
+    status.pandocDocument = executableOnPath(pandocNames);
     return status;
 }
 
