@@ -1,12 +1,28 @@
 #include "Boss3ResearchEngine.h"
 #include "MusicVidyaKnowledgeBase.h"
 #include "OfficeAdvancedServices.h"
+#include "Boss3AdvancedMusicIntelligence.h"
+#include <juce_audio_formats/juce_audio_formats.h>
 #include <cstdlib>
 
 namespace mbp::office
 {
 namespace
 {
+bool loadBoss3AudioWindow(const juce::File& file, juce::AudioBuffer<float>& audio, double& sampleRate, juce::String& report)
+{
+    if (!file.existsAsFile()) { report = "Audio file does not exist."; return false; }
+    juce::AudioFormatManager formats; formats.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(file));
+    if (reader == nullptr || reader->sampleRate <= 0.0 || reader->numChannels == 0 || reader->numChannels > 8 || reader->lengthInSamples < 4096)
+    { report = "Unsupported audio format, channel count or audio duration."; return false; }
+    const auto count = (int) juce::jmin<juce::int64>(reader->lengthInSamples, (juce::int64)(reader->sampleRate * 60.0));
+    audio.setSize((int)reader->numChannels, count);
+    if (!reader->read(&audio, 0, count, 0, true, true)) { report = "Could not decode the audio analysis window."; return false; }
+    sampleRate = reader->sampleRate; return true;
+}
+
+
 juce::File defaultBoss3Root()
 {
     return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
@@ -136,6 +152,42 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
         operation = "Audio pitch/rhythm analysis";
         AudioAnalysisResult analysis;
         executed = OfficeAudioAnalyzer::analyseAudioFile(juce::File(fields[1]), analysis, report);
+    }
+    else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("ADVANCED_AUDIO_ANALYSIS"))
+    {
+        operation = "Advanced harmony, motif and arrangement analysis";
+        juce::AudioBuffer<float> audio; double sampleRate = 0.0;
+        executed = loadBoss3AudioWindow(juce::File(fields[1].trim()), audio, sampleRate, report);
+        if (executed)
+        {
+            const auto analysis = Boss3AdvancedMusicIntelligence::analyse(audio, sampleRate);
+            report = analysis.summary();
+            for (int i = 0; i < juce::jmin(8, analysis.harmony.size()); ++i)
+            {
+                const auto& chord = analysis.harmony.getReference(i);
+                report << "\nChord " << chord.chordName << " at " << juce::String(chord.startSeconds, 1)
+                       << "s (confidence " << juce::String(chord.confidence, 2) << ")";
+            }
+            for (int i = 0; i < juce::jmin(6, analysis.repeatedMotifs.size()); ++i)
+            {
+                const auto& motif = analysis.repeatedMotifs.getReference(i);
+                report << "\nMotif " << motif.intervalFingerprint << " at " << juce::String(motif.startSeconds, 1) << "s";
+            }
+            for (int i = 0; i < juce::jmin(6, analysis.arrangement.size()); ++i)
+            {
+                const auto& region = analysis.arrangement.getReference(i);
+                report << "\nRegion " << juce::String(region.startSeconds, 1) << "-" << juce::String(region.endSeconds, 1)
+                       << "s: " << region.interpretation;
+            }
+        }
+    }
+    else if (fields.size() >= 3 && fields[0].equalsIgnoreCase("AUDIO_TO_MIDI"))
+    {
+        operation = "Heuristic audio-to-MIDI draft";
+        juce::AudioBuffer<float> audio; double sampleRate = 0.0;
+        executed = loadBoss3AudioWindow(juce::File(fields[1].trim()), audio, sampleRate, report);
+        if (executed) executed = Boss3AdvancedMusicIntelligence::exportAudioToMidi(
+            audio, sampleRate, juce::File(fields[2].trim()), report);
     }
     else if (fields.size() >= 3 && fields[0].equalsIgnoreCase("PDF"))
     {

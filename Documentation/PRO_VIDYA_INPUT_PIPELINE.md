@@ -38,4 +38,9 @@ The engine uses the BOSS-3 speed controller's CPU worker budget. It is a process
 
 ## Fundamental audio intelligence foundation
 
-The local audio analyzer now reports RMS/peak, autocorrelation pitch estimate, spectral peak candidates, envelope-autocorrelation tempo estimate, 12-bin chroma profile, approximate major/minor key candidate, onset-rate proxy, rhythm regularity proxy, spectral centroid, zero-crossing rate and coarse 10-second RMS regions. Key and tempo values are estimates, not verified musical labels. The coarse energy regions are not verse/chorus detection, and no instrument classifier or full beat/onset tracker is claimed. Audio file analysis still reads a bounded first-minute window.
+The current local audio analyzer reports RMS/peak, autocorrelation pitch estimate, spectral peak candidates and an envelope-autocorrelation tempo estimate. Chroma/key/onset/timbre descriptor wiring and validated beat tracking remain pending. Tempo and pitch values are estimates, not verified musical labels. Audio file analysis still reads a bounded first-minute window.
+
+
+## Advanced music intelligence foundation
+
+BOSS-3 now exposes ADVANCED_AUDIO_ANALYSIS|path and AUDIO_TO_MIDI|source|destination. The first reports heuristic chord candidates, repeated four-note interval fingerprints and coarse energy/chroma arrangement regions. The second exports a bounded polyphonic spectral-peak MIDI draft (up to five simultaneous candidates by default) from a maximum 60-second decoded window. These are analysis aids, not a trained transcription model: note boundaries, harmonics, chords, tempo alignment and arrangement labels need human review. A local source-separation adapter can launch an explicitly supplied executable with caller-supplied arguments and verifies expected stem files; it does not download, bundle or claim to provide Demucs/BS-RoFormer weights.

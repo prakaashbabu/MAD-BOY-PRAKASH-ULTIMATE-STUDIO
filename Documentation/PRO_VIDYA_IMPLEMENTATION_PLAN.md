@@ -23,7 +23,8 @@ Only completed source/documentation changes count. Builds, tests, benchmarks and
 | 1. Core foundation | Initial configuration, hardware probe, CPU worker scheduler, model catalog/registry and status command implemented; persistent settings and real GPU backends pending |
 | 2. Universal input | Streaming intake and BOSS-3 STAGE_INPUT command implemented; extraction and recovery pending |
 | 3. High-speed processing | Bounded CPU worker pool, segment task queue, per-segment JSON checkpoints, resume from completed segments, status reporting and worker-pool shutdown implemented; workload adapters and performance tuning pending |
-| 4. Fundamental audio intelligence | Existing RMS/peak/pitch/tempo analysis extended with chroma profile, approximate key estimate, onset-rate proxy, rhythm-regularity score, spectral centroid, zero-crossing rate and coarse 10-second energy regions; semantic section and instrument recognition remain pending |
-| 5–12 | Pending |
+| 4. Fundamental audio intelligence | Existing RMS/peak, autocorrelation pitch, FFT peak candidates and envelope-tempo analysis; chroma/key/onset/timbre descriptor wiring and validated beat tracking remain pending |
+| 5. Advanced music intelligence | Added CPU spectral harmony/chord candidates, repeated interval-motif fingerprints, coarse arrangement-region/transition candidates, bounded polyphonic spectral MIDI draft export, and explicit local executable adapter for source-separation tools; trained source-separation and high-quality transcription models remain external/pending |
+| 6–12 | Pending |
 
 **Baseline:** 0% at the user's instruction. Raise progress only after a meaningful integrated batch is committed.
