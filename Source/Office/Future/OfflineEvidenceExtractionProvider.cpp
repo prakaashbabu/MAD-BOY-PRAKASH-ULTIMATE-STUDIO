@@ -19,7 +19,7 @@ bool runTool(const juce::StringArray& arguments, juce::String& output,
         return false;
 
     juce::ChildProcess process;
-    if (!process.start(arguments, juce::ChildProcess::wantStdOut | juce::ChildProcess::wantStdErr))
+    if (!process.start(arguments, juce::ChildProcess::wantStdOut))
         return false;
 
     std::string captured;
@@ -65,7 +65,7 @@ OfflineEvidenceExtractionProvider::OfflineEvidenceExtractionProvider()
     : pdfToTextExecutable(env("MBP_PDFTOTEXT", "pdftotext")),
       pdfToImageExecutable(env("MBP_PDFTOPPM", "pdftoppm")),
       tesseractExecutable(env("MBP_TESSERACT", "tesseract")),
-      tesseractLanguages(env("MBP_TESSERACT_LANG", "eng")),
+      tesseractLanguages(env("MBP_TESSERACT_LANG", "eng+hin+ori")),
       whisperExecutable(env("MBP_WHISPER_CLI", "whisper-cli")),
       whisperModel(env("MBP_WHISPER_MODEL")) {}
 
@@ -143,6 +143,28 @@ bool OfflineEvidenceExtractionProvider::extractPdfText(const juce::File& source,
         ocrArgs.add(tesseractLanguages);
         juce::String pageText;
         success = runTool(ocrArgs, pageText, 90000);
+        if (!success && tesseractLanguages == "eng+hin+ori")
+        {
+            // A machine may have only a subset of the language packs installed.
+            // Retry individually so an absent Odia/Hindi pack does not block English OCR.
+            success = false;
+            for (const auto* language : { "eng", "hin", "ori" })
+            {
+                juce::StringArray fallbackArgs;
+                fallbackArgs.add(tesseractExecutable);
+                fallbackArgs.add(pages[static_cast<size_t>(i)].getFullPathName());
+                fallbackArgs.add("stdout");
+                fallbackArgs.add("-l");
+                fallbackArgs.add(language);
+                juce::String fallbackText;
+                if (runTool(fallbackArgs, fallbackText, 90000) && fallbackText.trim().isNotEmpty())
+                {
+                    if (pageText.isNotEmpty()) pageText << "\n";
+                    pageText << "[" << language << "]\n" << fallbackText;
+                    success = true;
+                }
+            }
+        }
         if (success && pageText.trim().isNotEmpty())
             combined << "\n[Page " << (i + 1) << "]\n" << pageText.substring(0, 24000 - combined.length());
         if (combined.length() >= 24000) break;
