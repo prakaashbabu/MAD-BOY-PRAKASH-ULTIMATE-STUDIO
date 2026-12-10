@@ -142,13 +142,21 @@ public:
     void paint(juce::Graphics& g) override
     {
         auto bounds = getLocalBounds();
-        g.fillAll(backgroundColour);
-        g.setColour(Theme::panelEdge);
+        juce::ColourGradient canvasGradient(backgroundColour.brighter(0.10f), 0.0f, 0.0f,
+            backgroundColour.darker(0.22f), 0.0f, static_cast<float>(getHeight()), false);
+        g.setGradientFill(canvasGradient);
+        g.fillRect(bounds);
+        g.setColour(Theme::panelEdge.withAlpha(0.9f));
         g.drawRect(bounds, 1);
 
         auto header = bounds.removeFromTop(headerHeight);
-        g.setColour(backgroundColour.brighter(0.10f));
+        juce::ColourGradient headerGradient(Theme::panelRaised.brighter(0.12f), 0.0f,
+            static_cast<float>(header.getY()), Theme::panel.darker(0.08f), 0.0f,
+            static_cast<float>(header.getBottom()), false);
+        g.setGradientFill(headerGradient);
         g.fillRect(header);
+        g.setColour(Theme::warning.withAlpha(0.72f));
+        g.fillRect(header.getX(), header.getBottom() - 1, header.getWidth(), 1);
         // The MIDI-FX plugin cannot enumerate FL Studio's downstream instrument plugins.
         // Show the track's explicitly assigned instrument label/name instead of inventing a VST identity.
         const auto& activeTrack = fi.getTrack(selectedTrack);
@@ -158,9 +166,11 @@ public:
             targetName = "MAD BOY MIDI OUT";
         juce::String headerInfo = targetName + "  •  CH " + juce::String(activeTrack.midiChannel)
             + "  •  16 BEATS  •  C3–B4  •  1/8 SNAP";
-        g.setColour(Theme::sky.withAlpha(0.18f));
+        g.setColour(Theme::warning.withAlpha(0.10f));
         g.fillRoundedRectangle(4.0f, 3.0f, 112.0f, 16.0f, 4.0f);
-        g.setColour(Theme::ice);
+        g.setColour(Theme::warning.withAlpha(0.72f));
+        g.drawRoundedRectangle(4.0f, 3.0f, 112.0f, 16.0f, 4.0f, 0.8f);
+        g.setColour(Theme::text);
         g.setFont(juce::Font(juce::FontOptions(8.5f, juce::Font::bold)));
         g.drawText("MAD BOY PRAKASH", 7, 3, 106, 16, juce::Justification::centred);
         g.setColour(Theme::muted);
@@ -180,10 +190,17 @@ public:
             const int pitchClass = pitch % 12;
             const bool blackKey = pitchClass == 1 || pitchClass == 3 || pitchClass == 6
                                || pitchClass == 8 || pitchClass == 10;
-            g.setColour(blackKey ? backgroundColour.brighter(0.16f) : backgroundColour);
-            g.fillRect(grid.getX(), grid.getY() + juce::roundToInt(row * cellH),
-                       grid.getWidth(), juce::jmax(1, juce::roundToInt(cellH) + 1));
-            g.setColour(Theme::muted);
+            const int keyY = grid.getY() + juce::roundToInt(row * cellH);
+            g.setColour(blackKey ? Theme::panelRaised.darker(0.18f) : Theme::panel.darker(0.10f));
+            g.fillRect(0, keyY, pitchGutter - 1, juce::jmax(1, juce::roundToInt(cellH) + 1));
+            g.setColour(blackKey ? Theme::panelEdge.withAlpha(0.9f) : Theme::panelEdge.withAlpha(0.48f));
+            g.drawHorizontalLine(keyY + juce::roundToInt(cellH), 2.0f, static_cast<float>(pitchGutter - 3));
+            if (pitchClass == 0)
+            {
+                g.setColour(Theme::warning.withAlpha(0.72f));
+                g.fillRect(pitchGutter - 3, keyY + 1, 2, juce::jmax(1, juce::roundToInt(cellH) - 2));
+            }
+            g.setColour(blackKey ? Theme::ice.withAlpha(0.78f) : Theme::muted);
             g.setFont(9.0f);
             g.drawText(juce::String(pitch), 2, grid.getY() + juce::roundToInt(row * cellH),
                        pitchGutter - 5, juce::jmax(1, juce::roundToInt(cellH)),
@@ -230,9 +247,12 @@ public:
                 g.setColour(juce::Colour(0xff78eaff).withAlpha(0.30f));
                 g.drawRoundedRectangle(x - 2.5f, y - 2.5f, width + 5.0f, height + 5.0f, 5.0f, 2.0f);
             }
-            g.setColour(noteColour.withAlpha(playheadTouchesNote && noteGlowEnabled ? 1.0f : 0.88f));
+            juce::ColourGradient noteGradient(noteColour.brighter(0.24f), x, y,
+                noteColour.darker(0.20f), x, y + height, false);
+            noteGradient.addColour(0.55, noteColour);
+            g.setGradientFill(noteGradient);
             g.fillRoundedRectangle(x, y, width, height, 3.0f);
-            g.setColour(noteOutlineColour);
+            g.setColour(noteOutlineColour.withAlpha(0.92f));
             g.drawRoundedRectangle(x, y, width, height, 3.0f, 1.0f);
             if (width > 26.0f)
             {
