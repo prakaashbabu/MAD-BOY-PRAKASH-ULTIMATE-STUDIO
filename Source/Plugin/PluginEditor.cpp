@@ -120,6 +120,15 @@ public:
             "4. Check MIDI channel filters and confirm each instrument receives the intended notes.",
             "5. Save the Patcher preset, then reopen it to verify the routing is retained."
         };
+        const bool isPatcherAssistantPage = current == 3;
+        const bool isFIOfficePage = current == 1 || current == 4 || current == 6;
+        fiWorkspace->setVisible(isFIOfficePage);
+        for (int i = 0; i < 4; ++i)
+        {
+            labels[(size_t)i].setVisible(!isPatcherAssistantPage && !isFIOfficePage);
+            sliders[(size_t)i].setVisible(!isPatcherAssistantPage && !isFIOfficePage);
+        }
+
         for (int i = 0; i < static_cast<int>(patcherChecklist.size()); ++i)
         {
             auto& item = patcherChecklist[(size_t)i];
