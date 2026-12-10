@@ -128,24 +128,47 @@ bool ResearchEvidenceLedger::setReviewStatuses(const juce::StringArray& ids,
     return stream->getStatus().wasOk();
 }
 
-bool ResearchEvidenceLedger::hasCorruptRecords() const
+ResearchEvidenceLedgerDiagnostics ResearchEvidenceLedger::inspectIntegrity() const
 {
+    ResearchEvidenceLedgerDiagnostics result;
     if (!ledgerFile.existsAsFile())
-        return false;
+        return result;
+
     const auto contents = ledgerFile.loadFileAsString();
     if (contents.isEmpty())
-        return ledgerFile.getSize() > 0;
+    {
+        if (ledgerFile.getSize() > 0)
+        {
+            result.readable = false;
+            result.malformedLineNumber = 1;
+            result.malformedLinePreview = "[non-empty file could not be decoded as text]";
+        }
+        return result;
+    }
+
     juce::StringArray lines;
     lines.addLines(contents);
-    for (const auto& line : lines)
+    for (int index = 0; index < lines.size(); ++index)
     {
+        const auto& line = lines[index];
         if (line.trim().isEmpty())
             continue;
         juce::var value;
         if (!juce::JSON::parse(line, value).wasOk() || !value.isObject())
-            return true;
+        {
+            result.readable = false;
+            result.malformedLineNumber = index + 1;
+            result.malformedLinePreview = line.substring(0, 160);
+            break;
+        }
+        ++result.validRecordCount;
     }
-    return false;
+    return result;
+}
+
+bool ResearchEvidenceLedger::hasCorruptRecords() const
+{
+    return !inspectIntegrity().readable;
 }
 
 juce::Array<juce::var> ResearchEvidenceLedger::loadRecords() const

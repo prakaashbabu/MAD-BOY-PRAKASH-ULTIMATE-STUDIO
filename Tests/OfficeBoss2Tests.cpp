@@ -120,6 +120,12 @@ public:
         ResearchEvidenceLedger mixedLedger(mixedLedgerFile);
         expect(mixedLedger.hasCorruptRecords());
         expect(mixedLedger.loadRecords().isEmpty());
+        const auto mixedDiagnostics = mixedLedger.inspectIntegrity();
+        expect(!mixedDiagnostics.readable);
+        expectEquals(mixedDiagnostics.validRecordCount, 1);
+        expectEquals(mixedDiagnostics.malformedLineNumber, 2);
+        expect(mixedDiagnostics.malformedLinePreview.startsWith("{broken"));
+        expect(mixedLedgerFile.loadFileAsString().contains("{broken"));
         expect(!corruptLedger.recordSource(sourceTwo, "text", "UTF-8",
             "Must not append behind a damaged tail.", "Recovery required."));
         juce::StringArray corruptIds;

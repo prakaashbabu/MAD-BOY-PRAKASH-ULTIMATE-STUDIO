@@ -161,3 +161,10 @@ BOSS-2 knowledge-promotion commands now carry the originating approved PRO VIDYA
 - `loadRecords()` now returns no records whenever any JSONL line is malformed. Previously it skipped bad lines and could expose the valid prefix as if it were a complete history to a future caller that forgot to check the corruption flag.
 - Added a test-source case with one valid record followed by a damaged tail; the expected behavior is an empty result, not a partial ledger.
 - This is a fail-closed read policy, not automatic repair. The original file remains untouched for manual recovery. No build or test execution was performed.
+
+
+### Read-only Evidence Ledger integrity diagnostics (Audit Batch 12)
+- Added `inspectIntegrity()`, a read-only report with readable/corrupt state, count of valid records before the first failure, one-based malformed line number, and a bounded 160-character preview.
+- `hasCorruptRecords()` now delegates to the same inspection logic, keeping the fail-closed policy consistent.
+- Added test-source assertions for a valid first line followed by a malformed second line, including the diagnostic location and proof the source file remains unchanged.
+- Diagnostics do not repair, truncate, export, or overwrite the original ledger. Any recovery copy must be a separately reviewed operation. No builds or tests were executed.

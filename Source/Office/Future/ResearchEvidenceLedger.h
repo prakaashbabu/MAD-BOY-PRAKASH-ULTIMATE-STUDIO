@@ -12,6 +12,14 @@ enum class EvidenceReviewStatus
     NeedsFollowUp = 3
 };
 
+struct ResearchEvidenceLedgerDiagnostics
+{
+    bool readable = true;
+    int validRecordCount = 0;
+    int malformedLineNumber = 0; // One-based; zero means no malformed line.
+    juce::String malformedLinePreview;
+};
+
 struct ResearchEvidenceRecord
 {
     juce::String evidenceId;
@@ -35,6 +43,8 @@ public:
     bool isReady() const;
     // Fail closed if any non-empty JSONL line is malformed or not an object.
     bool hasCorruptRecords() const;
+    // Read-only diagnostics; never repairs, truncates, or modifies the ledger.
+    ResearchEvidenceLedgerDiagnostics inspectIntegrity() const;
     bool recordSource(const juce::File& source,
                       const juce::String& type,
                       const juce::String& method,
