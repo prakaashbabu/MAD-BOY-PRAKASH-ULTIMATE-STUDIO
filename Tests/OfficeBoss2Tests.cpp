@@ -10,6 +10,18 @@ public:
     {
         using namespace mbp::office;
 
+        beginTest("BOSS-2 parses BPM in prefix and suffix forms and clamps to style range");
+        OfficeCore bpmOffice;
+        Boss2IntelligentCore bpmBoss(bpmOffice);
+        const auto bpmAfter = bpmBoss.buildMusicPresetFor("Sambalpuri folk song, 110 BPM");
+        const auto bpmBefore = bpmBoss.buildMusicPresetFor("Sambalpuri folk song, BPM 115");
+        const auto bpmTooFast = bpmBoss.buildMusicPresetFor("Sambalpuri folk song, 190 BPM");
+        const auto bpmInvalid = bpmBoss.buildMusicPresetFor("Sambalpuri folk song, BPM 0");
+        expectWithinAbsoluteError(bpmAfter.defaultBpm, 110.0, 0.001);
+        expectWithinAbsoluteError(bpmBefore.defaultBpm, 115.0, 0.001);
+        expectWithinAbsoluteError(bpmTooFast.defaultBpm, 125.0, 0.001);
+        expectWithinAbsoluteError(bpmInvalid.defaultBpm, 100.0, 0.001);
+
         beginTest("BOSS-2 delegates work to approved Office members");
         OfficeCore office;
         Boss2IntelligentCore boss2(office);
