@@ -9,10 +9,13 @@ public:
     void runTest() override
     {
         using namespace mbp::office;
-        auto root = juce::File::getSpecialLocation(juce::File::tempDirectory)
-                        .getChildFile("MBP_ChamberAssistantFileTests");
-        std::cerr << "[CHAMBER TEST] Preparing temporary root" << std::endl;
-        root.deleteRecursively();
+        // Use a fresh, non-existent directory for every run. Deleting a fixed
+        // path before the test starts can traverse stale/reparse-point content
+        // on Windows CI and crash before any assertions execute.
+        const auto temp = juce::File::getSpecialLocation(juce::File::tempDirectory);
+        auto root = temp.getNonexistentChildFile("MBP_ChamberAssistantFileTests", "", true);
+        std::cerr << "[CHAMBER TEST] Preparing unique temporary root: "
+                  << root.getFullPathName() << std::endl;
         expect(root.createDirectory().wasOk());
         std::cerr << "[CHAMBER TEST] Temporary root ready" << std::endl;
 
