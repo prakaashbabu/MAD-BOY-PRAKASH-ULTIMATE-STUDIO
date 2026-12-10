@@ -124,6 +124,14 @@ int Boss2IntelligentCore::collectReports()
             ++matchedReports; continue;
         }
         if (message.kind != MessageKind::Report) continue;
+        // An empty report is not reviewable evidence. Keep the task dispatched
+        // so BOSS-2 can request a proper report instead of approving a blank result.
+        if (message.payload.trim().isEmpty()) {
+            recordDecision(it->taskId, DecisionEventType::StatusUpdated,
+                           "Empty report rejected; task remains open pending substantive evidence.");
+            ++matchedReports;
+            continue;
+        }
         it->latestReport = message.payload; it->status = TaskStatus::AwaitingReview;
         recordDecision(it->taskId, DecisionEventType::ReportReceived, "Report received: " + message.subject + " | " + message.payload);
         ++matchedReports;
