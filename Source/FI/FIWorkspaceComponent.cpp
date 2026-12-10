@@ -32,6 +32,7 @@ public:
         snapChoice.addItem("BAR", 11);
         snapChoice.setSelectedId(1);
         snapChoice.setTooltip("Piano Roll note snap division");
+        snapChoice.onChange = [this] { saveSettings(); };
         addAndMakeVisible(snapChoice);
         toolChoice.addItem("DRAW", 1);
         toolChoice.addItem("SELECT", 2);
@@ -39,6 +40,7 @@ public:
         toolChoice.addItem("ERASE", 4);
         toolChoice.setSelectedId(1);
         toolChoice.setTooltip("Select Piano Roll editing tool");
+        toolChoice.onChange = [this] { saveSettings(); };
         addAndMakeVisible(toolChoice);
         timeSignatureChoice.addItem("4/4", 1);
         timeSignatureChoice.addItem("3/4", 2);
