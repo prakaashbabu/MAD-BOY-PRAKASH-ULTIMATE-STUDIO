@@ -242,6 +242,11 @@ juce::var Boss2IntelligentCore::inspectEvidenceApprovalRecovery() const
                 && !transactionId.isEmpty() && decision.note.contains(transactionId)) decisionFound = true;
         const auto* task = findTask(taskId);
         const bool approved = task != nullptr && task->status == TaskStatus::Approved;
+        juce::String disposition;
+        for (const auto& decision : decisions)
+            if (decision.taskId == taskId && decision.event == DecisionEventType::EvidenceRecoveryDisposition
+                && decision.note.startsWith("recovery-transaction=" + transactionId + ";"))
+                disposition = decision.note.fromFirstOccurrence("disposition=").upToFirstOccurrence(";");
         const bool complete = decisionFound && approved && reviewerId.isNotEmpty();
         auto* item = new juce::DynamicObject();
         item->setProperty("taskId", taskId);
@@ -252,12 +257,52 @@ juce::var Boss2IntelligentCore::inspectEvidenceApprovalRecovery() const
         item->setProperty("taskApproved", approved);
         item->setProperty("state", complete ? "correlated-approved"
             : (task == nullptr ? "orphaned-evidence-review" : "requires-boss2-reconciliation"));
+        item->setProperty("recoveryDisposition", disposition);
+        item->setProperty("dispositionRecorded", disposition.isNotEmpty());
         entries.add(juce::var(item));
         if (!complete) unresolved = true;
     }
     report->setProperty("entries", entries);
     report->setProperty("requiresManualRecovery", unresolved);
     return juce::var(report);
+}
+
+bool Boss2IntelligentCore::recordEvidenceRecoveryDisposition(const juce::String& taskId,
+    const juce::String& transactionId, const juce::String& disposition,
+    const juce::String& rationale)
+{
+    const auto reviewerId = authenticatedReviewerId();
+    const auto cleanTask = taskId.trim();
+    const auto cleanTransaction = transactionId.trim();
+    const auto cleanDisposition = disposition.trim().toLowerCase();
+    const auto cleanRationale = rationale.trim();
+    if (reviewerId.isEmpty() || evidenceLedger == nullptr || evidenceLedger->hasCorruptRecords()
+        || cleanTask.isEmpty() || cleanTransaction.isEmpty() || cleanRationale.isEmpty()
+        || cleanRationale.length() > 4000
+        || (cleanDisposition != "confirm-accepted" && cleanDisposition != "mark-rejected"
+            && cleanDisposition != "manual-investigation")) return false;
+
+    const auto transactions = evidenceLedger->findReviewTransactionsForTask(cleanTask);
+    const juce::var* selected = nullptr;
+    for (const auto& row : transactions)
+        if (row.getProperty("transactionId", {}).toString() == cleanTransaction) {
+            if (selected != nullptr) return false;
+            selected = &row;
+        }
+    if (selected == nullptr
+        || selected->getProperty("reviewerId", {}).toString() != reviewerId
+        || selected->getProperty("taskId", {}).toString() != cleanTask) return false;
+
+    // Idempotency: a transaction may receive only one durable disposition.
+    const auto prefix = "recovery-transaction=" + cleanTransaction + ";";
+    for (const auto& decision : decisions)
+        if (decision.event == DecisionEventType::EvidenceRecoveryDisposition
+            && decision.note.startsWith(prefix)) return false;
+
+    recordDecision(cleanTask, DecisionEventType::EvidenceRecoveryDisposition,
+        prefix + "disposition=" + cleanDisposition + "; reviewer=" + reviewerId
+        + "; rationale=" + cleanRationale);
+    return true;
 }
 
 void Boss2IntelligentCore::recordDecision(const juce::String& taskId, DecisionEventType event, const juce::String& note)

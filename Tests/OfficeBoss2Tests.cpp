@@ -230,6 +230,23 @@ public:
         expect(foundOrphan);
         expect((bool) orphanReport.getProperty("readOnly", false));
         expect(!(bool) orphanReport.getProperty("automaticRepair", true));
+        expect(!evidenceBoss.recordEvidenceRecoveryDisposition(orphanTask, "orphan-transaction-17",
+            "confirm-accepted", "No trusted reviewer is installed in this test fixture."));
+        evidenceBoss.setReviewerIdentityProvider([] { return juce::String("trusted-test-reviewer"); });
+        expect(evidenceBoss.recordEvidenceRecoveryDisposition(orphanTask, "orphan-transaction-17",
+            "manual-investigation", "Inspect original office journal before deciding whether to retry."));
+        expect(!evidenceBoss.recordEvidenceRecoveryDisposition(orphanTask, "orphan-transaction-17",
+            "mark-rejected", "A second conflicting disposition must be blocked."));
+        const auto dispositionReport = evidenceBoss.inspectEvidenceApprovalRecovery();
+        bool foundDisposition = false;
+        const auto dispositionEntries = dispositionReport.getProperty("entries");
+        if (dispositionEntries.isArray())
+            for (const auto& entry : *dispositionEntries.getArray())
+                if (entry.getProperty("transactionId").toString() == "orphan-transaction-17"
+                    && entry.getProperty("recoveryDisposition").toString() == "disposition=manual-investigation")
+                    foundDisposition = true;
+        expect(foundDisposition);
+        expect(evidenceBoss.findTask(orphanTask)->status == TaskStatus::Dispatched);
 
         // Invalid IDs reject the entire batch before any review event is appended.
         const auto ledgerRowsBeforeInvalidBatch = approvalLedger.loadRecords().size();

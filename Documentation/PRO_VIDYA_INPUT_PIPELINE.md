@@ -199,6 +199,14 @@ BOSS-2 knowledge-promotion commands now carry the originating approved PRO VIDYA
 - This is a forensic correlation link, not a cross-store atomic transaction.
 
 ### BOSS-2 approval recovery inspection (Audit Batch 18)
+- `inspectEvidenceApprovalRecovery()` is read-only and reports evidence review transactions that do not line up with the BOSS-2 decision/task state.
+- It does not repair or mutate either journal.
+
+### Authenticated recovery disposition record (Audit Batch 19)
+- BOSS-2 exposes `recordEvidenceRecoveryDisposition(taskId, transactionId, disposition, rationale)` for `confirm-accepted`, `mark-rejected`, or `manual-investigation`.
+- A disposition requires the trusted host reviewer identity, a matching task-correlated Evidence Ledger transaction authored under that reviewer identity, a non-empty rationale and a healthy Evidence Ledger.
+- Only one disposition may be recorded per transaction. The disposition is appended to the durable Office decision journal through the existing decision observer and appears in subsequent recovery inspection reports.
+- Important safety boundary: this batch records the authenticated human decision only. It does not change Evidence Ledger review status or task status, and `confirm-accepted` / `mark-rejected` are recorded dispositions, not completed repairs. A later separately reviewed application step must verify all preconditions before changing either store. No builds or tests were run.
 - `inspectEvidenceApprovalRecovery()` is a read-only reconciliation report over the Evidence Ledger and restored BOSS-2 task/decision state.
 - It classifies transactions as `correlated-approved`, `orphaned-evidence-review`, or `requires-boss2-reconciliation`, and exposes task ID, transaction UUID, reviewer ID and the matching-decision/task-state flags.
 - A corrupt/unreadable Evidence Ledger fails closed and requires manual recovery. The report explicitly declares `readOnly=true` and `automaticRepair=false`; it never changes task or evidence status.

@@ -12,7 +12,7 @@ class MusicVidyaKnowledgeBase;
 enum class TaskStatus { Dispatched, Blocked, AwaitingReview, Approved, NeedsRevision, Failed, Cancelled };
 enum class TaskPriority { Low = 0, Normal = 1, High = 2, Critical = 3 };
 enum class DecisionEventType { TaskDelegated, TaskBlocked, TaskDispatched, ReportReceived, RevisionRequested,
-    TaskApproved, PriorityChanged, TaskFailed, TaskRetried, TaskReassigned, TaskCancelled, StatusRequested, StatusUpdated, EvidenceReviewed };
+    TaskApproved, PriorityChanged, TaskFailed, TaskRetried, TaskReassigned, TaskCancelled, StatusRequested, StatusUpdated, EvidenceReviewed, EvidenceRecoveryDisposition };
 struct OfficeDecisionRecord
 {
     std::uint64_t sequence = 0;
@@ -58,6 +58,10 @@ public:
     // Read-only startup audit: identifies evidence review transactions not fully correlated
     // with a durable BOSS-2 EvidenceReviewed decision and Approved task state.
     juce::var inspectEvidenceApprovalRecovery() const;
+    // Records an authenticated BOSS-2 disposition; it does not rewrite evidence or task status.
+    bool recordEvidenceRecoveryDisposition(const juce::String& taskId,
+        const juce::String& transactionId, const juce::String& disposition,
+        const juce::String& rationale);
     juce::String delegateTask(MemberId assignee, const juce::String& title, const juce::String& instructions,
                               TaskPriority priority = TaskPriority::Normal, const juce::String& prerequisiteTaskId = {});
     int collectReports();
