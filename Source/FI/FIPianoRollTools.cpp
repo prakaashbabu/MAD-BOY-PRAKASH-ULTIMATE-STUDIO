@@ -164,20 +164,23 @@ bool FIPianoRollTools::glue(std::vector<FITrackOffice::NoteEvent>& notes, int pi
     if (!std::isfinite(tolerance) || tolerance < 0.0) return false;
     sort(notes);
     bool changed = false;
-    for (std::size_t i = 0; i + 1 < notes.size();)
+    for (std::size_t i = 0; i < notes.size(); ++i)
     {
-        auto& a = notes[i];
-        const auto& b = notes[i + 1];
-        if (valid(a) && valid(b) && a.note == pitch && b.note == pitch
-            && b.startBeat <= a.startBeat + a.lengthBeats + tolerance)
+        if (!valid(notes[i]) || notes[i].note != pitch) continue;
+        for (std::size_t j = i + 1; j < notes.size();)
         {
-            const double end = std::max(a.startBeat + a.lengthBeats, b.startBeat + b.lengthBeats);
-            a.lengthBeats = end - a.startBeat;
-            a.velocity = juce::jmax(a.velocity, b.velocity);
-            notes.erase(notes.begin() + static_cast<std::ptrdiff_t>(i + 1));
-            changed = true;
+            auto& a = notes[i];
+            const auto& b = notes[j];
+            if (valid(b) && b.note == pitch && b.startBeat <= a.startBeat + a.lengthBeats + tolerance)
+            {
+                const double end = std::max(a.startBeat + a.lengthBeats, b.startBeat + b.lengthBeats);
+                a.lengthBeats = end - a.startBeat;
+                a.velocity = juce::jmax(a.velocity, b.velocity);
+                notes.erase(notes.begin() + static_cast<std::ptrdiff_t>(j));
+                changed = true;
+            }
+            else ++j;
         }
-        else ++i;
     }
     return changed;
 }
