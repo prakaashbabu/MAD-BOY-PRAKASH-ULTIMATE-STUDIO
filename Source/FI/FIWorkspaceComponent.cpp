@@ -643,7 +643,9 @@ void FIWorkspaceComponent::paint(juce::Graphics& g)
     g.drawText(boss2DashboardVisible ? "BOSS-2  /  INTELLIGENT CORE TASK CONTROL" : "FI OFFICE  /  TRACK EXECUTION & PERCUSSION", header.removeFromTop(24), juce::Justification::centredLeft);
     g.setColour(Theme::muted);
     g.setFont(11.0f);
-    g.drawText("MAX 20 SLOTS (COMPOSITION + OPTIONAL EXTERNAL MIDI)  •  40 PERCUSSION PADS OUTSIDE SLOT COUNT",
+    g.drawText(boss2DashboardVisible
+        ? "WORK ORDERS  •  REPORT REVIEW  •  APPROVAL GATE  •  TASK LIFECYCLE"
+        : "MAX 20 SLOTS (COMPOSITION + OPTIONAL EXTERNAL MIDI)  •  40 PERCUSSION PADS OUTSIDE SLOT COUNT",
         header.removeFromTop(20), juce::Justification::centredLeft);
 }
 
