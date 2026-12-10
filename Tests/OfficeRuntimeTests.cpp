@@ -58,8 +58,13 @@ public:
         const auto* assistant = runtime.boss2().findTask(assistantTask);
         if (composer != nullptr)
             expect(composer->latestReport.contains("BOSS-1 COMPOSITION PLAN"));
-        if (research != nullptr)
+        if (research != nullptr) {
             expect(research->latestReport.contains("BOSS-3 RESEARCH PLAN"));
+            expectEquals(research->reportSchemaVersion, 1);
+            expectEquals(research->reportComponent, juce::String("BOSS-3/PRO VIDYA"));
+            expect(research->reportSucceeded);
+            expect(research->reportRequiresReview);
+        }
         if (assistant != nullptr)
             expect(assistant->latestReport.contains("welcome.txt"));
 
@@ -101,6 +106,14 @@ public:
         expect(restoredComposer != nullptr);
         if (restoredComposer != nullptr)
             expect(restoredComposer->status == TaskStatus::Approved);
+        const auto* restoredResearch = restored.boss2().findTask(researchTask);
+        expect(restoredResearch != nullptr);
+        if (restoredResearch != nullptr) {
+            expectEquals(restoredResearch->reportSchemaVersion, 1);
+            expectEquals(restoredResearch->reportComponent, juce::String("BOSS-3/PRO VIDYA"));
+            expect(restoredResearch->reportSucceeded);
+            expect(restoredResearch->reportRequiresReview);
+        }
 
         journal.deleteFile();
         snapshot.deleteFile();

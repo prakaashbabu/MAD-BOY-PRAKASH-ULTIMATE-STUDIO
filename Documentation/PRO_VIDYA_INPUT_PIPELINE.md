@@ -93,3 +93,8 @@ Every completed BOSS-3 command returns a schema-v1 JSON envelope containing comp
 BOSS-2 may approve a completed BOSS-3 research task. Only after approval, it may create a BOSS-1 task with the approved research report embedded in instructions and the research task as a prerequisite. BOSS-2 may also dispatch KNOWLEDGE_APPROVE|fact-id|reviewer-id|review-note to BOSS-3 after approving the source research task. BOSS-3 appends a separate approval event; a fact becomes BOSS-2-approved only when that event exists. Worker commands remain accepted only from the BOSS-2 seat. Rejection/revision uses the existing BOSS-2 task review workflow.
 
 The report envelope does not imply calibrated confidence or verified domain truth. BOSS-2 must inspect evidence and limitations before approving. Composer routing rejects unapproved research and preserves the source task ID as a prerequisite/audit link.
+
+
+## Source-level integration audit follow-up
+
+The BOSS-2 snapshot now persists and restores the structured BOSS-3 report metadata (schema version, component identity, success and mandatory-review flags). Approval rejects a BOSS-3 task if this metadata is missing, malformed, unsuccessful, or not marked for review. This prevents a restored or legacy/plain-text report from being approved as a structured PRO VIDYA result. The associated runtime test source checks metadata before and after snapshot restoration; it has not been executed.

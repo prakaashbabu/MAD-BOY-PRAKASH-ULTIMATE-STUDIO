@@ -242,7 +242,8 @@ bool Boss2IntelligentCore::reviewTask(const juce::String& taskId, bool approve, 
     if (approve && evidenceLedger != nullptr && it->assignee == MemberId::Boss3Research)
         return false;
     if (approve && it->assignee == MemberId::Boss3Research
-        && it->reportSchemaVersion == 1 && (!it->reportSucceeded || !it->reportRequiresReview))
+        && (it->reportSchemaVersion != 1 || it->reportComponent != "BOSS-3/PRO VIDYA"
+            || !it->reportSucceeded || !it->reportRequiresReview))
         return false;
     if (approve) {
         it->status = TaskStatus::Approved; it->reviewNote = reviewNote;
@@ -412,6 +413,12 @@ bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
         task.latestStatusUpdate = item.getProperty("latestStatusUpdate", {}).toString();
         task.reviewNote = item.getProperty("reviewNote", {}).toString();
         task.failureReason = item.getProperty("failureReason", {}).toString();
+        task.reportSchemaVersion = static_cast<int>(item.getProperty("reportSchemaVersion", 0));
+        task.reportComponent = item.getProperty("reportComponent", {}).toString();
+        task.reportSucceeded = static_cast<bool>(item.getProperty("reportSucceeded", false));
+        task.reportRequiresReview = static_cast<bool>(item.getProperty("reportRequiresReview", false));
+        if (task.reportSchemaVersion != 0 && (task.reportSchemaVersion != 1
+            || task.reportComponent != "BOSS-3/PRO VIDYA" || task.latestReport.isEmpty())) return false;
         if (task.title.isEmpty() || task.instructions.isEmpty()) return false;
         restoredTasks.push_back(std::move(task));
     }
