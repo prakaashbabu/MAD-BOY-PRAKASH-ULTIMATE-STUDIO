@@ -88,7 +88,7 @@ public:
         setLookAndFeel(&look);
         const bool firstChamberLaunch = config.getString("chamber.rootPath").isEmpty();
         auto& chamber = audioProcessor.getOfficeRuntime().coordinator().assistant();
-        const bool chamberRootLoaded = chamber.loadRootFromSettings(config);
+        const bool chamberRootLoaded = audioProcessor.getOfficeRuntime().coordinator().loadAssistantRootFromSettings(config);
         chamberRootStatus.setColour(juce::Label::textColourId, mbp::Theme::sky);
         chamberRootStatus.setText("CHAMBER ROOT: " + chamber.permittedRoot().getFullPathName(), juce::dontSendNotification);
         addAndMakeVisible(chamberRootStatus);
@@ -451,7 +451,8 @@ private:
             {
                 const auto folder = chooser.getResult();
                 auto& assistant = audioProcessor.getOfficeRuntime().coordinator().assistant();
-                if (folder.isDirectory() && assistant.setPermittedRoot(folder) && assistant.saveRootToSettings(config))
+                if (folder.isDirectory() && audioProcessor.getOfficeRuntime().coordinator().setAssistantRoot(folder)
+                    && assistant.saveRootToSettings(config))
                     chamberRootStatus.setText("CHAMBER ROOT: " + assistant.permittedRoot().getFullPathName(), juce::dontSendNotification);
                 else if (folder != juce::File())
                     chamberRootStatus.setText("Folder was not changed; verify access permissions.", juce::dontSendNotification);

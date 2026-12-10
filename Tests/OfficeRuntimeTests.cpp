@@ -136,6 +136,30 @@ public:
         if (restoredComposer != nullptr)
             expect(restoredComposer->status == TaskStatus::Approved);
 
+        beginTest("BOSS-3 evidence history follows the user-selected Chamber root without data loss");
+        const auto evidenceSource = root.getChildFile("evidence-source.txt");
+        expect(evidenceSource.replaceWithText("Sambalpuri rhythm source evidence."));
+        ResearchEvidenceRecord capturedEvidence;
+        expect(restored.coordinator().evidenceLedger().recordSource(
+            evidenceSource, "text", "unit-test", "Sambalpuri rhythm source evidence.", {}, &capturedEvidence));
+        const auto selectedRoot = root.getChildFile("user-selected-storage");
+        expect(restored.coordinator().setAssistantRoot(selectedRoot));
+        const auto selectedLedger = selectedRoot.getChildFile("BOSS3").getChildFile("research-evidence.jsonl");
+        expect(selectedLedger.existsAsFile());
+        expect(selectedLedger.loadFileAsString().contains(capturedEvidence.evidenceId));
+        expectEquals(restored.coordinator().evidenceLedger().file().getFullPathName(),
+                     selectedLedger.getFullPathName());
+
+        mbp::ConfigService chamberSettings;
+        expect(restored.coordinator().assistant().saveRootToSettings(chamberSettings));
+        const auto temporaryRoot = root.getChildFile("temporary-root");
+        expect(restored.coordinator().setAssistantRoot(temporaryRoot));
+        expect(restored.coordinator().loadAssistantRootFromSettings(chamberSettings));
+        expectEquals(restored.coordinator().assistant().permittedRoot().getFullPathName(),
+                     selectedRoot.getFullPathName());
+        expect(restored.coordinator().evidenceLedger().file().getFullPathName()
+                   == selectedLedger.getFullPathName());
+
         beginTest("Corrupt snapshot is rejected and reported instead of silently resetting Office history");
         const auto corruptRoot = root.getChildFile("corrupt-snapshot-case");
         const auto corruptAssistant = corruptRoot.getChildFile("assistant");
