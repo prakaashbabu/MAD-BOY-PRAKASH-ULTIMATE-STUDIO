@@ -133,16 +133,32 @@ public:
 
     void timerCallback() override
     {
-        if (!previewPlaying) return;
-        playheadBeat += (static_cast<double>(previewTempoBpm) / 60.0) / 30.0;
-        if (playheadBeat >= visibleBeatCount())
+        bool needsRepaint = false;
+        if (previewPlaying)
         {
-            playheadBeat = visibleBeatCount();
-            previewPlaying = false;
-            realtime.setPianoRollPreview(false);
-            stopTimer();
+            playheadBeat += (static_cast<double>(previewTempoBpm) / 60.0) / 30.0;
+            if (playheadBeat >= visibleBeatCount())
+            {
+                playheadBeat = visibleBeatCount();
+                previewPlaying = false;
+                realtime.setPianoRollPreview(false);
+            }
+            repaint(getGridBounds());
+            needsRepaint = true;
         }
-        repaint(getGridBounds());
+
+        if (audioReferenceStatusExpiryMs != 0
+            && static_cast<std::int32_t>(juce::Time::getMillisecondCounter() - audioReferenceStatusExpiryMs) >= 0)
+        {
+            audioReferenceStatus.clear();
+            audioReferenceStatusExpiryMs = 0;
+            needsRepaint = true;
+        }
+
+        if (!previewPlaying && audioReferenceStatusExpiryMs == 0)
+            stopTimer();
+        if (needsRepaint)
+            repaint(getLocalBounds().removeFromBottom(20));
     }
 
     void showCmykEditor(const juce::String& title, int colourTarget)
@@ -576,6 +592,28 @@ public:
             g.setColour(Theme::ice);
             g.drawText("LOCKED", lockBadge, juce::Justification::centred);
         }
+
+        auto statusArea = getLocalBounds().removeFromBottom(20).reduced(7, 1);
+        if (audioReferenceLoading || audioReferenceStatus.isNotEmpty())
+        {
+            const auto statusText = audioReferenceLoading
+                ? juce::String("AUDIO REFERENCE  •  LOADING…") : audioReferenceStatus;
+            const auto statusColour = audioReferenceLoading ? Theme::sky
+                : (audioReferenceStatus.startsWithIgnoreCase("Audio reference loaded")
+                    ? Theme::success : Theme::warning);
+            g.setColour(Theme::panel.darker(0.12f).withAlpha(0.96f));
+            g.fillRoundedRectangle(statusArea.toFloat(), 4.0f);
+            g.setColour(statusColour.withAlpha(0.95f));
+            g.setFont(9.5f);
+            g.drawText(statusText, statusArea, juce::Justification::centredLeft, true);
+        }
+        else if (audioReferencePath.isNotEmpty())
+        {
+            g.setColour(Theme::muted);
+            g.setFont(9.0f);
+            g.drawText("AUDIO  •  " + juce::File(audioReferencePath).getFileName(),
+                statusArea, juce::Justification::centredLeft, true);
+        }
     }
 
     void mouseDown(const juce::MouseEvent& event) override
@@ -987,6 +1025,10 @@ private:
             return;
         const auto requestId = ++audioLoadGeneration;
         audioReferenceLoading = true;
+        audioReferenceStatus.clear();
+        audioReferenceStatusExpiryMs = 0;
+        if (!isTimerRunning())
+            startTimerHz(30);
         repaint();
         juce::Component::SafePointer<FIPianoRollComponent> safeThis(this);
         juce::Thread::launch([safeThis, file, showErrors, rememberPath, requestId]
@@ -1004,6 +1046,7 @@ private:
                     safeThis->audioReferenceDurationSeconds = 0.0;
                     safeThis->waveformVisible = false;
                     safeThis->audioReferencePath.clear();
+                    safeThis->setAudioReferenceStatus("Audio reference error: " + result.error);
                     safeThis->saveSettings();
                     if (showErrors)
                         juce::AlertWindow::showMessageBoxAsync(juce::AlertWindow::WarningIcon,
@@ -1030,7 +1073,10 @@ private:
     void setAudioReferenceStatus(const juce::String& message)
     {
         audioReferenceStatus = message;
-        audioReferenceStatusExpiryMs = juce::Time::getMillisecondCounter() + 5000u;
+        audioReferenceStatusExpiryMs = juce::Time::getMillisecondCounter() + 7000u;
+        if (!isTimerRunning())
+            startTimerHz(30);
+        repaint(getLocalBounds().removeFromBottom(20));
     }
 
     void chooseAudioReference()
