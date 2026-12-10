@@ -198,6 +198,7 @@ juce::String Boss2IntelligentCore::delegateComposerFromApprovedResearch(
  const auto* research=findTask(researchTaskId);
  if(research==nullptr||research->assignee!=MemberId::Boss3Research
     ||research->status!=TaskStatus::Approved||research->latestReport.trim().isEmpty()
+    ||research->reportSchemaVersion!=1||!research->reportSucceeded||!research->reportRequiresReview
     ||title.trim().isEmpty()||instructions.trim().isEmpty()) return {};
  juce::String routed=instructions;
  routed << "\n\nBOSS-2 APPROVED PRO VIDYA RESEARCH CONTEXT (" << researchTaskId << "):\n"
@@ -213,7 +214,8 @@ juce::String Boss2IntelligentCore::requestKnowledgeApproval(
  const juce::String& reviewer,const juce::String& note) {
  const auto* research=findTask(researchTaskId);
  if(research==nullptr||research->assignee!=MemberId::Boss3Research
-    ||research->status!=TaskStatus::Approved||factId.trim().isEmpty()
+    ||research->status!=TaskStatus::Approved||research->reportSchemaVersion!=1
+    ||!research->reportSucceeded||!research->reportRequiresReview||factId.trim().isEmpty()
     ||reviewer.trim().isEmpty()||note.trim().isEmpty()) return {};
  const auto safeNote=note.replace("|","/").replace("\n"," ").replace("\r"," ");
  const auto command="KNOWLEDGE_APPROVE|"+factId.trim()+"|"+reviewer.trim()+"|"+safeNote;
@@ -238,6 +240,9 @@ bool Boss2IntelligentCore::reviewTask(const juce::String& taskId, bool approve, 
     // When a ledger is configured, BOSS-3 research cannot use the generic
     // approval path; it must pass source-integrity verification first.
     if (approve && evidenceLedger != nullptr && it->assignee == MemberId::Boss3Research)
+        return false;
+    if (approve && it->assignee == MemberId::Boss3Research
+        && it->reportSchemaVersion == 1 && (!it->reportSucceeded || !it->reportRequiresReview))
         return false;
     if (approve) {
         it->status = TaskStatus::Approved; it->reviewNote = reviewNote;

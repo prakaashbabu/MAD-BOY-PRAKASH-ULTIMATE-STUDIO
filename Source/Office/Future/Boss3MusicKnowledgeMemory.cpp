@@ -126,7 +126,12 @@ bool Boss3MusicKnowledgeMemory::importSnapshot(const juce::File& source,juce::St
  if(obj==nullptr||(int)obj->getProperty("schemaVersion",0)!=1){report="Unsupported knowledge snapshot schema.";return false;}
  const auto eventsValue=obj->getProperty("events");const auto* events=eventsValue.getArray();
  if(events==nullptr||events->size()>100000){report="Knowledge snapshot event list is invalid or too large.";return false;}
- juce::StringArray existingIds;for(const auto& row:loadEvents())existingIds.add(row.getProperty("factId",{}).toString()+"#"+row.getProperty("version",1).toString());
+ juce::StringArray existingIds;
+ for(const auto& row:loadEvents()) {
+  const auto eventType=row.getProperty("eventType",{}).toString();
+  if(eventType=="approval") existingIds.add(row.getProperty("factId",{}).toString()+"#approval#"+row.getProperty("approvedBy",{}).toString());
+  else existingIds.add(row.getProperty("factId",{}).toString()+"#"+row.getProperty("version",1).toString());
+ }
  int imported=0,rejected=0;
  for(const auto& row:*events) {
   const auto eventType=row.getProperty("eventType",{}).toString();

@@ -471,7 +471,17 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
            << "These execute configured local tools on explicit requests; Poppler, Tesseract, whisper-cli "
            << "and a compatible Whisper model must be installed.\n"
            << "Limitation: " << finding.limitation;
-    return result;
+    auto* envelope = new juce::DynamicObject();
+    envelope->setProperty("schemaVersion", 1);
+    envelope->setProperty("component", "BOSS-3/PRO VIDYA");
+    envelope->setProperty("operation", "Research plan");
+    envelope->setProperty("success", true);
+    envelope->setProperty("correlationId", command.correlationId);
+    envelope->setProperty("generatedAt", juce::Time::getCurrentTime().toISO8601(true));
+    envelope->setProperty("reviewRequired", true);
+    envelope->setProperty("automaticApproval", false);
+    envelope->setProperty("reportText", result);
+    return juce::JSON::toString(juce::var(envelope), true);
 }
 
 juce::String Boss3ResearchEngine::reportSubject(const OfficeMessage& command) const
