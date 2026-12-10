@@ -155,3 +155,9 @@ BOSS-2 knowledge-promotion commands now carry the originating approved PRO VIDYA
 - Source capture and review-batch append now refuse to write when the ledger is damaged. Source-integrity verification and latest-review lookup also fail closed, preventing silently skipped corrupt lines from being treated as a complete audit history.
 - The ledger is deliberately not auto-truncated or auto-repaired: recovery must preserve the damaged file for inspection rather than guessing which bytes/events are safe to discard.
 - Added test source covering a truncated JSONL tail and verifying that reads requiring trusted history and all writes are blocked. Tests were not executed.
+
+
+### Complete-history read guard (Audit Batch 11)
+- `loadRecords()` now returns no records whenever any JSONL line is malformed. Previously it skipped bad lines and could expose the valid prefix as if it were a complete history to a future caller that forgot to check the corruption flag.
+- Added a test-source case with one valid record followed by a damaged tail; the expected behavior is an empty result, not a partial ledger.
+- This is a fail-closed read policy, not automatic repair. The original file remains untouched for manual recovery. No build or test execution was performed.

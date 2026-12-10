@@ -151,6 +151,9 @@ bool ResearchEvidenceLedger::hasCorruptRecords() const
 juce::Array<juce::var> ResearchEvidenceLedger::loadRecords() const
 {
     juce::Array<juce::var> records;
+    // Never expose a partial history as if it were the complete audit ledger.
+    if (hasCorruptRecords())
+        return records;
     if (!ledgerFile.existsAsFile())
         return records;
 
