@@ -304,6 +304,163 @@ bool Boss1MidiComposer::render(const CompositionBrief& brief, const juce::File& 
     return true;
 }
 
+
+namespace
+{
+int estimateSyllables(const juce::String& word)
+{
+    std::vector<juce_wchar> codepoints;
+    juce::CharPointer_UTF8 pointer(word.toRawUTF8());
+    while (!pointer.isEmpty())
+    {
+        codepoints.push_back(*pointer);
+        ++pointer;
+    }
+    int indicNuclei = 0;
+    int viramas = 0;
+    bool hasIndic = false;
+    for (const auto cp : codepoints)
+    {
+        if ((cp >= 0x0900 && cp <= 0x097f) || (cp >= 0x0b00 && cp <= 0x0b7f))
+            hasIndic = true;
+        if ((cp >= 0x0915 && cp <= 0x0939) || (cp >= 0x0b15 && cp <= 0x0b39))
+            ++indicNuclei;
+        if ((cp >= 0x0904 && cp <= 0x0914) || (cp >= 0x0b05 && cp <= 0x0b14))
+            ++indicNuclei;
+        if (cp == 0x094d || cp == 0x0b4d)
+            ++viramas;
+    }
+    if (hasIndic)
+        return juce::jmax(1, indicNuclei - viramas);
+
+    const auto lower = word.toLowerCase();
+    int syllables = 0;
+    bool previousVowel = false;
+    for (int i = 0; i < lower.length(); ++i)
+    {
+        const auto ch = lower[i];
+        const bool vowel = ch == 'a' || ch == 'e' || ch == 'i' || ch == 'o' || ch == 'u' || ch == 'y';
+        if (vowel && !previousVowel) ++syllables;
+        previousVowel = vowel;
+    }
+    return juce::jmax(1, syllables);
+}
+}
+
+bool Boss1MidiComposer::renderLyrics(const CompositionBrief& brief, const juce::String& lyrics,
+                                     const juce::String& style, const juce::File& destination,
+                                     juce::String& error)
+{
+    const int root = midiNoteForKey(brief.requestedKey);
+    const auto intervals = scaleIntervals(brief.requestedScale);
+    if (root < 0 || intervals.isEmpty() || !brief.tempoWasSpecified
+        || !brief.meterWasSpecified || lyrics.trim().isEmpty())
+    {
+        error = "Lyrics MIDI needs lyrics plus explicit supported key, scale, BPM and meter.";
+        return false;
+    }
+    if (brief.meterDenominator != 4 && brief.meterDenominator != 8)
+    {
+        error = "Lyrics MIDI currently supports denominator 4 or 8.";
+        return false;
+    }
+    const int beatsPerBar = (brief.meterNumerator * 4) / brief.meterDenominator;
+    juce::StringArray lines;
+    lines.addLines(lyrics);
+    lines.trim();
+    lines.removeEmptyStrings();
+    if (lines.isEmpty()) { error = "No non-empty lyric lines were found."; return false; }
+
+    juce::MidiFile midi;
+    midi.setTicksPerQuarterNote(960);
+    juce::MidiMessageSequence conductor, vocal, bass, harmony, percussion;
+    conductor.addEvent(juce::MidiMessage::tempoMetaEvent((int) std::round(60000000.0 / brief.tempoBpm)), 0.0);
+    conductor.addEvent(juce::MidiMessage::timeSignatureMetaEvent(brief.meterNumerator, brief.meterDenominator), 0.0);
+    vocal.addEvent(juce::MidiMessage::textMetaEvent(0x03, "Lyrics-led vocal melody"), 0.0);
+    bass.addEvent(juce::MidiMessage::textMetaEvent(0x03, "Bass support"), 0.0);
+    harmony.addEvent(juce::MidiMessage::textMetaEvent(0x03, "Harmony support"), 0.0);
+    percussion.addEvent(juce::MidiMessage::textMetaEvent(0x03, "Editable provisional percussion"), 0.0);
+
+    double cursor = beatsPerBar * 2.0; // two-bar intro
+    const bool sambalpuri = style.containsIgnoreCase("sambalpuri") || style.containsIgnoreCase("kosli");
+    const bool odia = style.containsIgnoreCase("odia");
+    const int barsPerLine = 2;
+    for (int lineIndex = 0; lineIndex < lines.size(); ++lineIndex)
+    {
+        juce::StringArray words;
+        words.addTokens(lines[lineIndex], " \t", {});
+        int totalSyllables = 0;
+        juce::Array<int> wordSyllables;
+        for (const auto& word : words)
+        {
+            const int count = estimateSyllables(word);
+            wordSyllables.add(count);
+            totalSyllables += count;
+        }
+        if (totalSyllables == 0) continue;
+        const double phraseBeats = barsPerLine * beatsPerBar;
+        const double syllableBeats = phraseBeats / totalSyllables;
+        int syllableIndex = 0;
+        for (int wordIndex = 0; wordIndex < words.size(); ++wordIndex)
+        {
+            for (int local = 0; local < wordSyllables[wordIndex]; ++local)
+            {
+                const int contour = (syllableIndex == 0 ? 2
+                    : (syllableIndex == totalSyllables - 1 ? 0
+                    : ((syllableIndex + lineIndex) % 4 == 1 ? 4
+                    : ((syllableIndex + lineIndex) % 4 == 3 ? 1 : 3))));
+                const int degree = contour % intervals.size();
+                const int octave = (lineIndex % 2 == 0 ? 1 : 0);
+                const int note = juce::jlimit(48, 88, root + intervals[degree] + 12 + octave * 12);
+                const int velocity = (local == 0 ? 96 : 78);
+                addNote(vocal, note, velocity, cursor, syllableBeats * 0.88, 1);
+                ++syllableIndex;
+                cursor += syllableBeats;
+            }
+        }
+        const int phraseBars = barsPerLine * (lineIndex + 1);
+        for (int beat = 0; beat < phraseBars * beatsPerBar; ++beat)
+        {
+            const double at = (lineIndex * phraseBeats) + beatsPerBar * 2.0 + beat;
+            const int phase = beat % beatsPerBar;
+            if (phase == 0)
+            {
+                addNote(bass, root - 12, 88, at, 0.8, 2);
+                addNote(harmony, root + intervals[2 % intervals.size()] + 12, 62, at, 1.7, 3);
+            }
+            // These are editable GM surrogate grooves, not asserted transcriptions
+            // of a specific village/performer tradition.
+            const int drum = sambalpuri
+                ? (phase == 0 ? 36 : (phase == beatsPerBar / 2 ? 43 : (beat % 2 ? 42 : 54)))
+                : (odia ? (phase == 0 ? 45 : (phase == beatsPerBar / 2 ? 47 : 54))
+                        : (phase == 0 ? 36 : (phase == beatsPerBar / 2 ? 38 : 42)));
+            addNote(percussion, drum, phase == 0 ? 100 : 72, at, 0.1, 10);
+        }
+    }
+    const double endBeat = cursor + beatsPerBar * 2.0;
+    for (auto* sequence : { &vocal, &bass, &harmony, &percussion })
+        sequence->addEvent(juce::MidiMessage::endOfTrack(), endBeat * 960.0);
+    midi.addTrack(conductor); midi.addTrack(vocal); midi.addTrack(bass);
+    midi.addTrack(harmony); midi.addTrack(percussion);
+
+    if (!destination.getParentDirectory().createDirectory().wasOk()
+        && !destination.getParentDirectory().isDirectory())
+    {
+        error = "Could not create the lyrics MIDI output folder.";
+        return false;
+    }
+    std::unique_ptr<juce::FileOutputStream> stream(destination.createOutputStream());
+    if (stream == nullptr || !stream->openedOk() || !midi.writeTo(*stream))
+    {
+        error = "Could not write lyrics MIDI.";
+        return false;
+    }
+    stream->flush();
+    error = "Lyrics-aligned draft rendered with " + juce::String(lines.size())
+        + " lyric phrases. Syllable counts are heuristic; regional groove is a provisional GM surrogate requiring performer review.";
+    return true;
+}
+
 bool Boss3IngestionService::extractPdfText(const juce::File& pdf, const juce::File& outputText,
                                            juce::String& report)
 {
