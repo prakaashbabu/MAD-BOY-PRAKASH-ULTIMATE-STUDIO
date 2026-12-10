@@ -128,6 +128,57 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
     };
     addAndMakeVisible(chooseWhisperModelButton);
 
+    rhythmDataDirectory = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("MadBoyPrakash").getChildFile("RegionalRhythm");
+    rhythmDataDirectory.createDirectory();
+    const auto savedBolModel = rhythmDataDirectory.getChildFile("tabla-bol-model.json");
+    if (savedBolModel.existsAsFile()) { juce::String loadReport; if (tablaBolModel.load(savedBolModel, loadReport)) rhythmStatusLabel.setText(loadReport, juce::dontSendNotification); }
+    const auto savedTalaRefs = rhythmDataDirectory.getChildFile("named-tala-references.json");
+    if (savedTalaRefs.existsAsFile()) { juce::String loadReport; namedTalaLibrary.importReferenceFile(savedTalaRefs, loadReport); }
+    trainTablaButton.onClick = [this]
+    {
+        rhythmFileChooser = std::make_unique<juce::FileChooser>("Choose labelled tabla audio manifest (JSON)", juce::File(), "*.json");
+        rhythmFileChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+            [this](const juce::FileChooser& chooser)
+            {
+                const auto manifest = chooser.getResult(); if (!manifest.existsAsFile()) return;
+                juce::String report;
+                if (tablaBolModel.trainFromLabelledManifest(manifest, report))
+                {
+                    juce::String saveReport;
+                    if (tablaBolModel.save(rhythmDataDirectory.getChildFile("tabla-bol-model.json"), saveReport)) report << "\n" << saveReport;
+                    else report << "\nSave failed: " << saveReport;
+                }
+                rhythmStatusLabel.setText(report, juce::dontSendNotification);
+            });
+    };
+    classifyTablaButton.onClick = [this]
+    {
+        rhythmFileChooser = std::make_unique<juce::FileChooser>("Choose tabla stroke audio to classify", juce::File(), "*.wav;*.aif;*.aiff;*.flac;*.ogg");
+        rhythmFileChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+            [this](const juce::FileChooser& chooser)
+            {
+                const auto audio = chooser.getResult(); if (!audio.existsAsFile()) return;
+                const auto result = tablaBolModel.classify(audio);
+                rhythmStatusLabel.setText(result.accepted ? "BOL HYPOTHESIS: " + result.bol + " | confidence " + juce::String(result.confidence, 2) + " | " + result.status : "NO BOL ASSERTED | " + result.status, juce::dontSendNotification);
+            });
+    };
+    importTalaButton.onClick = [this]
+    {
+        rhythmFileChooser = std::make_unique<juce::FileChooser>("Import provenance-bearing named tala reference library", juce::File(), "*.json");
+        rhythmFileChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+            [this](const juce::FileChooser& chooser)
+            {
+                const auto file = chooser.getResult(); if (!file.existsAsFile()) return;
+                juce::String report;
+                if (namedTalaLibrary.importReferenceFile(file, report) && !file.copyFileTo(rhythmDataDirectory.getChildFile("named-tala-references.json"))) report << "\nCould not persist imported reference file.";
+                rhythmStatusLabel.setText(report, juce::dontSendNotification);
+            });
+    };
+    addAndMakeVisible(trainTablaButton); addAndMakeVisible(classifyTablaButton); addAndMakeVisible(importTalaButton);
+    rhythmStatusLabel.setColour(juce::Label::textColourId, Theme::sky);
+    rhythmStatusLabel.setText("Tabla model: untrained. Import labelled samples to train; tala references are user-supplied.", juce::dontSendNotification);
+    addAndMakeVisible(rhythmStatusLabel);
+
     presetStyleChoice.addItem("CUSTOM", 1);
     presetStyleChoice.addItem("ODIA", 2);
     presetStyleChoice.addItem("SAMBALPURI / KOSLI", 3);
@@ -755,6 +806,11 @@ void OfficeWorkspaceComponent::resized()
     chooseWhisperModelButton.setBounds(learning.removeFromLeft(130));
     area.removeFromTop(3); learningStatusLabel.setBounds(area.removeFromTop(22));
     area.removeFromTop(4);
+    auto rhythm = area.removeFromTop(30);
+    trainTablaButton.setBounds(rhythm.removeFromLeft(135)); rhythm.removeFromLeft(5);
+    classifyTablaButton.setBounds(rhythm.removeFromLeft(110)); rhythm.removeFromLeft(5);
+    importTalaButton.setBounds(rhythm.removeFromLeft(190));
+    area.removeFromTop(2); rhythmStatusLabel.setBounds(area.removeFromTop(22)); area.removeFromTop(4);
     auto presets = area.removeFromTop(30);
     presetStyleChoice.setBounds(presets.removeFromLeft(170)); presets.removeFromLeft(5);
     presetFamilyChoice.setBounds(presets.removeFromLeft(145)); presets.removeFromLeft(5);

@@ -2,6 +2,7 @@
 #include <JuceHeader.h>
 #include "Future/OfficeRuntime.h"
 #include "Future/Boss2MusicRuleEngine.h"
+#include "Future/RegionalRhythmIntelligence.h"
 
 namespace mbp::office
 {
@@ -38,6 +39,12 @@ private:
     juce::String activeLearningTaskId, activeLearningMaterialId;
     juce::File whisperModelFile;
     juce::TextButton chooseWhisperModelButton { "WHISPER MODEL" };
+    juce::TextButton trainTablaButton { "TRAIN TABLA BOLS" }, classifyTablaButton { "CLASSIFY BOL" }, importTalaButton { "IMPORT TALA REFERENCES" };
+    juce::Label rhythmStatusLabel;
+    TablaBolLearningModel tablaBolModel;
+    NamedTalaReferenceLibrary namedTalaLibrary;
+    juce::File rhythmDataDirectory;
+    std::unique_ptr<juce::FileChooser> rhythmFileChooser;
     juce::ComboBox presetStyleChoice, presetFamilyChoice;
     juce::TextButton buildPresetButton { "BUILD PRESET" }, validatePresetButton { "BOSS-2 VALIDATE" },
         approvePresetButton { "USER APPROVE" }, importArtistReviewButton { "IMPORT ARTIST REVIEW" };
