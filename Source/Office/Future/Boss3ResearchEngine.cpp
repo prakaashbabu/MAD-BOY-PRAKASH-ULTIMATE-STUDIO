@@ -2,6 +2,7 @@
 #include "MusicVidyaKnowledgeBase.h"
 #include "OfficeAdvancedServices.h"
 #include "Boss3AdvancedMusicIntelligence.h"
+#include "Boss3IndianClassicalIntelligence.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <cstdlib>
 
@@ -179,6 +180,23 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
                 report << "\nRegion " << juce::String(region.startSeconds, 1) << "-" << juce::String(region.endSeconds, 1)
                        << "s: " << region.interpretation;
             }
+        }
+    }
+    else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("INDIAN_CLASSICAL_ANALYSIS"))
+    {
+        operation = "Indian classical tonic and swara analysis";
+        juce::AudioBuffer<float> audio; double sampleRate = 0.0;
+        executed = loadBoss3AudioWindow(juce::File(fields[1].trim()), audio, sampleRate, report);
+        if (executed)
+        {
+            const int tonicHint = fields.size() >= 3 ? fields[2].trim().getIntValue() : -1;
+            juce::Array<IndianRagaProfile> reviewedRagaProfiles;
+            juce::Array<IndianTalaProfile> reviewedTalaProfiles;
+            const auto result = Boss3IndianClassicalIntelligence::analyse(
+                audio, sampleRate, tonicHint, reviewedRagaProfiles, reviewedTalaProfiles);
+            report = result.summary();
+            report << "\\nSwara sequence: " << result.swaraSequence.joinIntoString(" ");
+            report << "\\nNamed raga/tala identification requires reviewed profiles; none were supplied by this command.";
         }
     }
     else if (fields.size() >= 3 && fields[0].equalsIgnoreCase("AUDIO_TO_MIDI"))
