@@ -195,6 +195,7 @@ public:
     void setPage(int index)
     {
         current = juce::jlimit(0, pageCount - 1, index);
+        const bool isPatcherAssistantPage = current == 3;
         const std::array<std::array<juce::String, 4>, pageCount> captions {{
             { "PROJECT", "TEMPO", "OUTPUT", "CPU" },
             { "SECTIONS", "HOOK", "MELODY", "VARIATION" },
