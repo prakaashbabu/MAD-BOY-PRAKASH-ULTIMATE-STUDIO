@@ -66,7 +66,7 @@ ResearchToolchainStatus Boss3ResearchEngine::detectLocalToolchain()
 
 Boss3ResearchEngine::Boss3ResearchEngine(OfficeCore& office, const MusicVidyaKnowledgeBase* knowledge) noexcept
     : OfficeWorker(office, MemberId::Boss3Research), knowledgeBase(knowledge), boss3Core(defaultBoss3Root()),
-      inputManager(boss3Core.config().stagingDirectory)
+      inputManager(boss3Core.config().stagingDirectory), processingEngine(boss3Core.speedController())
 {
     juce::String error;
     if (!boss3Core.initialise(error))
