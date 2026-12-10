@@ -1,5 +1,6 @@
 #include "Boss1ComposerEngine.h"
 #include "MusicVidyaKnowledgeBase.h"
+#include "OfficeAdvancedServices.h"
 #include <cmath>
 
 namespace mbp::office
@@ -177,6 +178,31 @@ CompositionBrief Boss1ComposerEngine::analyseBrief(const juce::String& instructi
 
 juce::String Boss1ComposerEngine::handleCommand(const OfficeMessage& command)
 {
+    if (command.payload.startsWithIgnoreCase("MIDI|"))
+    {
+        juce::StringArray fields;
+        fields.addTokens(command.payload, "|", {});
+        if (fields.size() != 6)
+            return "MIDI command syntax: MIDI|key|scale|BPM|numerator/denominator|output.mid";
+        CompositionBrief midiBrief;
+        midiBrief.requestedKey = fields[1].trim();
+        midiBrief.requestedScale = fields[2].trim();
+        midiBrief.tempoBpm = fields[3].getDoubleValue();
+        midiBrief.tempoWasSpecified = midiBrief.tempoBpm >= 30.0 && midiBrief.tempoBpm <= 300.0;
+        const auto meter = fields[4].trim();
+        const auto slash = meter.indexOfChar('/');
+        if (slash > 0)
+        {
+            midiBrief.meterNumerator = meter.substring(0, slash).getIntValue();
+            midiBrief.meterDenominator = meter.substring(slash + 1).getIntValue();
+            midiBrief.meterWasSpecified = midiBrief.meterNumerator > 0 && midiBrief.meterDenominator > 0;
+        }
+        juce::String error;
+        const auto destination = juce::File(fields[5].trim());
+        if (!Boss1MidiComposer::render(midiBrief, destination, error))
+            return "BOSS-1 MIDI render failed: " + error;
+        return "BOSS-1 MIDI render complete: " + destination.getFullPathName() + "\n" + error;
+    }
     const auto brief = analyseBrief(command.payload);
     juce::String result;
     result << "BOSS-1 COMPOSITION PLAN\n"
