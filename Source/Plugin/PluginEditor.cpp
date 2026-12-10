@@ -101,7 +101,7 @@ public:
         chamberExport.setButtonText("EXPORT FILE");
         chamberExport.onClick = [this] { exportChamberFile(); };
         addAndMakeVisible(chamberExport);
-        fiWorkspace = std::make_unique<mbp::fi::FIWorkspaceComponent>(audioProcessor.getFIOffice(), audioProcessor.getFIRealtimeEngine());
+        fiWorkspace = std::make_unique<mbp::fi::FIWorkspaceComponent>(audioProcessor.getFIOffice(), audioProcessor.getFIRealtimeEngine(), audioProcessor.getOfficeRuntime().boss2());
         addAndMakeVisible(*fiWorkspace);
         lowCpuModeButton.setClickingTogglesState(true);
         lowCpuModeButton.onClick = [this]
