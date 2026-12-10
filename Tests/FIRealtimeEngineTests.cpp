@@ -19,23 +19,26 @@ public:
         previewEngine.setNoteSnapshot(&previewSnapshot);
         previewEngine.setHostTransport(true, false, 120.0, 0.0, true);
         previewEngine.setPianoRollPreview(true, 120.0);
+        previewEngine.setHostTransport(true, false, 120.0, 0.0, true);
+        juce::MidiMessage previewMessage;
+        int previewPosition = 0;
         juce::MidiBuffer previewStart;
         previewEngine.generateMidi(previewStart, 12000);
         bool previewOn = false;
         juce::MidiBuffer::Iterator previewStartIt(previewStart);
-        while (previewStartIt.getNextEvent(message, position))
-            if (message.isNoteOn() && message.getChannel() == 1 && message.getNoteNumber() == 60)
+        while (previewStartIt.getNextEvent(previewMessage, previewPosition))
+            if (previewMessage.isNoteOn() && previewMessage.getChannel() == 1 && previewMessage.getNoteNumber() == 60)
             {
                 previewOn = true;
-                expectEquals(position, 0);
+                expectEquals(previewPosition, 0);
             }
         expect(previewOn, "Piano Roll preview must start the selected track note over MIDI output");
         juce::MidiBuffer previewEnd;
         previewEngine.generateMidi(previewEnd, 12000);
         bool previewOff = false;
         juce::MidiBuffer::Iterator previewEndIt(previewEnd);
-        while (previewEndIt.getNextEvent(message, position))
-            if (message.isNoteOff() && message.getChannel() == 1 && message.getNoteNumber() == 60)
+        while (previewEndIt.getNextEvent(previewMessage, previewPosition))
+            if (previewMessage.isNoteOff() && previewMessage.getChannel() == 1 && previewMessage.getNoteNumber() == 60)
                 previewOff = true;
         expect(previewOff, "Piano Roll preview must release the note at its beat duration");
         previewEngine.setPianoRollPreview(false);
@@ -44,8 +47,8 @@ public:
         previewEngine.generateMidi(previewStopped, 128);
         bool strayPreviewNote = false;
         juce::MidiBuffer::Iterator stoppedPreviewIt(previewStopped);
-        while (stoppedPreviewIt.getNextEvent(message, position))
-            strayPreviewNote = strayPreviewNote || message.isNoteOn();
+        while (stoppedPreviewIt.getNextEvent(previewMessage, previewPosition))
+            strayPreviewNote = strayPreviewNote || previewMessage.isNoteOn();
         expect(!strayPreviewNote, "Stopping preview must not retrigger notes while the host is stopped");
 
         beginTest("FI supports twenty independently addressed live MIDI tracks");
