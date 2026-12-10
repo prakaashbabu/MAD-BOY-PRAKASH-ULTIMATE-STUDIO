@@ -288,7 +288,7 @@ bool Boss3IngestionService::runImageOcr(const juce::File& image, const juce::Fil
 #else
     const juce::String tool = "tesseract";
 #endif
-    juce::StringArray args { tool, image.getFullPathName(), outputText.getSiblingFile(outputText.getFileNameWithoutExtension()).getFullPathName(), "txt" };
+    juce::StringArray args { tool, image.getFullPathName(), outputText.getSiblingFile(outputText.getFileNameWithoutExtension()).getFullPathName(), "-l", "eng+hin+ori", "txt" };
     juce::String output; int code = -1;
     const bool ok = runTool(args, 120000, output, code) && outputText.existsAsFile();
     report = ok ? "OCR completed: " + outputText.getFullPathName()
