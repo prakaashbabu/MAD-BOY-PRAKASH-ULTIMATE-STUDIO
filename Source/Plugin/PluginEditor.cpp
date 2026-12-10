@@ -422,8 +422,8 @@ public:
         fiWorkspace->setVisible(isFIOfficePage);
         for (int i = 0; i < 4; ++i)
         {
-            labels[(size_t)i].setVisible(!isPatcherAssistantPage && !isTrackPage && !isFIOfficePage);
-            sliders[(size_t)i].setVisible(!isPatcherAssistantPage && !isTrackPage && !isFIOfficePage);
+            labels[(size_t)i].setVisible(!isPatcherAssistantPage && !isTrackPage && !isBossOfficePage && !isFIOfficePage);
+            sliders[(size_t)i].setVisible(!isPatcherAssistantPage && !isTrackPage && !isBossOfficePage && !isFIOfficePage);
         }
         for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
         {
