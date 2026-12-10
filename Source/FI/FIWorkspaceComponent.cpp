@@ -444,8 +444,11 @@ public:
         }
 
         const auto& displayedNotes = hasPendingEdit ? editingNotes : fi.getTrack(selectedTrack).notes;
-        for (const auto& note : displayedNotes)
+        for (size_t noteIndex = 0; noteIndex < displayedNotes.size(); ++noteIndex)
         {
+            const auto& note = displayedNotes[noteIndex];
+            const bool noteSelected = std::find(selectedNoteIndices.begin(), selectedNoteIndices.end(),
+                static_cast<int>(noteIndex)) != selectedNoteIndices.end();
             if (note.note < 48 || note.note > 71 || !std::isfinite(note.startBeat)
                 || !std::isfinite(note.lengthBeats) || note.startBeat < 0.0 || note.lengthBeats <= 0.0)
                 continue;
@@ -477,8 +480,8 @@ public:
             noteGradient.addColour(0.55, noteColour);
             g.setGradientFill(noteGradient);
             g.fillRoundedRectangle(x, y, width, height, 3.0f);
-            g.setColour(noteOutlineColour.withAlpha(0.92f));
-            g.drawRoundedRectangle(x, y, width, height, 3.0f, 1.0f);
+            g.setColour(noteSelected ? Theme::warning : noteOutlineColour.withAlpha(0.92f));
+            g.drawRoundedRectangle(x, y, width, height, 3.0f, noteSelected ? 2.0f : 1.0f);
             if (width > 26.0f)
             {
                 g.setColour(Theme::panel);
@@ -598,7 +601,20 @@ public:
             if (found != notes.end())
             {
                 notes.erase(found);
+                selectedNoteIndices.clear();
                 fi.setTrackNotes(selectedTrack, notes);
+                repaint();
+            }
+            return;
+        }
+        if (event.mods.isCommandDown() || event.mods.isCtrlDown())
+        {
+            if (found != notes.end())
+            {
+                const int index = static_cast<int>(std::distance(notes.begin(), found));
+                const auto selected = std::find(selectedNoteIndices.begin(), selectedNoteIndices.end(), index);
+                if (selected == selectedNoteIndices.end()) selectedNoteIndices.push_back(index);
+                else selectedNoteIndices.erase(selected);
                 repaint();
             }
             return;
@@ -612,6 +628,12 @@ public:
         if (found != notes.end())
         {
             selectedNoteIndex = static_cast<int>(std::distance(notes.begin(), found));
+            if (std::find(selectedNoteIndices.begin(), selectedNoteIndices.end(), selectedNoteIndex)
+                == selectedNoteIndices.end())
+            {
+                selectedNoteIndices.clear();
+                selectedNoteIndices.push_back(selectedNoteIndex);
+            }
             const auto& note = *found;
             const float noteRight = static_cast<float>(beatToX(note.startBeat + note.lengthBeats, grid,
                 viewStartBeat, viewportBeatSpan()));
@@ -631,6 +653,8 @@ public:
                 juce::jmax(0.0625, visibleBeatCount() - beat));
             notes.push_back({ pitch, 96, beat, initialLength });
             selectedNoteIndex = static_cast<int>(notes.size()) - 1;
+            selectedNoteIndices.clear();
+            selectedNoteIndices.push_back(selectedNoteIndex);
             dragMode = DragMode::Create;
             originalNoteStartBeat = beat;
         }
@@ -655,10 +679,18 @@ public:
         {
             const double deltaBeat = currentBeat - dragStartBeat;
             const int deltaPitch = positionToPitch(event.y, grid) - dragStartPitch;
-            note.startBeat = juce::jlimit(0.0, juce::jmax(0.0, visibleBeatCount() - note.lengthBeats),
-                                          originalNoteStartBeat + deltaBeat);
-            if (snap > 0.0) note.startBeat = std::round(note.startBeat / snap) * snap;
-            note.note = juce::jlimit(0, 127, note.note + deltaPitch);
+            for (const int index : selectedNoteIndices)
+            {
+                if (index < 0 || index >= static_cast<int>(editingNotes.size())
+                    || index >= static_cast<int>(originalNotes.size())) continue;
+                auto& selectedNote = editingNotes[static_cast<size_t>(index)];
+                const auto& original = originalNotes[static_cast<size_t>(index)];
+                selectedNote.startBeat = juce::jlimit(0.0,
+                    juce::jmax(0.0, visibleBeatCount() - selectedNote.lengthBeats),
+                    original.startBeat + deltaBeat);
+                if (snap > 0.0) selectedNote.startBeat = std::round(selectedNote.startBeat / snap) * snap;
+                selectedNote.note = juce::jlimit(0, 127, original.note + deltaPitch);
+            }
         }
         else
         {
@@ -771,6 +803,7 @@ private:
     int& selectedTrack;
     enum class DragMode { None, Create, Move, Resize };
     std::vector<FITrackOffice::NoteEvent> originalNotes, editingNotes;
+    std::vector<int> selectedNoteIndices;
     int selectedNoteIndex = -1;
     double dragStartBeat = 0.0;
     int dragStartPitch = 60;
