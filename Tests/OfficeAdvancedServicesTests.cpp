@@ -16,6 +16,12 @@ public:
         const auto analysis = OfficeAudioAnalyzer::analyse(tone, 48000.0);
         expect(analysis.estimatedPitchHz > 205.0 && analysis.estimatedPitchHz < 235.0);
         expect(analysis.rms > 0.30 && analysis.rms < 0.40);
+        juce::AudioBuffer<float> chord(1, 48000);
+        for (int i = 0; i < chord.getNumSamples(); ++i)
+            chord.setSample(0, i, 0.25f * std::sin(juce::MathConstants<double>::twoPi * 220.0 * i / 48000.0)
+                                  + 0.25f * std::sin(juce::MathConstants<double>::twoPi * 330.0 * i / 48000.0));
+        const auto polyphonic = OfficeAudioAnalyzer::analyse(chord, 48000.0);
+        expect(polyphonic.prominentPitchHz.size() >= 2);
 
         beginTest("Composer writes independently editable MIDI tracks");
         auto root = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("MBP_OfficeAdvancedTests");
