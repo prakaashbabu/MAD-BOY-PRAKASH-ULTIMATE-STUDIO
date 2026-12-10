@@ -14,14 +14,18 @@ public:
         juce::AudioBuffer<float> tone(1, 48000);
         for (int i = 0; i < tone.getNumSamples(); ++i)
             tone.setSample(0, i, 0.5f * std::sin(juce::MathConstants<double>::twoPi * 220.0 * i / 48000.0));
+        std::cerr << "[OFFICE ADV TEST] before mono sine analysis" << std::endl;
         const auto analysis = OfficeAudioAnalyzer::analyse(tone, 48000.0);
+        std::cerr << "[OFFICE ADV TEST] after mono sine analysis" << std::endl;
         expect(analysis.estimatedPitchHz > 205.0 && analysis.estimatedPitchHz < 235.0);
         expect(analysis.rms > 0.30 && analysis.rms < 0.40);
         juce::AudioBuffer<float> chord(1, 48000);
         for (int i = 0; i < chord.getNumSamples(); ++i)
             chord.setSample(0, i, 0.25f * std::sin(juce::MathConstants<double>::twoPi * 220.0 * i / 48000.0)
                                   + 0.25f * std::sin(juce::MathConstants<double>::twoPi * 330.0 * i / 48000.0));
+        std::cerr << "[OFFICE ADV TEST] before polyphonic analysis" << std::endl;
         const auto polyphonic = OfficeAudioAnalyzer::analyse(chord, 48000.0);
+        std::cerr << "[OFFICE ADV TEST] after polyphonic analysis" << std::endl;
         expect(polyphonic.prominentPitchHz.size() >= 2);
 
         beginTest("Stereo analysis includes tonal content from both channels");
@@ -31,7 +35,9 @@ public:
             stereo.setSample(0, i, 0.35f * std::sin(juce::MathConstants<double>::twoPi * 220.0 * i / 48000.0));
             stereo.setSample(1, i, 0.35f * std::sin(juce::MathConstants<double>::twoPi * 330.0 * i / 48000.0));
         }
+        std::cerr << "[OFFICE ADV TEST] before stereo analysis" << std::endl;
         const auto stereoAnalysis = OfficeAudioAnalyzer::analyse(stereo, 48000.0);
+        std::cerr << "[OFFICE ADV TEST] after stereo analysis" << std::endl;
         expect(stereoAnalysis.prominentPitchHz.size() >= 2);
         expect(stereoAnalysis.rms > 0.20 && stereoAnalysis.rms < 0.30);
         expectEquals(OfficeAudioAnalyzer::analyse(stereo, 0.0).estimatedPitchHz, 0.0);
@@ -46,7 +52,9 @@ public:
             for (int sample = 0; sample < 120; ++sample)
                 clicks.setSample(0, at + sample, sample == 0 ? 0.9f : 0.0f);
         }
+        std::cerr << "[OFFICE ADV TEST] before pulse analysis" << std::endl;
         const auto pulse = OfficeAudioAnalyzer::analyse(clicks, 48000.0);
+        std::cerr << "[OFFICE ADV TEST] after pulse analysis" << std::endl;
         expect(pulse.estimatedTempoBpm > 108.0 && pulse.estimatedTempoBpm < 132.0);
 
         beginTest("Tala analysis exposes cautious cycle and subdivision hypotheses");
