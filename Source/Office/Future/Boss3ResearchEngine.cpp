@@ -9,7 +9,7 @@ namespace
 bool executableOnPath(const juce::StringArray& names)
 {
     const auto* rawPath = std::getenv("PATH");
-    if (rawPath == nullptr || *rawPath == '\\0')
+    if (rawPath == nullptr || *rawPath == 0)
         return false;
 #if JUCE_WINDOWS
     constexpr auto separator = ";";
@@ -36,6 +36,7 @@ juce::String ResearchToolchainStatus::summary() const
 
 ResearchToolchainStatus Boss3ResearchEngine::detectLocalToolchain()
 {
+    ResearchToolchainStatus status;
 #if JUCE_WINDOWS
     const juce::StringArray popplerNames { "pdftotext.exe" };
     const juce::StringArray tesseractNames { "tesseract.exe" };
@@ -45,7 +46,6 @@ ResearchToolchainStatus Boss3ResearchEngine::detectLocalToolchain()
     const juce::StringArray tesseractNames { "tesseract" };
     const juce::StringArray whisperNames { "whisper-cli", "whisper-cpp", "main" };
 #endif
-    ResearchToolchainStatus status;
     status.popplerPdfText = executableOnPath(popplerNames);
     status.tesseractOcr = executableOnPath(tesseractNames);
     status.whisperCpp = executableOnPath(whisperNames);
@@ -75,17 +75,21 @@ ResearchFinding Boss3ResearchEngine::prepareResearch(const juce::String& questio
 juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
 {
     const auto finding = prepareResearch(command.payload);
+    const auto tools = detectLocalToolchain();
     juce::String result;
     result << "BOSS-3 RESEARCH PLAN\n"
            << "Question: " << finding.question << "\n"
            << "Method: " << finding.methodology << "\n"
-           << "Evidence required: " << finding.evidenceNeeded << "\n";
+           << "Evidence required: " << finding.evidenceNeeded << "\n"
+           << tools.summary() << "\n";
     if (knowledgeBase != nullptr && knowledgeBase->isReady())
         result << "MUSIC VIDYA DATA REVIEWED\n" << knowledgeBase->contextFor(command.payload) << "\n";
     else
         result << "MUSIC VIDYA: unavailable; curriculum review not performed.\n";
     result << "Verification rule: label each statement VERIFIED, INFERENCE or OPEN; "
            << "never treat a plan as a finding.\n"
+           << "Ingestion status: executable discovery only; PDF extraction, OCR and audio transcription "
+           << "are not run by this build yet. A compatible local model and configured input path are required.\n"
            << "Limitation: " << finding.limitation;
     return result;
 }
