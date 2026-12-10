@@ -20,6 +20,9 @@ struct AudioAnalysisResult
     double cycleConfidence = 0.0;
     int subdivisionCandidate = 0;
     double subdivisionConfidence = 0.0;
+    int samBeatCandidate = 0;       // 1-based beat position; signal hypothesis only.
+    int khaliBeatCandidate = 0;     // 1-based beat position; signal hypothesis only.
+    double samKhaliContrast = 0.0;
     juce::Array<double> beatAccentProfile;
     juce::String talaAnalysisSummary;
     juce::String summary() const;

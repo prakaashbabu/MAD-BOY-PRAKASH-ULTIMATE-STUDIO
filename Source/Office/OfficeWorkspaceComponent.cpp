@@ -176,7 +176,7 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
         validatePresetButton.setEnabled(true);
         presetStatusLabel.setText("DRAFT: " + profile.displayName + " / " + profile.family
             + " / " + juce::String(profile.bpmMin, 0) + "-" + juce::String(profile.bpmMax, 0)
-            + " BPM. Regional details need artist review.", juce::dontSendNotification);
+            + " BPM. Artist review is optional; this is a technically validated template, not a cultural certification.", juce::dontSendNotification);
     };
     validatePresetButton.setEnabled(false);
     validatePresetButton.onClick = [this]
@@ -258,13 +258,13 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
         auto approved = pendingPreset;
         if (auto* object = approved.getDynamicObject())
         {
-            object->setProperty("approvalStatus", "user-approved-template-artist-review-pending");
+            object->setProperty("approvalStatus", "user-approved-technical-template");
             object->setProperty("userApprovalStatus", "approved");
             object->setProperty("approvedBy", "local-user");
             object->setProperty("approvedAt", juce::Time::getCurrentTime().toISO8601(true));
             if (object->getProperty("artistReviewStatus").toString()
                 != "ARTIST_REVIEW_RECORDED_EVIDENCE_INTEGRITY_VERIFIED")
-                object->setProperty("regionalAuthenticity", "NOT_VERIFIED_ARTIST_REVIEW_REQUIRED");
+                object->setProperty("regionalAuthenticity", "NOT_CULTURALLY_CERTIFIED_ARTIST_REVIEW_OPTIONAL");
         }
         auto safeId = pendingPreset.getProperty("id", "preset").toString();
         safeId = safeId.replaceCharacter('/', '_').replaceCharacter('\\', '_').replaceCharacter(':', '_');
@@ -273,7 +273,7 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
         {
             pendingPreset = approved;
             approvePresetButton.setEnabled(false);
-            presetStatusLabel.setText("Saved locally. User-approved template; artist validation remains pending.",
+            presetStatusLabel.setText("Saved locally. User-approved technical template. Artist/cultural review is optional and is not represented as completed.",
                                       juce::dontSendNotification);
         }
         else presetStatusLabel.setText("Could not save preset approval.", juce::dontSendNotification);

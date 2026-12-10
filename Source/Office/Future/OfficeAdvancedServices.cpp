@@ -104,7 +104,10 @@ juce::String AudioAnalysisResult::summary() const
         + " Cycle candidate " + (cycleLengthCandidate > 0 ? juce::String(cycleLengthCandidate) + " beats" : "undetermined")
         + " (confidence " + juce::String(cycleConfidence, 2) + "); subdivision candidate "
         + (subdivisionCandidate > 0 ? juce::String(subdivisionCandidate) + " parts/beat" : "undetermined")
-        + " (confidence " + juce::String(subdivisionConfidence, 2) + "). " + talaAnalysisSummary;
+        + " (confidence " + juce::String(subdivisionConfidence, 2) + "); sam/accent peak beat "
+        + (samBeatCandidate > 0 ? juce::String(samBeatCandidate) : "undetermined")
+        + "; khali/weak-accent beat " + (khaliBeatCandidate > 0 ? juce::String(khaliBeatCandidate) : "undetermined")
+        + " (contrast " + juce::String(samKhaliContrast, 2) + "). " + talaAnalysisSummary;
 }
 
 AudioAnalysisResult OfficeAudioAnalyzer::analyse(const juce::AudioBuffer<float>& audio,
@@ -331,6 +334,34 @@ AudioAnalysisResult OfficeAudioAnalyzer::analyse(const juce::AudioBuffer<float>&
             result.cycleLengthCandidate = bestCycleLength;
             result.cycleConfidence = bestCycleScore;
 
+            // A repeated-cycle accent profile can suggest the strongest (sam-like)
+            // and weakest (khali-like) beat positions. This is deliberately a
+            // descriptive hypothesis, not a named-tala or tabla-bol classifier.
+            if (bestCycleLength > 0 && beatStrengths.size() >= static_cast<size_t>(bestCycleLength * 2))
+            {
+                std::vector<double> phaseMeans(static_cast<size_t>(bestCycleLength), 0.0);
+                std::vector<int> phaseCounts(static_cast<size_t>(bestCycleLength), 0);
+                for (size_t i = 0; i < beatStrengths.size(); ++i)
+                {
+                    const auto phase = i % static_cast<size_t>(bestCycleLength);
+                    phaseMeans[phase] += beatStrengths[i];
+                    ++phaseCounts[phase];
+                }
+                for (size_t phase = 0; phase < phaseMeans.size(); ++phase)
+                    if (phaseCounts[phase] > 0)
+                        phaseMeans[phase] /= phaseCounts[phase];
+                const auto strongest = std::max_element(phaseMeans.begin(), phaseMeans.end());
+                const auto weakest = std::min_element(phaseMeans.begin(), phaseMeans.end());
+                const double high = strongest != phaseMeans.end() ? *strongest : 0.0;
+                const double low = weakest != phaseMeans.end() ? *weakest : 0.0;
+                if (strongest != phaseMeans.end() && weakest != phaseMeans.end() && high > 1.0e-12)
+                {
+                    result.samBeatCandidate = static_cast<int>(std::distance(phaseMeans.begin(), strongest)) + 1;
+                    result.khaliBeatCandidate = static_cast<int>(std::distance(phaseMeans.begin(), weakest)) + 1;
+                    result.samKhaliContrast = juce::jlimit(0.0, 1.0, (high - low) / high);
+                }
+            }
+
             // Compare beat-grid subdivisions using novelty energy at 2, 3, 4 and 6
             // evenly spaced positions per beat. A candidate is only a grid hypothesis.
             const int subdivisionCandidates[] = { 2, 3, 4, 6 };
@@ -361,7 +392,7 @@ AudioAnalysisResult OfficeAudioAnalyzer::analyse(const juce::AudioBuffer<float>&
             }
             result.subdivisionCandidate = bestSubdivision;
             result.subdivisionConfidence = bestSubdivisionScore;
-            result.talaAnalysisSummary = "Detected beat-accent contour and candidate cycle/subdivision only; named tala, sam, khali and bol identity require a verified regional reference and human review.";
+            result.talaAnalysisSummary = "Detected beat-accent contour and candidate cycle/subdivision. Sam-like and khali-like positions are signal-derived accent hypotheses only; named tala identity and tabla bol transcription are not claimed.";
         }
     }
     return result;
@@ -404,7 +435,7 @@ bool OfficeAudioAnalyzer::analyseAudioFile(const juce::File& audioFile,
     double rmsSquareSum = 0.0;
     double strongestPitchConfidence = 0.0;
     std::vector<double> confidentTempos;
-    std::vector<int> cycleCandidates, subdivisionCandidates;
+    std::vector<int> cycleCandidates, subdivisionCandidates, samCandidates, khaliCandidates;
     std::vector<double> accentProfiles;
     double cycleConfidence = 0.0, subdivisionConfidence = 0.0;
     juce::String windowErrors;
@@ -452,6 +483,9 @@ bool OfficeAudioAnalyzer::analyseAudioFile(const juce::File& audioFile,
             confidentTempos.push_back(segment.estimatedTempoBpm);
         if (segment.cycleLengthCandidate > 0) cycleCandidates.push_back(segment.cycleLengthCandidate);
         if (segment.subdivisionCandidate > 0) subdivisionCandidates.push_back(segment.subdivisionCandidate);
+        if (segment.samBeatCandidate > 0) samCandidates.push_back(segment.samBeatCandidate);
+        if (segment.khaliBeatCandidate > 0) khaliCandidates.push_back(segment.khaliBeatCandidate);
+        result.samKhaliContrast = juce::jmax(result.samKhaliContrast, segment.samKhaliContrast);
         cycleConfidence = juce::jmax(cycleConfidence, segment.cycleConfidence);
         subdivisionConfidence = juce::jmax(subdivisionConfidence, segment.subdivisionConfidence);
         for (int i = 0; i < segment.beatAccentProfile.size(); ++i)
@@ -487,6 +521,16 @@ bool OfficeAudioAnalyzer::analyseAudioFile(const juce::File& audioFile,
         std::sort(subdivisionCandidates.begin(), subdivisionCandidates.end());
         result.subdivisionCandidate = subdivisionCandidates[subdivisionCandidates.size() / 2];
         result.subdivisionConfidence = subdivisionConfidence;
+    }
+    if (!samCandidates.empty())
+    {
+        std::sort(samCandidates.begin(), samCandidates.end());
+        result.samBeatCandidate = samCandidates[samCandidates.size() / 2];
+    }
+    if (!khaliCandidates.empty())
+    {
+        std::sort(khaliCandidates.begin(), khaliCandidates.end());
+        result.khaliBeatCandidate = khaliCandidates[khaliCandidates.size() / 2];
     }
     if (!accentProfiles.empty())
     {

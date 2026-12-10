@@ -767,8 +767,19 @@ bool FITrackOffice::setExternalMidiReference(const juce::File& file)
         useVocalMainMelodyReference();
         return false;
     }
+    const auto previousPath = externalMidiPath;
+    const auto previousMode = reference;
     externalMidiPath = file.getFullPathName();
     reference = ReferenceMode::ExternalMidi;
+    std::vector<NoteEvent> parsedNotes;
+    double parsedTempo = 120.0;
+    juce::String parseReport;
+    if (!readExternalReferenceNotes(parsedNotes, parsedTempo, parseReport))
+    {
+        externalMidiPath = previousPath;
+        reference = previousMode;
+        return false;
+    }
     return true;
 }
 
