@@ -246,7 +246,7 @@ juce::var Boss2IntelligentCore::inspectEvidenceApprovalRecovery() const
         for (const auto& decision : decisions)
             if (decision.taskId == taskId && decision.event == DecisionEventType::EvidenceRecoveryDisposition
                 && decision.note.startsWith("recovery-transaction=" + transactionId + ";"))
-                disposition = decision.note.fromFirstOccurrence("disposition=").upToFirstOccurrence(";");
+                disposition = decision.note.fromFirstOccurrenceOf("disposition=", false).upToFirstOccurrenceOf(";", false);
         const bool complete = decisionFound && approved && reviewerId.isNotEmpty();
         auto* item = new juce::DynamicObject();
         item->setProperty("taskId", taskId);
