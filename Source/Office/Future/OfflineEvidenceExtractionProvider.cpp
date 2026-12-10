@@ -1,0 +1,171 @@
+#include "OfflineEvidenceExtractionProvider.h"
+#include <algorithm>
+
+namespace mbp::office
+{
+namespace
+{
+juce::String env(const char* name, const juce::String& fallback = {})
+{
+    return juce::SystemStats::getEnvironmentVariable(name, fallback).trim();
+}
+
+bool runTool(const juce::StringArray& arguments, juce::String& output,
+             int timeoutMs = 120000)
+{
+    if (arguments.isEmpty() || arguments[0].trim().isEmpty())
+        return false;
+
+    juce::ChildProcess process;
+    if (!process.start(arguments, juce::ChildProcess::wantStdOut | juce::ChildProcess::wantStdErr))
+        return false;
+
+    if (!process.waitForProcessToFinish(timeoutMs))
+    {
+        process.kill();
+        return false;
+    }
+
+    juce::String captured;
+    process.readAllProcessOutput(captured);
+    output = captured.substring(0, 512 * 1024);
+    return process.getExitCode() == 0;
+}
+
+juce::String readTextLimited(const juce::File& file, juce::int64 maximumBytes)
+{
+    if (!file.existsAsFile() || file.getSize() <= 0 || file.getSize() > maximumBytes)
+        return {};
+    return file.loadFileAsString().substring(0, 256 * 1024);
+}
+}
+
+OfflineEvidenceExtractionProvider::OfflineEvidenceExtractionProvider()
+    : pdfToTextExecutable(env("MBP_PDFTOTEXT", "pdftotext")),
+      pdfToImageExecutable(env("MBP_PDFTOPPM", "pdftoppm")),
+      tesseractExecutable(env("MBP_TESSERACT", "tesseract")),
+      tesseractLanguages(env("MBP_TESSERACT_LANG", "eng")),
+      whisperExecutable(env("MBP_WHISPER_CLI", "whisper-cli")),
+      whisperModel(env("MBP_WHISPER_MODEL")) {}
+
+bool OfflineEvidenceExtractionProvider::isPdfExtractionConfigured() const noexcept
+{
+    return pdfToTextExecutable.isNotEmpty();
+}
+
+bool OfflineEvidenceExtractionProvider::isAudioTranscriptionConfigured() const noexcept
+{
+    return whisperExecutable.isNotEmpty() && whisperModel.isNotEmpty()
+        && juce::File(whisperModel).existsAsFile();
+}
+
+bool OfflineEvidenceExtractionProvider::extractPdfText(const juce::File& source,
+    juce::String& text, juce::String& provider)
+{
+    text.clear();
+    if (!source.existsAsFile() || !source.hasFileExtension(".pdf")
+        || source.getSize() < 8 || source.getSize() > 16 * 1024 * 1024)
+        return false;
+
+    juce::String toolOutput;
+    juce::StringArray args;
+    args.add(pdfToTextExecutable);
+    args.add("-layout");
+    args.add(source.getFullPathName());
+    args.add("-");
+    if (runTool(args, toolOutput) && toolOutput.trim().length() > 16)
+    {
+        text = toolOutput.substring(0, 24000);
+        provider = "Poppler pdftotext (local)";
+        return true;
+    }
+
+    // Scanned-page fallback: rasterize a bounded number of pages, then OCR each page.
+    if (pdfToImageExecutable.isEmpty() || tesseractExecutable.isEmpty())
+        return false;
+
+    const auto tempRoot = juce::File::getSpecialLocation(juce::File::tempDirectory)
+        .getChildFile("MBP-BOSS3-OCR-" + juce::Uuid().toString());
+    if (!tempRoot.createDirectory())
+        return false;
+
+    const auto prefix = tempRoot.getChildFile("page");
+    juce::StringArray rasterArgs;
+    rasterArgs.add(pdfToImageExecutable);
+    rasterArgs.add("-f"); rasterArgs.add("1");
+    rasterArgs.add("-l"); rasterArgs.add("40");
+    rasterArgs.add("-r"); rasterArgs.add("180");
+    rasterArgs.add("-png");
+    rasterArgs.add(source.getFullPathName());
+    rasterArgs.add(prefix.getFullPathName());
+
+    bool success = runTool(rasterArgs, toolOutput, 180000);
+    juce::Array<juce::File> pages;
+    if (success)
+        tempRoot.findChildFiles(pages, juce::File::findFiles, false, "page-*.png");
+    std::sort(pages.begin(), pages.end(), [](const juce::File& a, const juce::File& b)
+    {
+        return a.getFileName().compareNatural(b.getFileName()) < 0;
+    });
+
+    juce::String combined;
+    for (int i = 0; success && i < juce::jmin(40, pages.size()); ++i)
+    {
+        juce::StringArray ocrArgs;
+        ocrArgs.add(tesseractExecutable);
+        ocrArgs.add(pages.getReference(i).getFullPathName());
+        ocrArgs.add("stdout");
+        ocrArgs.add("-l");
+        ocrArgs.add(tesseractLanguages);
+        juce::String pageText;
+        success = runTool(ocrArgs, pageText, 90000);
+        if (success && pageText.trim().isNotEmpty())
+            combined << "\n[Page " << (i + 1) << "]\n" << pageText.substring(0, 24000 - combined.length());
+        if (combined.length() >= 24000) break;
+    }
+
+    tempRoot.deleteRecursively();
+    if (!success || combined.trim().isEmpty())
+        return false;
+
+    text = combined.substring(0, 24000);
+    provider = "Poppler pdftoppm + Tesseract OCR (local; " + tesseractLanguages + ")";
+    return true;
+}
+
+bool OfflineEvidenceExtractionProvider::transcribeAudio(const juce::File& source,
+    juce::String& transcript, juce::String& language, juce::String& provider)
+{
+    transcript.clear();
+    if (!source.existsAsFile() || source.getSize() <= 0 || source.getSize() > 64 * 1024 * 1024
+        || !isAudioTranscriptionConfigured())
+        return false;
+
+    const auto tempRoot = juce::File::getSpecialLocation(juce::File::tempDirectory)
+        .getChildFile("MBP-BOSS3-ASR-" + juce::Uuid().toString());
+    if (!tempRoot.createDirectory())
+        return false;
+
+    const auto outputPrefix = tempRoot.getChildFile("transcript");
+    juce::StringArray args;
+    args.add(whisperExecutable);
+    args.add("-m"); args.add(whisperModel);
+    args.add("-f"); args.add(source.getFullPathName());
+    args.add("-otxt");
+    args.add("-of"); args.add(outputPrefix.getFullPathName());
+    args.add("-l"); args.add("auto");
+
+    juce::String toolOutput;
+    const bool ran = runTool(args, toolOutput, 15 * 60 * 1000);
+    const auto transcriptFile = tempRoot.getChildFile("transcript.txt");
+    const auto extracted = ran ? readTextLimited(transcriptFile, 2 * 1024 * 1024) : juce::String();
+    tempRoot.deleteRecursively();
+    if (extracted.trim().isEmpty())
+        return false;
+
+    transcript = extracted.substring(0, 24000);
+    language = "auto-detected by whisper.cpp";
+    provider = "whisper.cpp local ASR";
+    return true;
+}
+}
