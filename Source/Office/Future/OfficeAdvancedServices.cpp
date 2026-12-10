@@ -1,4 +1,5 @@
 #include "OfficeAdvancedServices.h"
+#include "Boss2MusicRuleEngine.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_dsp/juce_dsp.h>
 #include <vector>
@@ -374,6 +375,7 @@ bool Boss1MidiComposer::renderLyrics(const CompositionBrief& brief, const juce::
     juce::MidiFile midi;
     midi.setTicksPerQuarterNote(960);
     juce::MidiMessageSequence conductor, vocal, bass, harmony, percussion;
+    std::vector<MusicNoteEvent> generatedMelodyEvents;
     conductor.addEvent(juce::MidiMessage::tempoMetaEvent((int) std::round(60000000.0 / brief.tempoBpm)), 0.0);
     conductor.addEvent(juce::MidiMessage::timeSignatureMetaEvent(brief.meterNumerator, brief.meterDenominator), 0.0);
     vocal.addEvent(juce::MidiMessage::textMetaEvent(0x03, "Lyrics-led vocal melody"), 0.0);
@@ -414,6 +416,7 @@ bool Boss1MidiComposer::renderLyrics(const CompositionBrief& brief, const juce::
                 const int note = juce::jlimit(48, 88, root + intervals[degree] + 12 + octave * 12);
                 const int velocity = (local == 0 ? 96 : 78);
                 addNote(vocal, note, velocity, cursor, syllableBeats * 0.88, 1);
+                generatedMelodyEvents.push_back({ note, cursor, syllableBeats * 0.88, velocity });
                 ++syllableIndex;
                 cursor += syllableBeats;
             }
@@ -455,8 +458,30 @@ bool Boss1MidiComposer::renderLyrics(const CompositionBrief& brief, const juce::
         return false;
     }
     stream->flush();
+
+    Boss2MusicRuleEngine reviewedRules;
+    MusicPresetRequest request;
+    request.style = sambalpuri ? MusicStyleId::Sambalpuri
+        : (odia ? MusicStyleId::Odia : MusicStyleId::Custom);
+    request.rootPitchClass = ((root - 60) % 12 + 12) % 12;
+    request.numerator = brief.meterNumerator;
+    request.denominator = brief.meterDenominator;
+    request.targetBpm = brief.tempoBpm;
+    auto profile = reviewedRules.buildPreset(request);
+    profile.scalePitchClasses.clear();
+    for (const auto interval : intervals) profile.scalePitchClasses.add(interval);
+    const auto evaluation = reviewedRules.evaluateMelody(generatedMelodyEvents, profile);
+    if (evaluation.hardViolation)
+    {
+        destination.deleteFile();
+        error = "BOSS-2 music-rule validation rejected the generated melody: "
+            + reviewedRules.buildRuleReport(evaluation);
+        return false;
+    }
     error = "Lyrics-aligned draft rendered with " + juce::String(lines.size())
-        + " lyric phrases. Syllable counts are heuristic; regional groove is a provisional GM surrogate requiring performer review.";
+        + " lyric phrases. BOSS-2 generic rule compliance: "
+        + juce::String(evaluation.compliance, 1)
+        + "%. Syllable counts are heuristic; regional groove is a provisional GM surrogate requiring performer review.";
     return true;
 }
 
