@@ -178,6 +178,32 @@ CompositionBrief Boss1ComposerEngine::analyseBrief(const juce::String& instructi
 
 juce::String Boss1ComposerEngine::handleCommand(const OfficeMessage& command)
 {
+    if (command.payload.startsWithIgnoreCase("LYRICS|"))
+    {
+        juce::StringArray fields;
+        fields.addTokens(command.payload, "|", {});
+        if (fields.size() != 9)
+            return "LYRICS syntax: LYRICS|key|scale|BPM|meter|style|language|lyrics|output.mid";
+        CompositionBrief lyricBrief;
+        lyricBrief.requestedKey = fields[1].trim();
+        lyricBrief.requestedScale = fields[2].trim();
+        lyricBrief.tempoBpm = fields[3].getDoubleValue();
+        lyricBrief.tempoWasSpecified = lyricBrief.tempoBpm >= 30.0 && lyricBrief.tempoBpm <= 300.0;
+        const auto meter = fields[4].trim();
+        const auto slash = meter.indexOfChar('/');
+        if (slash > 0)
+        {
+            lyricBrief.meterNumerator = meter.substring(0, slash).getIntValue();
+            lyricBrief.meterDenominator = meter.substring(slash + 1).getIntValue();
+            lyricBrief.meterWasSpecified = lyricBrief.meterNumerator > 0 && lyricBrief.meterDenominator > 0;
+        }
+        lyricBrief.style = fields[5].trim();
+        lyricBrief.language = fields[6].trim();
+        juce::String error;
+        const bool ok = Boss1MidiComposer::renderLyrics(lyricBrief, fields[7], lyricBrief.style,
+                                                        juce::File(fields[8].trim()), error);
+        return ok ? "BOSS-1 lyrics MIDI complete: " + error : "BOSS-1 lyrics MIDI failed: " + error;
+    }
     if (command.payload.startsWithIgnoreCase("MIDI|"))
     {
         juce::StringArray fields;
