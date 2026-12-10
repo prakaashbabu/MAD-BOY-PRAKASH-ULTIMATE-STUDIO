@@ -9,7 +9,7 @@ This document records source inspection and the next acceptance gates. It does n
 - The live MIDI callback uses FI's snapshot/realtime path; the old fixed eight-track arrangement is not the active MIDI callback path.
 - BOSS-1 can create deterministic melody proposals and a four-role arrangement report (melody, bass, chords, percussion guide).
 - BOSS-2 supports task delegation, prerequisites, priorities, report collection, approval/revision, retry, reassignment, cancellation, decision logging and snapshot recovery.
-- BOSS-3 supports MIDI structure inspection, bounded text ingestion, best-effort uncompressed PDF literal extraction and audio metadata inspection.
+- BOSS-3 supports MIDI structure inspection, bounded text ingestion, local Poppler PDF text extraction, optional Poppler/Tesseract scanned-page OCR and local whisper.cpp speech-to-text when configured.
 - Chamber Assistant supports a remembered custom root, BOSS1/BOSS2/BOSS3/Shared folders, safe text file operations, import/export and a first-launch folder chooser.
 - Hindi, Odia and Sambalpuri curriculum JSON is embedded for offline reference.
 
@@ -33,17 +33,22 @@ These changes are uploaded as source only; they remain unverified until the user
 ## Remaining acceptance gates
 
 ### FI
-- Add user-visible per-pad editing for lock, velocity, step mask and layer; the current pad grid primarily toggles enable state.
+- Verify the new per-pad editor controls for lock, velocity, step mask and layer in the actual Windows UI.
 - Exercise all 20-slot/reference boundaries, project save/restore, snapshot contention and realtime overflow on Windows.
 - Complete versioned, backed-up, idempotent migration of legacy eight-track project state; remove legacy-state writes from new project saves after migration compatibility is proven.
 - Confirm section-specific note/arrangement behavior, not only step-pattern section switching.
-- Connect external reference MIDI content to composition alignment/analysis; current validated reference selection reserves the slot and records its path.
+- Add music-audio analysis for pitch, rhythm and performance; speech transcription alone does not perform music analysis.
+- Complete representative legacy FL project fixtures and prove idempotent, backed-up migration; current compatibility migration still needs real-world files.
+- Implement section-specific note/arrangement data (the current section model primarily switches realtime step masks).
+- Parse and align the selected external MIDI reference with FI composition notes; current behavior validates and reserves the reference.
+- Add Chamber Assistant whole-project backup/restore manifests and interrupted-restore recovery.
+- Upgrade BOSS-1 beyond deterministic seed patterns into a professionally validated style/raga/tala-aware composition engine; the current generated MIDI is a proposal, not a trained or culturally authenticated model.
 
 ### BOSS Office
-- Add a full BOSS-2 dashboard for creating work orders, inspecting reports, approving/revising/retrying/cancelling tasks and applying approved arrangement results.
-- Supply a concrete offline PDF/OCR and audio speech-to-text backend. The current provider interface is an extension point only; no OCR or ASR engine/model is bundled.
+- Verify the new BOSS-2 dashboard for work-order creation, report inspection, approve/revise/retry/cancel/status actions and approved arrangement application.
+- Install and exercise Poppler, Tesseract language packs and whisper.cpp model weights on the target Windows PC; these are external prerequisites and are not bundled.
 - Add music-audio analysis for pitch, rhythm and performance; speech transcription alone does not perform music analysis.
-- Connect evidence review decisions to ledger review events and test restart/recovery with source evidence.
+- Test evidence ledger review-decision persistence and restart/recovery with real source evidence.
 
 ### Release
 - Run the Windows x64 VST3/Standalone build and CoreTests.
