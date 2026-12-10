@@ -85,6 +85,12 @@ CompositionBrief Boss1ComposerEngine::analyseBrief(const juce::String& instructi
         "A structured composition brief with section plan, instrument-role map, groove direction, "
         "vocal phrasing notes and independently editable MIDI-part requirements.";
 
+    // Keep the regional-variant review requirement in the constraints as well as
+    // the style label, so downstream planning and validation cannot overlook it.
+    if (mentions(text, "sambalpuri") || mentions(text, "kosli"))
+        brief.constraints = "Identify the requested regional variant before applying tradition-specific rules. "
+            + brief.constraints;
+
     if (mentions(text, "sambalpuri") || mentions(text, "kosli"))
         brief.style = "Sambalpuri/Kosli folk request; regional variant must be identified before tradition-specific claims are treated as rules.";
     else if (mentions(text, "odia") || mentions(text, "odissi"))
