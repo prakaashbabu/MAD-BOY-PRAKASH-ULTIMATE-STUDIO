@@ -10,6 +10,7 @@ OfficeCoordinator::OfficeCoordinator(OfficeCore& office, juce::File assistantRoo
    research(office, knowledge), chamberAssistant(office, std::move(assistantRoot))
 {
  research.setEvidenceLedger(&evidenceLedgerStore);
+ research.setExtractionProvider(&evidenceExtractionProvider);
 }
 int OfficeCoordinator::tick(int maximumPerMember) {
  if (maximumPerMember <= 0) return 0;
