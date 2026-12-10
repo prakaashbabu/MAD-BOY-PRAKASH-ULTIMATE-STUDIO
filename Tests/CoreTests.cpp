@@ -410,11 +410,26 @@ int main()
 {
     juce::ScopedJuceInitialiser_GUI initialiseJuce;
     juce::UnitTestRunner runner;
-    std::cerr << "[MBP TEST] Starting registered JUCE unit tests." << std::endl;
-    runner.runAllTests();
-    std::cerr << "[MBP TEST] Registered JUCE unit tests returned." << std::endl;
+    // Run each registered suite separately. If a suite crashes, CI's final
+    // "[MBP TEST] Starting suite" marker identifies the exact failing suite.
+    // Keep assertion failures as test results rather than aborting the process.
+    runner.setAssertOnFailure(false);
+    const auto tests = juce::UnitTest::getAllTests();
+    std::cerr << "[MBP TEST] Registered suites: " << tests.size() << std::endl;
 
-    // A test executable must fail CI when any JUCE assertion fails.
+    for (auto* test : tests)
+    {
+        if (test == nullptr)
+            continue;
+
+        juce::Array<juce::UnitTest*> oneSuite;
+        oneSuite.add(test);
+        std::cerr << "[MBP TEST] Starting suite: " << test->getName()
+                  << " [" << test->getCategory() << "]" << std::endl;
+        runner.runTests(oneSuite);
+        std::cerr << "[MBP TEST] Finished suite: " << test->getName() << std::endl;
+    }
+
     int failureCount = 0;
     for (int i = 0; i < runner.getNumResults(); ++i)
         if (const auto* result = runner.getResult(i))
