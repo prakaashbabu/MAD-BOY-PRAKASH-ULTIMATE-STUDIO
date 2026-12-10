@@ -45,6 +45,8 @@ public:
     juce::Array<juce::var> loadRecords() const;
     // Confirms that the original source still matches the captured SHA-256 and size.
     bool verifySourceIntegrity(const juce::String& evidenceId, juce::String& report) const;
+    bool latestReviewStatus(const juce::String& evidenceId, EvidenceReviewStatus& status,
+                            juce::String& note) const;
 
 private:
     juce::File ledgerFile;
