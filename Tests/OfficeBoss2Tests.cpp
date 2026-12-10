@@ -283,6 +283,35 @@ public:
         expect(statusBoss.reviewTask(statusTask, true, "Research accepted."));
         expect(statusBoss.taskCountByStatus(TaskStatus::Approved) == 1);
 
+
+        beginTest("BOSS-2 structured report and Composer routing gate");
+        OfficeCore routeOffice; Boss2IntelligentCore routeBoss(routeOffice);
+        const auto researchId=routeBoss.delegateTask(MemberId::Boss3Research,"Research groove","Review groove evidence.");
+        OfficeMessage workerCommand; expect(routeOffice.tryReceive(MemberId::Boss3Research,workerCommand));
+        auto* envelope=new juce::DynamicObject();
+        envelope->setProperty("schemaVersion",1);
+        envelope->setProperty("component","BOSS-3/PRO VIDYA");
+        envelope->setProperty("success",true);
+        envelope->setProperty("reviewRequired",true);
+        envelope->setProperty("reportText","Reviewed groove findings.");
+        expect(routeOffice.send(MemberId::Boss3Research,MemberId::Boss2IntelligentCore,
+            MessageKind::Report,"PRO VIDYA report",juce::JSON::toString(juce::var(envelope),true),researchId));
+        expectEquals(routeBoss.collectReports(),1);
+        expectEquals(routeBoss.findTask(researchId)->reportSchemaVersion,1);
+        expect(routeBoss.findTask(researchId)->reportRequiresReview);
+        expect(routeBoss.reviewTask(researchId,true,"BOSS-2 reviewed."));
+        const auto composerId=routeBoss.delegateComposerFromApprovedResearch(
+            researchId,"Compose groove","Create a short draft.");
+        expect(composerId.isNotEmpty());
+        expectEquals(routeBoss.findTask(composerId)->prerequisiteTaskId,researchId);
+        expect(routeOffice.tryReceive(MemberId::Boss1Composer,workerCommand));
+        expect(workerCommand.payload.contains("BOSS-2 APPROVED PRO VIDYA RESEARCH CONTEXT"));
+        beginTest("Composer routing rejects unapproved BOSS-3 findings");
+        OfficeCore pendingOffice; Boss2IntelligentCore pendingBoss(pendingOffice);
+        const auto pendingId=pendingBoss.delegateTask(MemberId::Boss3Research,"Pending","Wait.");
+        expect(pendingOffice.tryReceive(MemberId::Boss3Research,workerCommand));
+        expect(pendingBoss.delegateComposerFromApprovedResearch(pendingId,"Too early","No.").isEmpty());
+
         beginTest("BOSS-2 validates member assignments and priority values");
         OfficeCore validationOffice;
         Boss2IntelligentCore validationBoss(validationOffice);

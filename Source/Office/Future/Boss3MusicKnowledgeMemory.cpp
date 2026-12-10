@@ -129,11 +129,22 @@ bool Boss3MusicKnowledgeMemory::importSnapshot(const juce::File& source,juce::St
  juce::StringArray existingIds;for(const auto& row:loadEvents())existingIds.add(row.getProperty("factId",{}).toString()+"#"+row.getProperty("version",1).toString());
  int imported=0,rejected=0;
  for(const auto& row:*events) {
-  if(row.getProperty("eventType",{}).toString()!="fact"||(int)row.getProperty("schemaVersion",0)!=1){++rejected;continue;}
-  auto f=decode(row);if(f.factId.isEmpty()||f.topic.isEmpty()||f.content.isEmpty()||f.sourceHash.length()!=64||f.method.isEmpty()
-   ||!std::isfinite(f.evidenceScore)||f.evidenceScore<0||f.evidenceScore>1){++rejected;continue;}
-  const auto eventKey=f.factId+"#"+juce::String(f.version);if(existingIds.contains(eventKey)){continue;}
-  if(f.boss2Approved&&f.approvedBy.trim().isEmpty()){++rejected;continue;}
+  const auto eventType=row.getProperty("eventType",{}).toString();
+  if((int)row.getProperty("schemaVersion",0)!=1){++rejected;continue;}
+  juce::String eventKey;
+  if(eventType=="approval") {
+   const auto factId=row.getProperty("factId",{}).toString();
+   const auto approver=row.getProperty("approvedBy",{}).toString();
+   if(factId.isEmpty()||approver.isEmpty()||row.getProperty("reviewNote",{}).toString().isEmpty()){++rejected;continue;}
+   eventKey=factId+"#approval#"+approver;
+  } else if(eventType=="fact") {
+   auto f=decode(row);
+   if(f.factId.isEmpty()||f.topic.isEmpty()||f.content.isEmpty()||f.sourceHash.length()!=64||f.method.isEmpty()
+    ||!std::isfinite(f.evidenceScore)||f.evidenceScore<0||f.evidenceScore>1){++rejected;continue;}
+   eventKey=f.factId+"#"+juce::String(f.version);
+   if(f.boss2Approved&&f.approvedBy.trim().isEmpty()){++rejected;continue;}
+  } else {++rejected;continue;}
+  if(existingIds.contains(eventKey)){continue;}
   std::unique_ptr<juce::FileOutputStream> out(eventLog.createOutputStream());
   if(!out||!out->openedOk()||!out->setPosition(eventLog.getSize())||!out->writeText(juce::JSON::toString(row,true)+"\n",false,false,"\n")){report="Import stopped after "+juce::String(imported)+" events; append failed.";return false;}
   out->flush();if(!out->getStatus().wasOk()){report="Import flush failed.";return false;}

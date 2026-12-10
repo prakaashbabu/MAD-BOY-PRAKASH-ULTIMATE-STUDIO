@@ -84,3 +84,12 @@ Only integrity-verified, structurally complete evidence contributes to the score
 BOSS-3 stores knowledge events under its local `Knowledge/music-knowledge.jsonl` directory. Commands: `KNOWLEDGE_ADD|fact.json`, `KNOWLEDGE_SEARCH|topic`, `KNOWLEDGE_STATUS`, `KNOWLEDGE_EXPORT|snapshot.json`, and `KNOWLEDGE_IMPORT|snapshot.json`. Fact JSON includes `topic`, `content`, `sourceHash` (64-character SHA-256), `sourceRef`, `method`, and `evidenceScore` (0..1). Optional approval fields are `boss2Approved` and `approvedBy`; an approval flag without an approver is rejected. Unapproved facts are always displayed as research-only.
 
 Events are append-only and replayed on startup, with per-topic version numbers and fact-ID deduplication during snapshot import. Identical topic/content/source fingerprints are rejected as duplicate additions. Export preserves the event history; import merges new fact IDs without overwriting existing events. Source fingerprinting uses JUCE's file-based SHA-256 path. This first memory slice is a local event store and topic index, not yet a semantic/vector knowledge graph; automatic cross-domain relation inference and a BOSS-2 approval transport are Phase 12 work.
+
+
+## BOSS-2 reporting, review and approved knowledge
+
+Every completed BOSS-3 command returns a schema-v1 JSON envelope containing component, operation, success, correlation ID, timestamp, report text, reviewRequired=true and automaticApproval=false. The existing OfficeWorker message bus sends that report to BOSS-2 against the task correlation ID. BOSS-2 records the report schema/component and leaves the task in AwaitingReview.
+
+BOSS-2 may approve a completed BOSS-3 research task. Only after approval, it may create a BOSS-1 task with the approved research report embedded in instructions and the research task as a prerequisite. BOSS-2 may also dispatch KNOWLEDGE_APPROVE|fact-id|reviewer-id|review-note to BOSS-3 after approving the source research task. BOSS-3 appends a separate approval event; a fact becomes BOSS-2-approved only when that event exists. Worker commands remain accepted only from the BOSS-2 seat. Rejection/revision uses the existing BOSS-2 task review workflow.
+
+The report envelope does not imply calibrated confidence or verified domain truth. BOSS-2 must inspect evidence and limitations before approving. Composer routing rejects unapproved research and preserves the source task ID as a prerequisite/audit link.
