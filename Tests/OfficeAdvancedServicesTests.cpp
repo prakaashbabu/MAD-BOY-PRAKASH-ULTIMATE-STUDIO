@@ -48,6 +48,16 @@ public:
         expect(OfficeWorkspaceBackup::create(workspace, backup, message));
         expect(OfficeWorkspaceBackup::restore(backup, restored, message));
         expect(restored.getChildFile("boss2.json").loadFileAsString().contains("tasks"));
+
+        beginTest("Incremental backup stores changes and deletions with a verified base chain");
+        const auto incremental = root.getChildFile("incremental");
+        const auto restoredIncremental = root.getChildFile("restored_incremental");
+        expect(workspace.getChildFile("boss2.json").replaceWithText("{\"tasks\":[1]}"));
+        expect(workspace.getChildFile("obsolete.txt").replaceWithText("remove me"));
+        expect(OfficeWorkspaceBackup::createIncremental(workspace, incremental, backup, message));
+        expect(OfficeWorkspaceBackup::restore(incremental, restoredIncremental, message));
+        expect(restoredIncremental.getChildFile("boss2.json").loadFileAsString().contains("[1]"));
+        expect(!restoredIncremental.getChildFile("obsolete.txt").exists());
         root.deleteRecursively();
     }
 };
