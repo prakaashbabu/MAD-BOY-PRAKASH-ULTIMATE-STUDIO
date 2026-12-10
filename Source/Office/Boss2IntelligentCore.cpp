@@ -9,6 +9,42 @@ namespace mbp::office
 Boss2IntelligentCore::Boss2IntelligentCore(OfficeCore& officeCore, const MusicVidyaKnowledgeBase* knowledge) noexcept
     : office(officeCore), knowledgeBase(knowledge) {}
 
+bool Boss2IntelligentCore::reviewTaskWithEvidence(const juce::String& taskId,
+    const juce::String& evidenceId, bool approve, const juce::String& reviewNote)
+{
+    if (evidenceLedger == nullptr || !evidenceLedger->isReady()
+        || taskId.trim().isEmpty() || evidenceId.trim().isEmpty()
+        || reviewNote.trim().isEmpty())
+        return false;
+
+    juce::String integrityReport;
+    if (!evidenceLedger->verifySourceIntegrity(evidenceId, integrityReport))
+    {
+        recordDecision(taskId, DecisionEventType::EvidenceReviewed,
+                       "Evidence integrity check failed for " + evidenceId + ": " + integrityReport);
+        return false;
+    }
+
+    const auto requestedStatus = approve ? EvidenceReviewStatus::Accepted
+                                         : EvidenceReviewStatus::Rejected;
+    if (!evidenceLedger->setReviewStatus(evidenceId, requestedStatus, reviewNote))
+        return false;
+
+    EvidenceReviewStatus latestStatus = EvidenceReviewStatus::Unreviewed;
+    juce::String latestNote;
+    if (!evidenceLedger->latestReviewStatus(evidenceId, latestStatus, latestNote)
+        || (approve && latestStatus != EvidenceReviewStatus::Accepted)
+        || (!approve && latestStatus != EvidenceReviewStatus::Rejected))
+        return false;
+
+    recordDecision(taskId, DecisionEventType::EvidenceReviewed,
+                   "Evidence " + evidenceId + " integrity verified; review status "
+                   + juce::String(static_cast<int>(latestStatus)) + ". " + latestNote);
+    return reviewTask(taskId, approve, reviewNote + " [Evidence " + evidenceId + " verified and reviewed.]");
+}
+
+
+
 void Boss2IntelligentCore::recordDecision(const juce::String& taskId, DecisionEventType event, const juce::String& note)
 {
     OfficeDecisionRecord record;
@@ -330,7 +366,7 @@ bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
         const int actor = static_cast<int>(item.getProperty("actor", static_cast<int>(MemberId::Boss2IntelligentCore)));
         const int event = static_cast<int>(item.getProperty("event", -1));
         if (record.sequence == 0 || actor < 0 || actor > static_cast<int>(MemberId::ChamberAssistant)
-            || event < 0 || event > static_cast<int>(DecisionEventType::StatusUpdated)) return false;
+            || event < 0 || event > static_cast<int>(DecisionEventType::EvidenceReviewed)) return false;
         record.timestamp = item.getProperty("timestamp", {}).toString();
         record.taskId = item.getProperty("taskId", {}).toString();
         record.actor = static_cast<MemberId>(actor); record.event = static_cast<DecisionEventType>(event);
