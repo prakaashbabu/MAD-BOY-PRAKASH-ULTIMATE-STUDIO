@@ -28,3 +28,10 @@ BOSS-3 now owns a core configuration, a hardware probe, a bounded CPU worker sch
 The hardware probe currently reports logical CPU capacity. GPU is deliberately reported as unavailable until a supported runtime/backend is actually integrated; selecting GPU safely falls back to CPU. Memory-heavy tasks are limited to at most half the configured worker budget. BOSS3_STATUS returns the local core configuration and detected capabilities.
 
 This is architecture and scheduling groundwork, not a claim that any listed model is installed or that GPU inference is working.
+
+
+## High-speed processing foundation
+
+BOSS-3 now has a bounded worker-pool engine. Work is represented as independent segments and submitted with a stable job ID, a checkpoint path and a segment callback. Completed segment indexes are persisted in a versioned JSON checkpoint after each completion. A later resume call validates the job ID and segment count and schedules only unfinished segments. A failed segment is recorded and prevents remaining queued segments for that job from starting; already completed segments remain checkpointed. The BOSS-3 command interface exposes PROCESS_STATUS|job-id for job progress reporting.
+
+The engine uses the BOSS-3 speed controller's CPU worker budget. It is a processing foundation: concrete audio/PDF/MIDI adapters still need to submit their segment processors. No performance benchmark or runtime verification has been run.
