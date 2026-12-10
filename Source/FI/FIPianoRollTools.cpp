@@ -147,6 +147,24 @@ std::vector<FITrackOffice::NoteEvent> FIPianoRollTools::makeScale(int root, cons
     return result;
 }
 
+std::vector<FITrackOffice::NoteEvent> FIPianoRollTools::makeScalePattern(int root,
+    const std::vector<int>& intervals, double start, double noteLength, int velocity)
+{
+    std::vector<FITrackOffice::NoteEvent> result;
+    if (!std::isfinite(start) || !std::isfinite(noteLength) || start < 0.0 || noteLength <= 0.0)
+        return result;
+    double beat = start;
+    for (int interval : intervals)
+    {
+        if (interval >= 0 && interval <= 24 && root + interval <= 127)
+        {
+            result.push_back({ boundedPitch(root + interval), boundedVelocity(velocity), beat, noteLength });
+            beat += noteLength;
+        }
+    }
+    return result;
+}
+
 bool FIPianoRollTools::slice(std::vector<FITrackOffice::NoteEvent>& notes, double beat) noexcept
 {
     if (!std::isfinite(beat) || beat <= 0.0) return false;
