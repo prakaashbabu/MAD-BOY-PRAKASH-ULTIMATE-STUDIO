@@ -27,6 +27,19 @@ public:
         expect(brief.sectionPlan.size() >= 5);
         expect(brief.constraints.contains("separate MIDI channels"));
 
+        beginTest("BOSS-1 accepts BPM before or after the number");
+        const auto bpmAfter = Boss1ComposerEngine::analyseBrief("Sambalpuri folk song at 110 BPM");
+        const auto bpmBefore = Boss1ComposerEngine::analyseBrief("Sambalpuri folk song at BPM 115");
+        const auto bpmTempo = Boss1ComposerEngine::analyseBrief("Odia song, tempo: 92");
+        const auto invalidBpm = Boss1ComposerEngine::analyseBrief("Odia song, BPM 400");
+        expect(bpmAfter.tempoWasSpecified);
+        expectWithinAbsoluteError(bpmAfter.tempoBpm, 110.0, 0.001);
+        expect(bpmBefore.tempoWasSpecified);
+        expectWithinAbsoluteError(bpmBefore.tempoBpm, 115.0, 0.001);
+        expect(bpmTempo.tempoWasSpecified);
+        expectWithinAbsoluteError(bpmTempo.tempoBpm, 92.0, 0.001);
+        expect(!invalidBpm.tempoWasSpecified);
+
         beginTest("Unspecified musical facts are not fabricated");
         const auto minimal = Boss1ComposerEngine::analyseBrief("Compose a folk melody.");
         expect(!minimal.tempoWasSpecified);
