@@ -130,3 +130,9 @@ BOSS-2 knowledge-promotion commands now carry the originating approved PRO VIDYA
 - Snapshot import rejects orphan approval events that do not reference a fact already present in the local log or earlier in the imported event stream. Imported approval rows must include all provenance fields.
 - Duplicate approval by the same reviewer for the same fact is rejected; import idempotency keys include the originating task ID.
 - These checks preserve traceability but do not authenticate the reviewer or independently prove that a supplied task ID was approved by BOSS-2; that remains a separate trust-boundary requirement.
+
+
+### BOSS-2 original-claim recomputation (Audit Batch 7)
+- The BOSS-2 evidence review path now accepts original schema-v1 claim input and recomputes tier, score, conflicts and evidence counts internally using the shared deterministic evaluator. Precomputed tier/count/conflict/aggregate score fields are no longer used.
+- BOSS-2 ignores caller-supplied source-integrity flags and re-hashes every referenced source against its local Evidence Ledger. It additionally requires distinct authoritative hashes for items declared independently corroborated.
+- Per-evidence confidence values and independence declarations remain supplied claims, not cryptographically authenticated attestations. Distinct hashes do not prove independent authorship. Authenticated evidence/reviewer identity remains future work.

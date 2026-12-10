@@ -1,6 +1,7 @@
 #include "Boss2IntelligentCore.h"
 #include <cmath>
 #include "Future/MusicVidyaKnowledgeBase.h"
+#include "Future/Boss3EvidenceConfidenceValidator.h"
 #include <algorithm>
 #include <unordered_set>
 #include <utility>
@@ -67,7 +68,7 @@ bool Boss2IntelligentCore::approveReviewedResearchTask(const juce::String& taskI
 }
 
 bool Boss2IntelligentCore::reviewTaskWithEvidenceReport(const juce::String& taskId,
-    const juce::String& validationReportJson, const juce::String& claimId,
+    const juce::String& originalClaimsJson, const juce::String& claimId,
     const juce::String& reviewNote)
 {
     const auto* task = findTask(taskId);
@@ -77,98 +78,83 @@ bool Boss2IntelligentCore::reviewTaskWithEvidenceReport(const juce::String& task
         || claimId.trim().isEmpty() || reviewNote.trim().isEmpty())
         return false;
 
-    const auto parsed = juce::JSON::parse(validationReportJson);
+    // BOSS-2 accepts original claim inputs, never a caller-precomputed report.
+    const auto parsed = juce::JSON::parse(originalClaimsJson);
     auto* root = parsed.getDynamicObject();
-    if (root == nullptr || (int) root->getProperty("schemaVersion", 0) != 1
-        || (bool) root->getProperty("automaticApproval", true))
+    if (root == nullptr || (int) root->getProperty("schemaVersion", 0) != 1)
         return false;
     const auto claimsValue = root->getProperty("claims");
     const auto* claims = claimsValue.getArray();
-    if (claims == nullptr) return false;
+    if (claims == nullptr || claims->isEmpty() || claims->size() > 500)
+        return false;
 
-    const juce::var* selectedClaim = nullptr;
-    for (const auto& item : *claims)
-    {
+    const juce::var* selected = nullptr;
+    for (const auto& item : *claims) {
         auto* object = item.getDynamicObject();
-        if (object != nullptr && object->getProperty("claimId").toString() == claimId)
-        {
-            if (selectedClaim != nullptr) return false;
-            selectedClaim = &item;
+        if (object != nullptr && object->getProperty("claimId").toString() == claimId) {
+            if (selected != nullptr) return false;
+            selected = &item;
         }
     }
-    if (selectedClaim == nullptr) return false;
-    auto* claim = selectedClaim->getDynamicObject();
-    const auto tier = claim->getProperty("tier").toString();
-    const double confidence = (double) claim->getProperty("confidence");
-    if (tier != "ACCEPTANCE_ELIGIBLE_FOR_BOSS2_REVIEW"
-        || !std::isfinite(confidence) || confidence < 0.85 || confidence > 1.0
-        || (bool) claim->getProperty("conflictDetected", true)
-        || (int) claim->getProperty("validEvidenceCount", 0) < 2
-        || (int) claim->getProperty("independentSourceCount", 0) < 2)
-        return false;
+    if (selected == nullptr) return false;
+    auto* object = selected->getDynamicObject();
+    EvidenceClaimInput claim;
+    claim.claimId = object->getProperty("claimId").toString();
+    claim.taskType = object->getProperty("taskType").toString();
+    claim.claimText = object->getProperty("claim").toString();
+    const auto evidenceValue = object->getProperty("evidence");
+    const auto* items = evidenceValue.getArray();
+    if (items == nullptr || items->size() < 2 || items->size() > 100) return false;
 
-    const auto evidenceValue = claim->getProperty("evidenceIds");
-    const auto independentValue = claim->getProperty("independentEvidenceIds");
-    const auto* evidenceIds = evidenceValue.getArray();
-    const auto* independentIds = independentValue.getArray();
-    if (evidenceIds == nullptr || independentIds == nullptr
-        || evidenceIds->size() < 2 || independentIds->size() < 2
-        || evidenceIds->size() > 100 || independentIds->size() > 100
-        || (int) evidenceIds->size() != (int) claim->getProperty("validEvidenceCount", 0)
-        || (int) independentIds->size() != (int) claim->getProperty("independentSourceCount", 0))
-        return false;
-
-    juce::StringArray seenIds, seenIndependentIds, seenIndependentHashes;
     const auto ledgerRows = evidenceLedger->loadRecords();
-    for (const auto& value : *evidenceIds)
-    {
-        const auto id = value.toString().trim();
-        if (id.isEmpty() || seenIds.contains(id)) return false;
-        seenIds.add(id);
+    juce::StringArray seenIds, independentHashes;
+    for (const auto& item : *items) {
+        auto* ev = item.getDynamicObject();
+        if (ev == nullptr) return false;
+        EvidenceValidationItem e;
+        e.evidenceId = ev->getProperty("evidenceId").toString().trim();
+        e.sourceType = ev->getProperty("sourceType").toString().trim();
+        e.method = ev->getProperty("method").toString().trim();
+        e.candidateLabel = ev->getProperty("candidateLabel").toString();
+        e.confidence = (double) ev->getProperty("confidence");
+        // Never trust the caller's sourceIntegrityVerified field.
+        juce::String integrity;
+        e.sourceIntegrityVerified = !e.evidenceId.isEmpty()
+            && evidenceLedger->verifySourceIntegrity(e.evidenceId, integrity);
+        e.independentlyCorroborated = (bool) ev->getProperty("independentlyCorroborated", false);
+        if (!e.sourceIntegrityVerified || seenIds.contains(e.evidenceId)) return false;
+        seenIds.add(e.evidenceId);
+        claim.evidence.add(e);
     }
-    for (const auto& value : *independentIds)
-    {
-        const auto id = value.toString().trim();
-        if (id.isEmpty() || seenIndependentIds.contains(id) || !seenIds.contains(id))
-            return false;
-        seenIndependentIds.add(id);
-    }
-    if (seenIndependentIds.size() < 2) return false;
 
-    for (const auto& id : seenIds)
-    {
-        juce::String integrityReport;
-        if (!evidenceLedger->verifySourceIntegrity(id, integrityReport))
-        {
-            recordDecision(taskId, DecisionEventType::EvidenceReviewed,
-                "Validator report rejected: source integrity failed for " + id + ". " + integrityReport);
-            return false;
-        }
-    }
-    for (const auto& id : seenIndependentIds)
-    {
+    const auto result = Boss3EvidenceConfidenceValidator::evaluate(claim);
+    if (result.tier != EvidenceConfidenceTier::AcceptanceEligible
+        || result.conflictDetected || result.confidence < 0.85
+        || result.validEvidenceCount < 2 || result.independentSourceCount < 2)
+        return false;
+
+    // Corroboration declarations are cross-checked against distinct local hashes.
+    for (const auto& id : result.independentEvidenceIds) {
         juce::String hash;
         for (const auto& row : ledgerRows)
             if (row.getProperty("recordType", {}).toString() == "research-evidence"
                 && row.getProperty("evidenceId", {}).toString() == id)
                 hash = row.getProperty("sha256", {}).toString().toLowerCase();
-        if (hash.length() != 64 || seenIndependentHashes.contains(hash))
-            return false;
-        seenIndependentHashes.add(hash);
+        if (hash.length() != 64 || independentHashes.contains(hash)) return false;
+        independentHashes.add(hash);
     }
-    for (const auto& id : seenIds)
+    for (const auto& id : result.evidenceIds)
         if (!evidenceLedger->setReviewStatus(id, EvidenceReviewStatus::Accepted, reviewNote))
             return false;
 
     recordDecision(taskId, DecisionEventType::EvidenceReviewed,
-        "Validator claim " + claimId + " passed BOSS-2 source re-verification; "
-        + juce::String(seenIds.size()) + " unique sources, "
-        + juce::String(seenIndependentIds.size()) + " distinct-hash corroborators; score "
-        + juce::String(confidence, 3) + ". " + reviewNote.trim());
+        "Original claim recomputed inside BOSS-2; " + juce::String(result.validEvidenceCount)
+        + " integrity-verified evidence items; " + juce::String(result.independentSourceCount)
+        + " distinct-hash corroborators; recomputed score " + juce::String(result.confidence, 3)
+        + ". " + reviewNote.trim());
     return approveReviewedResearchTask(taskId,
-        reviewNote.trim() + " [Validator claim " + claimId + " re-verified against the BOSS-3 evidence ledger.]");
+        reviewNote.trim() + " [Original claim recomputed and source hashes re-verified by BOSS-2.]");
 }
-
 
 
 void Boss2IntelligentCore::recordDecision(const juce::String& taskId, DecisionEventType event, const juce::String& note)
