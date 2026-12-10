@@ -2,6 +2,7 @@
 #include "OfficeCoordinator.h"
 #include "OfficePersistenceStore.h"
 #include "MusicVidyaKnowledgeBase.h"
+#include "MusicVidyaLearningSystem.h"
 #include "../Boss2IntelligentCore.h"
 
 namespace mbp::office
@@ -15,6 +16,7 @@ public:
     OfficeCoordinator& coordinator() noexcept { return workers; }
     OfficePersistenceStore& persistence() noexcept { return store; }
     MusicVidyaKnowledgeBase& musicKnowledge() noexcept { return knowledge; }
+    MusicVidyaLearningSystem& learningSystem() noexcept { return learning; }
     int tick();
     bool saveOfficeSnapshot();
     bool restoreOfficeSnapshot();
@@ -26,6 +28,7 @@ private:
     Boss2IntelligentCore intelligentCore;
     OfficeCoordinator workers;
     OfficePersistenceStore store;
+    MusicVidyaLearningSystem learning;
     bool startupRestoreOk = true;
 };
 }

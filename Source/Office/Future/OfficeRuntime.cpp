@@ -15,7 +15,13 @@ juce::var makeDecisionEvent(const OfficeDecisionRecord& decision) {
 }
 OfficeRuntime::OfficeRuntime(juce::File assistantRoot, juce::File persistenceFile)
  : intelligentCore(office, &knowledge), workers(office, std::move(assistantRoot), &knowledge),
-   store(std::move(persistenceFile)) {
+   store(std::move(persistenceFile)),
+   learning(juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+       .getChildFile("MAD BOY PRAKASH").getChildFile("Ultimate Studio")
+       .getChildFile("Office").getChildFile("Music Vidya")) {
+ juce::String learningError;
+ if (!learning.initialise(learningError))
+  juce::Logger::writeToLog("Music Vidya initialisation failed: " + learningError);
  intelligentCore.setDecisionObserver([this](const OfficeDecisionRecord& decision) {
   store.appendEvent(makeDecisionEvent(decision));
  });
