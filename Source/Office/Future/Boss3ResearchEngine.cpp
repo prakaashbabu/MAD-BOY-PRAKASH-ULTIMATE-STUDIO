@@ -3,6 +3,7 @@
 #include "OfficeAdvancedServices.h"
 #include "Boss3AdvancedMusicIntelligence.h"
 #include "Boss3IndianClassicalIntelligence.h"
+#include "Boss3RegionalMusicIntelligence.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <cstdlib>
 
@@ -182,6 +183,53 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
             }
         }
     }
+    else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("REGIONAL_MUSIC_ANALYSIS"))
+    {
+        operation = "Odia/Sambalpuri regional music descriptor analysis";
+        juce::AudioBuffer<float> audio; double sampleRate = 0.0;
+        executed = loadBoss3AudioWindow(juce::File(fields[1].trim()), audio, sampleRate, report);
+        if (executed)
+        {
+            juce::Array<RegionalMusicProfile> profiles;
+            if (fields.size() >= 3 && fields[2].trim().isNotEmpty())
+            {
+                juce::String profileReport;
+                Boss3RegionalMusicIntelligence::loadProfiles(juce::File(fields[2].trim()), profiles, profileReport);
+                report = profileReport + "\n";
+            }
+            const auto result = Boss3RegionalMusicIntelligence::analyseAudio(audio, sampleRate, profiles);
+            report << "Duration: " << juce::String(result.audio.durationSeconds, 2)
+                   << "s; RMS: " << juce::String(result.audio.rms, 4)
+                   << "; spectral centroid: " << juce::String(result.audio.spectralCentroidHz, 1)
+                   << " Hz; onset-rate proxy: " << juce::String(result.audio.onsetRatePerSecond, 2)
+                   << "/s; low/mid/high spectral ratios: "
+                   << juce::String(result.audio.lowBandEnergy, 2) << "/"
+                   << juce::String(result.audio.midBandEnergy, 2) << "/"
+                   << juce::String(result.audio.highBandEnergy, 2)
+                   << "; rough pulse: " << juce::String(result.audio.estimatedTempoBpm, 1) << " BPM.";
+            if (result.matches.isEmpty())
+                report << "\nNo eligible reviewed regional profile matched. No Odia/Sambalpuri style label was assigned.";
+            for (int i = 0; i < juce::jmin(5, result.matches.size()); ++i)
+            {
+                const auto& match = result.matches.getReference(i);
+                report << "\nCandidate " << match.tradition << " / " << match.styleName
+                       << " (profile " << match.profileId << ", descriptor similarity "
+                       << juce::String(match.confidence, 2) << "): " << match.evidence;
+            }
+        }
+    }
+    else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("REGIONAL_TEXT_REVIEW"))
+    {
+        operation = "Regional source-text script review";
+        const auto source = juce::File(fields[1].trim());
+        if (source.existsAsFile() && source.getSize() > 0 && source.getSize() <= 4 * 1024 * 1024)
+        {
+            const auto review = Boss3RegionalMusicIntelligence::reviewText(source.loadFileAsString());
+            report = review.summary();
+            executed = true;
+        }
+        else report = "Text source must exist and be between 1 byte and 4 MiB.";
+    }
     else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("INDIAN_CLASSICAL_ANALYSIS"))
     {
         operation = "Indian classical tonic and swara analysis";
@@ -195,8 +243,8 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
             const auto result = Boss3IndianClassicalIntelligence::analyse(
                 audio, sampleRate, tonicHint, reviewedRagaProfiles, reviewedTalaProfiles);
             report = result.summary();
-            report << "\\nSwara sequence: " << result.swaraSequence.joinIntoString(" ");
-            report << "\\nNamed raga/tala identification requires reviewed profiles; none were supplied by this command.";
+            report << "\nSwara sequence: " << result.swaraSequence.joinIntoString(" ");
+            report << "\nNamed raga/tala identification requires reviewed profiles; none were supplied by this command.";
         }
     }
     else if (fields.size() >= 3 && fields[0].equalsIgnoreCase("AUDIO_TO_MIDI"))
