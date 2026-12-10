@@ -35,6 +35,10 @@ struct OfficeTask
     juce::String latestStatusUpdate;
     juce::String reviewNote;
     juce::String failureReason;
+    int reportSchemaVersion = 0;
+    juce::String reportComponent;
+    bool reportSucceeded = false;
+    bool reportRequiresReview = false;
 };
 class Boss2IntelligentCore
 {
