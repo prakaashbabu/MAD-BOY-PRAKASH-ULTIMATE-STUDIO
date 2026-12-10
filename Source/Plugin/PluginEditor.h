@@ -31,9 +31,10 @@ private:
     juce::TextButton instrumentsButton { "INSTRUMENTS" };
     juce::TextButton midiButton { "MIDI TOOLS" };
     juce::TextButton libraryButton { "LIBRARY" };
-    juce::TextButton aiButton { "AI ASSIST" };
+    juce::TextButton aiButton { "BOSS OFFICE" };
+    juce::TextButton fiButton { "FI OFFICE" };
     juce::TextButton settingsButton { "SETTINGS" };
-    std::array<juce::TextButton*, 8> navigation {};
+    std::array<juce::TextButton*, 9> navigation {};
     std::unique_ptr<StudioPage> page;
     int currentPage = 0;
 
