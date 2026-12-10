@@ -27,7 +27,7 @@ public:
     void setHostTransport(bool available, bool playing, double bpm, double ppq, bool ppqAvailable) noexcept;
     // Enables note-snapshot audition even while the DAW transport is stopped.
     // The preview clock remains on the audio thread and emits MIDI through the normal plug-in output.
-    void setPianoRollPreview(bool enabled, double bpm = 0.0) noexcept;
+    void setPianoRollPreview(bool enabled, double bpm = 0.0, double startBeat = 0.0) noexcept;
     void setTrack(int index, const StepMidiGenerator::Parameters& parameters, bool active,
                   bool muted, bool solo, float volume, float pan) noexcept;
     StepMidiGenerator::Parameters getParameters(int index) const noexcept;
@@ -73,6 +73,7 @@ private:
     bool hostPlaying = true, hostPpqAvailable = false;
     std::atomic<bool> pianoRollPreviewEnabled { false };
     std::atomic<double> pianoRollPreviewBpm { 0.0 };
+    std::atomic<double> pianoRollPreviewStartBeat { 0.0 };
     bool previewWasActive = false;
     bool wasPlaying = false, havePreviousBlock = false;
     double expectedNextBeat = 0.0, internalBeatPosition = 0.0;
