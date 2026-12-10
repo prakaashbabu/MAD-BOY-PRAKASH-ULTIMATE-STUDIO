@@ -103,3 +103,8 @@ The BOSS-2 snapshot now persists and restores the structured BOSS-3 report metad
 ## BOSS-2 decision rationale gate
 
 BOSS-2 now requires a non-empty review rationale for every approval as well as every revision request. Approval notes are trimmed and persisted as the decision event note; the previous implicit generic approval fallback has been removed. The office actor remains BOSS-2, while the rationale supplies the audit explanation. A separate authenticated human reviewer identity is not yet represented in the current Office identity model.
+
+
+## Evidence validator duplicate-source hardening
+
+The validator now deduplicates evidence by evidenceId before scoring. Repeated copies of one ledger ID cannot inflate validEvidenceCount or independentSourceCount. Each claim's JSON result also carries the distinct integrity-flagged evidence IDs and the subset marked independently corroborated, allowing a later BOSS-2 gate to cross-check them against the authoritative evidence ledger. These arrays are provenance pointers, not proof: the input integrity/independence flags remain untrusted until BOSS-2 verifies source hashes and reviews source independence. No automatic approval is enabled.

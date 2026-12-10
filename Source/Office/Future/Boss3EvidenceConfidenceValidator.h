@@ -18,7 +18,7 @@ struct EvidenceClaimResult {
  EvidenceConfidenceTier tier = EvidenceConfidenceTier::Uncertain;
  int validEvidenceCount = 0, independentSourceCount = 0;
  bool conflictDetected = false;
- juce::StringArray conflictingLabels, limitations;
+ juce::StringArray conflictingLabels, limitations, evidenceIds, independentEvidenceIds;
  juce::String decision;
 };
 struct Boss3EvidenceValidationReport {

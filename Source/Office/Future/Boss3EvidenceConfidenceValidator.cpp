@@ -16,6 +16,11 @@ juce::var encodeClaim(const EvidenceClaimResult& c) {
  juce::Array<juce::var> labels, limits;
  for(const auto& label:c.conflictingLabels) labels.add(label);
  for(const auto& limitation:c.limitations) limits.add(limitation);
+ juce::Array<juce::var> evidenceIds, independentEvidenceIds;
+ for(const auto& id:c.evidenceIds) evidenceIds.add(id);
+ for(const auto& id:c.independentEvidenceIds) independentEvidenceIds.add(id);
+ o->setProperty("evidenceIds",evidenceIds);
+ o->setProperty("independentEvidenceIds",independentEvidenceIds);
  o->setProperty("conflictingLabels",labels);
  o->setProperty("limitations",limits); o->setProperty("decision",c.decision);
  return juce::var(o);
@@ -28,20 +33,29 @@ EvidenceClaimResult Boss3EvidenceConfidenceValidator::evaluate(const EvidenceCla
   r.decision="BLOCKED: insufficient claim/evidence input."; return r;
  }
  double weighted=0.0,totalWeight=0.0;
- juce::StringArray labels;
+ juce::StringArray labels, seenEvidenceIds;
  for(const auto& e:claim.evidence) {
   if(e.evidenceId.trim().isEmpty()||e.sourceType.trim().isEmpty()||e.method.trim().isEmpty()
      ||!std::isfinite(e.confidence)||e.confidence<0.0||e.confidence>1.0) {
    r.limitations.add("An evidence item has missing identity/method/source or confidence outside [0,1].");
    continue;
   }
+  if(seenEvidenceIds.contains(e.evidenceId)) {
+   r.limitations.add("Duplicate evidence ID "+e.evidenceId+" was ignored; repeated entries cannot increase corroboration.");
+   continue;
+  }
+  seenEvidenceIds.add(e.evidenceId);
   if(!e.sourceIntegrityVerified) { r.limitations.add("Evidence "+e.evidenceId+" source integrity is not verified."); continue; }
+  r.evidenceIds.add(e.evidenceId);
   ++r.validEvidenceCount;
   const double weight=e.independentlyCorroborated?1.0:0.75;
   weighted+=e.confidence*weight; totalWeight+=weight;
   const auto label=e.candidateLabel.trim().toLowerCase();
   if(label.isNotEmpty()&&!labels.contains(label)) labels.add(label);
-  if(e.independentlyCorroborated) ++r.independentSourceCount;
+  if(e.independentlyCorroborated) {
+   ++r.independentSourceCount;
+   r.independentEvidenceIds.add(e.evidenceId);
+  }
  }
  if(totalWeight>0.0) r.confidence=weighted/totalWeight;
  r.conflictDetected=labels.size()>1;

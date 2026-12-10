@@ -12,6 +12,21 @@ public:
    e.independentlyCorroborated=true;c.evidence.add(e);}
   auto r=Boss3EvidenceConfidenceValidator::evaluate(c);
   expect(r.tier==EvidenceConfidenceTier::AcceptanceEligible); expectEquals(r.independentSourceCount,2);
+  beginTest("Duplicate evidence IDs cannot manufacture independent corroboration");
+  EvidenceClaimInput duplicate; duplicate.claimId="duplicate-claim";
+  duplicate.claimText="Repeated source must not count twice.";
+  EvidenceValidationItem repeated; repeated.evidenceId="same-source"; repeated.sourceType="document";
+  repeated.method="manual-review"; repeated.candidateLabel="A"; repeated.confidence=0.99;
+  repeated.sourceIntegrityVerified=true; repeated.independentlyCorroborated=true;
+  duplicate.evidence.add(repeated); duplicate.evidence.add(repeated);
+  auto duplicateResult=Boss3EvidenceConfidenceValidator::evaluate(duplicate);
+  expectEquals(duplicateResult.validEvidenceCount,1);
+  expectEquals(duplicateResult.independentSourceCount,1);
+  expectEquals(duplicateResult.evidenceIds.size(),1);
+  expectEquals(duplicateResult.independentEvidenceIds.size(),1);
+  expect(duplicateResult.tier!=EvidenceConfidenceTier::AcceptanceEligible);
+  expect(duplicateResult.limitations.joinIntoString(" ").contains("Duplicate evidence ID"));
+
   beginTest("Conflict reduces confidence and blocks acceptance");
   auto conflict=c; auto e=conflict.evidence.getLast(); e.evidenceId="e3";e.candidateLabel="B";
   conflict.evidence.add(e); auto cr=Boss3EvidenceConfidenceValidator::evaluate(conflict);
