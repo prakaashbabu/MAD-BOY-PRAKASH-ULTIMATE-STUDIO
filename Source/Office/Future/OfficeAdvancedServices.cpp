@@ -15,7 +15,7 @@ bool runTool(const juce::StringArray& arguments, int timeoutMs, juce::String& ou
         output = "Could not start the configured local executable.";
         return false;
     }
-    process.readAllProcessOutput(output);
+    output = process.readAllProcessOutput();
     if (process.isRunning())
     {
         process.kill();
