@@ -4,6 +4,15 @@
 namespace mbp::office
 {
 class MusicVidyaKnowledgeBase;
+struct ResearchToolchainStatus
+{
+    bool popplerPdfText = false;
+    bool tesseractOcr = false;
+    bool whisperCpp = false;
+    bool hasDocumentExtraction() const noexcept { return popplerPdfText || tesseractOcr; }
+    juce::String summary() const;
+};
+
 struct ResearchFinding
 {
     juce::String question;
@@ -17,6 +26,7 @@ class Boss3ResearchEngine final : public OfficeWorker
 public:
     explicit Boss3ResearchEngine(OfficeCore& office, const MusicVidyaKnowledgeBase* knowledge = nullptr) noexcept;
     static ResearchFinding prepareResearch(const juce::String& question);
+    static ResearchToolchainStatus detectLocalToolchain();
 
 protected:
     juce::String handleCommand(const OfficeMessage& command) override;
