@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - main
+      - work/regional-audio-final
   pull_request:
     branches:
       - main
