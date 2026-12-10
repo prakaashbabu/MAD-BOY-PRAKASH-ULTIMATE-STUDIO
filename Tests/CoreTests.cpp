@@ -409,10 +409,10 @@ int main()
         {
             failureCount += result->failures;
             if (result->failures > 0)
-                std::cerr << "[FAILED SUITE] " << result->category << " / " << result->name
+                std::cerr << "[FAILED SUITE] " << result->unitTestName << " / " << result->subcategoryName
                           << " (" << result->failures << " failure(s))" << std::endl;
             for (const auto& message : result->messages)
-                std::cerr << "[" << result->name << "] " << message << std::endl;
+                std::cerr << "[" << result->subcategoryName << "] " << message << std::endl;
         }
 
     if (failureCount > 0)
