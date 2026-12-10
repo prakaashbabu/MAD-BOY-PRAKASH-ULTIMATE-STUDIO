@@ -301,7 +301,7 @@ public:
         if (targetName.isEmpty())
             targetName = "MAD BOY MIDI OUT";
         juce::String headerInfo = targetName + "  •  CH " + juce::String(activeTrack.midiChannel)
-            + "  •  16 BEATS  •  C3–B4  •  1/8 SNAP";
+            + "  •  4 BARS  •  " + timeSignatureChoice.getText() + "  •  C3–B4  •  " + snapChoice.getText();
         g.setColour(Theme::warning.withAlpha(0.10f));
         g.fillRoundedRectangle(4.0f, 3.0f, 112.0f, 16.0f, 4.0f);
         g.setColour(Theme::warning.withAlpha(0.72f));
@@ -311,7 +311,7 @@ public:
         g.drawText("MAD BOY PRAKASH", 7, 3, 106, 16, juce::Justification::centred);
         g.setColour(Theme::muted);
         g.setFont(10.0f);
-        g.drawText(headerInfo, header.withTrimmedLeft(120).reduced(2, 0).withTrimmedRight(250),
+        g.drawText(headerInfo, header.withTrimmedLeft(120).reduced(2, 0).withTrimmedRight(430),
                    juce::Justification::centredLeft);
 
         const auto grid = getGridBounds();
@@ -414,7 +414,7 @@ public:
             }
         }
 
-        if (playheadBeat >= 0.0 && playheadBeat <= 16.0)
+        if (playheadBeat >= 0.0 && playheadBeat <= visibleBeatCount())
         {
             const float playheadX = static_cast<float>(grid.getX())
                 + static_cast<float>(playheadBeat / visibleBeatCount()) * grid.getWidth();
@@ -467,7 +467,8 @@ public:
 
         const double rawBeat = positionToBeat(event.x, grid, visibleBeatCount());
         const double snap = selectedSnapInterval();
-        const double beat = snap > 0.0 ? std::max(0.0, std::round(rawBeat / snap) * snap) : rawBeat;
+        const double beat = juce::jlimit(0.0, juce::jmax(0.0, visibleBeatCount() - (snap > 0.0 ? snap : 0.0625)),
+            snap > 0.0 ? std::round(rawBeat / snap) * snap : rawBeat);
         const int pitch = positionToPitch(event.y, grid);
         auto notes = track.notes;
         auto found = notes.end();
@@ -518,7 +519,8 @@ public:
                 originalNotes.clear();
                 return;
             }
-            const double initialLength = snap > 0.0 ? snap : 0.5;
+            const double initialLength = std::min(snap > 0.0 ? snap : 0.5,
+                juce::jmax(0.0625, visibleBeatCount() - beat));
             notes.push_back({ pitch, 96, beat, initialLength });
             selectedNoteIndex = static_cast<int>(notes.size()) - 1;
             dragMode = DragMode::Create;
