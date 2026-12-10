@@ -604,10 +604,12 @@ void FITrackOffice::saveToConfig(ConfigService& config) const
     root->setProperty("referenceMode", static_cast<int>(reference));
     root->setProperty("externalMidiPath", externalMidiPath);
     juce::Array<juce::var> trackArray;
-    for (const auto& track : tracks)
+    for (int slot = 0; slot < maximumTracks; ++slot)
     {
+        const auto& track = tracks[static_cast<size_t>(slot)];
         auto* item = new juce::DynamicObject();
-        item->setProperty("id", track.id);
+        // Persist the stable slot identity even when the slot is currently empty.
+        item->setProperty("id", slot);
         item->setProperty("name", track.name);
         item->setProperty("instrument", track.instrumentLabel);
         item->setProperty("channel", track.midiChannel);
@@ -682,11 +684,17 @@ bool FITrackOffice::loadFromConfig(const ConfigService& config)
                 return false;
 
             const int storedId = static_cast<int>(item.getProperty("id", sourceIndex));
-            if (storedId < 0 || storedId >= maximumTracks
-                || seenTrackIds[static_cast<size_t>(storedId)]
-                || storedId != sourceIndex)
+            // Older schema-2 snapshots wrote -1 for inactive Track objects.
+            // Accept that one legacy sentinel only for empty slots; all active
+            // records must carry their exact stable slot ID.
+            const bool legacyEmptySentinel = storedId == -1
+                && !static_cast<bool>(item.getProperty("active", false));
+            if ((!legacyEmptySentinel && storedId != sourceIndex)
+                || (storedId >= 0 && storedId < maximumTracks
+                    && seenTrackIds[static_cast<size_t>(storedId)]))
                 return false;
-            seenTrackIds[static_cast<size_t>(storedId)] = true;
+            if (!legacyEmptySentinel)
+                seenTrackIds[static_cast<size_t>(storedId)] = true;
 
             track.name = item.getProperty("name", {}).toString().substring(0, 64);
             track.instrumentLabel = item.getProperty("instrument", {}).toString().substring(0, 128);
