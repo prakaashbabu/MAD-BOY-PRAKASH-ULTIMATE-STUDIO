@@ -74,6 +74,13 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
     reviewNote.setTooltip("BOSS-2 approval note or revision instructions.");
     addAndMakeVisible(reviewNote);
 
+    evidenceIdEditor.setMultiLine(false);
+    evidenceIdEditor.setColour(juce::TextEditor::backgroundColourId, Theme::panel);
+    evidenceIdEditor.setColour(juce::TextEditor::textColourId, Theme::ice);
+    evidenceIdEditor.setTooltip("Evidence ID captured from the uploaded source and BOSS-3 research report.");
+    evidenceIdEditor.setTextToShowWhenEmpty("Evidence ID (auto-filled after BOSS-3 research)", Theme::muted);
+    addAndMakeVisible(evidenceIdEditor);
+
     statusLabel.setColour(juce::Label::textColourId, Theme::sky);
     statusLabel.setJustificationType(juce::Justification::centredLeft);
     statusLabel.setText("BOSS-2 controls assignments, receives reports and approves completed work.",
@@ -256,11 +263,25 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
                                 juce::dontSendNotification);
         refreshTasks();
     };
+    approveEvidenceButton.onClick = [this]
+    {
+        const auto evidenceId = evidenceIdEditor.getText().trim();
+        const auto note = reviewNote.getText().trim();
+        if (officeRuntime.boss2().reviewTaskWithEvidence(selectedTaskId, evidenceId, true,
+                note.isNotEmpty() ? note : "Evidence verified and approved in Office workspace."))
+            statusLabel.setText("BOSS-2 verified source integrity and approved the BOSS-3 report.",
+                                juce::dontSendNotification);
+        else
+            statusLabel.setText("Evidence approval blocked: check task, Evidence ID, report and source integrity.",
+                                juce::dontSendNotification);
+        refreshTasks();
+    };
     addAndMakeVisible(delegateButton);
     addAndMakeVisible(refreshButton);
     addAndMakeVisible(statusButton);
     addAndMakeVisible(approveButton);
     addAndMakeVisible(reviseButton);
+    addAndMakeVisible(approveEvidenceButton);
 
     refreshTasks();
     startTimerHz(2);
@@ -365,10 +386,34 @@ void OfficeWorkspaceComponent::timerCallback()
             const auto report = task->latestReport;
             if (report.containsIgnoreCase(" succeeded:"))
             {
-                const bool accepted = officeRuntime.boss2().reviewTask(activeLearningTaskId, true, "BOSS-2 reviewed local extraction output.");
+                juce::String evidenceError;
+                ResearchEvidenceRecord evidenceRecord;
+                juce::File originalSource;
+                for (const auto& material : officeRuntime.learningSystem().materials())
+                    if (material.id == activeLearningMaterialId)
+                        originalSource = juce::File(material.path);
+
+                const bool captured = originalSource.existsAsFile()
+                    && officeRuntime.evidenceLedger().recordSource(originalSource,
+                        originalSource.getFileExtension().trimCharactersAtStart("."),
+                        "BOSS-3 local extraction; report captured for BOSS-2 review",
+                        report, "Automated local extraction is provisional; musical authenticity and interpretation require expert review.",
+                        &evidenceRecord);
+                if (captured)
+                    evidenceIdEditor.setText(evidenceRecord.evidenceId, juce::dontSendNotification);
+
+                const bool accepted = captured && officeRuntime.boss2().reviewTaskWithEvidence(
+                    activeLearningTaskId, evidenceRecord.evidenceId, true,
+                    "BOSS-2 reviewed BOSS-3 local extraction; source SHA-256 and byte size verified.");
                 juce::String error;
-                if (accepted) officeRuntime.learningSystem().completeResearch(activeLearningMaterialId, report, error);
-                learningStatusLabel.setText(accepted ? "BOSS-2 reviewed BOSS-3 source extraction." : "BOSS-2 review failed.", juce::dontSendNotification);
+                if (accepted)
+                    officeRuntime.learningSystem().completeResearch(activeLearningMaterialId, report, error);
+                else
+                    evidenceError = captured ? "BOSS-2 evidence review rejected the report."
+                                             : "Could not capture source evidence: " + originalSource.getFullPathName();
+                learningStatusLabel.setText(accepted
+                    ? "BOSS-2 approved BOSS-3 report with verified source evidence: " + evidenceRecord.evidenceId
+                    : evidenceError, juce::dontSendNotification);
             }
             else
             {
@@ -417,16 +462,20 @@ void OfficeWorkspaceComponent::resized()
     area.removeFromTop(8);
     taskChoice.setBounds(area.removeFromTop(30));
     area.removeFromTop(6);
-    taskReport.setBounds(area.removeFromTop(juce::jmax(70, area.getHeight() - 226)));
+    taskReport.setBounds(area.removeFromTop(juce::jmax(70, area.getHeight() - 270)));
     area.removeFromTop(6);
     reviewNote.setBounds(area.removeFromTop(30));
-    area.removeFromTop(6);
+    area.removeFromTop(5);
+    evidenceIdEditor.setBounds(area.removeFromTop(28));
+    area.removeFromTop(5);
     auto review = area.removeFromTop(32);
-    statusButton.setBounds(review.removeFromLeft(112));
-    review.removeFromLeft(6);
-    approveButton.setBounds(review.removeFromLeft(90));
-    review.removeFromLeft(6);
-    reviseButton.setBounds(review.removeFromLeft(180));
+    statusButton.setBounds(review.removeFromLeft(104));
+    review.removeFromLeft(5);
+    approveButton.setBounds(review.removeFromLeft(82));
+    review.removeFromLeft(5);
+    reviseButton.setBounds(review.removeFromLeft(150));
+    review.removeFromLeft(5);
+    approveEvidenceButton.setBounds(review);
     area.removeFromTop(5);
     auto learning = area.removeFromTop(30);
     learningCategory.setBounds(learning.removeFromLeft(180)); learning.removeFromLeft(5);
