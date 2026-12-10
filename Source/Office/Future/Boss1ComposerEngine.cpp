@@ -81,9 +81,10 @@ juce::String createFiDraftNotePayload(const CompositionBrief& brief, const juce:
     std::vector<int> scale { 0, 2, 4, 5, 7, 9, 11 };
     if (brief.requestedScale.containsIgnoreCase("minor"))
         scale = { 0, 2, 3, 5, 7, 8, 10 };
-    else if (brief.requestedScale.containsIgnoreCase("pentatonic")
-             || mentions(request, "sambalpuri") || mentions(request, "kosli"))
-        scale = { 0, 2, 3, 7, 9 };
+    else if (brief.requestedScale.containsIgnoreCase("pentatonic"))
+        scale = { 0, 2, 4, 7, 9 };
+    // Regional labels never select a scale automatically; use only an explicit scale
+    // request or a neutral provisional default that is clearly disclosed downstream.
 
     const bool bassRole = mentions(request, "bass");
     const int basePitch = bassRole ? 48 : (mentions(request, "high lead") ? 72 : 60);
@@ -126,7 +127,9 @@ CompositionBrief Boss1ComposerEngine::analyseBrief(const juce::String& instructi
     // Keep the regional-variant review requirement in the constraints as well as
     // the style label, so downstream planning and validation cannot overlook it.
     if (mentions(text, "sambalpuri") || mentions(text, "kosli"))
-        brief.constraints = "Identify the requested regional variant before applying tradition-specific rules. "
+        brief.constraints = "Identify the Sambalpuri/Kosli sub-style, district/community and performance context; "
+            "do not infer a pentatonic scale, Dulduli/Dalkhai/Karma groove or fixed theka from the language label. "
+            "Keep each variant separate and require source-linked performer review before promoting patterns to rules. "
             + brief.constraints;
 
     if (mentions(text, "sambalpuri") || mentions(text, "kosli"))
@@ -290,6 +293,14 @@ juce::String Boss1ComposerEngine::handleCommand(const OfficeMessage& command)
            << "Section plan:\n  - " << brief.sectionPlan.joinIntoString("\n  - ") << "\n"
            << "Instrument-role map:\n  - " << listOrUnspecified(brief.instrumentRoles) << "\n"
            << "Planned deliverable: " << brief.deliverable << "\n";
+    if (mentions(command.payload, "sambalpuri") || mentions(command.payload, "kosli")
+        || mentions(command.payload, "odia"))
+        result << "REGIONAL AUTHENTICITY CHECKLIST\n"
+               << "- Confirm the precise district/community, sub-style and language variety.\n"
+               << "- Preserve lyric pronunciation, syllable stress, phrase breathing and call/response.\n"
+               << "- Derive tala, accent map, bol and instrument articulation only from source-linked performances.\n"
+               << "- Keep competing local variants separate; never average them into a fictional standard.\n"
+               << "- Artist review packet must pass BOSS-3 evidence hash checks and named practitioner review.\n";
     if (knowledgeBase != nullptr && knowledgeBase->isReady())
         result << "MUSIC VIDYA CONTEXT USED\n" << knowledgeBase->contextFor(command.payload) << "\n";
     else

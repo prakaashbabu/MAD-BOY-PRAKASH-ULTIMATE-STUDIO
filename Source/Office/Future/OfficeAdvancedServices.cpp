@@ -100,7 +100,11 @@ juce::String AudioAnalysisResult::summary() const
         + "; prominent spectral peaks (may include harmonics; not note transcription) " + [&]() { juce::String s; for (auto hz : prominentPitchHz) s << juce::String(hz, 1) << " Hz "; return s.isEmpty() ? juce::String("none") : s; }()
         + " (confidence " + juce::String(pitchConfidence, 2) + "); tempo "
         + (estimatedTempoBpm > 0.0 ? juce::String(estimatedTempoBpm, 1) + " BPM" : "not confidently detected")
-        + " (confidence " + juce::String(tempoConfidence, 2) + ").";
+        + " (confidence " + juce::String(tempoConfidence, 2) + ")."
+        + " Cycle candidate " + (cycleLengthCandidate > 0 ? juce::String(cycleLengthCandidate) + " beats" : "undetermined")
+        + " (confidence " + juce::String(cycleConfidence, 2) + "); subdivision candidate "
+        + (subdivisionCandidate > 0 ? juce::String(subdivisionCandidate) + " parts/beat" : "undetermined")
+        + " (confidence " + juce::String(subdivisionConfidence, 2) + "). " + talaAnalysisSummary;
 }
 
 AudioAnalysisResult OfficeAudioAnalyzer::analyse(const juce::AudioBuffer<float>& audio,
@@ -262,6 +266,103 @@ AudioAnalysisResult OfficeAudioAnalyzer::analyse(const juce::AudioBuffer<float>&
     {
         result.estimatedTempoBpm = 60.0 / (bestBeatLag * 0.01);
         result.tempoConfidence = juce::jlimit(0.0, 1.0, bestBeat);
+
+        // Estimate a beat phase, then fold onset strengths into a beat-accent profile.
+        // This is descriptive signal analysis, not automatic identification of a named tala.
+        double strongestPhaseEnergy = -1.0;
+        int beatPhase = 0;
+        for (int phase = 0; phase < bestBeatLag; ++phase)
+        {
+            double energy = 0.0;
+            for (int frame = phase; frame < novelty.size(); frame += bestBeatLag)
+                energy += novelty[frame];
+            if (energy > strongestPhaseEnergy) { strongestPhaseEnergy = energy; beatPhase = phase; }
+        }
+        std::vector<double> beatStrengths;
+        for (int frame = beatPhase; frame < novelty.size(); frame += bestBeatLag)
+        {
+            double local = 0.0;
+            for (int offset = -1; offset <= 1; ++offset)
+            {
+                const int index = frame + offset;
+                if (index >= 0 && index < novelty.size()) local += novelty[index];
+            }
+            beatStrengths.push_back(local);
+        }
+        if (!beatStrengths.empty())
+        {
+            const int profileSize = juce::jmin(16, static_cast<int>(beatStrengths.size()));
+            double maximum = *std::max_element(beatStrengths.begin(), beatStrengths.end());
+            for (int i = 0; i < profileSize; ++i)
+            {
+                double strength = 0.0;
+                int countAtPhase = 0;
+                for (size_t j = static_cast<size_t>(i); j < beatStrengths.size(); j += static_cast<size_t>(profileSize))
+                { strength += beatStrengths[j]; ++countAtPhase; }
+                result.beatAccentProfile.add(maximum > 0.0 && countAtPhase > 0
+                    ? strength / countAtPhase / maximum : 0.0);
+            }
+
+            const int cycleCandidates[] = { 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16 };
+            double bestCycleScore = 0.0;
+            int bestCycleLength = 0;
+            for (const int cycle : cycleCandidates)
+            {
+                if (beatStrengths.size() < static_cast<size_t>(cycle * 2)) continue;
+                double mean = 0.0;
+                for (const auto value : beatStrengths) mean += value;
+                mean /= beatStrengths.size();
+                double total = 0.0, between = 0.0;
+                for (int phase = 0; phase < cycle; ++phase)
+                {
+                    double phaseMean = 0.0; int count = 0;
+                    for (size_t j = static_cast<size_t>(phase); j < beatStrengths.size(); j += static_cast<size_t>(cycle))
+                    { phaseMean += beatStrengths[j]; ++count; }
+                    if (count > 0)
+                    {
+                        phaseMean /= count;
+                        between += count * (phaseMean - mean) * (phaseMean - mean);
+                    }
+                }
+                for (const auto value : beatStrengths) total += (value - mean) * (value - mean);
+                const double score = total > 1.0e-12 ? juce::jlimit(0.0, 1.0, between / total) : 0.0;
+                if (score > bestCycleScore) { bestCycleScore = score; bestCycleLength = cycle; }
+            }
+            result.cycleLengthCandidate = bestCycleLength;
+            result.cycleConfidence = bestCycleScore;
+
+            // Compare beat-grid subdivisions using novelty energy at 2, 3, 4 and 6
+            // evenly spaced positions per beat. A candidate is only a grid hypothesis.
+            const int subdivisionCandidates[] = { 2, 3, 4, 6 };
+            double bestSubdivisionScore = 0.0;
+            int bestSubdivision = 0;
+            for (const int divisions : subdivisionCandidates)
+            {
+                double onGrid = 0.0, offGrid = 0.0;
+                int onCount = 0, offCount = 0;
+                const int spacing = juce::jmax(1, bestBeatLag / divisions);
+                for (int beat = 0; beat < static_cast<int>(beatStrengths.size()); ++beat)
+                    for (int part = 1; part < divisions; ++part)
+                    {
+                        const int frame = beatPhase + beat * bestBeatLag + part * spacing;
+                        if (frame >= 0 && frame < novelty.size())
+                        { onGrid += novelty[frame]; ++onCount; }
+                    }
+                for (int frame = 0; frame < novelty.size(); ++frame)
+                    if ((frame - beatPhase + bestBeatLag) % bestBeatLag != 0
+                        && ((frame - beatPhase + bestBeatLag) % spacing) != 0)
+                    { offGrid += novelty[frame]; ++offCount; }
+                const double gridMean = onCount > 0 ? onGrid / onCount : 0.0;
+                const double offMean = offCount > 0 ? offGrid / offCount : 0.0;
+                const double score = gridMean + offMean > 1.0e-12
+                    ? juce::jlimit(0.0, 1.0, gridMean / (gridMean + offMean)) : 0.0;
+                if (score > bestSubdivisionScore)
+                { bestSubdivisionScore = score; bestSubdivision = divisions; }
+            }
+            result.subdivisionCandidate = bestSubdivision;
+            result.subdivisionConfidence = bestSubdivisionScore;
+            result.talaAnalysisSummary = "Detected beat-accent contour and candidate cycle/subdivision only; named tala, sam, khali and bol identity require a verified regional reference and human review.";
+        }
     }
     return result;
 }
@@ -299,10 +400,13 @@ bool OfficeAudioAnalyzer::analyseAudioFile(const juce::File& audioFile,
     result = {};
     result.durationSeconds = static_cast<double>(reader->lengthInSamples) / reader->sampleRate;
     result.analysisWindows = windowCount;
-    result.analysisCoverageSeconds = static_cast<double>(windowSamples * windowCount) / reader->sampleRate;
+    result.analysisSampledSeconds = static_cast<double>(windowSamples * windowCount) / reader->sampleRate;
     double rmsSquareSum = 0.0;
     double strongestPitchConfidence = 0.0;
     std::vector<double> confidentTempos;
+    std::vector<int> cycleCandidates, subdivisionCandidates;
+    std::vector<double> accentProfiles;
+    double cycleConfidence = 0.0, subdivisionConfidence = 0.0;
     juce::String windowErrors;
     int decodedWindows = 0;
 
@@ -346,6 +450,14 @@ bool OfficeAudioAnalyzer::analyseAudioFile(const juce::File& audioFile,
         }
         if (segment.estimatedTempoBpm > 0.0 && segment.tempoConfidence > 0.05)
             confidentTempos.push_back(segment.estimatedTempoBpm);
+        if (segment.cycleLengthCandidate > 0) cycleCandidates.push_back(segment.cycleLengthCandidate);
+        if (segment.subdivisionCandidate > 0) subdivisionCandidates.push_back(segment.subdivisionCandidate);
+        cycleConfidence = juce::jmax(cycleConfidence, segment.cycleConfidence);
+        subdivisionConfidence = juce::jmax(subdivisionConfidence, segment.subdivisionConfidence);
+        for (int i = 0; i < segment.beatAccentProfile.size(); ++i)
+            accentProfiles.push_back(segment.beatAccentProfile[i]);
+        if (segment.talaAnalysisSummary.isNotEmpty())
+            result.talaAnalysisSummary = segment.talaAnalysisSummary;
         result.tempoConfidence = juce::jmax(result.tempoConfidence, segment.tempoConfidence);
     }
 
@@ -364,14 +476,39 @@ bool OfficeAudioAnalyzer::analyseAudioFile(const juce::File& audioFile,
             ? 0.5 * (confidentTempos[middle - 1] + confidentTempos[middle])
             : confidentTempos[middle];
     }
+    if (!cycleCandidates.empty())
+    {
+        std::sort(cycleCandidates.begin(), cycleCandidates.end());
+        result.cycleLengthCandidate = cycleCandidates[cycleCandidates.size() / 2];
+        result.cycleConfidence = cycleConfidence;
+    }
+    if (!subdivisionCandidates.empty())
+    {
+        std::sort(subdivisionCandidates.begin(), subdivisionCandidates.end());
+        result.subdivisionCandidate = subdivisionCandidates[subdivisionCandidates.size() / 2];
+        result.subdivisionConfidence = subdivisionConfidence;
+    }
+    if (!accentProfiles.empty())
+    {
+        const auto count = juce::jmin<size_t>(16, accentProfiles.size());
+        for (size_t i = 0; i < count; ++i)
+        {
+            double sum = 0.0; size_t samples = 0;
+            for (size_t j = i; j < accentProfiles.size(); j += count)
+            { sum += accentProfiles[j]; ++samples; }
+            result.beatAccentProfile.add(samples > 0 ? sum / samples : 0.0);
+        }
+    }
+    if (result.talaAnalysisSummary.isEmpty())
+        result.talaAnalysisSummary = "Insufficient repeated beat cycles for a useful cycle hypothesis; named tala remains unclassified.";
     result.rms = std::sqrt(rmsSquareSum / decodedWindows);
     result.analysisWindows = decodedWindows;
-    result.analysisCoverageSeconds = static_cast<double>(windowSamples * decodedWindows) / reader->sampleRate;
+    result.analysisSampledSeconds = static_cast<double>(windowSamples * decodedWindows) / reader->sampleRate;
     report = "Analysed " + juce::String(decodedWindows) + " distributed 30-second windows across "
         + juce::String(result.durationSeconds, 1) + " seconds of audio; sampled total "
-        + juce::String(result.analysisCoverageSeconds, 1) + " seconds. " + result.summary()
-        + " This is a first-pass tonal/pulse estimator, not polyphonic transcription, source separation "
-          "or verified tala recognition. " + windowErrors;
+        + juce::String(result.analysisSampledSeconds, 1) + " seconds. " + result.summary()
+        + " This is a tonal, pulse, accent-cycle and subdivision hypothesis estimator, not polyphonic transcription, source separation "
+          "or verified named-tala recognition. " + windowErrors;
     return true;
 }
 

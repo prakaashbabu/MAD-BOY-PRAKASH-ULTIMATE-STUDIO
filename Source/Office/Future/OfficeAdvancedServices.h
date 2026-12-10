@@ -16,6 +16,12 @@ struct AudioAnalysisResult
     double pitchConfidence = 0.0;
     double estimatedTempoBpm = 0.0;
     double tempoConfidence = 0.0;
+    int cycleLengthCandidate = 0;
+    double cycleConfidence = 0.0;
+    int subdivisionCandidate = 0;
+    double subdivisionConfidence = 0.0;
+    juce::Array<double> beatAccentProfile;
+    juce::String talaAnalysisSummary;
     juce::String summary() const;
 };
 

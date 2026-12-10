@@ -1,6 +1,7 @@
 #include <JuceHeader.h>
 #include <cmath>
 #include "../Source/Office/Future/OfficeAdvancedServices.h"
+#include "../Source/Office/Future/RegionalArtistValidation.h"
 
 class OfficeAdvancedServicesTests final : public juce::UnitTest
 {
@@ -47,6 +48,77 @@ public:
         }
         const auto pulse = OfficeAudioAnalyzer::analyse(clicks, 48000.0);
         expect(pulse.estimatedTempoBpm > 108.0 && pulse.estimatedTempoBpm < 132.0);
+
+        beginTest("Tala analysis exposes cautious cycle and subdivision hypotheses");
+        juce::AudioBuffer<float> accented(1, 48000 * 12);
+        accented.clear();
+        for (int beat = 0; beat < 24; ++beat)
+        {
+            const int at = beat * 24000;
+            const float amplitude = (beat % 4 == 0) ? 1.0f : 0.35f;
+            for (int sample = 0; sample < 180; ++sample)
+                accented.setSample(0, at + sample, sample == 0 ? amplitude : 0.0f);
+        }
+        const auto talaHypothesis = OfficeAudioAnalyzer::analyse(accented, 48000.0);
+        expect(talaHypothesis.estimatedTempoBpm > 108.0 && talaHypothesis.estimatedTempoBpm < 132.0);
+        expect(talaHypothesis.beatAccentProfile.size() > 0);
+        expect(talaHypothesis.talaAnalysisSummary.contains("named tala"));
+        expect(talaHypothesis.cycleLengthCandidate == 0 || talaHypothesis.cycleLengthCandidate >= 3);
+
+        beginTest("Artist review packet requires source-linked consent and practitioner approval");
+        const auto reviewRoot = juce::File::getSpecialLocation(juce::File::tempDirectory)
+            .getChildFile("MBP_RegionalReviewTests");
+        reviewRoot.deleteRecursively();
+        expect(reviewRoot.createDirectory().wasOk());
+        ResearchEvidenceLedger ledger(reviewRoot.getChildFile("evidence.jsonl"));
+        juce::Array<juce::var> performances;
+        const char* performerNames[] = { "Performer A", "Performer B", "Performer A" };
+        for (int i = 0; i < 3; ++i)
+        {
+            const auto source = reviewRoot.getChildFile("performance-" + juce::String(i) + ".wav");
+            expect(source.replaceWithText("source evidence " + juce::String(i)));
+            ResearchEvidenceRecord record;
+            expect(ledger.recordSource(source, "wav", "artist review fixture", "fixture",
+                                       "test source only", &record));
+            auto* performance = new juce::DynamicObject();
+            performance->setProperty("performerName", performerNames[i]);
+            performance->setProperty("sourceEvidenceId", record.evidenceId);
+            performance->setProperty("sha256", record.sha256);
+            performance->setProperty("region", "Western Odisha");
+            performance->setProperty("context", "folk performance");
+            performance->setProperty("consentGranted", true);
+            performances.add(juce::var(performance));
+        }
+        auto* reviewer = new juce::DynamicObject();
+        reviewer->setProperty("name", "Practitioner reviewer");
+        reviewer->setProperty("qualification", "Community music practitioner");
+        reviewer->setProperty("scope", "Sambalpuri folk");
+        reviewer->setProperty("attestation", "I reviewed the supplied recordings.");
+        reviewer->setProperty("decision", "approve");
+        juce::Array<juce::var> reviewers; reviewers.add(juce::var(reviewer));
+        auto* packetObject = new juce::DynamicObject();
+        packetObject->setProperty("tradition", "sambalpuri_kosli");
+        packetObject->setProperty("subStyle", "Dalkhai variant (review fixture)");
+        packetObject->setProperty("region", "Western Odisha");
+        packetObject->setProperty("languageVariety", "Sambalpuri");
+        packetObject->setProperty("performanceContext", "Community dance song");
+        packetObject->setProperty("reviewDate", "2026-12-10");
+        packetObject->setProperty("performances", performances);
+        packetObject->setProperty("reviewers", reviewers);
+        packetObject->setProperty("variantNotes", "Fixture only; no musical claims.");
+        packetObject->setProperty("limitations", "Automated test fixture.");
+        juce::String artistReport;
+        expect(RegionalArtistValidation::validatePacket(juce::var(packetObject), ledger, artistReport));
+        expect(artistReport.contains("not independently certified"));
+        auto wrongHashPerformances = performances;
+        juce::String invalidHash;
+        for (int i = 0; i < 64; ++i) invalidHash << "0";
+        wrongHashPerformances.getReference(0).getDynamicObject()->setProperty("sha256", invalidHash);
+        packetObject->setProperty("performances", wrongHashPerformances);
+        expect(!RegionalArtistValidation::validatePacket(juce::var(packetObject), ledger, artistReport));
+        packetObject->setProperty("performances", juce::Array<juce::var>());
+        expect(!RegionalArtistValidation::validatePacket(juce::var(packetObject), ledger, artistReport));
+        reviewRoot.deleteRecursively();
 
         beginTest("Composer writes independently editable MIDI tracks");
         auto root = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("MBP_OfficeAdvancedTests");

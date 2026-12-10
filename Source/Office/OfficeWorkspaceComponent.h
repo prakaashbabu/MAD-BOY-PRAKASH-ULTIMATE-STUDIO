@@ -32,7 +32,7 @@ private:
     juce::ComboBox learningCategory;
     juce::TextButton addMaterialButton { "ADD MATERIAL" }, researchToggleButton { "RESEARCH OFF" }, processResearchButton { "PROCESS NEXT" };
     juce::Label learningStatusLabel;
-    std::unique_ptr<juce::FileChooser> learningFileChooser;
+    std::unique_ptr<juce::FileChooser> learningFileChooser, artistReviewChooser;
     std::unique_ptr<juce::FileChooser> storageFileChooser;
     std::unique_ptr<juce::FileChooser> backupParentChooser, restoreBackupChooser, restoreDestinationChooser;
     juce::String activeLearningTaskId, activeLearningMaterialId;
@@ -40,7 +40,7 @@ private:
     juce::TextButton chooseWhisperModelButton { "WHISPER MODEL" };
     juce::ComboBox presetStyleChoice, presetFamilyChoice;
     juce::TextButton buildPresetButton { "BUILD PRESET" }, validatePresetButton { "BOSS-2 VALIDATE" },
-        approvePresetButton { "USER APPROVE" };
+        approvePresetButton { "USER APPROVE" }, importArtistReviewButton { "IMPORT ARTIST REVIEW" };
     juce::Label presetStatusLabel;
     Boss2MusicRuleEngine presetEngine;
     juce::var pendingPreset;

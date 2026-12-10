@@ -1,6 +1,7 @@
 #include "OfficeWorkspaceComponent.h"
 #include "../UI/Theme.h"
 #include "Future/OfficeAdvancedServices.h"
+#include "Future/RegionalArtistValidation.h"
 
 namespace mbp::office
 {
@@ -197,6 +198,52 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
             approvePresetButton.setEnabled(false);
         presetStatusLabel.setText(review, juce::dontSendNotification);
     };
+    importArtistReviewButton.onClick = [this]
+    {
+        if (pendingPreset.isVoid() || pendingPreset.getDynamicObject() == nullptr)
+        {
+            presetStatusLabel.setText("Build a regional preset before importing its artist review.", juce::dontSendNotification);
+            return;
+        }
+        artistReviewChooser = std::make_unique<juce::FileChooser>(
+            "Import Odia/Sambalpuri artist review packet (JSON)", juce::File(), "*.json");
+        artistReviewChooser->launchAsync(juce::FileBrowserComponent::openMode
+                                         | juce::FileBrowserComponent::canSelectFiles,
+            [this](const juce::FileChooser& chooser)
+            {
+                const auto file = chooser.getResult();
+                if (!file.existsAsFile()) return;
+                if (file.getSize() <= 0 || file.getSize() > 2 * 1024 * 1024)
+                {
+                    presetStatusLabel.setText("Artist review packet must be a non-empty JSON file under 2 MB.", juce::dontSendNotification);
+                    return;
+                }
+                const auto packet = juce::JSON::parse(file.loadFileAsString());
+                juce::String review;
+                if (!RegionalArtistValidation::validatePacket(packet, officeRuntime.evidenceLedger(), review))
+                {
+                    presetStatusLabel.setText("ARTIST REVIEW PACKET REJECTED: " + review, juce::dontSendNotification);
+                    return;
+                }
+                const auto packetTradition = packet.getProperty("tradition", {}).toString().toLowerCase();
+                const auto presetTradition = pendingPreset.getProperty("style", {}).toString().toLowerCase();
+                if ((presetTradition == "odia" && packetTradition != "odia")
+                    || (presetTradition == "sambalpuri_kosli" && packetTradition != "sambalpuri_kosli"))
+                {
+                    presetStatusLabel.setText("Artist review packet tradition does not match the selected preset.", juce::dontSendNotification);
+                    return;
+                }
+                if (auto* object = pendingPreset.getDynamicObject())
+                {
+                    object->setProperty("artistReviewPacket", packet);
+                    object->setProperty("artistReviewStatus", "ARTIST_REVIEW_RECORDED_EVIDENCE_INTEGRITY_VERIFIED");
+                    object->setProperty("regionalAuthenticity", "HUMAN_REVIEW_PACKET_RECORDED_NOT_INDEPENDENTLY_CERTIFIED");
+                    object->setProperty("artistReviewImportedAt", juce::Time::getCurrentTime().toISO8601(true));
+                }
+                presetStatusLabel.setText(review, juce::dontSendNotification);
+            });
+    };
+    addAndMakeVisible(importArtistReviewButton);
     approvePresetButton.setEnabled(false);
     approvePresetButton.onClick = [this]
     {
@@ -215,7 +262,9 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
             object->setProperty("userApprovalStatus", "approved");
             object->setProperty("approvedBy", "local-user");
             object->setProperty("approvedAt", juce::Time::getCurrentTime().toISO8601(true));
-            object->setProperty("regionalAuthenticity", "NOT_VERIFIED_ARTIST_REVIEW_REQUIRED");
+            if (object->getProperty("artistReviewStatus").toString()
+                != "ARTIST_REVIEW_RECORDED_EVIDENCE_INTEGRITY_VERIFIED")
+                object->setProperty("regionalAuthenticity", "NOT_VERIFIED_ARTIST_REVIEW_REQUIRED");
         }
         auto safeId = pendingPreset.getProperty("id", "preset").toString();
         safeId = safeId.replaceCharacter('/', '_').replaceCharacter('\\', '_').replaceCharacter(':', '_');
@@ -232,6 +281,7 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
     addAndMakeVisible(buildPresetButton);
     addAndMakeVisible(validatePresetButton);
     addAndMakeVisible(approvePresetButton);
+    addAndMakeVisible(importArtistReviewButton);
     presetStatusLabel.setColour(juce::Label::textColourId, Theme::sky);
     presetStatusLabel.setJustificationType(juce::Justification::centredLeft);
     addAndMakeVisible(presetStatusLabel);
@@ -711,6 +761,8 @@ void OfficeWorkspaceComponent::resized()
     buildPresetButton.setBounds(presets.removeFromLeft(112)); presets.removeFromLeft(5);
     validatePresetButton.setBounds(presets.removeFromLeft(130)); presets.removeFromLeft(5);
     approvePresetButton.setBounds(presets.removeFromLeft(132));
+    presets.removeFromLeft(5);
+    importArtistReviewButton.setBounds(presets.removeFromLeft(154));
     area.removeFromTop(2);
     presetStatusLabel.setBounds(area.removeFromTop(22));
 }
