@@ -225,13 +225,72 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngin
     status.setColour(juce::Label::textColourId, Theme::sky);
     status.setJustificationType(juce::Justification::centredLeft);
     addAndMakeVisible(status);
+    padSelectionStatus.setColour(juce::Label::textColourId, Theme::sky);
+    padSelectionStatus.setJustificationType(juce::Justification::centredLeft);
+    addAndMakeVisible(padSelectionStatus);
+    padLayerChoice.addItem("LOW", 1);
+    padLayerChoice.addItem("MID", 2);
+    padLayerChoice.addItem("HIGH", 3);
+    padLayerChoice.addItem("FX", 4);
+    padLayerChoice.onChange = [this]
+    {
+        if (selectedPad < 0) return;
+        auto pad = fi.getPercussionPad(selectedPad);
+        if (pad.locked) return;
+        pad.layer = static_cast<FITrackOffice::PadLayer>(padLayerChoice.getSelectedId() - 1);
+        if (fi.setPercussionPad(selectedPad, pad))
+            realtime.setPad(selectedPad, pad.enabled, false, pad.locked, pad.velocity, pad.stepMask);
+        refresh();
+    };
+    addAndMakeVisible(padLayerChoice);
+    padVelocity.setSliderStyle(juce::Slider::LinearHorizontal);
+    padVelocity.setRange(1, 127, 1);
+    padVelocity.setTextBoxStyle(juce::Slider::TextBoxRight, false, 42, 20);
+    padVelocity.setTooltip("Selected percussion pad MIDI velocity");
+    padVelocity.onValueChange = [this]
+    {
+        if (selectedPad < 0) return;
+        auto pad = fi.getPercussionPad(selectedPad);
+        if (pad.locked) return;
+        pad.velocity = static_cast<int>(padVelocity.getValue());
+        if (fi.setPercussionPad(selectedPad, pad))
+            realtime.setPad(selectedPad, pad.enabled, false, pad.locked, pad.velocity, pad.stepMask);
+    };
+    addAndMakeVisible(padVelocity);
+    padLockToggle.onClick = [this]
+    {
+        if (selectedPad < 0) return;
+        const auto& pad = fi.getPercussionPad(selectedPad);
+        fi.setPercussionPadLock(selectedPad, !pad.locked);
+        refresh();
+    };
+    addAndMakeVisible(padLockToggle);
+    for (int step = 0; step < 16; ++step)
+    {
+        auto& button = padStepButtons[static_cast<size_t>(step)];
+        button.setButtonText(juce::String(step + 1));
+        button.setClickingTogglesState(false);
+        button.onClick = [this, step]
+        {
+            if (selectedPad < 0) return;
+            auto pad = fi.getPercussionPad(selectedPad);
+            if (pad.locked) return;
+            pad.stepMask = static_cast<std::uint16_t>(pad.stepMask ^ (1u << step));
+            if (fi.setPercussionPad(selectedPad, pad))
+                realtime.setPad(selectedPad, pad.enabled, false, pad.locked, pad.velocity, pad.stepMask);
+            refresh();
+        };
+        addAndMakeVisible(button);
+    }
+
     for (int i = 0; i < FITrackOffice::percussionPadCount; ++i)
     {
         auto& button = padButtons[static_cast<size_t>(i)];
         button.setButtonText((i < 10 ? "LOW " : (i < 20 ? "MID " : (i < 30 ? "HIGH " : "FX "))) + juce::String((i % 10) + 1));
-        button.setClickingTogglesState(true);
+        button.setClickingTogglesState(false);
         button.onClick = [this, i]
         {
+            selectedPad = i;
             auto pad = fi.getPercussionPad(i);
             if (pad.locked) { status.setText("Pad is locked.", juce::dontSendNotification); return; }
             pad.enabled = !pad.enabled;
@@ -288,6 +347,24 @@ void FIWorkspaceComponent::refresh()
     addTrack.setEnabled(fi.activeTrackCount() < fi.availableCompositionTrackCapacity());
     undo.setEnabled(fi.historyDepth(selectedTrack) > 0 && !selected.locked);
     approveApply.setEnabled(!fi.pendingRequests().empty());
+    const auto& selectedPadData = fi.getPercussionPad(selectedPad);
+    const juce::String padGroup = selectedPad < 10 ? "LOW" : (selectedPad < 20 ? "MID" : (selectedPad < 30 ? "HIGH" : "FX"));
+    padSelectionStatus.setText("PAD " + juce::String(selectedPad + 1) + "  /  " + padGroup
+        + "  /  " + (selectedPadData.enabled ? "ON" : "OFF"), juce::dontSendNotification);
+    padLayerChoice.setSelectedId(static_cast<int>(selectedPadData.layer) + 1, juce::dontSendNotification);
+    padVelocity.setValue(selectedPadData.velocity, juce::dontSendNotification);
+    padLayerChoice.setEnabled(!selectedPadData.locked);
+    padVelocity.setEnabled(!selectedPadData.locked);
+    padLockToggle.setButtonText(selectedPadData.locked ? "UNLOCK PAD" : "LOCK PAD");
+    for (int step = 0; step < 16; ++step)
+    {
+        const bool active = (selectedPadData.stepMask & static_cast<std::uint16_t>(1u << step)) != 0;
+        auto& button = padStepButtons[static_cast<size_t>(step)];
+        button.setEnabled(!selectedPadData.locked);
+        button.setColour(juce::TextButton::buttonColourId,
+            active ? Theme::sky.withAlpha(0.24f) : Theme::panelRaised);
+        button.setColour(juce::TextButton::textColourOffId, active ? Theme::ice : Theme::muted);
+    }
     for (int i = 0; i < FITrackOffice::percussionPadCount; ++i)
     {
         const auto& pad = fi.getPercussionPad(i);
@@ -361,6 +438,19 @@ void FIWorkspaceComponent::resized()
     const int stepWidth = juce::jmax(20, (steps.getWidth() - 30) / 16);
     for (int i = 0; i < 16; ++i) { stepButtons[(size_t)i].setBounds(steps.removeFromLeft(stepWidth).reduced(1)); steps.removeFromLeft(1); }
     area.removeFromTop(3);
+    auto padEditRow = area.removeFromTop(28);
+    padSelectionStatus.setBounds(padEditRow.removeFromLeft(150));
+    padLayerChoice.setBounds(padEditRow.removeFromLeft(92).reduced(1));
+    padVelocity.setBounds(padEditRow.removeFromLeft(180).reduced(1));
+    padLockToggle.setBounds(padEditRow.removeFromLeft(100).reduced(1));
+    area.removeFromTop(2);
+    auto padSteps = area.removeFromTop(22);
+    const int padStepWidth = juce::jmax(16, (padSteps.getWidth() - 30) / 16);
+    for (int step = 0; step < 16; ++step)
+    {
+        padStepButtons[static_cast<size_t>(step)].setBounds(padSteps.removeFromLeft(padStepWidth).reduced(1));
+        padSteps.removeFromLeft(1);
+    }
     auto statusRow = area.removeFromTop(26);
     status.setBounds(statusRow.removeFromLeft(juce::jmax(140,statusRow.getWidth()-354)));
     exportAllMidi.setBounds(statusRow.removeFromRight(108).reduced(2));
