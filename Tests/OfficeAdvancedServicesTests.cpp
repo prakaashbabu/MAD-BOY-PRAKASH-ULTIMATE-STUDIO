@@ -122,12 +122,16 @@ public:
         std::cerr << "[OFFICE ADV TEST] before artist packet validation" << std::endl;
         expect(RegionalArtistValidation::validatePacket(juce::var(packetObject), ledger, artistReport));
         std::cerr << "[OFFICE ADV TEST] after artist packet validation" << std::endl;
+        std::cerr << "[OFFICE ADV TEST] before artist report assertion" << std::endl;
         expect(artistReport.contains("not independently certified"));
+        std::cerr << "[OFFICE ADV TEST] after artist report assertion" << std::endl;
         // Build a detached invalid fixture instead of mutating nested DynamicObjects
         // shared by JUCE var/Array copies (which can alias the original packet).
+        std::cerr << "[OFFICE ADV TEST] before detached tamper fixture" << std::endl;
         juce::Array<juce::var> wrongHashPerformances;
         for (int i = 0; i < performances.size(); ++i)
         {
+            std::cerr << "[OFFICE ADV TEST] detach performance index=" << i << std::endl;
             const auto* original = performances.getReference(i).getDynamicObject();
             if (original == nullptr)
                 continue;
@@ -139,12 +143,20 @@ public:
             detached->setProperty("context", original->getProperty("context"));
             detached->setProperty("consentGranted", original->getProperty("consentGranted"));
             wrongHashPerformances.add(juce::var(detached));
+            std::cerr << "[OFFICE ADV TEST] detached performance index=" << i << std::endl;
         }
+        std::cerr << "[OFFICE ADV TEST] detached fixture size=" << wrongHashPerformances.size() << std::endl;
         juce::String invalidHash;
         for (int i = 0; i < 64; ++i) invalidHash << "0";
         if (wrongHashPerformances.size() > 0)
-            wrongHashPerformances.getReference(0).getDynamicObject()->setProperty("sha256", invalidHash);
+        {
+            auto* firstDetached = wrongHashPerformances.getReference(0).getDynamicObject();
+            if (firstDetached != nullptr)
+                firstDetached->setProperty("sha256", invalidHash);
+        }
+        std::cerr << "[OFFICE ADV TEST] tampered fixture ready" << std::endl;
         packetObject->setProperty("performances", wrongHashPerformances);
+        std::cerr << "[OFFICE ADV TEST] tampered packet assembled" << std::endl;
         std::cerr << "[OFFICE ADV TEST] before tampered hash rejection" << std::endl;
         expect(!RegionalArtistValidation::validatePacket(juce::var(packetObject), ledger, artistReport));
         std::cerr << "[OFFICE ADV TEST] after tampered hash rejection" << std::endl;
