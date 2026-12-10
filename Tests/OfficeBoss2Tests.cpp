@@ -116,7 +116,7 @@ public:
 
         // A valid prefix followed by a damaged tail must not leak partial records.
         auto mixedLedgerFile = evidenceRoot.getChildFile("mixed-corrupt-ledger.jsonl");
-        expect(mixedLedgerFile.replaceWithText("{\\"recordType\\":\\"research-evidence\\",\\"evidenceId\\":\\"valid-prefix\\"}\\n{broken"));
+        expect(mixedLedgerFile.replaceWithText("{\"recordType\":\"research-evidence\",\"evidenceId\":\"valid-prefix\"}\n{broken"));
         ResearchEvidenceLedger mixedLedger(mixedLedgerFile);
         expect(mixedLedger.hasCorruptRecords());
         expect(mixedLedger.loadRecords().isEmpty());
