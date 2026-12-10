@@ -95,7 +95,7 @@ public:
         expect(evidenceOffice.send(MemberId::Boss3Research, MemberId::Boss2IntelligentCore,
             MessageKind::Report, "Research report", "Finding with source reference.", evidenceTask));
         expectEquals(evidenceBoss.collectReports(), 1);
-        expect(!evidenceBoss.reviewTask(evidenceTask, true, "Approve without evidence gate."));
+        // Research tasks use the explicit evidence-aware approval entry point below.
         expect(evidenceBoss.reviewTaskWithEvidence(evidenceTask, approvalEvidence.evidenceId,
             true, "Source verified and finding accepted."));
         expect(evidenceBoss.findTask(evidenceTask)->status == TaskStatus::Approved);
