@@ -35,3 +35,7 @@ This is architecture and scheduling groundwork, not a claim that any listed mode
 BOSS-3 now has a bounded worker-pool engine. Work is represented as independent segments and submitted with a stable job ID, a checkpoint path and a segment callback. Completed segment indexes are persisted in a versioned JSON checkpoint after each completion. A later resume call validates the job ID and segment count and schedules only unfinished segments. A failed segment is recorded and prevents remaining queued segments for that job from starting; already completed segments remain checkpointed. The BOSS-3 command interface exposes PROCESS_STATUS|job-id for job progress reporting.
 
 The engine uses the BOSS-3 speed controller's CPU worker budget. It is a processing foundation: concrete audio/PDF/MIDI adapters still need to submit their segment processors. No performance benchmark or runtime verification has been run.
+
+## Fundamental audio intelligence foundation
+
+The local audio analyzer now reports RMS/peak, autocorrelation pitch estimate, spectral peak candidates, envelope-autocorrelation tempo estimate, 12-bin chroma profile, approximate major/minor key candidate, onset-rate proxy, rhythm regularity proxy, spectral centroid, zero-crossing rate and coarse 10-second RMS regions. Key and tempo values are estimates, not verified musical labels. The coarse energy regions are not verse/chorus detection, and no instrument classifier or full beat/onset tracker is claimed. Audio file analysis still reads a bounded first-minute window.

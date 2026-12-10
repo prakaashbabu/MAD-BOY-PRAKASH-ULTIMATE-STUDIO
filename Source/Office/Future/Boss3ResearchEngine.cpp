@@ -113,7 +113,8 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
             + "\nComplete: " + juce::String(state.complete ? "yes" : "no")
             + (state.lastError.isNotEmpty() ? "\nLast error: " + state.lastError : juce::String());
         executed = state.lastError != "Unknown job ID.";
-    }\n    else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("STAGE_INPUT"))
+    }
+    else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("STAGE_INPUT"))
     {
         operation = "Universal input staging";
         Boss3InputDescriptor descriptor;

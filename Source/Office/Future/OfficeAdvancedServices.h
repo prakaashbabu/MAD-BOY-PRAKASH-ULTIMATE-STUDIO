@@ -14,6 +14,14 @@ struct AudioAnalysisResult
     double pitchConfidence = 0.0;
     double estimatedTempoBpm = 0.0;
     double tempoConfidence = 0.0;
+    double onsetRatePerSecond = 0.0;
+    double rhythmRegularity = 0.0;
+    double spectralCentroidHz = 0.0;
+    double zeroCrossingRate = 0.0;
+    juce::Array<double> chromaProfile; // C, C#, ... B
+    juce::String estimatedKey;
+    double keyConfidence = 0.0;
+    juce::Array<double> sectionEnergyRms; // coarse 10-second windows
     juce::String summary() const;
 };
 
