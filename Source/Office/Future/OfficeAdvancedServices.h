@@ -10,6 +10,7 @@ struct AudioAnalysisResult
     double rms = 0.0;
     double peak = 0.0;
     double estimatedPitchHz = 0.0;
+    juce::Array<double> prominentPitchHz;
     double pitchConfidence = 0.0;
     double estimatedTempoBpm = 0.0;
     double tempoConfidence = 0.0;
