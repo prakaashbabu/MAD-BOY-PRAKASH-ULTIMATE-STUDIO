@@ -345,6 +345,14 @@ public:
 
         beginTest("Muted tracks do not emit note events while other tracks continue");
         mbp::MultiTrackArrangement muteMix;
+        // Isolate the two tracks under test from the arrangement's other defaults.
+        for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
+        {
+            auto track = muteMix.getTrack(i);
+            track.generator.enabled = false;
+            track.generator.stepMask = 0;
+            muteMix.setTrack(i, track);
+        }
         auto audible = muteMix.getTrack(0);
         auto muted = muteMix.getTrack(1);
         audible.generator.stepMask = 1;
