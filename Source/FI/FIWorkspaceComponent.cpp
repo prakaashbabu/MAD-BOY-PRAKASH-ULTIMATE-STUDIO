@@ -166,7 +166,15 @@ public:
         if (!hasPendingEdit)
             return;
         hasPendingEdit = false;
-        if (editingNotes != originalNotes)
+        bool changed = editingNotes.size() != originalNotes.size();
+        for (size_t i = 0; !changed && i < editingNotes.size(); ++i)
+        {
+            const auto& a = editingNotes[i];
+            const auto& b = originalNotes[i];
+            changed = a.note != b.note || a.velocity != b.velocity
+                || a.startBeat != b.startBeat || a.lengthBeats != b.lengthBeats;
+        }
+        if (changed)
             fi.setTrackNotes(selectedTrack, editingNotes);
         originalNotes.clear();
         editingNotes.clear();
