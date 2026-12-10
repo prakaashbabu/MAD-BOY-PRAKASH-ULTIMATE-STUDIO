@@ -356,7 +356,9 @@ public:
         auto audible = muteMix.getTrack(0);
         auto muted = muteMix.getTrack(1);
         audible.generator.stepMask = 1;
+        audible.generator.enabled = true;
         muted.generator.stepMask = 1;
+        muted.generator.enabled = true;
         muteMix.setTrack(0, audible);
         muteMix.setTrack(1, muted);
         muteMix.prepare(48000.0);
