@@ -425,11 +425,12 @@ FIWorkspaceComponent::~FIWorkspaceComponent() = default;
 void FIWorkspaceComponent::setDashboardVisibility()
 {
     const bool showComposition = !boss2DashboardVisible;
-    for (auto* component : { static_cast<juce::Component*>(&trackChoice), &referenceChoice, &addTrack,
-             &duplicate, &recreate, &regenerate, &approveApply, &mute, &solo, &lock, &undo,
-             &sectionChoice, &sectionBars, &tempo, &rootNote, &velocity, &gate, &divisionChoice,
-             &volume, &pan, &scaleChoice, &generatorEnabled, &pianoRollToggle, &exportMidi,
-             &exportAllMidi, &status, &padLayerChoice, &padVelocity, &padLockToggle, &padSelectionStatus })
+    juce::Component* compositionComponents[] = { &trackChoice, &referenceChoice, &addTrack,
+        &duplicate, &recreate, &regenerate, &approveApply, &mute, &solo, &lock, &undo,
+        &sectionChoice, &sectionBars, &tempo, &rootNote, &velocity, &gate, &divisionChoice,
+        &volume, &pan, &scaleChoice, &generatorEnabled, &pianoRollToggle, &exportMidi,
+        &exportAllMidi, &status, &padLayerChoice, &padVelocity, &padLockToggle, &padSelectionStatus };
+    for (auto* component : compositionComponents)
         component->setVisible(showComposition);
     for (auto& button : stepButtons) button.setVisible(showComposition);
     for (auto& button : padStepButtons) button.setVisible(showComposition);
@@ -437,11 +438,12 @@ void FIWorkspaceComponent::setDashboardVisibility()
     if (pianoRoll != nullptr) pianoRoll->setVisible(showComposition && pianoRollVisible);
 
     const bool showDashboard = boss2DashboardVisible;
-    for (auto* component : { static_cast<juce::Component*>(&taskAssigneeChoice), &taskPriorityChoice,
-             &taskTitleEditor, &taskInstructionsEditor, &boss2TaskChoice, &taskReportViewer,
-             &taskReviewNoteEditor, &createOfficeTask, &refreshOfficeTasks, &approveOfficeTask,
-             &reviseOfficeTask, &retryOfficeTask, &cancelOfficeTask, &requestOfficeTaskStatus,
-             &applyApprovedOfficeTask, &officeDashboardStatus })
+    juce::Component* dashboardComponents[] = { &taskAssigneeChoice, &taskPriorityChoice,
+        &taskTitleEditor, &taskInstructionsEditor, &boss2TaskChoice, &taskReportViewer,
+        &taskReviewNoteEditor, &createOfficeTask, &refreshOfficeTasks, &approveOfficeTask,
+        &reviseOfficeTask, &retryOfficeTask, &cancelOfficeTask, &requestOfficeTaskStatus,
+        &applyApprovedOfficeTask, &officeDashboardStatus };
+    for (auto* component : dashboardComponents)
         component->setVisible(showDashboard);
     boss2DashboardToggle.setButtonText(showDashboard ? "BACK TO FI COMPOSITION" : "BOSS-2 DASHBOARD");
 }
@@ -629,7 +631,7 @@ void FIWorkspaceComponent::paint(juce::Graphics& g)
     auto header = getLocalBounds().reduced(12);
     g.setColour(Theme::sky);
     g.setFont(juce::Font(juce::FontOptions(14.0f, juce::Font::bold)));
-    g.drawText("FI OFFICE  /  TRACK EXECUTION & PERCUSSION", header.removeFromTop(24), juce::Justification::centredLeft);
+    g.drawText(boss2DashboardVisible ? "BOSS-2  /  INTELLIGENT CORE TASK CONTROL" : "FI OFFICE  /  TRACK EXECUTION & PERCUSSION", header.removeFromTop(24), juce::Justification::centredLeft);
     g.setColour(Theme::muted);
     g.setFont(11.0f);
     g.drawText("MAX 20 SLOTS (COMPOSITION + OPTIONAL EXTERNAL MIDI)  •  40 PERCUSSION PADS OUTSIDE SLOT COUNT",
@@ -640,6 +642,40 @@ void FIWorkspaceComponent::resized()
 {
     auto area = getLocalBounds().reduced(14);
     area.removeFromTop(48);
+    auto dashboardHeader = area.removeFromTop(28);
+    boss2DashboardToggle.setBounds(dashboardHeader.removeFromLeft(190).reduced(1));
+    area.removeFromTop(4);
+    if (boss2DashboardVisible)
+    {
+        auto createRow = area.removeFromTop(30);
+        taskAssigneeChoice.setBounds(createRow.removeFromLeft(150).reduced(1));
+        taskPriorityChoice.setBounds(createRow.removeFromLeft(100).reduced(1));
+        taskTitleEditor.setBounds(createRow.removeFromLeft(juce::jmax(160, createRow.getWidth() - 112)).reduced(1));
+        createOfficeTask.setBounds(createRow.removeFromRight(108).reduced(1));
+        area.removeFromTop(4);
+        taskInstructionsEditor.setBounds(area.removeFromTop(64).reduced(1));
+        area.removeFromTop(4);
+        auto selectionRow = area.removeFromTop(30);
+        boss2TaskChoice.setBounds(selectionRow.removeFromLeft(juce::jmax(220, selectionRow.getWidth() - 112)).reduced(1));
+        refreshOfficeTasks.setBounds(selectionRow.removeFromRight(108).reduced(1));
+        area.removeFromTop(4);
+        taskReportViewer.setBounds(area.removeFromTop(juce::jmin(190, juce::jmax(120, area.getHeight() / 2))).reduced(1));
+        area.removeFromTop(4);
+        taskReviewNoteEditor.setBounds(area.removeFromTop(54).reduced(1));
+        area.removeFromTop(4);
+        auto actions = area.removeFromTop(32);
+        juce::Component* buttons[] = { &approveOfficeTask, &reviseOfficeTask, &retryOfficeTask,
+            &cancelOfficeTask, &requestOfficeTaskStatus, &applyApprovedOfficeTask };
+        const int widths[] = { 82, 132, 72, 82, 130, 112 };
+        for (size_t i = 0; i < 6; ++i)
+        {
+            buttons[i]->setBounds(actions.removeFromLeft(widths[i]).reduced(1));
+            actions.removeFromLeft(3);
+        }
+        area.removeFromTop(3);
+        officeDashboardStatus.setBounds(area.removeFromTop(24));
+        return;
+    }
     auto row = area.removeFromTop(34);
     trackChoice.setBounds(row.removeFromLeft(220)); row.removeFromLeft(8);
     referenceChoice.setBounds(row.removeFromLeft(190)); row.removeFromLeft(8);
