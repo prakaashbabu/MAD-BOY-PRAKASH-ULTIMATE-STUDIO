@@ -65,6 +65,11 @@ public:
     bool setReviewStatuses(const juce::StringArray& evidenceIds,
                            EvidenceReviewStatus status,
                            const juce::String& note);
+    bool setReviewStatusesForTask(const juce::StringArray& evidenceIds,
+                                  EvidenceReviewStatus status, const juce::String& note,
+                                  const juce::String& taskId, const juce::String& reviewerId,
+                                  const juce::String& transactionId);
+    juce::Array<juce::var> findReviewTransactionsForTask(const juce::String& taskId) const;
     juce::Array<juce::var> loadRecords() const;
     // Confirms that the original source still matches the captured SHA-256 and size.
     bool verifySourceIntegrity(const juce::String& evidenceId, juce::String& report) const;

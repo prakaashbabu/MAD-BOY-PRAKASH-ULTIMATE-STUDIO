@@ -194,6 +194,13 @@ public:
         expect(approvalLedger.latestReviewStatus(secondEvidence.evidenceId, acceptedSecond, acceptedNote));
         expect(acceptedFirst == EvidenceReviewStatus::Accepted);
         expect(acceptedSecond == EvidenceReviewStatus::Accepted);
+        const auto correlatedReviews = approvalLedger.findReviewTransactionsForTask(reportTask);
+        expectEquals(correlatedReviews.size(), 1);
+        if (!correlatedReviews.isEmpty()) {
+            expect(correlatedReviews[0].getProperty("transactionId").toString().isNotEmpty());
+            expectEquals(correlatedReviews[0].getProperty("reviewerId").toString(), "trusted-test-reviewer");
+            expectEquals(correlatedReviews[0].getProperty("taskId").toString(), reportTask);
+        }
 
         // Invalid IDs reject the entire batch before any review event is appended.
         const auto ledgerRowsBeforeInvalidBatch = approvalLedger.loadRecords().size();

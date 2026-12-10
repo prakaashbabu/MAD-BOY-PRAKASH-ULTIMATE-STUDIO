@@ -144,6 +144,13 @@ bool ResearchEvidenceLedger::setReviewStatuses(const juce::StringArray& ids,
                                                EvidenceReviewStatus status,
                                                const juce::String& note)
 {
+    return setReviewStatusesForTask(ids, status, note, {}, {}, juce::Uuid().toString());
+}
+
+bool ResearchEvidenceLedger::setReviewStatusesForTask(const juce::StringArray& ids,
+    EvidenceReviewStatus status, const juce::String& note, const juce::String& taskId,
+    const juce::String& reviewerId, const juce::String& transactionId)
+{
     if (!isReady() || hasCorruptRecords() || ids.isEmpty() || ids.size() > 100
         || static_cast<int>(status) < 0 || static_cast<int>(status) > 3
         || note.trim().isEmpty())
@@ -168,13 +175,18 @@ bool ResearchEvidenceLedger::setReviewStatuses(const juce::StringArray& ids,
         evidenceArray.add(cleanId);
     }
 
+    if (transactionId.trim().isEmpty() || (taskId.isEmpty() != reviewerId.isEmpty())) return false;
     auto* object = new juce::DynamicObject();
     object->setProperty("recordType", "evidence-review-batch");
     object->setProperty("evidenceIds", evidenceArray);
     object->setProperty("reviewStatus", static_cast<int>(status));
     object->setProperty("reviewNote", note.substring(0, 4000));
     object->setProperty("reviewedAt", juce::Time::getCurrentTime().toISO8601(true));
-    object->setProperty("transactionId", juce::Uuid().toString());
+    object->setProperty("transactionId", transactionId.trim());
+    if (taskId.isNotEmpty()) {
+        object->setProperty("taskId", taskId.trim());
+        object->setProperty("reviewerId", reviewerId.trim());
+    }
 
     const auto payload = juce::JSON::toString(juce::var(object), true) + "\n";
     std::unique_ptr<juce::FileOutputStream> stream(ledgerFile.createOutputStream());
@@ -183,6 +195,17 @@ bool ResearchEvidenceLedger::setReviewStatuses(const juce::StringArray& ids,
         return false;
     stream->flush();
     return stream->getStatus().wasOk();
+}
+
+juce::Array<juce::var> ResearchEvidenceLedger::findReviewTransactionsForTask(const juce::String& taskId) const
+{
+    juce::Array<juce::var> matches;
+    if (taskId.trim().isEmpty() || hasCorruptRecords()) return matches;
+    for (const auto& row : loadRecords())
+        if (row.getProperty("recordType", {}).toString() == "evidence-review-batch"
+            && row.getProperty("taskId", {}).toString() == taskId)
+            matches.add(row);
+    return matches;
 }
 
 ResearchEvidenceLedgerDiagnostics ResearchEvidenceLedger::inspectIntegrity() const

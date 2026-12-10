@@ -36,7 +36,10 @@ bool Boss2IntelligentCore::reviewTaskWithEvidence(const juce::String& taskId,
 
     const auto requestedStatus = approve ? EvidenceReviewStatus::Accepted
                                          : EvidenceReviewStatus::Rejected;
-    if (!evidenceLedger->setReviewStatus(evidenceId, requestedStatus, reviewNote))
+    const auto reviewTransactionId = juce::Uuid().toString();
+    juce::StringArray oneEvidenceId; oneEvidenceId.add(evidenceId);
+    if (!evidenceLedger->setReviewStatusesForTask(oneEvidenceId, requestedStatus, reviewNote,
+            taskId, reviewerId, reviewTransactionId))
         return false;
 
     EvidenceReviewStatus latestStatus = EvidenceReviewStatus::Unreviewed;
@@ -48,7 +51,8 @@ bool Boss2IntelligentCore::reviewTaskWithEvidence(const juce::String& taskId,
 
     recordDecision(taskId, DecisionEventType::EvidenceReviewed,
                    "Evidence " + evidenceId + " integrity verified; review status "
-                   + juce::String(static_cast<int>(latestStatus)) + ". " + latestNote);
+                   + juce::String(static_cast<int>(latestStatus)) + "; transaction "
+                   + reviewTransactionId + ". " + latestNote);
     if (!approve) return reviewTask(taskId, false, reviewNote);
     return approveReviewedResearchTask(taskId, reviewNote + " [Evidence " + evidenceId + " verified and reviewed.]", reviewerId);
 }
@@ -188,8 +192,9 @@ bool Boss2IntelligentCore::reviewTaskWithEvidenceReport(const juce::String& task
     juce::StringArray acceptedEvidenceIds;
     for (const auto& id : result.evidenceIds)
         acceptedEvidenceIds.add(id);
-    if (!evidenceLedger->setReviewStatuses(acceptedEvidenceIds,
-            EvidenceReviewStatus::Accepted, reviewNote))
+    const auto reviewTransactionId = juce::Uuid().toString();
+    if (!evidenceLedger->setReviewStatusesForTask(acceptedEvidenceIds,
+            EvidenceReviewStatus::Accepted, reviewNote, taskId, reviewerId, reviewTransactionId))
         return false;
     for (const auto& id : result.evidenceIds) {
         EvidenceReviewStatus status = EvidenceReviewStatus::Unreviewed;
@@ -203,7 +208,7 @@ bool Boss2IntelligentCore::reviewTaskWithEvidenceReport(const juce::String& task
         "Original claim recomputed inside BOSS-2; " + juce::String(result.validEvidenceCount)
         + " integrity-verified evidence items; " + juce::String(result.independentSourceCount)
         + " distinct-hash corroborators; recomputed score " + juce::String(result.confidence, 3)
-        + ". " + reviewNote.trim());
+        + "; review transaction " + reviewTransactionId + ". " + reviewNote.trim());
     return approveReviewedResearchTask(taskId,
         reviewNote.trim() + " [Original claim recomputed and source hashes re-verified by BOSS-2.]",
         reviewerId);
