@@ -1,4 +1,5 @@
 #include "OfficeAdvancedServices.h"
+#include <juce_audio_formats/juce_audio_formats.h>
 #include <cmath>
 #include <limits>
 
@@ -155,6 +156,38 @@ AudioAnalysisResult OfficeAudioAnalyzer::analyse(const juce::AudioBuffer<float>&
         result.tempoConfidence = juce::jlimit(0.0, 1.0, bestBeat);
     }
     return result;
+}
+
+bool OfficeAudioAnalyzer::analyseAudioFile(const juce::File& audioFile,
+                                                AudioAnalysisResult& result,
+                                                juce::String& report)
+{
+    if (!audioFile.existsAsFile())
+    {
+        report = "Audio file does not exist.";
+        return false;
+    }
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(audioFile));
+    if (reader == nullptr || reader->sampleRate <= 0.0 || reader->lengthInSamples < 2048)
+    {
+        report = "Unsupported audio format or audio is too short for analysis.";
+        return false;
+    }
+    const auto sampleCount = (int) juce::jmin<juce::int64>(reader->lengthInSamples,
+                                      (juce::int64) (reader->sampleRate * 60.0));
+    juce::AudioBuffer<float> audio(1, sampleCount);
+    if (!reader->read(&audio, 0, sampleCount, 0, true, false))
+    {
+        report = "Could not decode audio samples.";
+        return false;
+    }
+    result = analyse(audio, reader->sampleRate);
+    report = "Analysed first " + juce::String(result.durationSeconds, 1)
+        + " seconds. " + result.summary()
+        + (reader->lengthInSamples > sampleCount ? " Analysis window limited to 60 seconds." : "");
+    return true;
 }
 
 bool Boss1MidiComposer::render(const CompositionBrief& brief, const juce::File& destination,
