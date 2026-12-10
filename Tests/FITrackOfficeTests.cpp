@@ -210,6 +210,7 @@ public:
 
         beginTest("Forty pads are individually configurable and lock protected");
         expect(!fi->setPercussionPad(40, {}));
+        expect(fi->setPercussionPadLock(0, false)); // Unlock the round-trip fixture before testing a new lock transition.
         auto pad = fi->getPercussionPad(0);
         pad.enabled = false; pad.velocity = 111; pad.locked = true;
         expect(fi->setPercussionPad(0, pad));
