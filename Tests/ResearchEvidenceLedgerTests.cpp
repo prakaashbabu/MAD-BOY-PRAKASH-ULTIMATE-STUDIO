@@ -33,6 +33,10 @@ public:
         expect(ledger.setReviewStatus(record.evidenceId, EvidenceReviewStatus::Accepted,
                                       "BOSS-2 reviewed."));
 
+        juce::String integrityReport;
+        expect(ledger.verifySourceIntegrity(record.evidenceId, integrityReport));
+        expect(integrityReport.contains("verified"));
+
         const auto rows = ledger.loadRecords();
         expectEquals(rows.size(), 2);
         expectEquals(rows[0].getProperty("sha256", {}).toString(), record.sha256);
@@ -40,6 +44,9 @@ public:
                      static_cast<int>(EvidenceReviewStatus::Accepted));
         expect(!ledger.setReviewStatus(record.evidenceId,
                                        EvidenceReviewStatus::Accepted, {}));
+        expect(source.replaceWithText("Modified after evidence capture."));
+        expect(!ledger.verifySourceIntegrity(record.evidenceId, integrityReport));
+        expect(integrityReport.contains("changed"));
         root.deleteRecursively();
     }
 };
