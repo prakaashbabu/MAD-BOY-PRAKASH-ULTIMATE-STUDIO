@@ -164,7 +164,7 @@ void MadBoyPrakashAudioProcessor::setStateInformation(const void* data, int size
         // has populated ConfigService. Keep the first-launch default if the saved
         // folder is missing or inaccessible; never silently invent a new path.
         if (officeRuntime != nullptr)
-            officeRuntime->coordinator().assistant().loadRootFromSettings(config);
+            officeRuntime->coordinator().loadAssistantRootFromSettings(config);
         fiRealtime.loadFromConfig(config);
         if (!hasFIState && fiOffice != nullptr)
         {
