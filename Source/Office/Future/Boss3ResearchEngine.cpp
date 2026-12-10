@@ -7,6 +7,13 @@ namespace mbp::office
 {
 namespace
 {
+juce::File defaultBoss3StagingRoot()
+{
+    return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+        .getChildFile("MAD BOY PRAKASH").getChildFile("Ultimate Studio")
+        .getChildFile("Office").getChildFile("BOSS-3").getChildFile("Staging");
+}
+
 bool executableOnPath(const juce::StringArray& names)
 {
     const auto* rawPath = std::getenv("PATH");
@@ -58,7 +65,7 @@ ResearchToolchainStatus Boss3ResearchEngine::detectLocalToolchain()
 }
 
 Boss3ResearchEngine::Boss3ResearchEngine(OfficeCore& office, const MusicVidyaKnowledgeBase* knowledge) noexcept
-    : OfficeWorker(office, MemberId::Boss3Research), knowledgeBase(knowledge) {}
+    : OfficeWorker(office, MemberId::Boss3Research), knowledgeBase(knowledge), inputManager(defaultBoss3StagingRoot()) {}
 
 ResearchFinding Boss3ResearchEngine::prepareResearch(const juce::String& question)
 {
@@ -84,7 +91,24 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
     juce::String operation;
     juce::String report;
     bool executed = false;
-    if (fields.size() >= 2 && fields[0].equalsIgnoreCase("ANALYSE_AUDIO"))
+    if (fields.size() >= 2 && fields[0].equalsIgnoreCase("STAGE_INPUT"))
+    {
+        operation = "Universal input staging";
+        Boss3InputDescriptor descriptor;
+        executed = inputManager.stage(juce::File(fields[1].trim()), descriptor, report);
+        if (executed)
+        {
+            report = "Input ID: " + descriptor.inputId
+                + "\\nType: " + Boss3InputManager::kindName(descriptor.kind)
+                + "\\nSource: " + descriptor.sourceName
+                + "\\nSize: " + juce::String(descriptor.byteSize) + " bytes"
+                + "\\nSHA-256: " + descriptor.sha256
+                + "\\nSegments: " + juce::String(descriptor.segments.size())
+                + "\\nManifest: " + descriptor.manifestFile.getFullPathName()
+                + "\\nStaging completed only; decoding and musical interpretation are separate steps.";
+        }
+    }
+    else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("ANALYSE_AUDIO"))
     {
         operation = "Audio pitch/rhythm analysis";
         AudioAnalysisResult analysis;
@@ -187,7 +211,7 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
         result << "MUSIC VIDYA: unavailable; curriculum review not performed.\n";
     result << "Verification rule: label each statement VERIFIED, INFERENCE or OPEN; "
            << "never treat a plan as a finding.\n"
-           << "Ingestion commands: PDF|input.pdf|output.txt, OCR|image|output.txt, "
+           << "Ingestion commands: STAGE_INPUT|source-file, PDF|input.pdf|output.txt, OCR|image|output.txt, "
            << "TRANSCRIBE|audio|whisper-model|output.txt and ANALYSE_AUDIO|audio-file. "
            << "These execute configured local tools on explicit requests; Poppler, Tesseract, whisper-cli "
            << "and a compatible Whisper model must be installed.\n"

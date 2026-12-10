@@ -1,5 +1,6 @@
 #pragma once
 #include "OfficeWorker.h"
+#include "Boss3InputManager.h"
 
 namespace mbp::office
 {
@@ -35,5 +36,6 @@ protected:
 
 private:
     const MusicVidyaKnowledgeBase* knowledgeBase;
+    Boss3InputManager inputManager;
 };
 }
