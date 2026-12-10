@@ -30,7 +30,10 @@ bool OfficePersistenceStore::saveSnapshot(const juce::var& snapshot) {
   if (!snapshotFile.copyFileTo(backupFile)) return false;
  }
  const auto written = snapshotFile.replaceWithText(juce::JSON::toString(snapshot, true));
- if (!written && backupFile.existsAsFile()) backupFile.copyFileTo(snapshotFile);
+ if (!written && backupFile.existsAsFile()) {
+  snapshotFile.deleteFile();
+  backupFile.copyFileTo(snapshotFile);
+ }
  return written;
 }
 juce::var OfficePersistenceStore::loadSnapshot() const {
