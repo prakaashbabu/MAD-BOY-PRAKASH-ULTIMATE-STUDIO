@@ -43,12 +43,32 @@ void FIRealtimeEngine::prepare(double rate) noexcept
     havePreviousBlock = false;
     wasPlaying = false;
 }
+void FIRealtimeEngine::setPianoRollPreview(bool enabled, double bpm, double startBeat) noexcept
+{
+    pianoRollPreviewBpm.store(std::isfinite(bpm) && bpm > 0.0 ? juce::jlimit(30.0, 300.0, bpm) : 0.0,
+                              std::memory_order_relaxed);
+    pianoRollPreviewStartBeat.store(std::isfinite(startBeat) ? juce::jmax(0.0, startBeat) : 0.0,
+                                    std::memory_order_relaxed);
+    pianoRollPreviewEnabled.store(enabled, std::memory_order_release);
+}
+
 void FIRealtimeEngine::setHostTransport(bool available,bool playing,double bpm,double ppq,bool ppqAvailable) noexcept
 {
-    hostPlaying = !available || playing;
-    hostBpm = std::isfinite(bpm) && bpm > 0.0 ? bpm : 0.0;
+    const bool previewActive = pianoRollPreviewEnabled.load(std::memory_order_acquire);
+    if (previewActive && !previewWasActive)
+    {
+        internalBeatPosition = pianoRollPreviewStartBeat.load(std::memory_order_relaxed);
+        expectedNextBeat = internalBeatPosition;
+        havePreviousBlock = false;
+        wasPlaying = false;
+    }
+    previewWasActive = previewActive;
+    const double previewBpm = pianoRollPreviewBpm.load(std::memory_order_relaxed);
+    hostPlaying = previewActive || !available || playing;
+    hostBpm = previewActive && previewBpm > 0.0 ? previewBpm
+        : (std::isfinite(bpm) && bpm > 0.0 ? bpm : 0.0);
     hostPpq = std::isfinite(ppq) ? ppq : 0.0;
-    hostPpqAvailable = available && ppqAvailable && std::isfinite(ppq);
+    hostPpqAvailable = !previewActive && available && ppqAvailable && std::isfinite(ppq);
     for (auto& t : tracks) t.generator.setHostTransport(available,playing,bpm,ppq,ppqAvailable);
     for (auto& pad : percussionPads) pad.generator.setHostTransport(available,playing,bpm,ppq,ppqAvailable);
 }
