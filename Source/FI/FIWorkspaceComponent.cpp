@@ -422,8 +422,124 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngin
 
 FIWorkspaceComponent::~FIWorkspaceComponent() = default;
 
+void FIWorkspaceComponent::setDashboardVisibility()
+{
+    const bool showComposition = !boss2DashboardVisible;
+    for (auto* component : { static_cast<juce::Component*>(&trackChoice), &referenceChoice, &addTrack,
+             &duplicate, &recreate, &regenerate, &approveApply, &mute, &solo, &lock, &undo,
+             &sectionChoice, &sectionBars, &tempo, &rootNote, &velocity, &gate, &divisionChoice,
+             &volume, &pan, &scaleChoice, &generatorEnabled, &pianoRollToggle, &exportMidi,
+             &exportAllMidi, &status, &padLayerChoice, &padVelocity, &padLockToggle, &padSelectionStatus })
+        component->setVisible(showComposition);
+    for (auto& button : stepButtons) button.setVisible(showComposition);
+    for (auto& button : padStepButtons) button.setVisible(showComposition);
+    for (auto& button : padButtons) button.setVisible(showComposition && !pianoRollVisible);
+    if (pianoRoll != nullptr) pianoRoll->setVisible(showComposition && pianoRollVisible);
+
+    const bool showDashboard = boss2DashboardVisible;
+    for (auto* component : { static_cast<juce::Component*>(&taskAssigneeChoice), &taskPriorityChoice,
+             &taskTitleEditor, &taskInstructionsEditor, &boss2TaskChoice, &taskReportViewer,
+             &taskReviewNoteEditor, &createOfficeTask, &refreshOfficeTasks, &approveOfficeTask,
+             &reviseOfficeTask, &retryOfficeTask, &cancelOfficeTask, &requestOfficeTaskStatus,
+             &applyApprovedOfficeTask, &officeDashboardStatus })
+        component->setVisible(showDashboard);
+    boss2DashboardToggle.setButtonText(showDashboard ? "BACK TO FI COMPOSITION" : "BOSS-2 DASHBOARD");
+}
+
+void FIWorkspaceComponent::showSelectedBoss2Task()
+{
+    const auto* task = boss2.findTask(selectedBoss2TaskId);
+    if (task == nullptr)
+    {
+        taskReportViewer.clear();
+        officeDashboardStatus.setText("No BOSS-2 task selected.", juce::dontSendNotification);
+        approveOfficeTask.setEnabled(false);
+        reviseOfficeTask.setEnabled(false);
+        retryOfficeTask.setEnabled(false);
+        cancelOfficeTask.setEnabled(false);
+        requestOfficeTaskStatus.setEnabled(false);
+        applyApprovedOfficeTask.setEnabled(false);
+        return;
+    }
+
+    juce::String assignee;
+    switch (task->assignee)
+    {
+        case office::MemberId::Boss1Composer: assignee = "BOSS-1 Composer"; break;
+        case office::MemberId::Boss2IntelligentCore: assignee = "BOSS-2"; break;
+        case office::MemberId::Boss3Research: assignee = "BOSS-3 R&D"; break;
+        case office::MemberId::ChamberAssistant: assignee = "Chamber Assistant"; break;
+    }
+    juce::String state;
+    switch (task->status)
+    {
+        case office::TaskStatus::Dispatched: state = "DISPATCHED"; break;
+        case office::TaskStatus::Blocked: state = "BLOCKED"; break;
+        case office::TaskStatus::AwaitingReview: state = "AWAITING REVIEW"; break;
+        case office::TaskStatus::Approved: state = "APPROVED"; break;
+        case office::TaskStatus::NeedsRevision: state = "NEEDS REVISION"; break;
+        case office::TaskStatus::Failed: state = "FAILED"; break;
+        case office::TaskStatus::Cancelled: state = "CANCELLED"; break;
+    }
+    juce::String report;
+    report << "TASK: " << task->title << "\nASSIGNEE: " << assignee << "\nSTATUS: " << state
+           << "\nPRIORITY: " << static_cast<int>(task->priority) << "\nTASK ID: " << task->taskId
+           << "\n\nINSTRUCTIONS\n" << task->instructions
+           << "\n\nLATEST STATUS\n" << task->latestStatusUpdate
+           << "\n\nREPORT\n" << task->latestReport
+           << (task->reviewNote.isNotEmpty() ? "\n\nREVIEW NOTE\n" + task->reviewNote : juce::String())
+           << (task->failureReason.isNotEmpty() ? "\n\nFAILURE\n" + task->failureReason : juce::String());
+    taskReportViewer.setText(report, false);
+    officeDashboardStatus.setText("Selected: " + state + "  •  " + assignee, juce::dontSendNotification);
+    const bool awaiting = task->status == office::TaskStatus::AwaitingReview;
+    approveOfficeTask.setEnabled(awaiting);
+    reviseOfficeTask.setEnabled(awaiting);
+    retryOfficeTask.setEnabled(task->status == office::TaskStatus::Failed
+        || task->status == office::TaskStatus::NeedsRevision);
+    cancelOfficeTask.setEnabled(task->status != office::TaskStatus::Approved
+        && task->status != office::TaskStatus::Cancelled && task->status != office::TaskStatus::Failed);
+    requestOfficeTaskStatus.setEnabled(task->status == office::TaskStatus::Dispatched
+        || task->status == office::TaskStatus::NeedsRevision);
+    applyApprovedOfficeTask.setEnabled(task->status == office::TaskStatus::Approved
+        && task->latestReport.contains("ARRANGEMENT_ROLE_DATA_V1"));
+}
+
+void FIWorkspaceComponent::refreshBoss2Dashboard()
+{
+    const auto previousId = selectedBoss2TaskId;
+    boss2TaskChoice.clear(juce::dontSendNotification);
+    int itemId = 1;
+    int selectedId = 0;
+    for (const auto& task : boss2.tasks())
+    {
+        juce::String state;
+        switch (task.status)
+        {
+            case office::TaskStatus::Dispatched: state = "DISPATCHED"; break;
+            case office::TaskStatus::Blocked: state = "BLOCKED"; break;
+            case office::TaskStatus::AwaitingReview: state = "REVIEW"; break;
+            case office::TaskStatus::Approved: state = "APPROVED"; break;
+            case office::TaskStatus::NeedsRevision: state = "REVISION"; break;
+            case office::TaskStatus::Failed: state = "FAILED"; break;
+            case office::TaskStatus::Cancelled: state = "CANCELLED"; break;
+        }
+        boss2TaskChoice.addItem(state + "  •  " + task.title.substring(0, 52), itemId);
+        if (task.taskId == previousId) selectedId = itemId;
+        ++itemId;
+    }
+    if (selectedId == 0 && !boss2.tasks().empty())
+    {
+        selectedId = static_cast<int>(boss2.tasks().size());
+        selectedBoss2TaskId = boss2.tasks().back().taskId;
+    }
+    boss2TaskChoice.setSelectedId(selectedId, juce::dontSendNotification);
+    if (boss2.tasks().empty()) selectedBoss2TaskId.clear();
+    showSelectedBoss2Task();
+}
+
 void FIWorkspaceComponent::refresh()
 {
+    if (boss2DashboardVisible) { refreshBoss2Dashboard(); return; }
     const auto& track = fi.getTrack(selectedTrack);
     if (!track.active)
     {
