@@ -117,6 +117,18 @@ public:
         expectEquals(legacyFi.getTrack(0).name, juce::String("Legacy Instrument 1"));
         expect(!legacyFi.getTrack(0).percussion);
 
+        beginTest("Configure every pad's layer, velocity, step mask and lock state");
+        for (int i = 0; i < FITrackOffice::percussionPadCount; ++i)
+        {
+            auto editablePad = fi->getPercussionPad(i);
+            editablePad.enabled = (i % 2) == 0;
+            editablePad.velocity = 40 + i * 2;
+            editablePad.stepMask = static_cast<std::uint16_t>((0x1111u << (i % 4)) & 0xffffu);
+            editablePad.layer = static_cast<FITrackOffice::PadLayer>(i / 10);
+            editablePad.locked = (i % 7) == 0;
+            expect(fi->setPercussionPad(i, editablePad));
+        }
+
         beginTest("Schema 2 round-trip preserves stable slot IDs and all 40 pads");
         ConfigService savedConfig;
         fi->saveToConfig(savedConfig);
@@ -130,8 +142,13 @@ public:
         }
         for (int padIndex = 0; padIndex < FITrackOffice::percussionPadCount; ++padIndex)
         {
-            expectEquals(static_cast<int>(restoredFi.getPercussionPad(padIndex).layer),
-                         static_cast<int>(fi->getPercussionPad(padIndex).layer));
+            const auto& restoredPad = restoredFi.getPercussionPad(padIndex);
+            const auto& sourcePad = fi->getPercussionPad(padIndex);
+            expectEquals(static_cast<int>(restoredPad.layer), static_cast<int>(sourcePad.layer));
+            expectEquals(restoredPad.velocity, sourcePad.velocity);
+            expectEquals(static_cast<int>(restoredPad.stepMask), static_cast<int>(sourcePad.stepMask));
+            expect(restoredPad.enabled == sourcePad.enabled);
+            expect(restoredPad.locked == sourcePad.locked);
         }
 
         beginTest("Unknown schema and mismatched/duplicate slot IDs are rejected without replacing live state");
