@@ -67,11 +67,14 @@ public:
             for (int sample = 0; sample < 180; ++sample)
                 accented.setSample(0, at + sample, sample == 0 ? amplitude : 0.0f);
         }
+        std::cerr << "[OFFICE ADV TEST] before tala analysis" << std::endl;
         const auto talaHypothesis = OfficeAudioAnalyzer::analyse(accented, 48000.0);
+        std::cerr << "[OFFICE ADV TEST] after tala analysis" << std::endl;
         expect(talaHypothesis.estimatedTempoBpm > 108.0 && talaHypothesis.estimatedTempoBpm < 132.0);
         expect(talaHypothesis.beatAccentProfile.size() > 0);
         expect(talaHypothesis.talaAnalysisSummary.contains("named tala"));
         expect(talaHypothesis.cycleLengthCandidate == 0 || talaHypothesis.cycleLengthCandidate >= 3);
+        std::cerr << "[OFFICE ADV TEST] tala assertions complete" << std::endl;
 
         beginTest("Artist review packet requires source-linked consent and practitioner approval");
         const auto reviewRoot = juce::File::getSpecialLocation(juce::File::tempDirectory)
@@ -116,7 +119,9 @@ public:
         packetObject->setProperty("variantNotes", "Fixture only; no musical claims.");
         packetObject->setProperty("limitations", "Automated test fixture.");
         juce::String artistReport;
+        std::cerr << "[OFFICE ADV TEST] before artist packet validation" << std::endl;
         expect(RegionalArtistValidation::validatePacket(juce::var(packetObject), ledger, artistReport));
+        std::cerr << "[OFFICE ADV TEST] after artist packet validation" << std::endl;
         expect(artistReport.contains("not independently certified"));
         auto wrongHashPerformances = performances;
         juce::String invalidHash;
@@ -128,9 +133,12 @@ public:
         expect(!RegionalArtistValidation::validatePacket(juce::var(packetObject), ledger, artistReport));
         reviewRoot.deleteRecursively();
 
+        std::cerr << "[OFFICE ADV TEST] artist review complete" << std::endl;
         beginTest("Composer writes independently editable MIDI tracks");
         auto root = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("MBP_OfficeAdvancedTests");
+        std::cerr << "[OFFICE ADV TEST] backup tests complete" << std::endl;
         root.deleteRecursively();
+        std::cerr << "[OFFICE ADV TEST] suite body complete" << std::endl;
         expect(root.createDirectory().wasOk());
         CompositionBrief brief;
         brief.requestedKey = "C";
@@ -149,6 +157,7 @@ public:
         juce::MidiFile parsed;
         expect(parsed.readFrom(midiStream));
         expectEquals(parsed.getNumTracks(), 5);
+        std::cerr << "[OFFICE ADV TEST] composer MIDI complete" << std::endl;
 
         beginTest("Lyrics-to-MIDI creates separate vocal and accompaniment parts");
         CompositionBrief lyricBrief = brief;
@@ -159,6 +168,7 @@ public:
         juce::MidiFile lyricParsed;
         expect(lyricParsed.readFrom(lyricStream));
         expectEquals(lyricParsed.getNumTracks(), 5);
+        std::cerr << "[OFFICE ADV TEST] lyrics MIDI complete" << std::endl;
 
         beginTest("Workspace backup and safe restore round-trip");
         const auto workspace = root.getChildFile("workspace");
