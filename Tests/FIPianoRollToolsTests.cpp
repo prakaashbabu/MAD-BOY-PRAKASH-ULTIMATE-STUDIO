@@ -15,11 +15,11 @@ public:
         std::vector<Note> quantized { { 60, 90, 0.62, 0.5 } };
         Tools::quantize(quantized, Tools::Snap::HalfBeat, 1.0);
         expectWithinAbsoluteError(quantized[0].startBeat, 0.5, 1.0e-9);
-        quantized[0].startBeat = 2.8;
-        Tools::quantizeToInterval(quantized, 3.0);
-        expectWithinAbsoluteError(quantized[0].startBeat, 3.0, 1.0e-9);
         Tools::quantize(quantized, Tools::Snap::HalfBeat, 0.5);
         expectWithinAbsoluteError(quantized[0].startBeat, 0.5, 1.0e-9);
+        std::vector<Note> customGrid { { 60, 90, 2.8, 0.5 } };
+        Tools::quantizeToInterval(customGrid, 3.0);
+        expectWithinAbsoluteError(customGrid[0].startBeat, 3.0, 1.0e-9);
 
         beginTest("Transpose clamps MIDI pitches");
         std::vector<Note> transposed { { 126, 90, 0.0, 1.0 }, { 2, 90, 1.0, 1.0 } };
