@@ -482,7 +482,7 @@ public:
                         static_cast<float>(grid.getHeight())));
                     const float shimmerX = playheadX - 7.0f - static_cast<float>(std::fmod(playheadBeat * 13.0, 12.0));
                     g.setColour(juce::Colour(0xffd9fbff).withAlpha(0.22f));
-                    g.drawVerticalLine(shimmerX, static_cast<float>(grid.getY() + 2),
+                    g.drawVerticalLine(juce::roundToInt(shimmerX), static_cast<float>(grid.getY() + 2),
                                        static_cast<float>(grid.getBottom() - 2));
                 }
             }
@@ -490,9 +490,12 @@ public:
             g.drawLine(playheadX, static_cast<float>(grid.getY()), playheadX,
                        static_cast<float>(grid.getBottom()), 2.0f);
             g.setColour(juce::Colour(0xffffd166));
-            g.fillTriangle(playheadX - 4.0f, static_cast<float>(grid.getY()),
-                           playheadX + 4.0f, static_cast<float>(grid.getY()),
-                           playheadX, static_cast<float>(grid.getY() + 7));
+            juce::Path playheadTip;
+            playheadTip.startNewSubPath(playheadX - 4.0f, static_cast<float>(grid.getY()));
+            playheadTip.lineTo(playheadX + 4.0f, static_cast<float>(grid.getY()));
+            playheadTip.lineTo(playheadX, static_cast<float>(grid.getY() + 7));
+            playheadTip.closeSubPath();
+            g.fillPath(playheadTip);
         }
 
         if (selectedTrack >= 0 && fi.getTrack(selectedTrack).locked)
@@ -560,6 +563,7 @@ public:
             const auto& note = *found;
             const float noteRight = static_cast<float>(grid.getX())
                 + static_cast<float>((note.startBeat + note.lengthBeats) / visibleBeatCount()) * grid.getWidth();
+            const float cellWidth = static_cast<float>(grid.getWidth()) / 32.0f;
             const float resizeZone = juce::jmax(6.0f, cellWidth * 0.22f);
             dragMode = event.x >= noteRight - resizeZone ? DragMode::Resize : DragMode::Move;
             originalNoteStartBeat = note.startBeat;
