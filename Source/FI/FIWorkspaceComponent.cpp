@@ -245,6 +245,10 @@ public:
         menu.addSeparator();
         menu.addItem(5, "Glow notes when Playhead touches", true, noteGlowEnabled);
         menu.addItem(6, "Animated light trail behind Playhead", true, playheadTrailEnabled);
+        menu.addItem(7, "Show note names", true, noteNamesEnabled);
+        menu.addItem(8, "Show ghost notes from other tracks", true, ghostNotesEnabled);
+        menu.addItem(9, "Highlight C major scale", true, scaleHighlightEnabled);
+        menu.addItem(10, "Note drop shadows", true, noteShadowsEnabled);
         menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&settingsButton),
             [this](int result)
             {
@@ -262,6 +266,10 @@ public:
                     playheadTrailEnabled = !playheadTrailEnabled;
                     repaint();
                 }
+                else if (result == 7) { noteNamesEnabled = !noteNamesEnabled; repaint(); }
+                else if (result == 8) { ghostNotesEnabled = !ghostNotesEnabled; repaint(); }
+                else if (result == 9) { scaleHighlightEnabled = !scaleHighlightEnabled; repaint(); }
+                else if (result == 10) { noteShadowsEnabled = !noteShadowsEnabled; repaint(); }
             });
     }
 
@@ -319,8 +327,15 @@ public:
             const bool blackKey = pitchClass == 1 || pitchClass == 3 || pitchClass == 6
                                || pitchClass == 8 || pitchClass == 10;
             const int keyY = grid.getY() + juce::roundToInt(row * cellH);
+            const bool inCMajor = pitchClass == 0 || pitchClass == 2 || pitchClass == 4
+                || pitchClass == 5 || pitchClass == 7 || pitchClass == 9 || pitchClass == 11;
             g.setColour(blackKey ? Theme::panelRaised.darker(0.18f) : Theme::panel.darker(0.10f));
             g.fillRect(0, keyY, pitchGutter - 1, juce::jmax(1, juce::roundToInt(cellH) + 1));
+            if (scaleHighlightEnabled && inCMajor)
+            {
+                g.setColour(Theme::sky.withAlpha(0.055f));
+                g.fillRect(grid.getX(), keyY, grid.getWidth(), juce::jmax(1, juce::roundToInt(cellH)));
+            }
             g.setColour(blackKey ? Theme::panelEdge.withAlpha(0.9f) : Theme::panelEdge.withAlpha(0.48f));
             g.drawHorizontalLine(keyY + juce::roundToInt(cellH), 2.0f, static_cast<float>(pitchGutter - 3));
             if (pitchClass == 0)
@@ -363,6 +378,30 @@ public:
             g.drawHorizontalLine(y, static_cast<float>(grid.getX()), static_cast<float>(grid.getRight()));
         }
 
+        if (ghostNotesEnabled)
+        {
+            for (int ghostTrack = 0; ghostTrack < FITrackOffice::maximumTracks; ++ghostTrack)
+            {
+                if (ghostTrack == selectedTrack) continue;
+                const auto& ghost = fi.getTrack(ghostTrack);
+                if (!ghost.active || !ghost.notes.size()) continue;
+                for (const auto& ghostNote : ghost.notes)
+                {
+                    if (ghostNote.note < 48 || ghostNote.note > 71 || !std::isfinite(ghostNote.startBeat)
+                        || !std::isfinite(ghostNote.lengthBeats) || ghostNote.startBeat < 0.0
+                        || ghostNote.lengthBeats <= 0.0 || ghostNote.startBeat >= beatCount) continue;
+                    const float gx = static_cast<float>(grid.getX())
+                        + static_cast<float>(ghostNote.startBeat / beatCount) * grid.getWidth() + 1.0f;
+                    const float gy = static_cast<float>(grid.getY()) + (71 - ghostNote.note) * cellH + 1.0f;
+                    const float gw = juce::jmax(1.0f, static_cast<float>(
+                        std::min(ghostNote.lengthBeats, beatCount - ghostNote.startBeat) / beatCount)
+                        * grid.getWidth() - 2.0f);
+                    g.setColour(Theme::muted.withAlpha(0.20f));
+                    g.fillRoundedRectangle(gx, gy, gw, juce::jmax(1.0f, cellH - 2.0f), 2.0f);
+                }
+            }
+        }
+
         const auto& displayedNotes = hasPendingEdit ? editingNotes : fi.getTrack(selectedTrack).notes;
         for (const auto& note : displayedNotes)
         {
@@ -380,6 +419,11 @@ public:
             const float height = juce::jmax(1.0f, cellH - 2.0f);
             const bool playheadTouchesNote = previewPlaying && playheadBeat >= note.startBeat
                 && playheadBeat < note.startBeat + note.lengthBeats;
+            if (noteShadowsEnabled)
+            {
+                g.setColour(juce::Colours::black.withAlpha(0.32f));
+                g.fillRoundedRectangle(x + 1.5f, y + 2.0f, width, height, 3.0f);
+            }
             if (noteGlowEnabled && playheadTouchesNote)
             {
                 g.setColour(juce::Colour(0xff78eaff).withAlpha(0.14f));
@@ -398,7 +442,10 @@ public:
             {
                 g.setColour(Theme::panel);
                 g.setFont(9.0f);
-                g.drawText(juce::String(note.velocity), juce::roundToInt(x + 3.0f),
+                const auto noteLabel = noteNamesEnabled
+                    ? juce::MidiMessage::getMidiNoteName(note.note, true, false, 3)
+                    : juce::String(note.velocity);
+                g.drawText(noteLabel, juce::roundToInt(x + 3.0f),
                            juce::roundToInt(y), juce::jmax(1, juce::roundToInt(width - 6.0f)),
                            juce::roundToInt(height), juce::Justification::centredLeft);
             }
@@ -585,6 +632,10 @@ private:
     double playheadBeat = 0.0;
     bool noteGlowEnabled = false;
     bool playheadTrailEnabled = true;
+    bool noteNamesEnabled = false;
+    bool ghostNotesEnabled = false;
+    bool scaleHighlightEnabled = false;
+    bool noteShadowsEnabled = true;
     juce::Colour noteColour { Theme::sky };
     juce::Colour noteOutlineColour { Theme::ice };
     juce::Colour backgroundColour { Theme::panel };
