@@ -11,15 +11,19 @@ class FIPianoRollComponent;
 class FIWorkspaceComponent final : public juce::Component, private juce::Timer
 {
 public:
-    explicit FIWorkspaceComponent(FITrackOffice& office, FIRealtimeEngine& realtime);
+    explicit FIWorkspaceComponent(FITrackOffice& office, FIRealtimeEngine& realtime, office::Boss2IntelligentCore& boss2);
     ~FIWorkspaceComponent() override;
     void resized() override;
     void paint(juce::Graphics&) override;
 private:
     void timerCallback() override;
     void refresh();
+    void refreshBoss2Dashboard();
+    void setDashboardVisibility();
+    void showSelectedBoss2Task();
     FITrackOffice& fi;
     FIRealtimeEngine& realtime;
+    office::Boss2IntelligentCore& boss2;
     std::array<juce::TextButton, 16> stepButtons;
     juce::Slider tempo, volume, pan, rootNote, velocity, gate;
     juce::ComboBox divisionChoice, sectionChoice;
@@ -45,5 +49,15 @@ private:
     juce::Label padSelectionStatus;
     int selectedPad = 0;
     int selectedTrack = 0;
+    bool boss2DashboardVisible = false;
+    juce::String selectedBoss2TaskId;
+    juce::TextButton boss2DashboardToggle { "BOSS-2 DASHBOARD" };
+    juce::ComboBox taskAssigneeChoice, taskPriorityChoice, boss2TaskChoice;
+    juce::TextEditor taskTitleEditor, taskInstructionsEditor, taskReportViewer, taskReviewNoteEditor;
+    juce::TextButton createOfficeTask { "CREATE TASK" }, refreshOfficeTasks { "REFRESH" },
+        approveOfficeTask { "APPROVE" }, reviseOfficeTask { "REQUEST REVISION" },
+        retryOfficeTask { "RETRY" }, cancelOfficeTask { "CANCEL" },
+        requestOfficeTaskStatus { "REQUEST STATUS" }, applyApprovedOfficeTask { "APPLY TO FI" };
+    juce::Label officeDashboardStatus;
 };
 }
