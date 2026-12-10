@@ -52,8 +52,8 @@ private:
 };
 
 
-FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngine& engine)
-    : fi(owner), realtime(engine)
+FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngine& engine, office::Boss2IntelligentCore& intelligentCore)
+    : fi(owner), realtime(engine), boss2(intelligentCore)
 {
     for (int i = 0; i < FITrackOffice::maximumTracks; ++i)
         trackChoice.addItem("COMPOSITION SLOT " + juce::String(i + 1), i + 1);
@@ -300,6 +300,122 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngin
         };
         addAndMakeVisible(button);
     }
+    boss2DashboardToggle.onClick = [this]
+    {
+        boss2DashboardVisible = !boss2DashboardVisible;
+        setDashboardVisibility();
+        resized();
+        refresh();
+    };
+    addAndMakeVisible(boss2DashboardToggle);
+
+    taskAssigneeChoice.addItem("BOSS-1 Composer", static_cast<int>(office::MemberId::Boss1Composer) + 1);
+    taskAssigneeChoice.addItem("BOSS-3 R&D", static_cast<int>(office::MemberId::Boss3Research) + 1);
+    taskAssigneeChoice.addItem("Chamber Assistant", static_cast<int>(office::MemberId::ChamberAssistant) + 1);
+    taskAssigneeChoice.setSelectedId(static_cast<int>(office::MemberId::Boss1Composer) + 1);
+    addAndMakeVisible(taskAssigneeChoice);
+    taskPriorityChoice.addItem("LOW", static_cast<int>(office::TaskPriority::Low) + 1);
+    taskPriorityChoice.addItem("NORMAL", static_cast<int>(office::TaskPriority::Normal) + 1);
+    taskPriorityChoice.addItem("HIGH", static_cast<int>(office::TaskPriority::High) + 1);
+    taskPriorityChoice.addItem("CRITICAL", static_cast<int>(office::TaskPriority::Critical) + 1);
+    taskPriorityChoice.setSelectedId(static_cast<int>(office::TaskPriority::Normal) + 1);
+    addAndMakeVisible(taskPriorityChoice);
+    taskTitleEditor.setTextToShowWhenEmpty("Work order title", Theme::muted);
+    taskTitleEditor.setMultiLine(false);
+    addAndMakeVisible(taskTitleEditor);
+    taskInstructionsEditor.setTextToShowWhenEmpty("BOSS-2 instructions, requirements and expected deliverable", Theme::muted);
+    taskInstructionsEditor.setMultiLine(true);
+    taskInstructionsEditor.setReturnKeyStartsNewLine(true);
+    addAndMakeVisible(taskInstructionsEditor);
+    boss2TaskChoice.onChange = [this]
+    {
+        const int selected = boss2TaskChoice.getSelectedId() - 1;
+        if (selected >= 0 && selected < static_cast<int>(boss2.tasks().size()))
+            selectedBoss2TaskId = boss2.tasks()[static_cast<size_t>(selected)].taskId;
+        showSelectedBoss2Task();
+    };
+    addAndMakeVisible(boss2TaskChoice);
+    taskReportViewer.setMultiLine(true);
+    taskReportViewer.setReadOnly(true);
+    taskReportViewer.setScrollbarsShown(true);
+    taskReportViewer.setColour(juce::TextEditor::backgroundColourId, Theme::panel);
+    taskReportViewer.setColour(juce::TextEditor::textColourId, Theme::text);
+    addAndMakeVisible(taskReportViewer);
+    taskReviewNoteEditor.setMultiLine(true);
+    taskReviewNoteEditor.setReturnKeyStartsNewLine(true);
+    taskReviewNoteEditor.setTextToShowWhenEmpty("BOSS-2 review note / revision instructions", Theme::muted);
+    addAndMakeVisible(taskReviewNoteEditor);
+    officeDashboardStatus.setColour(juce::Label::textColourId, Theme::sky);
+    officeDashboardStatus.setJustificationType(juce::Justification::centredLeft);
+    addAndMakeVisible(officeDashboardStatus);
+
+    createOfficeTask.onClick = [this]
+    {
+        const auto title = taskTitleEditor.getText().trim();
+        const auto instructions = taskInstructionsEditor.getText().trim();
+        if (title.isEmpty() || instructions.isEmpty())
+        {
+            officeDashboardStatus.setText("Enter both a title and complete instructions.", juce::dontSendNotification);
+            return;
+        }
+        const auto assignee = static_cast<office::MemberId>(taskAssigneeChoice.getSelectedId() - 1);
+        const auto priority = static_cast<office::TaskPriority>(taskPriorityChoice.getSelectedId() - 1);
+        selectedBoss2TaskId = boss2.delegateTask(assignee, title, instructions, priority);
+        officeDashboardStatus.setText(selectedBoss2TaskId.isNotEmpty()
+            ? "BOSS-2 created and dispatched the work order." : "BOSS-2 rejected the work order.", juce::dontSendNotification);
+        refreshBoss2Dashboard();
+    };
+    addAndMakeVisible(createOfficeTask);
+    refreshOfficeTasks.onClick = [this] { boss2.collectReports(); refreshBoss2Dashboard(); };
+    addAndMakeVisible(refreshOfficeTasks);
+    approveOfficeTask.onClick = [this]
+    {
+        const auto note = taskReviewNoteEditor.getText().trim();
+        const bool ok = boss2.reviewTask(selectedBoss2TaskId, true, note);
+        officeDashboardStatus.setText(ok ? "BOSS-2 approved the selected task." : "Task is not awaiting review.", juce::dontSendNotification);
+        refreshBoss2Dashboard();
+    };
+    addAndMakeVisible(approveOfficeTask);
+    reviseOfficeTask.onClick = [this]
+    {
+        const auto note = taskReviewNoteEditor.getText().trim();
+        const bool ok = boss2.reviewTask(selectedBoss2TaskId, false, note);
+        officeDashboardStatus.setText(ok ? "Revision instructions sent to the assignee." : "Enter a revision note for a task awaiting review.", juce::dontSendNotification);
+        refreshBoss2Dashboard();
+    };
+    addAndMakeVisible(reviseOfficeTask);
+    retryOfficeTask.onClick = [this]
+    {
+        const bool ok = boss2.retryTask(selectedBoss2TaskId);
+        officeDashboardStatus.setText(ok ? "BOSS-2 redispatched the task." : "Only failed or revision tasks can be retried.", juce::dontSendNotification);
+        refreshBoss2Dashboard();
+    };
+    addAndMakeVisible(retryOfficeTask);
+    cancelOfficeTask.onClick = [this]
+    {
+        const bool ok = boss2.cancelTask(selectedBoss2TaskId, taskReviewNoteEditor.getText().trim().isNotEmpty()
+            ? taskReviewNoteEditor.getText().trim() : "Cancelled by user in BOSS-2 dashboard.");
+        officeDashboardStatus.setText(ok ? "BOSS-2 cancelled the selected task." : "Task cannot be cancelled in its current state.", juce::dontSendNotification);
+        refreshBoss2Dashboard();
+    };
+    addAndMakeVisible(cancelOfficeTask);
+    requestOfficeTaskStatus.onClick = [this]
+    {
+        const bool ok = boss2.requestTaskStatus(selectedBoss2TaskId);
+        officeDashboardStatus.setText(ok ? "Status request sent to the assignee." : "Status request is unavailable for this task.", juce::dontSendNotification);
+        refreshBoss2Dashboard();
+    };
+    addAndMakeVisible(requestOfficeTaskStatus);
+    applyApprovedOfficeTask.onClick = [this]
+    {
+        const bool ok = fi.applyApprovedArrangementReport(selectedBoss2TaskId);
+        officeDashboardStatus.setText(ok ? "Approved BOSS-1 arrangement applied to FI." : "Selected task has no applicable approved arrangement.", juce::dontSendNotification);
+        refresh();
+    };
+    addAndMakeVisible(applyApprovedOfficeTask);
+
+    refreshBoss2Dashboard();
+    setDashboardVisibility();
     refresh();
     startTimerHz(3);
 }
