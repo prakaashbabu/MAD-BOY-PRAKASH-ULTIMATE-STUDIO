@@ -5,7 +5,7 @@
 #include <cmath>
 namespace mbp::fi
 {
-class FIPianoRollComponent final : public juce::Component
+class FIPianoRollComponent final : public juce::Component, private juce::Timer
 {
 public:
     FIPianoRollComponent(FITrackOffice& owner, int& track) : fi(owner), selectedTrack(track)
@@ -17,11 +17,57 @@ public:
         settingsButton.setColour(juce::TextButton::buttonColourId, Theme::panelRaised);
         settingsButton.setColour(juce::TextButton::textColourOffId, Theme::ice);
         addAndMakeVisible(settingsButton);
+        playButton.setButtonText("PLAY");
+        pauseButton.setButtonText("PAUSE");
+        stopButton.setButtonText("STOP");
+        for (auto* button : { &playButton, &pauseButton, &stopButton })
+        {
+            button->setColour(juce::TextButton::buttonColourId, Theme::panelRaised);
+            button->setColour(juce::TextButton::textColourOffId, Theme::ice);
+            addAndMakeVisible(*button);
+        }
+        playButton.onClick = [this]
+        {
+            if (playheadBeat >= 16.0) playheadBeat = 0.0;
+            previewPlaying = true;
+            startTimerHz(30);
+            repaint();
+        };
+        pauseButton.onClick = [this]
+        {
+            previewPlaying = false;
+            stopTimer();
+            repaint();
+        };
+        stopButton.onClick = [this]
+        {
+            previewPlaying = false;
+            stopTimer();
+            playheadBeat = 0.0;
+            repaint();
+        };
     }
 
     void resized() override
     {
-        settingsButton.setBounds(getLocalBounds().removeFromTop(headerHeight).removeFromRight(82).reduced(2));
+        auto header = getLocalBounds().removeFromTop(headerHeight).reduced(2);
+        settingsButton.setBounds(header.removeFromRight(82));
+        stopButton.setBounds(header.removeFromRight(52));
+        pauseButton.setBounds(header.removeFromRight(58));
+        playButton.setBounds(header.removeFromRight(52));
+    }
+
+    void timerCallback() override
+    {
+        if (!previewPlaying) return;
+        playheadBeat += (110.0 / 60.0) / 30.0;
+        if (playheadBeat >= 16.0)
+        {
+            playheadBeat = 16.0;
+            previewPlaying = false;
+            stopTimer();
+        }
+        repaint(getGridBounds());
     }
 
     void showCmykEditor(const juce::String& title, int colourTarget)
@@ -160,6 +206,18 @@ public:
                            juce::roundToInt(y), juce::jmax(1, juce::roundToInt(width - 6.0f)),
                            juce::roundToInt(height), juce::Justification::centredLeft);
             }
+        }
+
+        if (playheadBeat >= 0.0 && playheadBeat <= 16.0)
+        {
+            const float playheadX = static_cast<float>(grid.getX()) + static_cast<float>(playheadBeat / 16.0) * grid.getWidth();
+            g.setColour(juce::Colour(0xffffd166).withAlpha(0.95f));
+            g.drawLine(playheadX, static_cast<float>(grid.getY()), playheadX,
+                       static_cast<float>(grid.getBottom()), 2.0f);
+            g.setColour(juce::Colour(0xffffd166));
+            g.fillTriangle(playheadX - 4.0f, static_cast<float>(grid.getY()),
+                           playheadX + 4.0f, static_cast<float>(grid.getY()),
+                           playheadX, static_cast<float>(grid.getY() + 7));
         }
 
         if (selectedTrack >= 0 && fi.getTrack(selectedTrack).locked)
@@ -302,7 +360,9 @@ public:
 private:
     static constexpr int headerHeight = 22;
     static constexpr int pitchGutter = 36;
-    juce::TextButton settingsButton;
+    juce::TextButton settingsButton, playButton, pauseButton, stopButton;
+    bool previewPlaying = false;
+    double playheadBeat = 0.0;
     juce::Colour noteColour { Theme::sky };
     juce::Colour noteOutlineColour { Theme::ice };
     juce::Colour backgroundColour { Theme::panel };
