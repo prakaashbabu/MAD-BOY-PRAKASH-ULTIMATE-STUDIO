@@ -136,9 +136,21 @@ public:
         if (restoredComposer != nullptr)
             expect(restoredComposer->status == TaskStatus::Approved);
 
+        beginTest("Corrupt snapshot is rejected and reported instead of silently resetting Office history");
+        const auto corruptRoot = root.getChildFile("corrupt-snapshot-case");
+        const auto corruptAssistant = corruptRoot.getChildFile("assistant");
+        expect(corruptAssistant.createDirectory().wasOk());
+        const auto corruptJournal = corruptRoot.getChildFile("office-events.jsonl");
+        const auto corruptSnapshot = corruptJournal.getSiblingFile("office-events.snapshot.json");
+        expect(corruptSnapshot.replaceWithText("{ this is not valid JSON"));
+        OfficeRuntime corruptRuntime(corruptAssistant, corruptJournal);
+        expect(!corruptRuntime.startupRestoreSucceeded());
+        expect(corruptRuntime.recoveryReport().containsIgnoreCase("invalid JSON"));
+
         journal.deleteFile();
         snapshot.deleteFile();
         assistantRoot.deleteRecursively();
+        corruptRoot.deleteRecursively();
         root.deleteRecursively();
     }
 };
