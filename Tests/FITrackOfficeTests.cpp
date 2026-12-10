@@ -104,6 +104,11 @@ public:
         expect(lessMatched.valid);
         expect(lessMatched.rhythmSimilarity < matched.rhythmSimilarity);
         expect(!FITrackOffice::compareNoteSequences({}, sourceShape).valid);
+        auto timingCandidate = transposedShape;
+        expect(FITrackOffice::alignPhraseTimingToReference(timingCandidate, sourceShape));
+        expectEquals(timingCandidate[0].note, 67); // Timing alignment never copies reference pitches.
+        expect(timingCandidate[1].startBeat >= timingCandidate[0].startBeat);
+        expect(!FITrackOffice::alignPhraseTimingToReference(timingCandidate, {}));
 
         beginTest("Forty pads are individually configurable and lock protected");
         expect(!fi.setPercussionPad(40, {}));
