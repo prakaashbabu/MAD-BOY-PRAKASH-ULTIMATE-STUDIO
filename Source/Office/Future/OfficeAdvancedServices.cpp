@@ -1,5 +1,8 @@
 #include "OfficeAdvancedServices.h"
 #include <juce_audio_formats/juce_audio_formats.h>
+#include <juce_dsp/juce_dsp.h>
+#include <vector>
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <map>
@@ -71,6 +74,7 @@ juce::String AudioAnalysisResult::summary() const
     return "Duration " + juce::String(durationSeconds, 2) + " s; RMS " + juce::String(rms, 4)
         + "; peak " + juce::String(peak, 4) + "; pitch "
         + (estimatedPitchHz > 0.0 ? juce::String(estimatedPitchHz, 1) + " Hz" : "not confidently detected")
+        + "; polyphonic candidates " + [&]() { juce::String s; for (auto hz : prominentPitchHz) s << juce::String(hz, 1) << " Hz "; return s.isEmpty() ? juce::String("none") : s; }()
         + " (confidence " + juce::String(pitchConfidence, 2) + "); tempo "
         + (estimatedTempoBpm > 0.0 ? juce::String(estimatedTempoBpm, 1) + " BPM" : "not confidently detected")
         + " (confidence " + juce::String(tempoConfidence, 2) + ").";
@@ -120,6 +124,40 @@ AudioAnalysisResult OfficeAudioAnalyzer::analyse(const juce::AudioBuffer<float>&
     {
         result.estimatedPitchHz = analysisRate / bestLag;
         result.pitchConfidence = juce::jlimit(0.0, 1.0, bestCorrelation);
+    }
+
+    // Spectral peak candidates expose multiple simultaneous tonal components.
+    constexpr int fftOrder = 13;
+    constexpr int fftSize = 1 << fftOrder;
+    if (audio.getNumSamples() >= fftSize)
+    {
+        juce::dsp::FFT fft(fftOrder);
+        std::vector<float> fftData((size_t) fftSize * 2, 0.0f);
+        const int offset = juce::jmax(0, (audio.getNumSamples() - fftSize) / 2);
+        for (int i = 0; i < fftSize; ++i)
+        {
+            const double window = 0.5 - 0.5 * std::cos(juce::MathConstants<double>::twoPi * i / (fftSize - 1));
+            fftData[(size_t) i] = (float) (data[offset + i] * window);
+        }
+        fft.performFrequencyOnlyForwardTransform(fftData.data());
+        std::vector<std::pair<float, int>> peaks;
+        for (int bin = 2; bin < fftSize / 2 - 1; ++bin)
+        {
+            const float magnitude = fftData[(size_t) bin];
+            if (magnitude > fftData[(size_t) bin - 1] && magnitude >= fftData[(size_t) bin + 1])
+                peaks.emplace_back(magnitude, bin);
+        }
+        std::sort(peaks.begin(), peaks.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+        for (const auto& peak : peaks)
+        {
+            const double hz = (double) peak.second * sampleRate / fftSize;
+            if (hz < 55.0 || hz > 2000.0) continue;
+            bool duplicate = false;
+            for (auto existing : result.prominentPitchHz)
+                if (std::abs(existing - hz) < 18.0) { duplicate = true; break; }
+            if (!duplicate) result.prominentPitchHz.add(hz);
+            if (result.prominentPitchHz.size() >= 6) break;
+        }
     }
 
     // Envelope-onset autocorrelation gives a practical pulse estimate, not a beat tracker.
@@ -180,12 +218,16 @@ bool OfficeAudioAnalyzer::analyseAudioFile(const juce::File& audioFile,
     }
     const auto sampleCount = (int) juce::jmin<juce::int64>(reader->lengthInSamples,
                                       (juce::int64) (reader->sampleRate * 60.0));
-    juce::AudioBuffer<float> audio(1, sampleCount);
-    if (!reader->read(&audio, 0, sampleCount, 0, true, false))
+    juce::AudioBuffer<float> channels((int) reader->numChannels, sampleCount);
+    if (!reader->read(&channels, 0, sampleCount, 0, true, true))
     {
         report = "Could not decode audio samples.";
         return false;
     }
+    juce::AudioBuffer<float> audio(1, sampleCount);
+    audio.clear();
+    for (int channel = 0; channel < channels.getNumChannels(); ++channel)
+        audio.addFrom(0, 0, channels, channel, 0, sampleCount, 1.0f / channels.getNumChannels());
     result = analyse(audio, reader->sampleRate);
     report = "Analysed first " + juce::String(result.durationSeconds, 1)
         + " seconds. " + result.summary()
