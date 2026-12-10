@@ -73,6 +73,8 @@ juce::Array<Boss3KnowledgeFact> Boss3MusicKnowledgeMemory::search(const juce::St
   for(const auto& event:rows)if(event.getProperty("eventType",{}).toString()=="approval"
       &&event.getProperty("factId",{}).toString()==f.factId) {
    f.boss2Approved=true;f.approvedBy=event.getProperty("approvedBy",{}).toString();
+   f.approvalTaskId=event.getProperty("approvalTaskId",{}).toString();
+   f.approvalNote=event.getProperty("reviewNote",{}).toString();
   }
   if(topic.trim().isEmpty()||f.topic.containsIgnoreCase(topic))result.add(f);
  }
@@ -91,15 +93,18 @@ Boss3KnowledgeMemoryStatus Boss3MusicKnowledgeMemory::status() const {
 }
 
 bool Boss3MusicKnowledgeMemory::approveFact(const juce::String& factId,
- const juce::String& approverId,const juce::String& reviewNote,juce::String& report) {
- if(!isReady(report)||factId.trim().isEmpty()||approverId.trim().isEmpty()||reviewNote.trim().isEmpty()) {
-  report="A valid fact ID, BOSS-2 approver ID and review note are required.";return false;
+ const juce::String& approverId,const juce::String& reviewNote,
+ const juce::String& approvalTaskId,juce::String& report) {
+ if(!isReady(report)||factId.trim().isEmpty()||approverId.trim().isEmpty()||reviewNote.trim().isEmpty()
+    ||approvalTaskId.trim().isEmpty()) {
+  report="A valid fact ID, BOSS-2 approver ID, review note and originating approved research task ID are required.";return false;
  }
  bool found=false;for(const auto& f:search({},10000))if(f.factId==factId){found=true;break;}
  if(!found){report="Knowledge fact ID was not found; approval event was not appended.";return false;}
  auto* event=new juce::DynamicObject();event->setProperty("schemaVersion",1);
  event->setProperty("eventType","approval");event->setProperty("factId",factId);
- event->setProperty("approvedBy",approverId);event->setProperty("reviewNote",reviewNote);
+ event->setProperty("approvedBy",approverId.trim());event->setProperty("reviewNote",reviewNote.trim());
+ event->setProperty("approvalTaskId",approvalTaskId.trim());
  event->setProperty("capturedAt",juce::Time::getCurrentTime().toISO8601(true));
  std::unique_ptr<juce::FileOutputStream> out(eventLog.createOutputStream());
  if(!out||!out->openedOk()||!out->setPosition(eventLog.getSize())

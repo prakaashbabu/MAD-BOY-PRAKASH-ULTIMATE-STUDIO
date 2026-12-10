@@ -340,8 +340,9 @@ juce::String Boss2IntelligentCore::requestKnowledgeApproval(
     ||research->status!=TaskStatus::Approved||research->reportSchemaVersion!=1
     ||!research->reportSucceeded||!research->reportRequiresReview||factId.trim().isEmpty()
     ||reviewer.trim().isEmpty()||note.trim().isEmpty()) return {};
- const auto safeNote=note.replace("|","/").replace("\n"," ").replace("\r"," ");
- const auto command="KNOWLEDGE_APPROVE|"+factId.trim()+"|"+reviewer.trim()+"|"+safeNote;
+ const auto safeReviewer=reviewer.trim().replace("|","/").replace("\n"," ").replace("\r"," ");
+ const auto safeNote=note.trim().replace("|","/").replace("\n"," ").replace("\r"," ");
+ const auto command="KNOWLEDGE_APPROVE|"+factId.trim()+"|"+safeReviewer+"|"+safeNote+"|"+researchTaskId.trim();
  return delegateTask(MemberId::Boss3Research,"BOSS-2 knowledge approval: "+factId.trim(),
                      command,TaskPriority::High,researchTaskId);
 }

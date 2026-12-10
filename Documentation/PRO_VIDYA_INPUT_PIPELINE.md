@@ -118,3 +118,8 @@ The single-evidence approval path now finalizes through the same private reviewe
 
 
 The BOSS-2 report gate also requires the report's valid-evidence and independent-source counts to exactly match the corresponding unique ID arrays. This rejects internally inconsistent summaries rather than accepting inflated count fields.
+
+
+## Knowledge approval provenance link
+
+BOSS-2 knowledge-promotion commands now carry the originating approved PRO VIDYA research task ID. BOSS-3 requires this fifth command field before it appends a knowledge approval event. The append-only event stores the originating task ID, approver identifier and review rationale; replay and export/import preserve the fields because the event itself is persisted. This creates an auditable task-to-fact approval link. The approver identifier remains a supplied BOSS-2 workflow identity, not cryptographic user authentication.

@@ -2,7 +2,7 @@
 #include <JuceHeader.h>
 namespace mbp::office {
 struct Boss3KnowledgeFact {
- juce::String factId, topic, content, sourceHash, sourceRef, method, capturedAt, approvedBy;
+ juce::String factId, topic, content, sourceHash, sourceRef, method, capturedAt, approvedBy, approvalTaskId, approvalNote;
  int version = 1;
  double evidenceScore = 0.0;
  bool boss2Approved = false;
@@ -17,7 +17,7 @@ public:
  explicit Boss3MusicKnowledgeMemory(juce::File rootDirectory);
  bool isReady(juce::String& report) const;
  bool addFact(const Boss3KnowledgeFact& fact, juce::String& report);
- bool approveFact(const juce::String& factId, const juce::String& approverId, const juce::String& reviewNote, juce::String& report);
+ bool approveFact(const juce::String& factId, const juce::String& approverId, const juce::String& reviewNote, const juce::String& approvalTaskId, juce::String& report);
  juce::Array<Boss3KnowledgeFact> search(const juce::String& topic, int maximum = 50) const;
  Boss3KnowledgeMemoryStatus status() const;
  bool exportSnapshot(const juce::File& destination, juce::String& report) const;
