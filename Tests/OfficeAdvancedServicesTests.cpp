@@ -45,6 +45,7 @@ public:
         const auto restored = root.getChildFile("restored");
         expect(workspace.createDirectory().wasOk());
         expect(workspace.getChildFile("boss2.json").replaceWithText("{\"tasks\":[]}"));
+        expect(workspace.getChildFile("obsolete.txt").replaceWithText("remove me"));
         expect(OfficeWorkspaceBackup::create(workspace, backup, message));
         expect(OfficeWorkspaceBackup::restore(backup, restored, message));
         expect(restored.getChildFile("boss2.json").loadFileAsString().contains("tasks"));
@@ -53,7 +54,7 @@ public:
         const auto incremental = root.getChildFile("incremental");
         const auto restoredIncremental = root.getChildFile("restored_incremental");
         expect(workspace.getChildFile("boss2.json").replaceWithText("{\"tasks\":[1]}"));
-        expect(workspace.getChildFile("obsolete.txt").replaceWithText("remove me"));
+        expect(workspace.getChildFile("obsolete.txt").deleteFile());
         expect(OfficeWorkspaceBackup::createIncremental(workspace, incremental, backup, message));
         expect(OfficeWorkspaceBackup::restore(incremental, restoredIncremental, message));
         expect(restoredIncremental.getChildFile("boss2.json").loadFileAsString().contains("[1]"));
