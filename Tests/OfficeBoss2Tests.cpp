@@ -56,6 +56,23 @@ public:
         expectEquals(boss2.findTask(taskId)->latestReport,
                      juce::String("Draft motif attached."));
 
+        beginTest("BOSS-2 refuses empty reports as review evidence");
+        OfficeCore emptyReportOffice;
+        Boss2IntelligentCore emptyReportBoss(emptyReportOffice);
+        const auto emptyReportTask = emptyReportBoss.delegateTask(MemberId::Boss3Research,
+            "Evidence required", "Return findings with evidence.");
+        expect(emptyReportTask.isNotEmpty());
+        OfficeMessage emptyReportCommand;
+        expect(emptyReportOffice.tryReceive(MemberId::Boss3Research, emptyReportCommand));
+        expect(emptyReportOffice.send(MemberId::Boss3Research, MemberId::Boss2IntelligentCore,
+            MessageKind::Report, "Blank report", "   \n  ", emptyReportTask));
+        expectEquals(emptyReportBoss.collectReports(), 1);
+        expectEquals(static_cast<int>(emptyReportBoss.findTask(emptyReportTask)->status),
+                     static_cast<int>(TaskStatus::Dispatched));
+        expect(emptyReportBoss.findTask(emptyReportTask)->latestReport.isEmpty());
+        expect(!emptyReportBoss.reviewTask(emptyReportTask, true, "Cannot approve missing evidence."));
+        expect(emptyReportBoss.decisionLog().back().note.contains("Empty report rejected"));
+
         beginTest("BOSS-2 can return work for revision and later approve it");
         expect(!boss2.reviewTask(taskId, false, {}));
         expect(boss2.reviewTask(taskId, false, "Revise the ending cadence."));
