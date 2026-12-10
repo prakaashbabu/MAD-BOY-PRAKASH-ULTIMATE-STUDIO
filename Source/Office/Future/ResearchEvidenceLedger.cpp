@@ -78,29 +78,51 @@ bool ResearchEvidenceLedger::setReviewStatus(const juce::String& id,
                                              EvidenceReviewStatus status,
                                              const juce::String& note)
 {
-    if (!isReady() || id.trim().isEmpty() || static_cast<int>(status) < 0
-        || static_cast<int>(status) > 3 || note.trim().isEmpty())
+    juce::StringArray ids;
+    ids.add(id);
+    return setReviewStatuses(ids, status, note);
+}
+
+bool ResearchEvidenceLedger::setReviewStatuses(const juce::StringArray& ids,
+                                               EvidenceReviewStatus status,
+                                               const juce::String& note)
+{
+    if (!isReady() || ids.isEmpty() || ids.size() > 100
+        || static_cast<int>(status) < 0 || static_cast<int>(status) > 3
+        || note.trim().isEmpty())
         return false;
 
-    bool evidenceExists = false;
-    for (const auto& row : loadRecords())
-        if (row.getProperty("recordType", {}).toString() == "research-evidence"
-            && row.getProperty("evidenceId", {}).toString() == id)
-            evidenceExists = true;
-    if (!evidenceExists)
-        return false;
+    juce::StringArray uniqueIds;
+    juce::Array<juce::var> evidenceArray;
+    const auto records = loadRecords();
+    for (const auto& id : ids)
+    {
+        const auto cleanId = id.trim();
+        if (cleanId.isEmpty() || uniqueIds.contains(cleanId))
+            return false;
+        bool exists = false;
+        for (const auto& row : records)
+            if (row.getProperty("recordType", {}).toString() == "research-evidence"
+                && row.getProperty("evidenceId", {}).toString() == cleanId)
+                exists = true;
+        if (!exists)
+            return false;
+        uniqueIds.add(cleanId);
+        evidenceArray.add(cleanId);
+    }
 
     auto* object = new juce::DynamicObject();
-    object->setProperty("recordType", "evidence-review");
-    object->setProperty("evidenceId", id);
+    object->setProperty("recordType", "evidence-review-batch");
+    object->setProperty("evidenceIds", evidenceArray);
     object->setProperty("reviewStatus", static_cast<int>(status));
     object->setProperty("reviewNote", note.substring(0, 4000));
     object->setProperty("reviewedAt", juce::Time::getCurrentTime().toISO8601(true));
+    object->setProperty("transactionId", juce::Uuid().toString());
 
+    const auto payload = juce::JSON::toString(juce::var(object), true) + "\n";
     std::unique_ptr<juce::FileOutputStream> stream(ledgerFile.createOutputStream());
-    if (!stream || !stream->openedOk() || !stream->setPosition(ledgerFile.getSize()))
-        return false;
-    if (!stream->writeText(juce::JSON::toString(juce::var(object), true) + "\n", false, false, "\n"))
+    if (!stream || !stream->openedOk() || !stream->setPosition(ledgerFile.getSize())
+        || !stream->writeText(payload, false, false, "\n"))
         return false;
     stream->flush();
     return stream->getStatus().wasOk();
@@ -186,9 +208,16 @@ bool ResearchEvidenceLedger::latestReviewStatus(const juce::String& id,
     juce::int64 latestReviewTime = 0;
     for (const auto& row : loadRecords())
     {
-        if (row.getProperty("recordType", {}).toString() != "evidence-review"
-            || row.getProperty("evidenceId", {}).toString() != id)
-            continue;
+        const auto recordType = row.getProperty("recordType", {}).toString();
+        bool applies = recordType == "evidence-review"
+            && row.getProperty("evidenceId", {}).toString() == id;
+        if (recordType == "evidence-review-batch") {
+            const auto* ids = row.getProperty("evidenceIds").getArray();
+            if (ids != nullptr)
+                for (const auto& value : *ids)
+                    if (value.toString() == id) applies = true;
+        }
+        if (!applies) continue;
         const int rawStatus = static_cast<int>(row.getProperty("reviewStatus", -1));
         if (rawStatus < 0 || rawStatus > 3)
             continue;

@@ -143,6 +143,22 @@ public:
         expect(evidenceBoss.reviewTaskWithEvidenceReport(reportTask, validationJson,
             "claim-accepted", "Reviewed two distinct source files and accepted the supported claim."));
         expect(evidenceBoss.findTask(reportTask)->status == TaskStatus::Approved);
+        EvidenceReviewStatus acceptedFirst = EvidenceReviewStatus::Unreviewed;
+        EvidenceReviewStatus acceptedSecond = EvidenceReviewStatus::Unreviewed;
+        juce::String acceptedNote;
+        expect(approvalLedger.latestReviewStatus(approvalEvidence.evidenceId, acceptedFirst, acceptedNote));
+        expect(approvalLedger.latestReviewStatus(secondEvidence.evidenceId, acceptedSecond, acceptedNote));
+        expect(acceptedFirst == EvidenceReviewStatus::Accepted);
+        expect(acceptedSecond == EvidenceReviewStatus::Accepted);
+
+        // Invalid IDs reject the entire batch before any review event is appended.
+        const auto ledgerRowsBeforeInvalidBatch = approvalLedger.loadRecords().size();
+        juce::StringArray invalidBatchIds;
+        invalidBatchIds.add(approvalEvidence.evidenceId);
+        invalidBatchIds.add("missing-evidence-id");
+        expect(!approvalLedger.setReviewStatuses(invalidBatchIds,
+            EvidenceReviewStatus::Rejected, "This batch must be rejected."));
+        expectEquals(approvalLedger.loadRecords().size(), ledgerRowsBeforeInvalidBatch);
 
         const auto duplicateTask = evidenceBoss.delegateTask(MemberId::Boss3Research,
             "Duplicate-source rejection", "Return another research report.");

@@ -42,6 +42,11 @@ public:
     bool setReviewStatus(const juce::String& evidenceId,
                          EvidenceReviewStatus status,
                          const juce::String& note);
+    // Appends one review-batch event so a multi-source decision cannot be partially
+    // represented as several independent Accepted lines.
+    bool setReviewStatuses(const juce::StringArray& evidenceIds,
+                           EvidenceReviewStatus status,
+                           const juce::String& note);
     juce::Array<juce::var> loadRecords() const;
     // Confirms that the original source still matches the captured SHA-256 and size.
     bool verifySourceIntegrity(const juce::String& evidenceId, juce::String& report) const;

@@ -147,9 +147,19 @@ bool Boss2IntelligentCore::reviewTaskWithEvidenceReport(const juce::String& task
         if (hash.length() != 64 || independentHashes.contains(hash)) return false;
         independentHashes.add(hash);
     }
+    juce::StringArray acceptedEvidenceIds;
     for (const auto& id : result.evidenceIds)
-        if (!evidenceLedger->setReviewStatus(id, EvidenceReviewStatus::Accepted, reviewNote))
+        acceptedEvidenceIds.add(id);
+    if (!evidenceLedger->setReviewStatuses(acceptedEvidenceIds,
+            EvidenceReviewStatus::Accepted, reviewNote))
+        return false;
+    for (const auto& id : result.evidenceIds) {
+        EvidenceReviewStatus status = EvidenceReviewStatus::Unreviewed;
+        juce::String note;
+        if (!evidenceLedger->latestReviewStatus(id, status, note)
+            || status != EvidenceReviewStatus::Accepted)
             return false;
+    }
 
     recordDecision(taskId, DecisionEventType::EvidenceReviewed,
         "Original claim recomputed inside BOSS-2; " + juce::String(result.validEvidenceCount)

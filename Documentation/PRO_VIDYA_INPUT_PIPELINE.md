@@ -141,3 +141,10 @@ BOSS-2 knowledge-promotion commands now carry the originating approved PRO VIDYA
 ### BOSS-2 approval precondition ordering (Audit Batch 8)
 - Both single-evidence and multi-evidence approval paths now verify the structured successful BOSS-3 report envelope before writing Accepted review events to the Evidence Ledger. This prevents a known partial-state case where evidence could be marked Accepted even though the research task could never pass the report-envelope approval gate.
 - The task's current AwaitingReview state and report identity/success/review-required metadata are checked before evidence ledger mutation. This is a source-level guard; concurrent mutation and durable multi-record transaction guarantees are not yet provided.
+
+
+### Evidence Ledger review-batch consistency (Audit Batch 9)
+- Added a single append-only `evidence-review-batch` event for multi-evidence decisions. BOSS-2 now validates all evidence IDs first, writes one batch event, and checks that every ID resolves to Accepted afterward; it no longer appends one Accepted event per source.
+- The ledger's latest-review lookup understands both legacy single-review events and new batch events, preserving old JSONL history.
+- Invalid or duplicate IDs reject the entire batch before writing. The batch event carries a transaction ID for audit correlation.
+- This reduces partial multi-line state, but it is not a filesystem/database ACID guarantee: a power loss during the single append can still leave a truncated final JSONL line, and task-state plus ledger-state are not one cross-resource transaction. No runtime tests/builds were run.
