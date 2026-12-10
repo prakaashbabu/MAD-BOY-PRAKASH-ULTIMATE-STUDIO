@@ -410,10 +410,6 @@ int main()
 {
     juce::ScopedJuceInitialiser_GUI initialiseJuce;
     juce::UnitTestRunner runner;
-    // Emit each test as it starts so a crash in the Windows CI runner is
-    // attributable to a specific suite instead of appearing as an opaque
-    // CTest segmentation fault.
-    runner.setLogLevel(juce::UnitTestRunner::LogVerbose);
     std::cerr << "[MBP TEST] Starting registered JUCE unit tests." << std::endl;
     runner.runAllTests();
     std::cerr << "[MBP TEST] Registered JUCE unit tests returned." << std::endl;
