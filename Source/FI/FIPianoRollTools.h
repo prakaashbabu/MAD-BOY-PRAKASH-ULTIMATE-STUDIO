@@ -17,6 +17,7 @@ public:
     static double snapInterval(Snap snap) noexcept;
     static double snapBeat(double beat, Snap snap) noexcept;
     static void quantize(std::vector<FITrackOffice::NoteEvent>& notes, Snap snap, double strength = 1.0) noexcept;
+    static void quantizeToInterval(std::vector<FITrackOffice::NoteEvent>& notes, double intervalBeats, double strength = 1.0) noexcept;
     static void transpose(std::vector<FITrackOffice::NoteEvent>& notes, int semitones) noexcept;
     static void strum(std::vector<FITrackOffice::NoteEvent>& notes, double spacingBeats) noexcept;
     static void arpeggiate(std::vector<FITrackOffice::NoteEvent>& notes, double spacingBeats,
