@@ -32,6 +32,8 @@ public:
         expectEquals(record.byteSize, source.getSize());
         expect(ledger.setReviewStatus(record.evidenceId, EvidenceReviewStatus::Accepted,
                                       "BOSS-2 reviewed."));
+        expect(!ledger.setReviewStatus("unknown-evidence-id", EvidenceReviewStatus::Accepted,
+                                       "Must not create an orphan review event."));
 
         juce::String integrityReport;
         expect(ledger.verifySourceIntegrity(record.evidenceId, integrityReport));
