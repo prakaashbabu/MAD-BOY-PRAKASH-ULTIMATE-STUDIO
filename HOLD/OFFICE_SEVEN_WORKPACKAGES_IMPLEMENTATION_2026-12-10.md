@@ -77,7 +77,7 @@ The selected base already contains the active FI Workspace and 20-slot realtime 
 - `Tests/OfficeCompositionEndToEndTests.cpp`: drives a real BOSS-2 task through BOSS-1 generation, verifies unapproved output cannot mutate FI, approves via BOSS-2, applies four role tracks and exports the approved arrangement; separately verifies a rejected proposal cannot mutate FI.
 - `Source/FI/FIWorkspaceComponent.cpp/.h`: adds per-pad selection, lock/unlock, layer, velocity and 16-step mask editing for all 40 pads.
 - `Source/FI/FIWorkspaceComponent.cpp/.h`: adds a BOSS-2 dashboard for creating work orders, selecting and inspecting reports, approve/revise/retry/cancel/status-request actions, and applying approved arrangement reports into FI.
-- `Source/Office/Future/OfficeRuntime.cpp`: records BOSS-2 approval/revision/failure/cancellation decisions against BOSS-3 evidence ledger records by the explicit evidence ID in the correlated task report.
+- `Source/Office/Future/OfficeRuntime.cpp`: records BOSS-2 approval/revision/failure/cancellation decisions against BOSS-3 evidence ledger records by the explicit evidence ID in the correlated task report; corrupt/invalid snapshots are now rejected and reported rather than silently treated as first launch.
 
 **Not yet verified:** test execution is pending.
 
@@ -90,6 +90,8 @@ Added/extended:
 - `Tests/OfflineEvidenceExtractionProviderTests.cpp`: invalid PDF/audio rejection paths.
 - `Tests/FITrackOfficeTests.cpp`: all 40 pad properties (enabled, locked, layer, velocity, step mask) round-trip.
 - `Tests/OfficeCompositionEndToEndTests.cpp`: BOSS-1/BOSS-2/FI approval and MIDI end-to-end path.
+- `Tests/OfficeRuntimeTests.cpp`: corrupt Office snapshot is rejected and reported.
+- `Tests/Boss3EvidenceProviderTests.cpp`: verifies evidence ledger status after BOSS-2 approval and revision request.
 
 **Not yet verified:** no test suite, VST3 build, Standalone build, FL Studio smoke test or old-project fixture run has been executed on this branch.
 
@@ -98,8 +100,8 @@ Added/extended:
 - [ ] Run `MBP_CoreTests` and retain full test output.
 - [ ] Validate FI schema 1/2 fixtures and actual legacy FL project migration.
 - [ ] Verify active UI/output uses 20 FI slots and separate 40 pads in FL Studio.
-- [ ] Add and test a real offline PDF/OCR provider and a real offline ASR engine/model; test English/Hindi/Odia only where the selected engine supports them.
-- [ ] Verify Chamber Assistant path persistence across host restart and import/export via UI.
+- [ ] Install Poppler, Tesseract `eng`/`hin`/`ori` traineddata and whisper.cpp multilingual model on the target Windows PC; test real PDFs and real speech recordings in English/Hindi/Odia.
+- [ ] Verify Chamber Assistant path persistence across host restart and import/export via UI; implement whole-project backup/restore manifest and interrupted-restore recovery.
 - [ ] Verify BOSS-1/BOSS-2 dashboard actions and exported MIDI in FL Studio.
 - [ ] Record commit SHA, toolchain, exact test commands and results.
 - [ ] Do not merge until all gates pass.
