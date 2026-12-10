@@ -41,10 +41,10 @@ The selected base already contains the active FI Workspace and 20-slot realtime 
 - `Source/FI/FIWorkspaceComponent.cpp/.h` exposes 20 composition slots and the separate 40-pad bank.
 - `Source/FI/FIRealtimeEngine.cpp/.h` uses 20 composition voices plus 40 separate percussion pads.
 - `Source/Plugin/PluginProcessor.cpp` generates from FI realtime only.
-- `Source/Plugin/PluginEditor.cpp` routes active Composition, MIDI Tools and FI Office pages to FI Workspace; the former 8-track arrangement controls are not the active composition page.
-- `MultiTrackArrangement::trackCount == 8` remains as a legacy project reader for migration; it is not the active composition/MIDI output path.
+- `Source/Plugin/PluginEditor.cpp` now has the dormant legacy 8-track arrangement widgets, step-generator widgets, unreachable layout branches and their callbacks removed. Composition, MIDI Tools and FI Office remain routed to the single FI Workspace.
+- The old `MultiTrackArrangement::trackCount == 8` model remains in processor/state migration code only so old projects can be read; it is no longer represented by an editor UI.
 
-No duplicate second 20-slot model has been added. The existing FI model remains the single active model.
+**Not yet verified:** compile and FL Studio UI smoke test are pending.
 
 ## 4. BOSS-3 PDF extraction and audio ASR
 **New implementation staged**
