@@ -118,8 +118,10 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
         result << "MUSIC VIDYA: unavailable; curriculum review not performed.\n";
     result << "Verification rule: label each statement VERIFIED, INFERENCE or OPEN; "
            << "never treat a plan as a finding.\n"
-           << "Ingestion status: executable discovery only; PDF extraction, OCR and audio transcription "
-           << "are not run by this build yet. A compatible local model and configured input path are required.\n"
+           << "Ingestion commands: PDF|input.pdf|output.txt, OCR|image|output.txt, "
+           << "TRANSCRIBE|audio|whisper-model|output.txt and ANALYSE_AUDIO|audio-file. "
+           << "These execute configured local tools on explicit requests; Poppler, Tesseract, whisper-cli "
+           << "and a compatible Whisper model must be installed.\n"
            << "Limitation: " << finding.limitation;
     return result;
 }
