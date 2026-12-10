@@ -42,6 +42,11 @@ public:
         expectEquals(rows[0].getProperty("sha256", {}).toString(), record.sha256);
         expectEquals(static_cast<int>(rows[1].getProperty("reviewStatus", -1)),
                      static_cast<int>(EvidenceReviewStatus::Accepted));
+        EvidenceReviewStatus latestStatus = EvidenceReviewStatus::Unreviewed;
+        juce::String latestNote;
+        expect(ledger.latestReviewStatus(record.evidenceId, latestStatus, latestNote));
+        expect(latestStatus == EvidenceReviewStatus::Accepted);
+        expectEquals(latestNote, juce::String("BOSS-2 reviewed."));
         expect(!ledger.setReviewStatus(record.evidenceId,
                                        EvidenceReviewStatus::Accepted, {}));
         expect(source.replaceWithText("Modified after evidence capture."));
