@@ -21,15 +21,28 @@ bool runTool(const juce::StringArray& arguments, juce::String& output,
     if (!process.start(arguments, juce::ChildProcess::wantStdOut | juce::ChildProcess::wantStdErr))
         return false;
 
-    if (!process.waitForProcessToFinish(timeoutMs))
+    output.clear();
+    char buffer[4096] {};
+    const auto startedAt = juce::Time::getMillisecondCounter();
+    while (process.isRunning())
     {
-        process.kill();
-        return false;
+        const int bytes = process.readProcessOutput(buffer, static_cast<int>(sizeof(buffer)));
+        if (bytes > 0 && output.length() < 512 * 1024)
+            output << juce::String::fromUTF8(buffer, juce::jmin(bytes, 512 * 1024 - output.length()));
+
+        if (juce::Time::getMillisecondCounter() - startedAt > static_cast<juce::uint32>(timeoutMs))
+        {
+            process.kill();
+            return false;
+        }
+        juce::Thread::sleep(10);
     }
 
-    juce::String captured;
-    process.readAllProcessOutput(captured);
-    output = captured.substring(0, 512 * 1024);
+    int bytes = 0;
+    while ((bytes = process.readProcessOutput(buffer, static_cast<int>(sizeof(buffer)))) > 0
+           && output.length() < 512 * 1024)
+        output << juce::String::fromUTF8(buffer, juce::jmin(bytes, 512 * 1024 - output.length()));
+
     return process.getExitCode() == 0;
 }
 
