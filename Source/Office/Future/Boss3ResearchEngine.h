@@ -10,7 +10,7 @@ struct ResearchToolchainStatus
     bool tesseractOcr = false;
     bool whisperCpp = false;
     bool pandocDocument = false;
-    bool hasDocumentExtraction() const noexcept { return popplerPdfText || tesseractOcr; }
+    bool hasDocumentExtraction() const noexcept { return popplerPdfText || tesseractOcr || pandocDocument; }
     juce::String summary() const;
 };
 
