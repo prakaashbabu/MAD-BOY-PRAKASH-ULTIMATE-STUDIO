@@ -306,7 +306,12 @@ public:
         expectEquals(routeBoss.findTask(composerId)->prerequisiteTaskId,researchId);
         expect(routeOffice.tryReceive(MemberId::Boss1Composer,workerCommand));
         expect(workerCommand.payload.contains("BOSS-2 APPROVED PRO VIDYA RESEARCH CONTEXT"));
-        beginTest("Composer routing rejects unapproved BOSS-3 findings");
+        const auto knowledgeApprovalTask=routeBoss.requestKnowledgeApproval(
+            researchId,"fact-id-1","BOSS-2-reviewer","Source and evidence reviewed.");
+        expect(knowledgeApprovalTask.isNotEmpty());
+        expect(routeOffice.tryReceive(MemberId::Boss3Research,workerCommand));
+        expect(workerCommand.payload.startsWith("KNOWLEDGE_APPROVE|fact-id-1|BOSS-2-reviewer|"));
+                beginTest("Composer routing rejects unapproved BOSS-3 findings");
         OfficeCore pendingOffice; Boss2IntelligentCore pendingBoss(pendingOffice);
         const auto pendingId=pendingBoss.delegateTask(MemberId::Boss3Research,"Pending","Wait.");
         expect(pendingOffice.tryReceive(MemberId::Boss3Research,workerCommand));

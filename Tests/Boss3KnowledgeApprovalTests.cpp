@@ -9,7 +9,7 @@ public:
   root.deleteRecursively();expect(root.createDirectory().wasOk());
   Boss3MusicKnowledgeMemory memory(root);juce::String report;
   Boss3KnowledgeFact fact;fact.factId="fact-approval-1";fact.topic="tala";
-  fact.content="Reviewed rhythmic reference";fact.sourceHash=juce::String::repeatedString("a",64);
+  fact.content="Reviewed rhythmic reference";fact.sourceHash="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
   fact.method="reviewed-profile";fact.evidenceScore=0.91;
   expect(memory.addFact(fact,report));
   auto rows=memory.search("tala");expectEquals(rows.size(),1);expect(!rows.getReference(0).boss2Approved);
