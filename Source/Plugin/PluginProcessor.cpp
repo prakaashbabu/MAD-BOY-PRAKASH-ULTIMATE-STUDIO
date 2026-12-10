@@ -21,10 +21,11 @@ MadBoyPrakashAudioProcessor::MadBoyPrakashAudioProcessor()
     const auto officeRoot = appData.getChildFile("MAD BOY PRAKASH")
                                     .getChildFile("Ultimate Studio")
                                     .getChildFile("Office");
-    const auto assistantRoot = officeRoot.getChildFile("Assistant");
-    assistantRoot.createDirectory();
-    const auto journal = officeRoot.getChildFile("office-events.jsonl");
-    officeRuntime = std::make_unique<mbp::office::OfficeRuntime>(assistantRoot, journal);
+    officeRoot.createDirectory();
+    const auto storageRoot = mbp::office::OfficeRuntime::resolveStorageRoot(officeRoot);
+    const auto journal = storageRoot.getChildFile("BOSS-2 Intelligent Core")
+        .getChildFile("office-events.jsonl");
+    officeRuntime = std::make_unique<mbp::office::OfficeRuntime>(storageRoot, journal);
     if (!officeRuntime->startupRestoreSucceeded())
         mbp::Logger::warning("Office snapshot recovery failed; check the Office snapshot file");
     fiOffice = std::make_unique<mbp::fi::FITrackOffice>(officeRuntime->boss2());
@@ -129,11 +130,16 @@ void MadBoyPrakashAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     }
     arrangement.setHostTransport(hasHostTransport, hostIsPlaying, hostBpm,
                                  hostPpq, hasHostPpq);
+    if (fiOffice != nullptr && hostBpm >= 20.0 && hostBpm <= 300.0)
+        fiOffice->setTempoBpm(hostBpm);
 
     // Preserve incoming host MIDI and append generated events when enabled.
     // Audio generation and independent audio mixer outputs remain separate work.
     midiGenerator.generateMidi(midi, buffer.getNumSamples());
     arrangement.generateMidi(midi, buffer.getNumSamples());
+    if (fiOffice != nullptr)
+        fiOffice->generateMidi(midi, buffer.getNumSamples(), getSampleRate(),
+                               hostBpm, hostIsPlaying, hasHostPpq, hostPpq);
 }
 
 juce::AudioProcessorEditor* MadBoyPrakashAudioProcessor::createEditor()

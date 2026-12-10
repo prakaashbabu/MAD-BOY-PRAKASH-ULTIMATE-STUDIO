@@ -1,6 +1,7 @@
 #include "FIWorkspaceComponent.h"
 #include "../UI/Theme.h"
 #include <memory>
+#include <cmath>
 namespace mbp::fi
 {
 FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner)
@@ -39,6 +40,11 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner)
     addAndMakeVisible(addTrack); addAndMakeVisible(duplicate);
     addAndMakeVisible(recreate); addAndMakeVisible(regenerate);
     addAndMakeVisible(mute); addAndMakeVisible(solo); addAndMakeVisible(lock); addAndMakeVisible(undo);
+    addAndMakeVisible(showPads); addAndMakeVisible(showPianoRoll);
+    pianoRoll = std::make_unique<PianoRollComponent>(fi, [this] { return selectedTrack; });
+    addChildComponent(*pianoRoll);
+    showPads.onClick = [this] { pianoRollVisible = false; pianoRoll->setVisible(false); refresh(); resized(); };
+    showPianoRoll.onClick = [this] { pianoRollVisible = true; pianoRoll->setVisible(true); refresh(); resized(); };
     addTrack.onClick = [this]
     {
         const int id = fi.createTrack("Instrument " + juce::String(fi.compositionTrackCount() + 1), 1);
@@ -69,6 +75,59 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner)
     status.setColour(juce::Label::textColourId, Theme::sky);
     status.setJustificationType(juce::Justification::centredLeft);
     addAndMakeVisible(status);
+    padSelectionLabel.setColour(juce::Label::textColourId, Theme::muted);
+    addAndMakeVisible(padSelectionLabel);
+    padLayerChoice.addItem("LOW", 1);
+    padLayerChoice.addItem("MID", 2);
+    padLayerChoice.addItem("HIGH", 3);
+    padLayerChoice.addItem("FX", 4);
+    padLayerChoice.setSelectedId(2, juce::dontSendNotification);
+    padLayerChoice.onChange = [this]
+    {
+        auto pad = fi.getPercussionPad(selectedPad);
+        if (pad.locked) { status.setText("Unlock the selected pad before changing its layer.", juce::dontSendNotification); return; }
+        pad.layer = static_cast<FITrackOffice::PadLayer>(juce::jlimit(0, 3, padLayerChoice.getSelectedId() - 1));
+        fi.setPercussionPad(selectedPad, pad);
+        refresh();
+    };
+    addAndMakeVisible(padLayerChoice);
+    padVelocitySlider.setRange(1.0, 127.0, 1.0);
+    padVelocitySlider.setSliderStyle(juce::Slider::LinearHorizontal);
+    padVelocitySlider.setTextBoxStyle(juce::Slider::TextBoxRight, false, 44, 22);
+    padVelocitySlider.setValue(96, juce::dontSendNotification);
+    padVelocitySlider.onValueChange = [this]
+    {
+        auto pad = fi.getPercussionPad(selectedPad);
+        if (pad.locked) return;
+        pad.velocity = juce::jlimit(1, 127, (int) std::round(padVelocitySlider.getValue()));
+        fi.setPercussionPad(selectedPad, pad);
+    };
+    addAndMakeVisible(padVelocitySlider);
+    padLockButton.onClick = [this]
+    {
+        const auto& pad = fi.getPercussionPad(selectedPad);
+        fi.setPercussionPadLock(selectedPad, !pad.locked);
+        refresh();
+    };
+    addAndMakeVisible(padLockButton);
+    padStepsLabel.setText("STEPS", juce::dontSendNotification);
+    padStepsLabel.setColour(juce::Label::textColourId, Theme::muted);
+    addAndMakeVisible(padStepsLabel);
+    for (int step = 0; step < 16; ++step)
+    {
+        auto& stepButton = padStepButtons[static_cast<size_t>(step)];
+        stepButton.setButtonText(juce::String(step + 1));
+        stepButton.setClickingTogglesState(true);
+        stepButton.onClick = [this, step]
+        {
+            auto pad = fi.getPercussionPad(selectedPad);
+            if (pad.locked) return;
+            pad.stepMask = static_cast<std::uint16_t>(pad.stepMask ^ (1u << step));
+            fi.setPercussionPad(selectedPad, pad);
+            refresh();
+        };
+        addAndMakeVisible(stepButton);
+    }
     for (int i = 0; i < FITrackOffice::percussionPadCount; ++i)
     {
         auto& button = padButtons[static_cast<size_t>(i)];
@@ -76,8 +135,15 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner)
         button.setClickingTogglesState(true);
         button.onClick = [this, i]
         {
+            selectedPad = i;
             auto pad = fi.getPercussionPad(i);
-            if (pad.locked) { status.setText("Pad is locked.", juce::dontSendNotification); return; }
+            if (pad.locked)
+            {
+                status.setText("Selected PAD " + juce::String(i + 1) + " is locked. Use UNLOCK PAD to edit it.",
+                               juce::dontSendNotification);
+                refresh();
+                return;
+            }
             pad.enabled = !pad.enabled;
             fi.setPercussionPad(i, pad);
             refresh();
@@ -90,6 +156,10 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner)
 
 void FIWorkspaceComponent::refresh()
 {
+    const int appliedApprovedDrafts = fi.syncApprovedResults();
+    if (appliedApprovedDrafts > 0)
+        status.setText("BOSS-2 approved and applied " + juce::String(appliedApprovedDrafts)
+            + " BOSS-1 MIDI draft(s) to FI tracks.", juce::dontSendNotification);
     const auto& track = fi.getTrack(selectedTrack);
     if (!track.active)
     {
@@ -113,14 +183,41 @@ void FIWorkspaceComponent::refresh()
     duplicate.setEnabled(selected.active && fi.activeTrackCount() < fi.availableCompositionTrackCapacity());
     addTrack.setEnabled(fi.activeTrackCount() < fi.availableCompositionTrackCapacity());
     undo.setEnabled(fi.historyDepth(selectedTrack) > 0 && !selected.locked);
+    pianoRoll->setVisible(pianoRollVisible);
+    pianoRoll->refresh();
+    showPads.setToggleState(!pianoRollVisible, juce::dontSendNotification);
+    showPianoRoll.setToggleState(pianoRollVisible, juce::dontSendNotification);
+    padSelectionLabel.setVisible(!pianoRollVisible);
+    padLayerChoice.setVisible(!pianoRollVisible);
+    padVelocitySlider.setVisible(!pianoRollVisible);
+    padLockButton.setVisible(!pianoRollVisible);
+    padStepsLabel.setVisible(!pianoRollVisible);
+    const auto& selectedPadState = fi.getPercussionPad(selectedPad);
+    padSelectionLabel.setText("PAD " + juce::String(selectedPad + 1), juce::dontSendNotification);
+    padLayerChoice.setSelectedId(static_cast<int>(selectedPadState.layer) + 1, juce::dontSendNotification);
+    padVelocitySlider.setValue(selectedPadState.velocity, juce::dontSendNotification);
+    padLayerChoice.setEnabled(!selectedPadState.locked);
+    padVelocitySlider.setEnabled(!selectedPadState.locked);
+    padLockButton.setButtonText(selectedPadState.locked ? "UNLOCK PAD" : "LOCK PAD");
+    for (int step = 0; step < 16; ++step)
+    {
+        auto& stepButton = padStepButtons[static_cast<size_t>(step)];
+        const bool active = (selectedPadState.stepMask & (1u << step)) != 0;
+        stepButton.setVisible(!pianoRollVisible);
+        stepButton.setToggleState(active, juce::dontSendNotification);
+        stepButton.setEnabled(!selectedPadState.locked);
+        stepButton.setColour(juce::TextButton::buttonColourId,
+            active ? Theme::sky.withAlpha(0.22f) : Theme::panelRaised);
+    }
     for (int i = 0; i < FITrackOffice::percussionPadCount; ++i)
     {
         const auto& pad = fi.getPercussionPad(i);
+        padButtons[static_cast<size_t>(i)].setVisible(!pianoRollVisible);
         auto& button = padButtons[static_cast<size_t>(i)];
         button.setToggleState(pad.enabled, juce::dontSendNotification);
-        button.setEnabled(!pad.locked);
+        button.setEnabled(true);
         button.setColour(juce::TextButton::buttonColourId,
-            pad.enabled ? Theme::sky.withAlpha(0.18f) : Theme::panelRaised);
+            pad.locked ? Theme::panelEdge : (pad.enabled ? Theme::sky.withAlpha(0.18f) : Theme::panelRaised));
     }
     repaint();
 }
@@ -158,12 +255,37 @@ void FIWorkspaceComponent::resized()
     duplicate.setBounds(row.removeFromLeft(100));
     area.removeFromTop(6);
     auto actions = area.removeFromTop(34);
-    juce::Component* controls[] = { &recreate, &regenerate, &mute, &solo, &lock, &undo };
-    const int widths[] = { 104, 112, 76, 76, 76, 76 };
-    for (size_t i=0;i<6;++i) { controls[i]->setBounds(actions.removeFromLeft(widths[i]).reduced(2)); actions.removeFromLeft(4); }
+    juce::Component* controls[] = { &recreate, &regenerate, &mute, &solo, &lock, &undo, &showPads, &showPianoRoll };
+    const int widths[] = { 104, 112, 76, 76, 76, 76, 86, 104 };
+    for (size_t i=0;i<8;++i) { controls[i]->setBounds(actions.removeFromLeft(widths[i]).reduced(2)); actions.removeFromLeft(4); }
     area.removeFromTop(5);
     status.setBounds(area.removeFromTop(26));
     area.removeFromTop(6);
+    if (pianoRollVisible)
+    {
+        pianoRoll->setBounds(area);
+        return;
+    }
+    auto padOptions = area.removeFromTop(28);
+    padSelectionLabel.setBounds(padOptions.removeFromLeft(66));
+    padOptions.removeFromLeft(5);
+    padLayerChoice.setBounds(padOptions.removeFromLeft(100));
+    padOptions.removeFromLeft(8);
+    padVelocitySlider.setBounds(padOptions.removeFromLeft(190));
+    padOptions.removeFromLeft(8);
+    padLockButton.setBounds(padOptions.removeFromLeft(105));
+    area.removeFromTop(4);
+    auto steps = area.removeFromTop(26);
+    padStepsLabel.setBounds(steps.removeFromLeft(52));
+    steps.removeFromLeft(4);
+    const int stepGap = 3;
+    const int stepWidth = juce::jmax(16, (steps.getWidth() - stepGap * 15) / 16);
+    for (int step = 0; step < 16; ++step)
+    {
+        padStepButtons[static_cast<size_t>(step)].setBounds(steps.getX() + step * (stepWidth + stepGap),
+            steps.getY(), stepWidth, steps.getHeight());
+    }
+    area.removeFromTop(5);
     const int gap = 5;
     const int cellW = (area.getWidth() - gap * 9) / 10;
     const int cellH = juce::jmax(26, (area.getHeight() - gap * 3) / 4);

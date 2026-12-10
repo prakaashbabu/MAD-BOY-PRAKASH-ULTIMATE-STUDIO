@@ -27,6 +27,7 @@ class Boss3ResearchEngine final : public OfficeWorker
 public:
     explicit Boss3ResearchEngine(OfficeCore& office, const MusicVidyaKnowledgeBase* knowledge = nullptr) noexcept;
     static ResearchFinding prepareResearch(const juce::String& question);
+    static bool analyseMidiFile(const juce::File& source, juce::String& report);
     static ResearchToolchainStatus detectLocalToolchain();
 
 protected:

@@ -12,7 +12,7 @@ class MusicVidyaKnowledgeBase;
 enum class TaskStatus { Dispatched, Blocked, AwaitingReview, Approved, NeedsRevision, Failed, Cancelled };
 enum class TaskPriority { Low = 0, Normal = 1, High = 2, Critical = 3 };
 enum class DecisionEventType { TaskDelegated, TaskBlocked, TaskDispatched, ReportReceived, RevisionRequested,
-    TaskApproved, PriorityChanged, TaskFailed, TaskRetried, TaskReassigned, TaskCancelled, StatusRequested, StatusUpdated, EvidenceReviewed };
+    TaskApproved, PriorityChanged, TaskFailed, TaskRetried, TaskReassigned, TaskCancelled, StatusRequested, StatusUpdated, EvidenceReviewed, PresetValidated };
 struct OfficeDecisionRecord
 {
     std::uint64_t sequence = 0;
@@ -57,6 +57,7 @@ public:
     int dispatchReadyTasks();
     int resumeOutstandingTasks();
     MusicPresetProfile buildMusicPresetFor(const juce::String& brief) const;
+    bool validateMusicPreset(const juce::var& preset, juce::String& report);
     MusicEvaluation evaluateMusicMelody(const std::vector<MusicNoteEvent>& notes,
                                         const MusicPresetProfile& preset) const;
     juce::var exportMusicRuleCatalog() const { return musicRules.exportRuleCatalog(); }

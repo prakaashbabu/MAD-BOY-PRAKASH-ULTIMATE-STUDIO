@@ -7,6 +7,8 @@ namespace mbp::office
 struct AudioAnalysisResult
 {
     double durationSeconds = 0.0;
+    int analysisWindows = 0;
+    double analysisSampledSeconds = 0.0;
     double rms = 0.0;
     double peak = 0.0;
     double estimatedPitchHz = 0.0;

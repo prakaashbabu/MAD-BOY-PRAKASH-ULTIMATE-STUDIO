@@ -52,6 +52,59 @@ public:
         expect(referenceFi.referenceMode() == FITrackOffice::ReferenceMode::VocalMainMelody);
         expect(!fi.setExternalMidiReference(fakeMidi)); // 20 composition tracks already occupy all slots.
 
+        beginTest("Valid external MIDI reference yields beat-aligned note events");
+        FITrackOffice parsedReference(runtime.boss2());
+        juce::MidiFile sourceMidi;
+        sourceMidi.setTicksPerQuarterNote(960);
+        juce::MidiMessageSequence sourceSequence;
+        sourceSequence.addEvent(juce::MidiMessage::tempoMetaEvent(500000), 0.0);
+        sourceSequence.addEvent(juce::MidiMessage::noteOn(1, 60, (juce::uint8) 100), 0.0);
+        sourceSequence.addEvent(juce::MidiMessage::noteOff(1, 60), 960.0);
+        sourceSequence.addEvent(juce::MidiMessage::noteOn(1, 64, (juce::uint8) 90), 960.0);
+        sourceSequence.addEvent(juce::MidiMessage::noteOff(1, 64), 1920.0);
+        sourceSequence.updateMatchedPairs();
+        sourceMidi.addTrack(sourceSequence);
+        const auto validReference = root.getChildFile("valid-reference.mid");
+        {
+            juce::FileOutputStream output(validReference);
+            expect(output.openedOk());
+            expect(sourceMidi.writeTo(output));
+            output.flush();
+        }
+        expect(parsedReference.setExternalMidiReference(validReference));
+        std::vector<FITrackOffice::NoteEvent> parsedNotes;
+        double parsedTempo = 0.0;
+        juce::String parseReport;
+        expect(parsedReference.readExternalReferenceNotes(parsedNotes, parsedTempo, parseReport));
+        expectEquals(static_cast<int>(parsedNotes.size()), 2);
+        expectWithinAbsoluteError(parsedTempo, 120.0, 0.1);
+        if (parsedNotes.size() == 2)
+        {
+            expectWithinAbsoluteError(parsedNotes[0].startBeat, 0.0, 0.01);
+            expectWithinAbsoluteError(parsedNotes[1].startBeat, 1.0, 0.01);
+            expectEquals(parsedNotes[0].note, 60);
+            expectEquals(parsedNotes[1].note, 64);
+        }
+
+        beginTest("Reference sequence comparison measures contour and rhythm without style inference");
+        const std::vector<FITrackOffice::NoteEvent> sourceShape {
+            { 60, 90, 0.0, 1.0 }, { 64, 88, 1.0, 0.5 }, { 67, 92, 2.0, 1.0 }, { 65, 84, 3.0, 0.5 }
+        };
+        const std::vector<FITrackOffice::NoteEvent> transposedShape {
+            { 67, 96, 0.0, 1.0 }, { 71, 86, 1.0, 0.5 }, { 74, 90, 2.0, 1.0 }, { 72, 82, 3.0, 0.5 }
+        };
+        const auto matched = FITrackOffice::compareNoteSequences(transposedShape, sourceShape);
+        expect(matched.valid);
+        expectWithinAbsoluteError(matched.contourSimilarity, 100.0, 0.01);
+        expectWithinAbsoluteError(matched.rhythmSimilarity, 100.0, 0.01);
+        expectWithinAbsoluteError(matched.overallSimilarity, 100.0, 0.01);
+        auto alteredRhythm = transposedShape;
+        alteredRhythm[2].startBeat = 2.75;
+        const auto lessMatched = FITrackOffice::compareNoteSequences(alteredRhythm, sourceShape);
+        expect(lessMatched.valid);
+        expect(lessMatched.rhythmSimilarity < matched.rhythmSimilarity);
+        expect(!FITrackOffice::compareNoteSequences({}, sourceShape).valid);
+
         beginTest("Forty pads are individually configurable and lock protected");
         expect(!fi.setPercussionPad(40, {}));
         auto pad = fi.getPercussionPad(0);

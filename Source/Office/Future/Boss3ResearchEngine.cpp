@@ -2,6 +2,11 @@
 #include "MusicVidyaKnowledgeBase.h"
 #include "OfficeAdvancedServices.h"
 #include <cstdlib>
+#include <array>
+#include <vector>
+#include <cmath>
+#include <algorithm>
+#include <utility>
 
 namespace mbp::office
 {
@@ -77,6 +82,91 @@ ResearchFinding Boss3ResearchEngine::prepareResearch(const juce::String& questio
     return finding;
 }
 
+bool Boss3ResearchEngine::analyseMidiFile(const juce::File& source, juce::String& report)
+{
+    juce::FileInputStream stream(source);
+    juce::MidiFile midi;
+    if (!source.existsAsFile() || source.getSize() <= 0 || source.getSize() > 64 * 1024 * 1024
+        || !stream.openedOk() || !midi.readFrom(stream))
+    {
+        report = "Could not parse MIDI file (valid MIDI required, maximum 64 MB).";
+        return false;
+    }
+
+    midi.convertTimestampTicksToSeconds();
+    int totalNotes = 0;
+    juce::String details;
+    const juce::StringArray noteNames { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+    std::array<int, 12> pitchClasses {};
+    std::array<int, 16> onsetGrid {};
+    std::vector<std::pair<double, int>> noteTimeline;
+    double tempoBpm = 120.0;
+    bool tempoFound = false;
+    for (int track = 0; track < midi.getNumTracks() && !tempoFound; ++track)
+    {
+        const auto* sequence = midi.getTrack(track);
+        if (sequence == nullptr) continue;
+        for (int event = 0; event < sequence->getNumEvents(); ++event)
+        {
+            const auto& message = sequence->getEventPointer(event)->message;
+            if (message.isTempoMetaEvent())
+            {
+                const auto seconds = message.getTempoSecondsPerQuarterNote();
+                if (std::isfinite(seconds) && seconds > 0.0)
+                { tempoBpm = juce::jlimit(20.0, 300.0, 60.0 / seconds); tempoFound = true; break; }
+            }
+        }
+    }
+    for (int track = 0; track < midi.getNumTracks(); ++track)
+    {
+        const auto* sequence = midi.getTrack(track);
+        if (sequence == nullptr) continue;
+        int notes = 0, minNote = 127, maxNote = 0;
+        for (int event = 0; event < sequence->getNumEvents(); ++event)
+        {
+            const auto* item = sequence->getEventPointer(event);
+            if (item == nullptr || !item->message.isNoteOn()) continue;
+            const int pitch = item->message.getNoteNumber();
+            const double seconds = item->message.getTimeStamp();
+            if (!std::isfinite(seconds) || seconds < 0.0) continue;
+            ++notes; ++totalNotes;
+            minNote = juce::jmin(minNote, pitch); maxNote = juce::jmax(maxNote, pitch);
+            ++pitchClasses[static_cast<size_t>(pitch % 12)];
+            const double beat = seconds * tempoBpm / 60.0;
+            const int grid = juce::jlimit(0, 15, juce::roundToInt((beat - std::floor(beat)) * 16.0));
+            ++onsetGrid[static_cast<size_t>(grid)];
+            noteTimeline.emplace_back(seconds, pitch);
+        }
+        details << "\nTrack " << (track + 1) << ": " << notes << " note-ons";
+        if (notes > 0) details << ", MIDI range " << minNote << "–" << maxNote;
+    }
+    juce::String pitchProfile, rhythmProfile, intervals;
+    for (int i = 0; i < 12; ++i)
+        if (pitchClasses[static_cast<size_t>(i)] > 0)
+            pitchProfile << noteNames[i] << ":" << pitchClasses[static_cast<size_t>(i)] << " ";
+    for (int i = 0; i < 16; ++i)
+        if (onsetGrid[static_cast<size_t>(i)] > 0)
+            rhythmProfile << i << "/16=" << onsetGrid[static_cast<size_t>(i)] << " ";
+    std::stable_sort(noteTimeline.begin(), noteTimeline.end(),
+        [](const auto& a, const auto& b) { return a.first < b.first; });
+    for (size_t i = 1; i < noteTimeline.size() && i <= 24; ++i)
+    {
+        const int delta = noteTimeline[i].second - noteTimeline[i - 1].second;
+        if (intervals.isNotEmpty()) intervals << ", ";
+        intervals << (delta > 0 ? "+" : "") << delta;
+    }
+    report = "Source: " + source.getFileName()
+        + "\nTracks: " + juce::String(midi.getNumTracks())
+        + "\nTotal note-ons: " + juce::String(totalNotes)
+        + "\nTempo metadata: " + (tempoFound ? juce::String(tempoBpm, 2) + " BPM" : "not present; 120 BPM used only as a timing reference")
+        + details + "\nPitch-class counts (not a key estimate): " + (pitchProfile.isEmpty() ? "none" : pitchProfile)
+        + "\n16-step onset-position counts (not a tala classification): " + (rhythmProfile.isEmpty() ? "none" : rhythmProfile)
+        + "\nFirst melodic interval sequence (sequential note-ons, not voice-separated): " + (intervals.isEmpty() ? "none" : intervals)
+        + "\nEvidence boundary: structural MIDI observations only; these profiles do not identify raga, scale, tala, style or instrument.";
+    if (totalNotes == 0) report << "\nNo note-on events found.";
+    return totalNotes > 0;
+}
+
 juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
 {
     juce::StringArray fields;
@@ -99,29 +189,7 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
     else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("MIDI"))
     {
         operation = "MIDI structure analysis";
-        const auto source = juce::File(fields[1].trim());
-        juce::FileInputStream stream(source);
-        juce::MidiFile midi;
-        if (source.existsAsFile() && source.getSize() > 0 && source.getSize() <= 64 * 1024 * 1024 && stream.openedOk() && midi.readFrom(stream))
-        {
-            int totalNotes = 0; juce::String details;
-            for (int track = 0; track < midi.getNumTracks(); ++track)
-            {
-                const auto* sequence = midi.getTrack(track);
-                int notes = 0, minNote = 127, maxNote = 0;
-                for (int event = 0; event < sequence->getNumEvents(); ++event)
-                {
-                    const auto& message = sequence->getEventPointer(event)->message;
-                    if (message.isNoteOn()) { ++notes; ++totalNotes; minNote = juce::jmin(minNote, message.getNoteNumber()); maxNote = juce::jmax(maxNote, message.getNoteNumber()); }
-                }
-                details << "\nTrack " << (track + 1) << ": " << notes << " note-ons";
-                if (notes > 0) details << ", MIDI range " << minNote << "–" << maxNote;
-            }
-            report = "Source: " + source.getFileName() + "\nTracks: " + juce::String(midi.getNumTracks()) + "\nTotal note-ons: " + juce::String(totalNotes) + details + "\nEvidence boundary: structural MIDI facts only; style, tala and tradition are not inferred.";
-            executed = totalNotes > 0;
-            if (!executed) report << "\nNo note-on events found.";
-        }
-        else report = "Could not parse MIDI file (valid MIDI required, maximum 64 MB).";
+        executed = analyseMidiFile(juce::File(fields[1].trim()), report);
     }
     else if (fields.size() >= 3 && fields[0].equalsIgnoreCase("DOCUMENT"))
     {

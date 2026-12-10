@@ -1,5 +1,6 @@
 #include "OfficeWorkspaceComponent.h"
 #include "../UI/Theme.h"
+#include "Future/OfficeAdvancedServices.h"
 
 namespace mbp::office
 {
@@ -170,15 +171,37 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
         request.targetBpm = 100.0;
         const auto profile = presetEngine.buildPreset(request);
         pendingPreset = presetEngine.exportPreset(profile);
-        approvePresetButton.setEnabled(true);
+        approvePresetButton.setEnabled(false);
+        validatePresetButton.setEnabled(true);
         presetStatusLabel.setText("DRAFT: " + profile.displayName + " / " + profile.family
             + " / " + juce::String(profile.bpmMin, 0) + "-" + juce::String(profile.bpmMax, 0)
             + " BPM. Regional details need artist review.", juce::dontSendNotification);
     };
+    validatePresetButton.setEnabled(false);
+    validatePresetButton.onClick = [this]
+    {
+        if (pendingPreset.isVoid() || pendingPreset.getDynamicObject() == nullptr)
+            return;
+        juce::String review;
+        if (officeRuntime.boss2().validateMusicPreset(pendingPreset, review))
+        {
+            if (auto* object = pendingPreset.getDynamicObject())
+            {
+                object->setProperty("boss2ValidationStatus", "validated");
+                object->setProperty("boss2ValidationReport", review);
+                object->setProperty("boss2ValidatedAt", juce::Time::getCurrentTime().toISO8601(true));
+            }
+            approvePresetButton.setEnabled(true);
+        }
+        else
+            approvePresetButton.setEnabled(false);
+        presetStatusLabel.setText(review, juce::dontSendNotification);
+    };
     approvePresetButton.setEnabled(false);
     approvePresetButton.onClick = [this]
     {
-        if (pendingPreset.isVoid() || pendingPreset.getDynamicObject() == nullptr)
+        if (pendingPreset.isVoid() || pendingPreset.getDynamicObject() == nullptr
+            || pendingPreset.getProperty("boss2ValidationStatus", {}).toString() != "validated")
             return;
         if (!approvedPresetDirectory.createDirectory().wasOk() && !approvedPresetDirectory.isDirectory())
         {
@@ -189,6 +212,7 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
         if (auto* object = approved.getDynamicObject())
         {
             object->setProperty("approvalStatus", "user-approved-template-artist-review-pending");
+            object->setProperty("userApprovalStatus", "approved");
             object->setProperty("approvedBy", "local-user");
             object->setProperty("approvedAt", juce::Time::getCurrentTime().toISO8601(true));
             object->setProperty("regionalAuthenticity", "NOT_VERIFIED_ARTIST_REVIEW_REQUIRED");
@@ -206,6 +230,7 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
         else presetStatusLabel.setText("Could not save preset approval.", juce::dontSendNotification);
     };
     addAndMakeVisible(buildPresetButton);
+    addAndMakeVisible(validatePresetButton);
     addAndMakeVisible(approvePresetButton);
     presetStatusLabel.setColour(juce::Label::textColourId, Theme::sky);
     presetStatusLabel.setJustificationType(juce::Justification::centredLeft);
@@ -216,6 +241,25 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
     learningStatusLabel.setColour(juce::Label::textColourId, Theme::sky);
     addAndMakeVisible(learningStatusLabel);
     refreshLearning();
+
+    if (!OfficeRuntime::hasSavedStorageRoot())
+    {
+        storageFileChooser = std::make_unique<juce::FileChooser>(
+            "First launch: choose the shared MAD BOY Office storage folder",
+            officeRuntime.storageRoot(), juce::String());
+        storageFileChooser->launchAsync(juce::FileBrowserComponent::openMode
+                                        | juce::FileBrowserComponent::canSelectDirectories,
+            [this](const juce::FileChooser& chooser)
+            {
+                const auto folder = chooser.getResult();
+                if (folder == juce::File()) return;
+                juce::String migrationReport;
+                if (officeRuntime.setStorageRoot(folder, migrationReport))
+                    statusLabel.setText(migrationReport, juce::dontSendNotification);
+                else
+                    statusLabel.setText("Storage setup failed: " + migrationReport, juce::dontSendNotification);
+            });
+    }
 
     delegateButton.onClick = [this]
     {
@@ -236,6 +280,76 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
     };
 
     refreshButton.onClick = [this] { refreshTasks(); };
+    storageButton.onClick = [this]
+    {
+        storageFileChooser = std::make_unique<juce::FileChooser>(
+            "Choose shared Office storage folder", officeRuntime.storageRoot(), juce::String());
+        storageFileChooser->launchAsync(juce::FileBrowserComponent::openMode
+                                        | juce::FileBrowserComponent::canSelectDirectories,
+            [this](const juce::FileChooser& chooser)
+            {
+                const auto folder = chooser.getResult();
+                if (folder == juce::File()) return;
+                juce::String migrationReport;
+                if (officeRuntime.setStorageRoot(folder, migrationReport))
+                    statusLabel.setText(migrationReport, juce::dontSendNotification);
+                else
+                    statusLabel.setText("Storage change failed: " + migrationReport, juce::dontSendNotification);
+            });
+    };
+    backupButton.onClick = [this]
+    {
+        backupParentChooser = std::make_unique<juce::FileChooser>(
+            "Choose a folder in which to create an Office backup",
+            juce::File::getSpecialLocation(juce::File::userDocumentsDirectory), juce::String());
+        backupParentChooser->launchAsync(juce::FileBrowserComponent::openMode
+                                         | juce::FileBrowserComponent::canSelectDirectories,
+            [this](const juce::FileChooser& chooser)
+            {
+                const auto parent = chooser.getResult();
+                if (parent == juce::File()) return;
+                const auto stamp = juce::Time::getCurrentTime().formatted("%Y%m%d-%H%M%S");
+                const auto destination = parent.getChildFile("MAD-BOY-Office-" + stamp);
+                juce::String report;
+                const bool ok = OfficeWorkspaceBackup::create(officeRuntime.storageRoot(), destination, report);
+                statusLabel.setText(ok ? report : "Office backup failed: " + report, juce::dontSendNotification);
+            });
+    };
+    restoreButton.onClick = [this]
+    {
+        restoreBackupChooser = std::make_unique<juce::FileChooser>(
+            "Select a checksum-verified Office backup",
+            juce::File::getSpecialLocation(juce::File::userDocumentsDirectory), juce::String());
+        restoreBackupChooser->launchAsync(juce::FileBrowserComponent::openMode
+                                          | juce::FileBrowserComponent::canSelectDirectories,
+            [this](const juce::FileChooser& chooser)
+            {
+                const auto backup = chooser.getResult();
+                if (backup == juce::File()) return;
+                restoreDestinationChooser = std::make_unique<juce::FileChooser>(
+                    "Select a missing or empty folder for Office restore",
+                    juce::File::getSpecialLocation(juce::File::userDocumentsDirectory), juce::String());
+                restoreDestinationChooser->launchAsync(juce::FileBrowserComponent::openMode
+                    | juce::FileBrowserComponent::canSelectDirectories,
+                    [this, backup](const juce::FileChooser& destinationChooser)
+                    {
+                        const auto destination = destinationChooser.getResult();
+                        if (destination == juce::File()) return;
+                        juce::String report;
+                        if (!OfficeWorkspaceBackup::restore(backup, destination, report))
+                        {
+                            statusLabel.setText("Office restore failed: " + report, juce::dontSendNotification);
+                            return;
+                        }
+                        juce::String switchReport;
+                        if (officeRuntime.setStorageRoot(destination, switchReport))
+                            statusLabel.setText(report + " " + switchReport, juce::dontSendNotification);
+                        else
+                            statusLabel.setText(report + " Restore is verified, but switching Office storage failed: "
+                                + switchReport, juce::dontSendNotification);
+                    });
+            });
+    };
     statusButton.onClick = [this]
     {
         if (!selectedTaskId.isNotEmpty() || !officeRuntime.boss2().requestTaskStatus(selectedTaskId))
@@ -250,7 +364,12 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
                 reviewNote.getText().trim().isNotEmpty() ? reviewNote.getText().trim() : "Approved in Office workspace."))
             statusLabel.setText("BOSS-2 approved the selected report.", juce::dontSendNotification);
         else
-            statusLabel.setText("Approval requires a report awaiting review.", juce::dontSendNotification);
+        {
+            const auto* blockedTask = officeRuntime.boss2().findTask(selectedTaskId);
+            statusLabel.setText(blockedTask != nullptr && blockedTask->latestStatusUpdate.isNotEmpty()
+                ? blockedTask->latestStatusUpdate : "Approval requires a report awaiting review.",
+                juce::dontSendNotification);
+        }
         refreshTasks();
     };
     reviseButton.onClick = [this]
@@ -267,17 +386,40 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
     {
         const auto evidenceId = evidenceIdEditor.getText().trim();
         const auto note = reviewNote.getText().trim();
-        if (officeRuntime.boss2().reviewTaskWithEvidence(selectedTaskId, evidenceId, true,
-                note.isNotEmpty() ? note : "Evidence verified and approved in Office workspace."))
-            statusLabel.setText("BOSS-2 verified source integrity and approved the BOSS-3 report.",
-                                juce::dontSendNotification);
+        const auto* selectedTask = officeRuntime.boss2().findTask(selectedTaskId);
+        const bool approved = selectedTask != nullptr
+            && officeRuntime.boss2().reviewTaskWithEvidence(selectedTaskId, evidenceId, true,
+                note.isNotEmpty() ? note : "Evidence verified and approved in Office workspace.");
+        if (approved)
+        {
+            const auto materialId = selectedTask->title.fromFirstOccurrenceOf("[MV:", false, false)
+                .upToFirstOccurrenceOf("]", false, false);
+            if (materialId.isNotEmpty())
+            {
+                juce::String completionError;
+                if (officeRuntime.learningSystem().completeResearch(materialId, selectedTask->latestReport, completionError))
+                {
+                    activeLearningTaskId.clear();
+                    activeLearningMaterialId.clear();
+                    learningStatusLabel.setText("BOSS-2 approved the researched material with verified evidence.", juce::dontSendNotification);
+                    refreshLearning();
+                }
+                else
+                    learningStatusLabel.setText("BOSS-2 approved the report, but Music Vidya could not finalize it: " + completionError,
+                                                juce::dontSendNotification);
+            }
+            statusLabel.setText("BOSS-2 verified source integrity and approved the BOSS-3 report.", juce::dontSendNotification);
+        }
         else
-            statusLabel.setText("Evidence approval blocked: check task, Evidence ID, report and source integrity.",
+            statusLabel.setText("Evidence approval blocked: Evidence ID must belong to this task and its source must be unchanged.",
                                 juce::dontSendNotification);
         refreshTasks();
     };
     addAndMakeVisible(delegateButton);
     addAndMakeVisible(refreshButton);
+    addAndMakeVisible(storageButton);
+    addAndMakeVisible(backupButton);
+    addAndMakeVisible(restoreButton);
     addAndMakeVisible(statusButton);
     addAndMakeVisible(approveButton);
     addAndMakeVisible(reviseButton);
@@ -339,6 +481,14 @@ void OfficeWorkspaceComponent::refreshSelectedTask()
     const bool researchTask = task->assignee == MemberId::Boss3Research;
     approveButton.setEnabled(awaiting && !researchTask);
     approveEvidenceButton.setEnabled(awaiting && researchTask);
+    if (researchTask)
+    {
+        juce::String linkedEvidenceId;
+        if (officeRuntime.evidenceLedger().latestEvidenceForTask(selectedTaskId, linkedEvidenceId))
+            evidenceIdEditor.setText(linkedEvidenceId, juce::dontSendNotification);
+        else
+            evidenceIdEditor.clear();
+    }
     reviseButton.setEnabled(awaiting);
 }
 
@@ -348,15 +498,47 @@ void OfficeWorkspaceComponent::refreshLearning()
     const auto pending = officeRuntime.learningSystem().pendingResearchIds();
     int done = 0; for (const auto& item : items) if (item.deepResearchComplete) ++done;
     const bool running = officeRuntime.learningSystem().researchState() == ResearchQueueState::Running;
+    const auto queueLabel = officeRuntime.learningSystem().researchState() == ResearchQueueState::Running
+        ? "QUEUE ON" : (officeRuntime.learningSystem().researchState() == ResearchQueueState::Paused
+            ? "QUEUE PAUSED" : "QUEUE OFF");
     learningStatusLabel.setText("MUSIC VIDYA • " + juce::String(items.size()) + " sources • " + juce::String(done)
-        + " researched • " + juce::String(pending.size()) + " waiting • " + (running ? "QUEUE ON" : "QUEUE PAUSED"),
+        + " researched • " + juce::String(pending.size()) + " waiting • " + queueLabel,
         juce::dontSendNotification);
     processResearchButton.setEnabled(running && activeLearningTaskId.isEmpty() && !pending.isEmpty());
 }
 
 void OfficeWorkspaceComponent::processNextResearchItem()
 {
+    if (officeRuntime.learningSystem().researchState() != ResearchQueueState::Running)
+    {
+        learningStatusLabel.setText("Research is OFF. Turn RESEARCH ON to dispatch BOSS-3 work.", juce::dontSendNotification);
+        return;
+    }
     if (activeLearningTaskId.isNotEmpty()) return;
+
+    // Do not dispatch a duplicate Music Vidya job after a queue toggle or host restart.
+    for (const auto& pendingTask : officeRuntime.boss2().tasks())
+    {
+        const bool musicVidyaTask = pendingTask.assignee == MemberId::Boss3Research
+            && pendingTask.title.startsWith("[MV:");
+        const bool inProgress = pendingTask.status == TaskStatus::Dispatched
+            || pendingTask.status == TaskStatus::NeedsRevision
+            || pendingTask.status == TaskStatus::AwaitingReview;
+        if (musicVidyaTask && inProgress)
+        {
+            const auto recoveredMaterialId = pendingTask.title
+                .fromFirstOccurrenceOf("[MV:", false, false)
+                .upToFirstOccurrenceOf("]", false, false);
+            juce::String recoveryError;
+            if (!officeRuntime.learningSystem().resumeActiveResearch(recoveredMaterialId, recoveryError))
+                continue;
+            activeLearningTaskId = pendingTask.taskId;
+            activeLearningMaterialId = recoveredMaterialId;
+            refreshLearning();
+            return;
+        }
+    }
+
     LearningMaterial item;
     if (!officeRuntime.learningSystem().claimNextResearchItem(item)) { refreshLearning(); return; }
     const auto file = juce::File(item.path);
@@ -381,6 +563,34 @@ void OfficeWorkspaceComponent::processNextResearchItem()
 
 void OfficeWorkspaceComponent::timerCallback()
 {
+    // Recover the active Music Vidya task after a plug-in/host restart.
+    // The BOSS-2 task snapshot and learning queue are persisted independently
+    // of this transient component instance.
+    if (activeLearningTaskId.isEmpty()
+        && officeRuntime.learningSystem().researchState() == ResearchQueueState::Running)
+    {
+        for (const auto& pendingTask : officeRuntime.boss2().tasks())
+        {
+            const bool musicVidyaTask = pendingTask.assignee == MemberId::Boss3Research
+                && pendingTask.title.startsWith("[MV:");
+            const bool inProgress = pendingTask.status == TaskStatus::Dispatched
+                || pendingTask.status == TaskStatus::NeedsRevision
+                || pendingTask.status == TaskStatus::AwaitingReview;
+            if (musicVidyaTask && inProgress)
+            {
+                const auto recoveredMaterialId = pendingTask.title
+                    .fromFirstOccurrenceOf("[MV:", false, false)
+                    .upToFirstOccurrenceOf("]", false, false);
+                juce::String recoveryError;
+                if (!officeRuntime.learningSystem().resumeActiveResearch(recoveredMaterialId, recoveryError))
+                    continue;
+                activeLearningTaskId = pendingTask.taskId;
+                activeLearningMaterialId = recoveredMaterialId;
+                break;
+            }
+        }
+    }
+
     if (activeLearningTaskId.isNotEmpty())
     {
         const auto* task = officeRuntime.boss2().findTask(activeLearningTaskId);
@@ -389,34 +599,31 @@ void OfficeWorkspaceComponent::timerCallback()
             const auto report = task->latestReport;
             if (report.containsIgnoreCase(" succeeded:"))
             {
-                juce::String evidenceError;
                 ResearchEvidenceRecord evidenceRecord;
                 juce::File originalSource;
                 for (const auto& material : officeRuntime.learningSystem().materials())
                     if (material.id == activeLearningMaterialId)
                         originalSource = juce::File(material.path);
 
-                const bool captured = originalSource.existsAsFile()
+                juce::String existingEvidenceId;
+                const bool alreadyCaptured = officeRuntime.evidenceLedger().latestEvidenceForTask(activeLearningTaskId,
+                                                                                                  existingEvidenceId);
+                const bool captured = alreadyCaptured || (originalSource.existsAsFile()
                     && officeRuntime.evidenceLedger().recordSource(originalSource,
                         originalSource.getFileExtension().trimCharactersAtStart("."),
-                        "BOSS-3 local extraction; report captured for BOSS-2 review",
+                        "BOSS-3 local extraction; awaiting explicit BOSS-2 review",
                         report, "Automated local extraction is provisional; musical authenticity and interpretation require expert review.",
-                        &evidenceRecord);
+                        &evidenceRecord, activeLearningTaskId));
                 if (captured)
-                    evidenceIdEditor.setText(evidenceRecord.evidenceId, juce::dontSendNotification);
-
-                const bool accepted = captured && officeRuntime.boss2().reviewTaskWithEvidence(
-                    activeLearningTaskId, evidenceRecord.evidenceId, true,
-                    "BOSS-2 reviewed BOSS-3 local extraction; source SHA-256 and byte size verified.");
-                juce::String error;
-                if (accepted)
-                    officeRuntime.learningSystem().completeResearch(activeLearningMaterialId, report, error);
+                {
+                    const auto evidenceId = alreadyCaptured ? existingEvidenceId : evidenceRecord.evidenceId;
+                    evidenceIdEditor.setText(evidenceId, juce::dontSendNotification);
+                    learningStatusLabel.setText("BOSS-3 report is awaiting BOSS-2 review. Evidence captured: "
+                        + evidenceId + ". Select this task and use VERIFY + APPROVE EVIDENCE.", juce::dontSendNotification);
+                }
                 else
-                    evidenceError = captured ? "BOSS-2 evidence review rejected the report."
-                                             : "Could not capture source evidence: " + originalSource.getFullPathName();
-                learningStatusLabel.setText(accepted
-                    ? "BOSS-2 approved BOSS-3 report with verified source evidence: " + evidenceRecord.evidenceId
-                    : evidenceError, juce::dontSendNotification);
+                    learningStatusLabel.setText("Could not capture source evidence: " + originalSource.getFullPathName(),
+                                                juce::dontSendNotification);
             }
             else
             {
@@ -424,7 +631,11 @@ void OfficeWorkspaceComponent::timerCallback()
                 juce::String error; officeRuntime.learningSystem().failResearch(activeLearningMaterialId, report, error);
                 learningStatusLabel.setText("BOSS-3 extraction failed; inspect the task report.", juce::dontSendNotification);
             }
-            activeLearningTaskId.clear(); activeLearningMaterialId.clear(); refreshLearning();
+            if (!report.containsIgnoreCase(" succeeded:"))
+            {
+                activeLearningTaskId.clear(); activeLearningMaterialId.clear();
+                refreshLearning();
+            }
         }
     }
     refreshTasks();
@@ -460,6 +671,12 @@ void OfficeWorkspaceComponent::resized()
     delegateButton.setBounds(action.removeFromLeft(150));
     action.removeFromLeft(6);
     refreshButton.setBounds(action.removeFromLeft(90));
+    action.removeFromLeft(6);
+    storageButton.setBounds(action.removeFromLeft(150));
+    action.removeFromLeft(6);
+    backupButton.setBounds(action.removeFromLeft(112));
+    action.removeFromLeft(6);
+    restoreButton.setBounds(action.removeFromLeft(112));
     area.removeFromTop(8);
     taskInstructions.setBounds(area.removeFromTop(100));
     area.removeFromTop(8);
@@ -492,6 +709,7 @@ void OfficeWorkspaceComponent::resized()
     presetStyleChoice.setBounds(presets.removeFromLeft(170)); presets.removeFromLeft(5);
     presetFamilyChoice.setBounds(presets.removeFromLeft(145)); presets.removeFromLeft(5);
     buildPresetButton.setBounds(presets.removeFromLeft(112)); presets.removeFromLeft(5);
+    validatePresetButton.setBounds(presets.removeFromLeft(130)); presets.removeFromLeft(5);
     approvePresetButton.setBounds(presets.removeFromLeft(132));
     area.removeFromTop(2);
     presetStatusLabel.setBounds(area.removeFromTop(22));

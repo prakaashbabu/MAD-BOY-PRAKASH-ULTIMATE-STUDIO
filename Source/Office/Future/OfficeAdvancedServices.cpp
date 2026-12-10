@@ -7,6 +7,7 @@
 #include <cmath>
 #include <limits>
 #include <map>
+#include <cstdlib>
 
 namespace mbp::office
 {
@@ -31,6 +32,26 @@ bool runTool(const juce::StringArray& arguments, int timeoutMs, juce::String& ou
     output = process.readAllProcessOutput();
     exitCode = process.getExitCode();
     return exitCode == 0;
+}
+
+juce::File findExecutableOnPath(const juce::StringArray& names)
+{
+    const auto* rawPath = std::getenv("PATH");
+    if (rawPath == nullptr || *rawPath == 0) return {};
+#if JUCE_WINDOWS
+    constexpr auto separator = ";";
+#else
+    constexpr auto separator = ":";
+#endif
+    juce::StringArray folders;
+    folders.addTokens(juce::String(rawPath), separator, {});
+    for (const auto& folder : folders)
+        for (const auto& name : names)
+        {
+            const auto candidate = juce::File(folder).getChildFile(name);
+            if (candidate.existsAsFile()) return candidate;
+        }
+    return {};
 }
 
 int midiNoteForKey(juce::String key)
@@ -72,10 +93,11 @@ void addNote(juce::MidiMessageSequence& sequence, int note, int velocity,
 
 juce::String AudioAnalysisResult::summary() const
 {
-    return "Duration " + juce::String(durationSeconds, 2) + " s; RMS " + juce::String(rms, 4)
+    return "Duration " + juce::String(durationSeconds, 2) + " s; sampled windows " + juce::String(analysisWindows)
+        + " sampled total " + juce::String(analysisSampledSeconds, 1) + " s; RMS " + juce::String(rms, 4)
         + "; peak " + juce::String(peak, 4) + "; pitch "
         + (estimatedPitchHz > 0.0 ? juce::String(estimatedPitchHz, 1) + " Hz" : "not confidently detected")
-        + "; polyphonic candidates " + [&]() { juce::String s; for (auto hz : prominentPitchHz) s << juce::String(hz, 1) << " Hz "; return s.isEmpty() ? juce::String("none") : s; }()
+        + "; prominent spectral peaks (may include harmonics; not note transcription) " + [&]() { juce::String s; for (auto hz : prominentPitchHz) s << juce::String(hz, 1) << " Hz "; return s.isEmpty() ? juce::String("none") : s; }()
         + " (confidence " + juce::String(pitchConfidence, 2) + "); tempo "
         + (estimatedTempoBpm > 0.0 ? juce::String(estimatedTempoBpm, 1) + " BPM" : "not confidently detected")
         + " (confidence " + juce::String(tempoConfidence, 2) + ").";
@@ -93,6 +115,8 @@ AudioAnalysisResult OfficeAudioAnalyzer::analyse(const juce::AudioBuffer<float>&
         || minTempoBpm <= 0.0 || maxTempoBpm <= minTempoBpm)
         return result;
     result.durationSeconds = audio.getNumSamples() / sampleRate;
+    result.analysisWindows = 1;
+    result.analysisSampledSeconds = result.durationSeconds;
     double sumSquares = 0.0;
     double peak = 0.0;
 
@@ -254,27 +278,100 @@ bool OfficeAudioAnalyzer::analyseAudioFile(const juce::File& audioFile,
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
     std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(audioFile));
-    if (reader == nullptr || reader->sampleRate <= 0.0 || reader->lengthInSamples < 2048)
+    if (reader == nullptr || reader->sampleRate <= 0.0 || reader->lengthInSamples < 2048
+        || reader->numChannels == 0 || reader->numChannels > 8)
     {
-        report = "Unsupported audio format or audio is too short for analysis.";
+        report = "Unsupported audio format, channel layout or audio is too short for analysis.";
         return false;
     }
-    const auto sampleCount = (int) juce::jmin<juce::int64>(reader->lengthInSamples,
-                                      (juce::int64) (reader->sampleRate * 60.0));
-    juce::AudioBuffer<float> channels((int) reader->numChannels, sampleCount);
-    if (!reader->read(&channels, 0, sampleCount, 0, true, true))
+
+    constexpr double windowSeconds = 30.0;
+    constexpr double fullShortFileSeconds = 60.0;
+    constexpr int maximumWindows = 8;
+    const bool shortRecording = reader->lengthInSamples
+        <= static_cast<juce::int64>(reader->sampleRate * fullShortFileSeconds);
+    const auto windowSamples = shortRecording ? reader->lengthInSamples
+        : juce::jmin<juce::int64>(reader->lengthInSamples,
+            juce::jmax<juce::int64>(2048, static_cast<juce::int64>(reader->sampleRate * windowSeconds)));
+    const int windowCount = shortRecording ? 1 : juce::jlimit(1, maximumWindows,
+        static_cast<int>((reader->lengthInSamples + windowSamples - 1) / windowSamples));
+
+    result = {};
+    result.durationSeconds = static_cast<double>(reader->lengthInSamples) / reader->sampleRate;
+    result.analysisWindows = windowCount;
+    result.analysisCoverageSeconds = static_cast<double>(windowSamples * windowCount) / reader->sampleRate;
+    double rmsSquareSum = 0.0;
+    double strongestPitchConfidence = 0.0;
+    std::vector<double> confidentTempos;
+    juce::String windowErrors;
+    int decodedWindows = 0;
+
+    for (int window = 0; window < windowCount; ++window)
     {
-        report = "Could not decode audio samples.";
+        const auto startSample = windowCount == 1 ? juce::int64(0)
+            : (reader->lengthInSamples - windowSamples) * window / (windowCount - 1);
+        const int samples = static_cast<int>(windowSamples);
+        juce::AudioBuffer<float> channels(static_cast<int>(reader->numChannels), samples);
+        if (!reader->read(&channels, 0, samples, startSample, true, true))
+        {
+            windowErrors << "Window " << (window + 1) << " could not be decoded. ";
+            continue;
+        }
+
+        juce::AudioBuffer<float> mono(1, samples);
+        mono.clear();
+        const float gain = 1.0f / static_cast<float>(channels.getNumChannels());
+        for (int channel = 0; channel < channels.getNumChannels(); ++channel)
+            mono.addFrom(0, 0, channels, channel, 0, samples, gain);
+
+        const auto segment = analyse(mono, reader->sampleRate);
+        if (segment.durationSeconds <= 0.0)
+            continue;
+        ++decodedWindows;
+        rmsSquareSum += segment.rms * segment.rms;
+        result.peak = juce::jmax(result.peak, segment.peak);
+        if (segment.pitchConfidence > strongestPitchConfidence)
+        {
+            strongestPitchConfidence = segment.pitchConfidence;
+            result.pitchConfidence = segment.pitchConfidence;
+            result.estimatedPitchHz = segment.estimatedPitchHz;
+        }
+        for (const auto hz : segment.prominentPitchHz)
+        {
+            bool duplicate = false;
+            for (const auto existing : result.prominentPitchHz)
+                if (std::abs(existing - hz) < 18.0) { duplicate = true; break; }
+            if (!duplicate && result.prominentPitchHz.size() < 12)
+                result.prominentPitchHz.add(hz);
+        }
+        if (segment.estimatedTempoBpm > 0.0 && segment.tempoConfidence > 0.05)
+            confidentTempos.push_back(segment.estimatedTempoBpm);
+        result.tempoConfidence = juce::jmax(result.tempoConfidence, segment.tempoConfidence);
+    }
+
+    if (decodedWindows == 0)
+    {
+        report = "No usable audio analysis windows could be decoded. " + windowErrors;
         return false;
     }
-    juce::AudioBuffer<float> audio(1, sampleCount);
-    audio.clear();
-    for (int channel = 0; channel < channels.getNumChannels(); ++channel)
-        audio.addFrom(0, 0, channels, channel, 0, sampleCount, 1.0f / channels.getNumChannels());
-    result = analyse(audio, reader->sampleRate);
-    report = "Analysed first " + juce::String(result.durationSeconds, 1)
-        + " seconds. " + result.summary()
-        + (reader->lengthInSamples > sampleCount ? " Analysis window limited to 60 seconds." : "");
+
+    // Use the median pulse estimate to reduce the effect of local fills and breaks.
+    if (!confidentTempos.empty())
+    {
+        std::sort(confidentTempos.begin(), confidentTempos.end());
+        const auto middle = confidentTempos.size() / 2;
+        result.estimatedTempoBpm = confidentTempos.size() % 2 == 0
+            ? 0.5 * (confidentTempos[middle - 1] + confidentTempos[middle])
+            : confidentTempos[middle];
+    }
+    result.rms = std::sqrt(rmsSquareSum / decodedWindows);
+    result.analysisWindows = decodedWindows;
+    result.analysisCoverageSeconds = static_cast<double>(windowSamples * decodedWindows) / reader->sampleRate;
+    report = "Analysed " + juce::String(decodedWindows) + " distributed 30-second windows across "
+        + juce::String(result.durationSeconds, 1) + " seconds of audio; sampled total "
+        + juce::String(result.analysisCoverageSeconds, 1) + " seconds. " + result.summary()
+        + " This is a first-pass tonal/pulse estimator, not polyphonic transcription, source separation "
+          "or verified tala recognition. " + windowErrors;
     return true;
 }
 
@@ -532,11 +629,15 @@ bool Boss3IngestionService::extractPdfText(const juce::File& pdf, const juce::Fi
 {
     if (!pdf.existsAsFile() || !pdf.hasFileExtension(".pdf")) { report = "Select an existing PDF file."; return false; }
 #if JUCE_WINDOWS
-    const juce::String tool = "pdftotext.exe";
+    const juce::StringArray names { "pdftotext.exe" };
 #else
-    const juce::String tool = "pdftotext";
+    const juce::StringArray names { "pdftotext" };
 #endif
-    juce::StringArray args { tool, "-layout", pdf.getFullPathName(), outputText.getFullPathName() };
+    const auto tool = findExecutableOnPath(names);
+    if (tool == juce::File()) { report = "Poppler pdftotext was not found on PATH."; return false; }
+    if (!outputText.getParentDirectory().createDirectory().wasOk() && !outputText.getParentDirectory().isDirectory())
+    { report = "Could not create the PDF extraction output folder."; return false; }
+    juce::StringArray args { tool.getFullPathName(), "-layout", pdf.getFullPathName(), outputText.getFullPathName() };
     juce::String output; int code = -1;
     const bool ok = runTool(args, 120000, output, code) && outputText.existsAsFile();
     report = ok ? "PDF text extraction completed: " + outputText.getFullPathName()
@@ -549,14 +650,37 @@ bool Boss3IngestionService::runImageOcr(const juce::File& image, const juce::Fil
 {
     if (!image.existsAsFile()) { report = "Select an existing image file."; return false; }
 #if JUCE_WINDOWS
-    const juce::String tool = "tesseract.exe";
+    const juce::StringArray names { "tesseract.exe" };
 #else
-    const juce::String tool = "tesseract";
+    const juce::StringArray names { "tesseract" };
 #endif
-    juce::StringArray args { tool, image.getFullPathName(), outputText.getSiblingFile(outputText.getFileNameWithoutExtension()).getFullPathName(), "-l", "eng+hin+ori", "txt" };
+    const auto tool = findExecutableOnPath(names);
+    if (tool == juce::File()) { report = "Tesseract was not found on PATH."; return false; }
+    juce::String languageOutput; int languageExit = -1;
+    if (!runTool({ tool.getFullPathName(), "--list-langs" }, 30000, languageOutput, languageExit))
+    { report = "Tesseract could not list installed language packs: " + languageOutput; return false; }
+    juce::StringArray installed;
+    installed.addLines(languageOutput);
+    installed.trim();
+    juce::StringArray selected;
+    for (const auto& language : { juce::String("eng"), juce::String("hin"), juce::String("ori") })
+        if (installed.contains(language)) selected.add(language);
+    if (selected.isEmpty())
+    { report = "No supported OCR language pack found. Install at least eng, hin or ori."; return false; }
+    const auto outputBase = outputText.getSiblingFile(outputText.getFileNameWithoutExtension());
+    juce::StringArray args { tool.getFullPathName(), image.getFullPathName(), outputBase.getFullPathName(),
+                             "-l", selected.joinIntoString("+"), "txt" };
     juce::String output; int code = -1;
-    const bool ok = runTool(args, 120000, output, code) && outputText.existsAsFile();
-    report = ok ? "OCR completed: " + outputText.getFullPathName()
+    const bool ran = runTool(args, 120000, output, code);
+    const auto generated = juce::File(outputBase.getFullPathName() + ".txt");
+    const bool ok = ran && generated.existsAsFile() && generated.getSize() > 0
+        && (generated == outputText || generated.copyFileTo(outputText));
+    juce::String missing;
+    for (const auto& language : { juce::String("eng"), juce::String("hin"), juce::String("ori") })
+        if (!installed.contains(language)) missing << language << " ";
+    report = ok ? "OCR completed using language packs " + selected.joinIntoString("+")
+                    + (missing.isNotEmpty() ? "; unavailable packs: " + missing : juce::String())
+                    + ". Output: " + outputText.getFullPathName()
                 : "Tesseract OCR failed (exit " + juce::String(code) + "): " + output;
     return ok;
 }
@@ -566,16 +690,21 @@ bool Boss3IngestionService::transcribeAudio(const juce::File& audio, const juce:
 {
     if (!audio.existsAsFile() || !whisperModel.existsAsFile()) { report = "Select an existing audio file and a compatible local Whisper model."; return false; }
 #if JUCE_WINDOWS
-    const juce::String tool = "whisper-cli.exe";
+    const juce::StringArray names { "whisper-cli.exe", "whisper-cpp.exe", "main.exe" };
 #else
-    const juce::String tool = "whisper-cli";
+    const juce::StringArray names { "whisper-cli", "whisper-cpp", "main" };
 #endif
+    const auto tool = findExecutableOnPath(names);
+    if (tool == juce::File()) { report = "whisper.cpp CLI was not found on PATH."; return false; }
     const auto outputBase = outputText.getSiblingFile(outputText.getFileNameWithoutExtension());
-    juce::StringArray args { tool, "-m", whisperModel.getFullPathName(), "-f", audio.getFullPathName(), "-otxt", "-of", outputBase.getFullPathName() };
+    if (!outputText.getParentDirectory().createDirectory().wasOk() && !outputText.getParentDirectory().isDirectory())
+    { report = "Could not create the transcription output folder."; return false; }
+    const auto generated = juce::File(outputBase.getFullPathName() + ".txt");
+    generated.deleteFile();
+    juce::StringArray args { tool.getFullPathName(), "-m", whisperModel.getFullPathName(), "-f", audio.getFullPathName(), "-otxt", "-of", outputBase.getFullPathName() };
     juce::String output; int code = -1;
     const bool ran = runTool(args, 600000, output, code);
-    const auto generated = juce::File(outputBase.getFullPathName() + ".txt");
-    const bool ok = ran && generated.existsAsFile()
+    const bool ok = ran && generated.existsAsFile() && generated.getSize() > 0
         && (generated == outputText || generated.copyFileTo(outputText));
     report = ok ? "Audio transcription completed: " + outputText.getFullPathName()
                 : "whisper.cpp transcription failed (exit " + juce::String(code) + "). Verify whisper-cli and model compatibility. " + output;

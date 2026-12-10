@@ -37,7 +37,7 @@ Audited head: `512d58e7ab5b99fd6c163b741504b1ccaa74f0ae`
 - Validate FL Studio 20+ MIDI routing, Patcher behavior, selected third-party instruments, channel isolation and Standalone behavior on the target host. Arbitrary Patcher graph editing is not a documented standard VST3 capability and remains behind a proof gate.
 
 ### Release and packaging
-- Run automated tests after every implementation batch and retain the run/commit links.
+- During implementation, do not run builds, tests or GitHub Actions. After all coding and patches are complete, perform one consolidated final build/test/host-verification phase and retain its run/commit links.
 - Perform manual FL Studio 20.7.2+ host validation and Windows 10/11 x64 installation checks.
 - Only after all acceptance gates pass, produce the final VST3 + Standalone EXE + source/resources/build configuration package.
 

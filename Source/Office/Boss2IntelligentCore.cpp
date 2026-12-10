@@ -1,4 +1,6 @@
 #include "Boss2IntelligentCore.h"
+#include <cmath>
+#include <cstdlib>
 #include "Future/MusicVidyaKnowledgeBase.h"
 #include <algorithm>
 #include <unordered_set>
@@ -6,6 +8,61 @@
 
 namespace mbp::office
 {
+namespace
+{
+bool validateFiDraftReport(const juce::String& report, juce::String& reason)
+{
+    const auto marker = report.indexOfIgnoreCase("MBP_NOTES|");
+    if (marker < 0)
+    {
+        reason = "BOSS-1 FI report is missing its structured MBP_NOTES payload.";
+        return false;
+    }
+    auto encoded = report.substring(marker + juce::String("MBP_NOTES|").length());
+    const auto lineEnd = encoded.indexOfAnyOf("\r\n");
+    if (lineEnd >= 0) encoded = encoded.substring(0, lineEnd);
+    juce::StringArray events;
+    events.addTokens(encoded, ";", {});
+    if (events.isEmpty() || events.size() > 512)
+    {
+        reason = "BOSS-1 FI draft must contain between 1 and 512 note events.";
+        return false;
+    }
+
+    auto parseFinite = [](const juce::String& raw, double& value)
+    {
+        const auto text = raw.trim();
+        const char* begin = text.toRawUTF8();
+        char* end = nullptr;
+        value = std::strtod(begin, &end);
+        return end != begin && *end == '\\0' && std::isfinite(value);
+    };
+    double previousStart = -1.0;
+    for (const auto& event : events)
+    {
+        juce::StringArray fields;
+        fields.addTokens(event, ",", {});
+        if (fields.size() != 4)
+        {
+            reason = "BOSS-1 FI draft note event must have pitch, velocity, startBeat and lengthBeats.";
+            return false;
+        }
+        const int pitch = fields[0].getIntValue();
+        const int velocity = fields[1].getIntValue();
+        double start = 0.0, length = 0.0;
+        const bool validNumbers = parseFinite(fields[2], start) && parseFinite(fields[3], length);
+        if (pitch < 0 || pitch > 127 || velocity < 1 || velocity > 127
+            || !validNumbers || start < 0.0 || start < previousStart || length <= 0.0 || length > 64.0)
+        {
+            reason = "BOSS-1 FI draft contains an invalid pitch, velocity, beat position or note length.";
+            return false;
+        }
+        previousStart = start;
+    }
+    return true;
+}
+}
+
 Boss2IntelligentCore::Boss2IntelligentCore(OfficeCore& officeCore, const MusicVidyaKnowledgeBase* knowledge) noexcept
     : office(officeCore), knowledgeBase(knowledge) {}
 
@@ -21,7 +78,7 @@ bool Boss2IntelligentCore::reviewTaskWithEvidence(const juce::String& taskId,
         return false;
 
     juce::String integrityReport;
-    if (!evidenceLedger->verifySourceIntegrity(evidenceId, integrityReport))
+    if (!evidenceLedger->verifySourceIntegrity(evidenceId, integrityReport, taskId))
     {
         recordDecision(taskId, DecisionEventType::EvidenceReviewed,
                        "Evidence integrity check failed for " + evidenceId + ": " + integrityReport);
@@ -43,7 +100,18 @@ bool Boss2IntelligentCore::reviewTaskWithEvidence(const juce::String& taskId,
     recordDecision(taskId, DecisionEventType::EvidenceReviewed,
                    "Evidence " + evidenceId + " integrity verified; review status "
                    + juce::String(static_cast<int>(latestStatus)) + ". " + latestNote);
-    return reviewTask(taskId, approve, reviewNote + " [Evidence " + evidenceId + " verified and reviewed.]");
+    if (!approve)
+        return reviewTask(taskId, false, reviewNote + " [Evidence " + evidenceId + " verified and reviewed.]");
+
+    auto taskIt = std::find_if(officeTasks.begin(), officeTasks.end(),
+        [&taskId](const OfficeTask& item) { return item.taskId == taskId; });
+    if (taskIt == officeTasks.end() || taskIt->status != TaskStatus::AwaitingReview)
+        return false;
+    taskIt->status = TaskStatus::Approved;
+    taskIt->reviewNote = reviewNote + " [Evidence " + evidenceId + " verified and reviewed.]";
+    recordDecision(taskId, DecisionEventType::TaskApproved, taskIt->reviewNote);
+    dispatchReadyTasks();
+    return true;
 }
 
 
@@ -81,6 +149,79 @@ MusicPresetProfile Boss2IntelligentCore::buildMusicPresetFor(const juce::String&
     else if (brief.containsIgnoreCase("bhajan")) request.style = MusicStyleId::Bhajan;
     else if (brief.containsIgnoreCase("ghazal")) request.style = MusicStyleId::Ghazal;
     return musicRules.buildPreset(request);
+}
+
+bool Boss2IntelligentCore::validateMusicPreset(const juce::var& preset, juce::String& report)
+{
+    auto* object = preset.getDynamicObject();
+    if (object == nullptr)
+    {
+        report = "Preset validation failed: expected a structured preset object.";
+        return false;
+    }
+
+    const auto presetId = object->getProperty("id").toString().trim();
+    const auto name = object->getProperty("displayName").toString().trim();
+    const auto style = object->getProperty("style").toString().trim();
+    const auto family = object->getProperty("family").toString().trim();
+    const auto policy = object->getProperty("generationPolicy").toString().trim();
+    const double bpmMin = static_cast<double>(object->getProperty("bpmMin"));
+    const double bpmMax = static_cast<double>(object->getProperty("bpmMax"));
+    const double bpm = static_cast<double>(object->getProperty("defaultBpm"));
+    const int numerator = static_cast<int>(object->getProperty("numerator"));
+    const int denominator = static_cast<int>(object->getProperty("denominator"));
+    const int rootPitchClass = static_cast<int>(object->getProperty("rootPitchClass"));
+    const double groove = static_cast<double>(object->getProperty("grooveAmount"));
+    const double ornament = static_cast<double>(object->getProperty("ornamentDensity"));
+    const double humanize = static_cast<double>(object->getProperty("humanizeAmount"));
+    const double lowEnd = static_cast<double>(object->getProperty("lowEndWeight"));
+    const double acoustic = static_cast<double>(object->getProperty("acousticWeight"));
+    const double reverb = static_cast<double>(object->getProperty("reverbAmount"));
+    const auto scaleValue = object->getProperty("scalePitchClasses");
+    const auto leadValue = object->getProperty("leadRoles");
+    const auto rhythmValue = object->getProperty("rhythmRoles");
+
+    const auto unitRange = [](double value) { return std::isfinite(value) && value >= 0.0 && value <= 1.0; };
+    if (presetId.isEmpty() || name.isEmpty() || style.isEmpty() || family.isEmpty() || policy.isEmpty()
+        || !std::isfinite(bpmMin) || !std::isfinite(bpmMax) || !std::isfinite(bpm)
+        || bpmMin < 20.0 || bpmMax > 300.0 || bpmMin > bpmMax || bpm < bpmMin || bpm > bpmMax
+        || !unitRange(groove) || !unitRange(ornament) || !unitRange(humanize)
+        || !unitRange(lowEnd) || !unitRange(acoustic) || !unitRange(reverb)
+        || numerator < 1 || numerator > 16
+        || (denominator != 2 && denominator != 4 && denominator != 8 && denominator != 16)
+        || rootPitchClass < 0 || rootPitchClass > 11
+        || !scaleValue.isArray() || scaleValue.getArray()->isEmpty()
+        || scaleValue.getArray()->size() > 12
+        || !leadValue.isArray() || leadValue.getArray()->isEmpty()
+        || !rhythmValue.isArray() || rhythmValue.getArray()->isEmpty())
+    {
+        report = "BOSS-2 rejected the preset: required fields, tempo range, meter, root or role map are invalid.";
+        recordDecision("preset:" + presetId,
+                       DecisionEventType::PresetValidated, report);
+        return false;
+    }
+
+    bool seen[12] {};
+    for (const auto& pitchClassValue : *scaleValue.getArray())
+    {
+        const int pitchClass = static_cast<int>(pitchClassValue);
+        if (pitchClass < 0 || pitchClass > 11 || seen[pitchClass])
+        {
+            report = "BOSS-2 rejected the preset: scale pitch classes must be unique values from 0 to 11.";
+            recordDecision("preset:" + object->getProperty("id").toString(),
+                           DecisionEventType::PresetValidated, report);
+            return false;
+        }
+        seen[pitchClass] = true;
+    }
+
+    report = "BOSS-2 structural validation passed for " + name + " (" + style + " / " + family
+        + "). Tempo, meter, scale and instrument-role fields are internally consistent. "
+          "This is not cultural-authenticity approval: Odia/Sambalpuri tala, theka, pronunciation, "
+          "ornamentation and regional variant still require qualified artist review.";
+    recordDecision("preset:" + object->getProperty("id").toString(),
+                   DecisionEventType::PresetValidated, report);
+    return true;
 }
 
 MusicEvaluation Boss2IntelligentCore::evaluateMusicMelody(const std::vector<MusicNoteEvent>& notes,
@@ -196,14 +337,27 @@ bool Boss2IntelligentCore::reviewTask(const juce::String& taskId, bool approve, 
     // approval path; it must pass source-integrity verification first.
     if (approve && evidenceLedger != nullptr && it->assignee == MemberId::Boss3Research)
         return false;
+    if (approve && it->assignee == MemberId::Boss1Composer
+        && it->instructions.startsWithIgnoreCase("FI TRACK REQUEST:"))
+    {
+        juce::String validationReason;
+        if (!validateFiDraftReport(it->latestReport, validationReason))
+        {
+            it->latestStatusUpdate = "BOSS-2 blocked the FI MIDI draft: " + validationReason;
+            recordDecision(taskId, DecisionEventType::TaskBlocked, it->latestStatusUpdate);
+            return false;
+        }
+    }
     if (approve) {
-        it->status = TaskStatus::Approved; it->reviewNote = reviewNote;
+        it->status = TaskStatus::Approved; it->reviewNote = reviewNote; it->latestStatusUpdate.clear();
         recordDecision(taskId, DecisionEventType::TaskApproved, reviewNote.isNotEmpty() ? reviewNote : "Approved by BOSS-2.");
         dispatchReadyTasks(); return true;
     }
     if (reviewNote.trim().isEmpty()) return false;
+    const auto revisionInstructions = it->instructions
+        + "\n\nBOSS-2 REVISION INSTRUCTIONS:\n" + reviewNote;
     if (!office.send(MemberId::Boss2IntelligentCore, it->assignee, MessageKind::Command,
-                     "Revision: " + it->title, reviewNote, it->taskId)) return false;
+                     "Revision: " + it->title, revisionInstructions, it->taskId)) return false;
     it->reviewNote = reviewNote; it->status = TaskStatus::NeedsRevision;
     recordDecision(taskId, DecisionEventType::RevisionRequested, reviewNote); return true;
 }
@@ -241,7 +395,9 @@ bool Boss2IntelligentCore::retryTask(const juce::String& taskId)
 {
     auto it = std::find_if(officeTasks.begin(), officeTasks.end(), [&taskId](const OfficeTask& task) { return task.taskId == taskId; });
     if (it == officeTasks.end() || (it->status != TaskStatus::Failed && it->status != TaskStatus::NeedsRevision)) return false;
-    const auto retryInstructions = it->status == TaskStatus::NeedsRevision ? it->reviewNote : it->instructions;
+    const auto retryInstructions = it->status == TaskStatus::NeedsRevision
+        ? it->instructions + "\n\nBOSS-2 REVISION INSTRUCTIONS:\n" + it->reviewNote
+        : it->instructions;
     if (!office.send(MemberId::Boss2IntelligentCore, it->assignee, MessageKind::Command,
                      "Retry: " + it->title, retryInstructions, it->taskId)) return false;
     it->status = TaskStatus::Dispatched; it->failureReason.clear();

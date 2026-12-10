@@ -5,17 +5,48 @@
 
 namespace mbp::office
 {
+namespace
+{
+juce::File assistantRootSettingsFile()
+{
+    return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+        .getChildFile("MAD BOY PRAKASH").getChildFile("Ultimate Studio")
+        .getChildFile("Office").getChildFile("assistant-root.txt");
+}
+}
+
 ChamberAssistantService::ChamberAssistantService(OfficeCore& office, juce::File permittedRoot)
     : OfficeWorker(office, MemberId::ChamberAssistant)
 {
-    setPermittedRoot(permittedRoot);
+    setPermittedRoot(permittedRoot, false);
 }
 
-bool ChamberAssistantService::setPermittedRoot(const juce::File& root)
+bool ChamberAssistantService::setPermittedRoot(const juce::File& root, bool persistSelection)
 {
-    if (!root.isDirectory())
+    if (root == juce::File())
         return false;
-    rootDirectory = root.getFullPathName();
+    if (!root.isDirectory() && !root.createDirectory().wasOk())
+        return false;
+
+    const auto canonicalRoot = juce::File(root.getFullPathName());
+    const juce::StringArray officeAreas {
+        "BOSS-1 Composer", "BOSS-2 Intelligent Core", "BOSS-3 R&D",
+        "Shared", "Backups"
+    };
+    for (const auto& area : officeAreas)
+        if (!canonicalRoot.getChildFile(area).createDirectory().wasOk()
+            && !canonicalRoot.getChildFile(area).isDirectory())
+            return false;
+
+    rootDirectory = canonicalRoot;
+    if (!persistSelection)
+        return true;
+    const auto settings = assistantRootSettingsFile();
+    if (!settings.getParentDirectory().createDirectory().wasOk()
+        && !settings.getParentDirectory().isDirectory())
+        return false;
+    if (!settings.replaceWithText(rootDirectory.getFullPathName()))
+        return false;
     return true;
 }
 

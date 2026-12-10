@@ -14,9 +14,11 @@ BOSS-2 owns Boss2MusicRuleEngine and exposes preset construction, melody evaluat
 - OfficeCoordinator services BOSS-1, BOSS-3 and Chamber Assistant with a rotating first-seat order.
 - OfficePersistenceStore maintains an append-only JSON-lines journal and validated snapshot.
 - OfficeRuntime wires the decision observer, worker tick, report collection, snapshot save/restore and shared knowledge service.
+- Music Vidya Research OFF is an execution gate: BOSS-3 commands remain queued while BOSS-1 and Chamber Assistant continue. Turning Research OFF preserves the active material/task association; after restart the queue defaults OFF and requires explicit user opt-in before BOSS-3 resumes.
 
 ## Boundaries
 - BOSS-1 and BOSS-3 are deterministic planning/research scaffolds, not generative-AI or automatic web-browsing services.
-- Chamber Assistant remains read-only and restricted to its configured folder.
+- Chamber Assistant is restricted to its configured Office root and provides safe file/folder operations plus backup/restore commands. The user-selected Office root is persisted and shared by BOSS-2 journal/snapshot, BOSS-3 evidence and Music Vidya, and Chamber Assistant. Separate BOSS-1 Composer, BOSS-2 Intelligent Core, BOSS-3 R&D, Shared and Backups folders are initialized. Existing legacy Office journal, snapshot, evidence and Music Vidya data are copied into the separated default layout where destination files are absent; original source files remain untouched.
 - The journal is an audit trail; recovery uses the latest validated snapshot, not journal replay.
+- Research OFF is a BOSS-3 execution gate: queued research remains held while BOSS-1 and Chamber Assistant continue. The queue defaults OFF after restart and requires explicit user opt-in.
 - Call OfficeRuntime::tick() and filesystem methods only from a controlled non-audio thread. Never use them in processBlock().

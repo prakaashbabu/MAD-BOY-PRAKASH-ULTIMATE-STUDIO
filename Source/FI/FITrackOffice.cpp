@@ -1,6 +1,7 @@
 #include "FITrackOffice.h"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <utility>
 
 namespace mbp::fi
@@ -19,10 +20,12 @@ FITrackOffice::FITrackOffice(office::Boss2IntelligentCore& core) : boss2(core)
     for (int i = 0; i < percussionPadCount; ++i)
     {
         auto& pad = pads[static_cast<size_t>(i)];
+        pad.enabled = false;
         pad.layer = i < 10 ? PadLayer::Low : (i < 20 ? PadLayer::Mid
             : (i < 30 ? PadLayer::High : PadLayer::FX));
         pad.stepMask = static_cast<std::uint16_t>(1u << (i % 16));
     }
+    publishRenderState();
 }
 
 bool FITrackOffice::isValidTrack(int id) const noexcept
@@ -34,6 +37,163 @@ const FITrackOffice::Track& FITrackOffice::getTrack(int id) const noexcept
 {
     static const Track invalid {};
     return isValidTrack(id) ? tracks[static_cast<size_t>(id)] : invalid;
+}
+
+void FITrackOffice::setTempoBpm(double bpm) noexcept
+{
+    if (std::isfinite(bpm))
+        tempoBpmValue.store(juce::jlimit(20.0, 300.0, bpm), std::memory_order_relaxed);
+}
+
+void FITrackOffice::publishRenderState() noexcept
+{
+    try
+    {
+    auto next = std::make_shared<RenderState>();
+    bool anySolo = false;
+    for (const auto& track : tracks)
+        anySolo = anySolo || (track.active && track.solo && !track.muted);
+
+    for (const auto& track : tracks)
+    {
+        if (!track.active || track.muted || (anySolo && !track.solo))
+            continue;
+        const int channel = juce::jlimit(1, 16, track.midiChannel);
+        for (const auto& note : track.notes)
+        {
+            if (next->notes.size() >= 100000)
+                break;
+            next->notes.push_back({ note.note, note.velocity, channel,
+                                    note.startBeat, note.startBeat + note.lengthBeats });
+            next->usedChannels[static_cast<size_t>(channel - 1)] = true;
+        }
+    }
+
+    std::sort(next->notes.begin(), next->notes.end(),
+        [](const RenderNote& a, const RenderNote& b) { return a.startBeat < b.startBeat; });
+
+    next->pads = pads;
+    for (const auto& pad : pads)
+        if (pad.enabled && pad.stepMask != 0)
+        {
+            const int channel = juce::jlimit(10, 13, 10 + static_cast<int>(pad.layer));
+            next->usedChannels[static_cast<size_t>(channel - 1)] = true;
+        }
+
+    std::shared_ptr<const RenderState> immutable = next;
+    std::atomic_store_explicit(&renderState, std::move(immutable), std::memory_order_release);
+
+    }
+    catch (...)
+    {
+        // Keep the previous immutable audio snapshot if a UI-side allocation fails.
+    }
+}
+
+void FITrackOffice::generateMidi(juce::MidiBuffer& midi, int numSamples, double sampleRate,
+                                 double hostBpm, bool isPlaying, bool hasHostPpq, double hostPpq)
+{
+    if (numSamples <= 0 || sampleRate <= 0.0)
+        return;
+
+    const auto snapshot = std::atomic_load_explicit(&renderState, std::memory_order_acquire);
+    if (!snapshot)
+        return;
+
+    auto sendAllNotesOff = [&midi](const std::shared_ptr<const RenderState>& state)
+    {
+        if (state == nullptr) return;
+        for (int channel = 1; channel <= 16; ++channel)
+            if (state->usedChannels[static_cast<size_t>(channel - 1)])
+                midi.addEvent(juce::MidiMessage::allNotesOff(channel), 0);
+    };
+
+    if (!isPlaying)
+    {
+        if (wasPlaying)
+            sendAllNotesOff(audioRenderState != nullptr ? audioRenderState : snapshot);
+        wasPlaying = false;
+        hasLastPpq = false;
+        freeRunPpq = 0.0;
+        audioRenderState = snapshot;
+        return;
+    }
+
+    const double bpm = std::isfinite(hostBpm) && hostBpm >= 20.0 && hostBpm <= 300.0
+        ? hostBpm : tempoBpm();
+    const double samplesPerBeat = sampleRate * 60.0 / bpm;
+    const double blockBeats = static_cast<double>(numSamples) / samplesPerBeat;
+    double blockStart = hasHostPpq && std::isfinite(hostPpq) ? hostPpq : freeRunPpq;
+    if (!std::isfinite(blockStart)) blockStart = 0.0;
+    const double blockEnd = blockStart + blockBeats;
+
+    const bool renderChanged = audioRenderState != nullptr && audioRenderState.get() != snapshot.get();
+    const bool transportJump = hasHostPpq && hasLastPpq
+        && std::abs(blockStart - lastBlockEndPpq) > juce::jmax(0.5, blockBeats * 1.5);
+    if (renderChanged) sendAllNotesOff(audioRenderState);
+    if (transportJump) sendAllNotesOff(snapshot);
+    const bool retriggerHeldNotes = !wasPlaying || renderChanged || transportJump;
+
+    auto sampleOffset = [numSamples, samplesPerBeat, blockStart](double beat)
+    {
+        return juce::jlimit(0, numSamples - 1,
+            juce::roundToInt((beat - blockStart) * samplesPerBeat));
+    };
+
+    const auto firstRelevantNote = std::lower_bound(snapshot->notes.begin(), snapshot->notes.end(),
+        blockStart - 64.0,
+        [](const RenderNote& note, double beat) { return note.startBeat < beat; });
+    for (auto noteIt = firstRelevantNote; noteIt != snapshot->notes.end()
+         && noteIt->startBeat < blockEnd; ++noteIt)
+    {
+        const auto& note = *noteIt;
+        if (note.startBeat >= blockStart)
+            midi.addEvent(juce::MidiMessage::noteOn(note.channel, note.note,
+                static_cast<juce::uint8>(juce::jlimit(1, 127, note.velocity))),
+                sampleOffset(note.startBeat));
+        else if (retriggerHeldNotes && note.endBeat > blockStart)
+            midi.addEvent(juce::MidiMessage::noteOn(note.channel, note.note,
+                static_cast<juce::uint8>(juce::jlimit(1, 127, note.velocity))), 0);
+        if (note.endBeat >= blockStart && note.endBeat < blockEnd)
+            midi.addEvent(juce::MidiMessage::noteOff(note.channel, note.note),
+                sampleOffset(note.endBeat));
+    }
+
+    // Each enabled pad repeats its 16-step pattern every 4/4 bar.
+    const auto firstBar = static_cast<int>(std::floor((blockStart - 0.125) / 4.0));
+    const auto lastBar = static_cast<int>(std::floor(blockEnd / 4.0));
+    for (int padIndex = 0; padIndex < percussionPadCount; ++padIndex)
+    {
+        const auto& pad = snapshot->pads[static_cast<size_t>(padIndex)];
+        if (!pad.enabled || pad.stepMask == 0)
+            continue;
+        const int channel = juce::jlimit(10, 13, 10 + static_cast<int>(pad.layer));
+        const int noteNumber = 36 + padIndex;
+        for (int bar = firstBar; bar <= lastBar; ++bar)
+            for (int step = 0; step < 16; ++step)
+            {
+                if ((pad.stepMask & (1u << step)) == 0)
+                    continue;
+                const double startBeat = bar * 4.0 + step * 0.25;
+                const double endBeat = startBeat + 0.125;
+                if (startBeat >= blockStart && startBeat < blockEnd)
+                    midi.addEvent(juce::MidiMessage::noteOn(channel, noteNumber,
+                        static_cast<juce::uint8>(juce::jlimit(1, 127, pad.velocity))),
+                        sampleOffset(startBeat));
+                if (endBeat >= blockStart && endBeat < blockEnd)
+                    midi.addEvent(juce::MidiMessage::noteOff(channel, noteNumber),
+                        sampleOffset(endBeat));
+            }
+    }
+
+    if (hasHostPpq)
+        freeRunPpq = blockEnd;
+    else
+        freeRunPpq = blockEnd;
+    lastBlockEndPpq = blockEnd;
+    hasLastPpq = true;
+    wasPlaying = true;
+    audioRenderState = snapshot;
 }
 
 int FITrackOffice::activeTrackCount() const noexcept
@@ -60,6 +220,7 @@ int FITrackOffice::createTrack(const juce::String& name, int midiChannel)
         history[static_cast<size_t>(i)].clear();
         Track previous; previous.id = i;
         history[static_cast<size_t>(i)].push_back(std::move(previous));
+        publishRenderState();
         return i;
     }
     return -1;
@@ -83,6 +244,7 @@ int FITrackOffice::duplicateTrack(int id)
         history[static_cast<size_t>(i)].clear();
         Track previous; previous.id = i;
         history[static_cast<size_t>(i)].push_back(std::move(previous));
+        publishRenderState();
         return i;
     }
     return -1;
@@ -101,6 +263,7 @@ bool FITrackOffice::replaceTrack(int targetId, int sourceId)
     replacement.id = oldId;
     replacement.name = tracks[static_cast<size_t>(targetId)].name;
     tracks[static_cast<size_t>(targetId)] = std::move(replacement);
+    publishRenderState();
     return true;
 }
 
@@ -108,6 +271,7 @@ bool FITrackOffice::setTrackMute(int id, bool value) noexcept
 {
     if (!isValidTrack(id)) return false;
     tracks[static_cast<size_t>(id)].muted = value;
+    publishRenderState();
     return true;
 }
 
@@ -115,6 +279,7 @@ bool FITrackOffice::setTrackSolo(int id, bool value) noexcept
 {
     if (!isValidTrack(id)) return false;
     tracks[static_cast<size_t>(id)].solo = value;
+    publishRenderState();
     return true;
 }
 
@@ -132,6 +297,7 @@ bool FITrackOffice::setTrackRouting(int id, int channel, const juce::String& ins
     auto& track = tracks[static_cast<size_t>(id)];
     track.midiChannel = juce::jlimit(1, 16, channel);
     track.instrumentLabel = instrument.trim().substring(0, 128);
+    publishRenderState();
     return true;
 }
 
@@ -143,6 +309,124 @@ bool FITrackOffice::setTrackVolumePan(int id, float volume, float pan) noexcept
     track.volume = juce::jlimit(0.0f, 1.0f, volume);
     track.pan = juce::jlimit(-1.0f, 1.0f, pan);
     return true;
+}
+
+juce::String FITrackOffice::ReferenceAlignmentResult::summary() const
+{
+    if (!valid) return "Reference sequence comparison unavailable (both sequences need valid note events).";
+    return "Reference sequence-shape similarity " + juce::String(overallSimilarity, 1)
+        + "%; contour " + juce::String(contourSimilarity, 1)
+        + "%; rhythm/duration " + juce::String(rhythmSimilarity, 1)
+        + "%; compared events " + juce::String(comparedEvents)
+        + ". Descriptive sequence matching only; not a style, raga or tala classification.";
+}
+
+FITrackOffice::ReferenceAlignmentResult FITrackOffice::compareNoteSequences(
+    const std::vector<NoteEvent>& candidate, const std::vector<NoteEvent>& reference)
+{
+    ReferenceAlignmentResult result;
+    const auto validSequence = [](const std::vector<NoteEvent>& notes)
+    {
+        if (notes.empty() || notes.size() > 100000) return false;
+        for (const auto& note : notes)
+            if (note.note < 0 || note.note > 127 || !std::isfinite(note.startBeat)
+                || !std::isfinite(note.lengthBeats) || note.startBeat < 0.0
+                || note.lengthBeats <= 0.0 || note.lengthBeats > 64.0)
+                return false;
+        return true;
+    };
+    if (!validSequence(candidate) || !validSequence(reference)) return result;
+
+    auto sample = [](const std::vector<NoteEvent>& input)
+    {
+        auto sorted = input;
+        std::stable_sort(sorted.begin(), sorted.end(), [](const auto& a, const auto& b)
+        {
+            if (a.startBeat != b.startBeat) return a.startBeat < b.startBeat;
+            return a.note < b.note;
+        });
+        constexpr size_t maximumSamples = 256;
+        if (sorted.size() <= maximumSamples) return sorted;
+        std::vector<NoteEvent> reduced;
+        reduced.reserve(maximumSamples);
+        for (size_t i = 0; i < maximumSamples; ++i)
+        {
+            const size_t index = i * (sorted.size() - 1) / (maximumSamples - 1);
+            reduced.push_back(sorted[index]);
+        }
+        return reduced;
+    };
+    const auto a = sample(candidate);
+    const auto b = sample(reference);
+    if (a.empty() || b.empty()) return result;
+
+    struct Feature { double interval = 0.0, onset = 0.0, duration = 1.0; };
+    auto features = [](const std::vector<NoteEvent>& notes)
+    {
+        std::vector<Feature> values(notes.size());
+        for (size_t i = 0; i < notes.size(); ++i)
+        {
+            values[i].duration = notes[i].lengthBeats;
+            if (i > 0)
+            {
+                values[i].interval = static_cast<double>(notes[i].note - notes[i - 1].note);
+                values[i].onset = juce::jmax(0.0, notes[i].startBeat - notes[i - 1].startBeat);
+            }
+        }
+        return values;
+    };
+    const auto af = features(a);
+    const auto bf = features(b);
+
+    auto dtwSimilarity = [&](int mode)
+    {
+        struct Cell { double cost = std::numeric_limits<double>::infinity(); int steps = 0; };
+        const size_t rows = af.size() + 1, columns = bf.size() + 1;
+        std::vector<Cell> dp(rows * columns);
+        dp[0] = { 0.0, 0 };
+        auto localCost = [&](size_t i, size_t j)
+        {
+            const auto& x = af[i - 1];
+            const auto& y = bf[j - 1];
+            const double pitch = juce::jmin(1.0, std::abs(x.interval - y.interval) / 24.0);
+            const double onset = juce::jmin(1.0,
+                std::abs(std::log((x.onset + 0.0625) / (y.onset + 0.0625))) / std::log(8.0));
+            const double duration = juce::jmin(1.0,
+                std::abs(std::log(x.duration / y.duration)) / std::log(8.0));
+            if (mode == 0) return pitch;
+            if (mode == 1) return 0.5 * onset + 0.5 * duration;
+            return 0.45 * pitch + 0.275 * onset + 0.275 * duration;
+        };
+        for (size_t i = 1; i < rows; ++i)
+            for (size_t j = 1; j < columns; ++j)
+            {
+                const size_t candidates[3] { (i - 1) * columns + (j - 1),
+                                             (i - 1) * columns + j,
+                                             i * columns + (j - 1) };
+                const Cell* best = nullptr;
+                double bestAverage = std::numeric_limits<double>::infinity();
+                for (const auto index : candidates)
+                {
+                    const auto& previous = dp[index];
+                    if (!std::isfinite(previous.cost)) continue;
+                    const double average = previous.steps == 0 ? 0.0 : previous.cost / previous.steps;
+                    if (best == nullptr || average < bestAverage)
+                    { best = &previous; bestAverage = average; }
+                }
+                if (best != nullptr)
+                    dp[i * columns + j] = { best->cost + localCost(i, j), best->steps + 1 };
+            }
+        const auto& final = dp.back();
+        if (final.steps <= 0 || !std::isfinite(final.cost)) return 0.0;
+        return juce::jlimit(0.0, 100.0, (1.0 - final.cost / final.steps) * 100.0);
+    };
+
+    result.valid = true;
+    result.comparedEvents = static_cast<int>(juce::jmin(a.size(), b.size()));
+    result.contourSimilarity = dtwSimilarity(0);
+    result.rhythmSimilarity = dtwSimilarity(1);
+    result.overallSimilarity = dtwSimilarity(2);
+    return result;
 }
 
 juce::String FITrackOffice::requestTrackWork(int id, Operation operation,
@@ -157,9 +441,75 @@ juce::String FITrackOffice::requestTrackWork(int id, Operation operation,
                  << "Percussion track: " << (track.percussion ? "yes" : "no") << "\n"
                  << "MIDI channel: " << track.midiChannel << "\n"
                  << "Reference: " << referenceDescription() << "\n"
-                 << "Existing note events: " << static_cast<int>(track.notes.size()) << "\n"
-                 << "Preserve the track role, reference alignment and all BOSS-2 music rules. "
-                 << "Return a proposed plan; do not overwrite the current track until BOSS-2 approves it.\n"
+                 << "Existing note events: " << static_cast<int>(track.notes.size()) << "\n";
+    if (reference == ReferenceMode::ExternalMidi)
+    {
+        std::vector<NoteEvent> referenceNotes;
+        double referenceTempo = 120.0;
+        juce::String referenceReport;
+        if (readExternalReferenceNotes(referenceNotes, referenceTempo, referenceReport))
+        {
+            int minPitch = 127, maxPitch = 0;
+            std::array<int, 12> pitchClassCounts {};
+            std::array<int, 16> onsetPositions {};
+            std::array<int, 8> durationBuckets {};
+            std::vector<int> orderedPitches;
+            double totalBeatError = 0.0;
+            for (const auto& note : referenceNotes)
+            {
+                minPitch = juce::jmin(minPitch, note.note);
+                maxPitch = juce::jmax(maxPitch, note.note);
+                ++pitchClassCounts[static_cast<size_t>(note.note % 12)];
+                const double fractionalBeat = note.startBeat - std::floor(note.startBeat);
+                const int onsetStep = juce::jlimit(0, 15, juce::roundToInt(fractionalBeat * 16.0));
+                ++onsetPositions[static_cast<size_t>(onsetStep)];
+                const double nearestGrid = std::round(note.startBeat * 16.0) / 16.0;
+                totalBeatError += std::abs(note.startBeat - nearestGrid);
+                const int durationBucket = note.lengthBeats <= 0.25 ? 0
+                    : (note.lengthBeats <= 0.5 ? 1 : (note.lengthBeats <= 1.0 ? 2
+                    : (note.lengthBeats <= 2.0 ? 3 : (note.lengthBeats <= 4.0 ? 4
+                    : (note.lengthBeats <= 8.0 ? 5 : (note.lengthBeats <= 16.0 ? 6 : 7))))));
+                ++durationBuckets[static_cast<size_t>(durationBucket)];
+                orderedPitches.push_back(note.note);
+            }
+            juce::String pitchClasses, onsets, durations, contour;
+            for (int i = 0; i < 12; ++i)
+                if (pitchClassCounts[static_cast<size_t>(i)] > 0)
+                    pitchClasses << i << ":" << pitchClassCounts[static_cast<size_t>(i)] << " ";
+            for (int i = 0; i < 16; ++i)
+                if (onsetPositions[static_cast<size_t>(i)] > 0)
+                    onsets << i << "/16=" << onsetPositions[static_cast<size_t>(i)] << " ";
+            const juce::StringArray durationLabels { "<=0.25", "0.25-0.5", "0.5-1", "1-2", "2-4", "4-8", "8-16", ">16" };
+            for (int i = 0; i < 8; ++i)
+                if (durationBuckets[static_cast<size_t>(i)] > 0)
+                    durations << durationLabels[i] << "beats=" << durationBuckets[static_cast<size_t>(i)] << " ";
+            for (size_t i = 1; i < orderedPitches.size() && i <= 16; ++i)
+            {
+                const int delta = orderedPitches[i] - orderedPitches[i - 1];
+                if (contour.isNotEmpty()) contour << ", ";
+                contour << (delta > 0 ? "+" : "") << delta;
+            }
+            if (!track.notes.empty())
+            {
+                const auto alignment = compareNoteSequences(track.notes, referenceNotes);
+                instructions << "Existing track/reference alignment profile: " << alignment.summary() << "\n";
+            }
+            instructions << "External MIDI parsed notes: " << static_cast<int>(referenceNotes.size())
+                         << "; reference tempo: " << juce::String(referenceTempo, 1)
+                         << " BPM; pitch span: " << minPitch << "-" << maxPitch << ".\n"
+                         << "Reference pitch-class counts (not key detection): " << (pitchClasses.isEmpty() ? "none" : pitchClasses) << "\n"
+                         << "Reference onset grid counts (1/16; not tala identification): " << (onsets.isEmpty() ? "none" : onsets) << "\n"
+                         << "Reference duration buckets: " << (durations.isEmpty() ? "none" : durations) << "\n"
+                         << "Reference interval preview (sequential notes, no voice separation): " << (contour.isEmpty() ? "none" : contour) << "\n"
+                         << "Mean onset deviation from 1/16 grid: " << juce::String(totalBeatError / referenceNotes.size(), 4) << " beats.\n"
+                         << "Use these objective profiles only as a timing/range/structure reference. Do not copy its melody verbatim or infer tradition/style from the statistics.\n";
+        }
+        else
+            instructions << "External MIDI parser note: " << referenceReport << "\n";
+    }
+    instructions << "Preserve the track role, reference alignment and all BOSS-2 music rules. "
+                 << "Return a proposed plan and a final MBP_NOTES| line with comma-separated pitch,velocity,startBeat,lengthBeats events; "
+                 << "do not overwrite the current track until BOSS-2 approves it.\n"
                  << additional.substring(0, 2000);
     const auto taskId = boss2.delegateTask(office::MemberId::Boss1Composer,
         "FI " + operationName(operation) + " — " + track.name, instructions,
@@ -176,7 +526,7 @@ bool FITrackOffice::validateNotes(const std::vector<NoteEvent>& notes) noexcept
     for (const auto& note : notes)
         if (note.note < 0 || note.note > 127 || note.velocity < 1 || note.velocity > 127
             || !std::isfinite(note.startBeat) || !std::isfinite(note.lengthBeats)
-            || note.startBeat < 0.0 || note.lengthBeats <= 0.0)
+            || note.startBeat < 0.0 || note.lengthBeats <= 0.0 || note.lengthBeats > 64.0)
             return false;
     return true;
 }
@@ -188,6 +538,22 @@ void FITrackOffice::pushHistory(int id)
     versions.push_back(tracks[static_cast<size_t>(id)]);
     if (static_cast<int>(versions.size()) > maximumHistory)
         versions.erase(versions.begin());
+    redoHistory[static_cast<size_t>(id)].clear();
+}
+
+bool FITrackOffice::setTrackNotes(int id, const std::vector<NoteEvent>& notes)
+{
+    if (!isValidTrack(id) || tracks[static_cast<size_t>(id)].locked || notes.size() > 100000)
+        return false;
+    for (const auto& note : notes)
+        if (note.note < 0 || note.note > 127 || note.velocity < 1 || note.velocity > 127
+            || !std::isfinite(note.startBeat) || !std::isfinite(note.lengthBeats)
+            || note.startBeat < 0.0 || note.lengthBeats <= 0.0 || note.lengthBeats > 64.0)
+            return false;
+    pushHistory(id);
+    tracks[static_cast<size_t>(id)].notes = notes;
+    publishRenderState();
+    return true;
 }
 
 bool FITrackOffice::applyApprovedResult(const juce::String& taskId,
@@ -206,7 +572,52 @@ bool FITrackOffice::applyApprovedResult(const juce::String& taskId,
     pushHistory(request->trackId);
     tracks[static_cast<size_t>(request->trackId)].notes = notes;
     requests.erase(request);
+    publishRenderState();
     return true;
+}
+
+int FITrackOffice::syncApprovedResults()
+{
+    int applied = 0;
+    for (size_t index = 0; index < requests.size();)
+    {
+        const auto taskId = requests[index].taskId;
+        const auto* task = boss2.findTask(taskId);
+        if (task == nullptr || task->status != office::TaskStatus::Approved)
+        {
+            ++index;
+            continue;
+        }
+
+        const auto marker = task->latestReport.indexOfIgnoreCase("MBP_NOTES|");
+        if (marker < 0)
+        {
+            ++index;
+            continue;
+        }
+        auto encoded = task->latestReport.substring(marker + juce::String("MBP_NOTES|").length());
+        const auto lineEnd = encoded.indexOfAnyOf("\r\n");
+        if (lineEnd >= 0) encoded = encoded.substring(0, lineEnd);
+
+        juce::StringArray events;
+        events.addTokens(encoded, ";", {});
+        std::vector<NoteEvent> notes;
+        notes.reserve(static_cast<size_t>(events.size()));
+        bool valid = !events.isEmpty() && events.size() <= 512;
+        for (const auto& event : events)
+        {
+            juce::StringArray fields;
+            fields.addTokens(event, ",", {});
+            if (fields.size() != 4) { valid = false; break; }
+            notes.push_back({ fields[0].getIntValue(), fields[1].getIntValue(),
+                              fields[2].getDoubleValue(), fields[3].getDoubleValue() });
+        }
+        if (valid && validateNotes(notes) && applyApprovedResult(taskId, notes))
+            ++applied;
+        else
+            ++index;
+    }
+    return applied;
 }
 
 bool FITrackOffice::rejectResult(const juce::String& taskId, const juce::String& reason)
@@ -231,14 +642,38 @@ bool FITrackOffice::undoTrack(int id)
         return false;
     auto& versions = history[static_cast<size_t>(id)];
     if (versions.empty()) return false;
+    auto& redo = redoHistory[static_cast<size_t>(id)];
+    redo.push_back(tracks[static_cast<size_t>(id)]);
+    if (static_cast<int>(redo.size()) > maximumHistory) redo.erase(redo.begin());
     tracks[static_cast<size_t>(id)] = versions.back();
     versions.pop_back();
+    publishRenderState();
+    return true;
+}
+
+bool FITrackOffice::redoTrack(int id)
+{
+    if (!isValidTrack(id) || tracks[static_cast<size_t>(id)].locked)
+        return false;
+    auto& redo = redoHistory[static_cast<size_t>(id)];
+    if (redo.empty()) return false;
+    auto& versions = history[static_cast<size_t>(id)];
+    versions.push_back(tracks[static_cast<size_t>(id)]);
+    if (static_cast<int>(versions.size()) > maximumHistory) versions.erase(versions.begin());
+    tracks[static_cast<size_t>(id)] = redo.back();
+    redo.pop_back();
+    publishRenderState();
     return true;
 }
 
 int FITrackOffice::historyDepth(int id) const noexcept
 {
     return isValidTrack(id) ? static_cast<int>(history[static_cast<size_t>(id)].size()) : 0;
+}
+
+int FITrackOffice::redoDepth(int id) const noexcept
+{
+    return isValidTrack(id) ? static_cast<int>(redoHistory[static_cast<size_t>(id)].size()) : 0;
 }
 
 bool FITrackOffice::setExternalMidiReference(const juce::File& file)
@@ -253,6 +688,116 @@ bool FITrackOffice::setExternalMidiReference(const juce::File& file)
     }
     externalMidiPath = file.getFullPathName();
     reference = ReferenceMode::ExternalMidi;
+    return true;
+}
+
+bool FITrackOffice::readExternalReferenceNotes(std::vector<NoteEvent>& notes,
+                                                    double& tempoBpm,
+                                                    juce::String& error) const
+{
+    notes.clear();
+    tempoBpm = 120.0;
+    if (reference != ReferenceMode::ExternalMidi || externalMidiPath.isEmpty())
+    {
+        error = "No external MIDI reference is selected.";
+        return false;
+    }
+    const juce::File source(externalMidiPath);
+    if (!source.existsAsFile() || source.getSize() <= 0 || source.getSize() > 32 * 1024 * 1024)
+    {
+        error = "External MIDI reference is missing, empty or larger than 32 MB.";
+        return false;
+    }
+
+    juce::FileInputStream input(source);
+    if (!input.openedOk())
+    {
+        error = "Could not open the external MIDI reference.";
+        return false;
+    }
+    juce::MidiFile midi;
+    if (!midi.readFrom(input) || midi.getNumTracks() <= 0)
+    {
+        error = "The selected file is not a readable Standard MIDI File.";
+        return false;
+    }
+    // JUCE reads Standard MIDI timestamps in ticks; convert them before
+    // interpreting event times as seconds and mapping them onto beats.
+    midi.convertTimestampTicksToSeconds();
+
+    bool tempoFound = false;
+    for (int trackIndex = 0; trackIndex < midi.getNumTracks() && !tempoFound; ++trackIndex)
+    {
+        const auto* sequence = midi.getTrack(trackIndex);
+        if (sequence == nullptr) continue;
+        for (int eventIndex = 0; eventIndex < sequence->getNumEvents(); ++eventIndex)
+        {
+            const auto* event = sequence->getEventPointer(eventIndex);
+            if (event != nullptr && event->message.isTempoMetaEvent())
+            {
+                const double secondsPerQuarter = event->message.getTempoSecondsPerQuarterNote();
+                if (std::isfinite(secondsPerQuarter) && secondsPerQuarter > 0.0)
+                {
+                    tempoBpm = juce::jlimit(20.0, 300.0, 60.0 / secondsPerQuarter);
+                    tempoFound = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    struct ActiveNote { double start = -1.0; int velocity = 96; };
+    const double secondsPerBeat = 60.0 / tempoBpm;
+    for (int trackIndex = 0; trackIndex < midi.getNumTracks(); ++trackIndex)
+    {
+        const auto* sequence = midi.getTrack(trackIndex);
+        if (sequence == nullptr) continue;
+        std::array<std::array<ActiveNote, 128>, 16> active {};
+        for (int eventIndex = 0; eventIndex < sequence->getNumEvents(); ++eventIndex)
+        {
+            const auto* event = sequence->getEventPointer(eventIndex);
+            if (event == nullptr) continue;
+            const auto& message = event->message;
+            if (!message.isNoteOn() && !message.isNoteOff()) continue;
+            const int channel = juce::jlimit(1, 16, message.getChannel()) - 1;
+            const int pitch = juce::jlimit(0, 127, message.getNoteNumber());
+            auto& activeNote = active[static_cast<size_t>(channel)][static_cast<size_t>(pitch)];
+            const double timestamp = event->message.getTimeStamp();
+            if (!std::isfinite(timestamp) || timestamp < 0.0) continue;
+            if (message.isNoteOn())
+            {
+                activeNote.start = timestamp;
+                activeNote.velocity = juce::jlimit(1, 127, static_cast<int>(message.getVelocity()));
+            }
+            else if (activeNote.start >= 0.0 && timestamp > activeNote.start)
+            {
+                const double startBeat = activeNote.start / secondsPerBeat;
+                const double lengthBeats = juce::jlimit(0.0625, 64.0,
+                    (timestamp - activeNote.start) / secondsPerBeat);
+                if (notes.size() >= 100000)
+                {
+                    error = "External MIDI reference exceeds the 100,000-note analysis limit.";
+                    notes.clear();
+                    return false;
+                }
+                notes.push_back({ pitch, activeNote.velocity, startBeat, lengthBeats });
+                activeNote.start = -1.0;
+            }
+        }
+    }
+
+    if (notes.empty())
+    {
+        error = "The MIDI reference contains no complete note-on/note-off pairs.";
+        return false;
+    }
+    std::sort(notes.begin(), notes.end(), [](const NoteEvent& a, const NoteEvent& b)
+    {
+        if (a.startBeat != b.startBeat) return a.startBeat < b.startBeat;
+        return a.note < b.note;
+    });
+    error = "Parsed " + juce::String(static_cast<int>(notes.size())) + " note events at approximately "
+        + juce::String(tempoBpm, 1) + " BPM. Source style and instrument identity still require interpretation.";
     return true;
 }
 
@@ -289,6 +834,7 @@ bool FITrackOffice::setPercussionPad(int index, const Pad& value) noexcept
     pad.stepMask = value.stepMask;
     pad.layer = value.layer;
     pad.locked = value.locked;
+    publishRenderState();
     return true;
 }
 
@@ -306,6 +852,7 @@ void FITrackOffice::saveToConfig(ConfigService& config) const
     root->setProperty("schemaVersion", 2);
     root->setProperty("referenceMode", static_cast<int>(reference));
     root->setProperty("externalMidiPath", externalMidiPath);
+    root->setProperty("tempoBpm", tempoBpmValue.load(std::memory_order_relaxed));
     juce::Array<juce::var> trackArray;
     for (const auto& track : tracks)
     {
@@ -333,6 +880,16 @@ void FITrackOffice::saveToConfig(ConfigService& config) const
         trackArray.add(juce::var(item));
     }
     root->setProperty("tracks", trackArray);
+    juce::Array<juce::var> requestArray;
+    for (const auto& request : requests)
+    {
+        auto* item = new juce::DynamicObject();
+        item->setProperty("taskId", request.taskId);
+        item->setProperty("trackId", request.trackId);
+        item->setProperty("operation", static_cast<int>(request.operation));
+        requestArray.add(juce::var(item));
+    }
+    root->setProperty("requests", requestArray);
     juce::Array<juce::var> padArray;
     for (const auto& pad : pads)
     {
@@ -352,8 +909,10 @@ bool FITrackOffice::loadFromConfig(const ConfigService& config)
     if (!parsed.isObject()) return false;
     const auto trackArray = parsed.getProperty("tracks", {});
     const auto padArray = parsed.getProperty("pads", {});
+    const auto requestArray = parsed.getProperty("requests", {});
     if (!trackArray.isArray() || trackArray.getArray()->size() != maximumTracks
-        || !padArray.isArray() || padArray.getArray()->size() != percussionPadCount)
+        || !padArray.isArray() || padArray.getArray()->size() != percussionPadCount
+        || (!requestArray.isVoid() && !requestArray.isArray()))
         return false;
     std::array<Track, maximumTracks> loadedTracks {};
     // Version-1 FI state reserved track 0 for percussion. Shift composition tracks 1..19 to 0..18.
@@ -394,12 +953,24 @@ bool FITrackOffice::loadFromConfig(const ConfigService& config)
         const int layer = static_cast<int>(item.getProperty("layer", 0));
         if (layer < 0 || layer > 3) return false;
         loadedPads[static_cast<size_t>(i)] = {
-            static_cast<bool>(item.getProperty("enabled", true)),
+            static_cast<bool>(item.getProperty("enabled", false)),
             static_cast<bool>(item.getProperty("locked", false)),
             juce::jlimit(1, 127, static_cast<int>(item.getProperty("velocity", 96))),
             static_cast<std::uint16_t>(static_cast<int>(item.getProperty("mask", 0x1111))),
             static_cast<PadLayer>(layer) };
     }
+    std::vector<WorkRequest> loadedRequests;
+    if (requestArray.isArray())
+        for (const auto& item : *requestArray.getArray())
+        {
+            const auto taskId = item.getProperty("taskId", {}).toString();
+            const int trackId = static_cast<int>(item.getProperty("trackId", -1));
+            const int operation = static_cast<int>(item.getProperty("operation", 1));
+            if (taskId.isNotEmpty() && trackId >= 0 && trackId < maximumTracks
+                && loadedTracks[static_cast<size_t>(trackId)].active
+                && operation >= 0 && operation <= 1)
+                loadedRequests.push_back({ taskId, trackId, static_cast<Operation>(operation) });
+        }
     const int mode = static_cast<int>(parsed.getProperty("referenceMode", 2));
     if (mode < 0 || mode > 2) return false;
     const int loadedCompositionCount = static_cast<int>(std::count_if(loadedTracks.begin(), loadedTracks.end(),
@@ -408,12 +979,17 @@ bool FITrackOffice::loadFromConfig(const ConfigService& config)
         return false;
     tracks = std::move(loadedTracks);
     pads = std::move(loadedPads);
+    for (auto& versions : history) versions.clear();
+    for (auto& versions : redoHistory) versions.clear();
     reference = static_cast<ReferenceMode>(mode);
     externalMidiPath = parsed.getProperty("externalMidiPath", {}).toString();
+    const double restoredTempo = static_cast<double>(parsed.getProperty("tempoBpm", 100.0));
+    tempoBpmValue.store(std::isfinite(restoredTempo) ? juce::jlimit(20.0, 300.0, restoredTempo) : 100.0, std::memory_order_relaxed);
     if (reference == ReferenceMode::ExternalMidi && !juce::File(externalMidiPath).existsAsFile())
         useVocalMainMelodyReference();
     for (auto& versions : history) versions.clear();
-    requests.clear();
+    requests = std::move(loadedRequests);
+    publishRenderState();
     return true;
 }
 }

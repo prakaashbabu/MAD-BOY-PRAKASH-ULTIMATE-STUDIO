@@ -28,6 +28,8 @@ No local tools or models are bundled inside the VST.
 
 ## Verification and limitations
 
+BOSS-3 audio analysis samples up to eight distributed 30-second windows across the uploaded recording instead of analysing only the opening minute. This improves whole-song coverage, but it remains a first-pass pitch/pulse estimator; it does not provide polyphonic transcription, source separation or verified tala recognition.
+
 After installation, open a fresh PowerShell window and run `pdftotext -v`,
 `tesseract --list-langs`, `pandoc --version`, and `whisper-cli --help`.
 Confirm that `eng`, `hin`, and `ori` appear in the Tesseract language list

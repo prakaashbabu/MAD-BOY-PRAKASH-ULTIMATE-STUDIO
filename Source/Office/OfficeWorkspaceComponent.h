@@ -24,6 +24,8 @@ private:
     juce::ComboBox assigneeChoice, taskChoice, priorityChoice;
     juce::TextEditor taskTitle, taskInstructions, taskReport, reviewNote, evidenceIdEditor;
     juce::TextButton delegateButton { "SEND TO BOSS-2" }, refreshButton { "REFRESH" },
+        storageButton { "CHOOSE STORAGE" }, backupButton { "BACKUP OFFICE" },
+        restoreButton { "RESTORE OFFICE" },
         statusButton { "ASK STATUS" }, approveButton { "APPROVE" }, reviseButton { "RETURN FOR REVISION" },
         approveEvidenceButton { "VERIFY + APPROVE EVIDENCE" };
     juce::Label statusLabel;
@@ -31,11 +33,14 @@ private:
     juce::TextButton addMaterialButton { "ADD MATERIAL" }, researchToggleButton { "RESEARCH OFF" }, processResearchButton { "PROCESS NEXT" };
     juce::Label learningStatusLabel;
     std::unique_ptr<juce::FileChooser> learningFileChooser;
+    std::unique_ptr<juce::FileChooser> storageFileChooser;
+    std::unique_ptr<juce::FileChooser> backupParentChooser, restoreBackupChooser, restoreDestinationChooser;
     juce::String activeLearningTaskId, activeLearningMaterialId;
     juce::File whisperModelFile;
     juce::TextButton chooseWhisperModelButton { "WHISPER MODEL" };
     juce::ComboBox presetStyleChoice, presetFamilyChoice;
-    juce::TextButton buildPresetButton { "BUILD PRESET" }, approvePresetButton { "APPROVE PRESET" };
+    juce::TextButton buildPresetButton { "BUILD PRESET" }, validatePresetButton { "BOSS-2 VALIDATE" },
+        approvePresetButton { "USER APPROVE" };
     juce::Label presetStatusLabel;
     Boss2MusicRuleEngine presetEngine;
     juce::var pendingPreset;

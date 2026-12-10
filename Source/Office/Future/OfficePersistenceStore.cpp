@@ -6,6 +6,40 @@ OfficePersistenceStore::OfficePersistenceStore(juce::File file)
  : storageFile(std::move(file)),
    snapshotFile(storageFile.getSiblingFile(storageFile.getFileNameWithoutExtension() + ".snapshot.json")),
    backupFile(storageFile.getSiblingFile(storageFile.getFileNameWithoutExtension() + ".snapshot.backup.json")) {}
+bool OfficePersistenceStore::setStorageFile(const juce::File& newFile, juce::String& error) {
+ if (newFile == juce::File() || newFile.isDirectory()) { error = "Invalid Office journal path."; return false; }
+ const auto parent = newFile.getParentDirectory();
+ if (!parent.createDirectory().wasOk() && !parent.isDirectory()) { error = "Could not create the new Office journal folder."; return false; }
+ const auto newSnapshot = newFile.getSiblingFile(newFile.getFileNameWithoutExtension() + ".snapshot.json");
+ const auto newBackup = newFile.getSiblingFile(newFile.getFileNameWithoutExtension() + ".snapshot.backup.json");
+ auto copyIfMissing = [&error](const juce::File& source, const juce::File& destination) {
+  if (!source.existsAsFile() || destination.existsAsFile()) return true;
+  if (source.copyFileTo(destination)) return true;
+  error = "Could not migrate " + source.getFileName() + " to the selected Office folder.";
+  return false;
+ };
+ if (!copyIfMissing(storageFile, newFile)
+     || !copyIfMissing(snapshotFile, newSnapshot)
+     || !copyIfMissing(backupFile, newBackup)) return false;
+ storageFile = newFile;
+ snapshotFile = newSnapshot;
+ backupFile = newBackup;
+ return isReady();
+}
+bool OfficePersistenceStore::importLegacyFiles(const juce::File& legacyJournal, juce::String& error) {
+ if (legacyJournal == juce::File()) return true;
+ const auto legacySnapshot = legacyJournal.getSiblingFile(legacyJournal.getFileNameWithoutExtension() + ".snapshot.json");
+ const auto legacyBackup = legacyJournal.getSiblingFile(legacyJournal.getFileNameWithoutExtension() + ".snapshot.backup.json");
+ auto copyIfMissing = [&error](const juce::File& source, const juce::File& destination) {
+  if (!source.existsAsFile() || destination.existsAsFile()) return true;
+  if (source.copyFileTo(destination)) return true;
+  error = "Could not import legacy Office file: " + source.getFileName();
+  return false;
+ };
+ return copyIfMissing(legacyJournal, storageFile)
+     && copyIfMissing(legacySnapshot, snapshotFile)
+     && copyIfMissing(legacyBackup, backupFile);
+}
 bool OfficePersistenceStore::isReady() const {
  if (storageFile.getFileName().isEmpty() || storageFile.isDirectory()) return false;
  const auto parent = storageFile.getParentDirectory();
