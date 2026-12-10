@@ -1,8 +1,57 @@
 #include "Boss3ResearchEngine.h"
 #include "MusicVidyaKnowledgeBase.h"
+#include <cstdlib>
 
 namespace mbp::office
 {
+namespace
+{
+bool executableOnPath(const juce::StringArray& names)
+{
+    const auto* rawPath = std::getenv("PATH");
+    if (rawPath == nullptr || *rawPath == '\\0')
+        return false;
+#if JUCE_WINDOWS
+    constexpr auto separator = ";";
+#else
+    constexpr auto separator = ":";
+#endif
+    juce::StringArray folders;
+    folders.addTokens(juce::String(rawPath), separator, {});
+    for (const auto& folder : folders)
+        for (const auto& name : names)
+            if (juce::File(folder).getChildFile(name).existsAsFile())
+                return true;
+    return false;
+}
+}
+
+juce::String ResearchToolchainStatus::summary() const
+{
+    return juce::String("Local ingestion tools — Poppler pdftotext: ")
+        + (popplerPdfText ? "available" : "missing")
+        + "; Tesseract OCR: " + (tesseractOcr ? "available" : "missing")
+        + "; whisper.cpp CLI: " + (whisperCpp ? "available" : "missing") + ".";
+}
+
+ResearchToolchainStatus Boss3ResearchEngine::detectLocalToolchain()
+{
+#if JUCE_WINDOWS
+    const juce::StringArray popplerNames { "pdftotext.exe" };
+    const juce::StringArray tesseractNames { "tesseract.exe" };
+    const juce::StringArray whisperNames { "whisper-cli.exe", "whisper-cpp.exe", "main.exe" };
+#else
+    const juce::StringArray popplerNames { "pdftotext" };
+    const juce::StringArray tesseractNames { "tesseract" };
+    const juce::StringArray whisperNames { "whisper-cli", "whisper-cpp", "main" };
+#endif
+    ResearchToolchainStatus status;
+    status.popplerPdfText = executableOnPath(popplerNames);
+    status.tesseractOcr = executableOnPath(tesseractNames);
+    status.whisperCpp = executableOnPath(whisperNames);
+    return status;
+}
+
 Boss3ResearchEngine::Boss3ResearchEngine(OfficeCore& office, const MusicVidyaKnowledgeBase* knowledge) noexcept
     : OfficeWorker(office, MemberId::Boss3Research), knowledgeBase(knowledge) {}
 
