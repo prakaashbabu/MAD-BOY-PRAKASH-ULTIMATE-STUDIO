@@ -9,20 +9,20 @@ public:
     void runTest() override
     {
         using namespace mbp::office;
-        // Use a fresh, non-existent directory for every run. Deleting a fixed
-        // path before the test starts can traverse stale/reparse-point content
-        // on Windows CI and crash before any assertions execute.
+        // Construct a unique path without probing/deleting a pre-existing
+        // directory. ChamberAssistantService owns creation of its root.
         const auto temp = juce::File::getSpecialLocation(juce::File::tempDirectory);
-        auto root = temp.getNonexistentChildFile("MBP_ChamberAssistantFileTests", "", true);
-        std::cerr << "[CHAMBER TEST] Preparing unique temporary root: "
+        const auto root = temp.getChildFile("MBP_ChamberAssistantFileTests_"
+                                             + juce::Uuid().toString());
+        std::cerr << "[CHAMBER TEST] Using unique temporary root: "
                   << root.getFullPathName() << std::endl;
-        expect(root.createDirectory().wasOk());
-        std::cerr << "[CHAMBER TEST] Temporary root ready" << std::endl;
 
         OfficeCore office;
         std::cerr << "[CHAMBER TEST] Constructing OfficeCore and assistant" << std::endl;
         ChamberAssistantService assistant(office, root);
-        std::cerr << "[CHAMBER TEST] Assistant constructed" << std::endl;
+        std::cerr << "[CHAMBER TEST] Assistant constructed; root exists="
+                  << (root.isDirectory() ? "yes" : "no") << std::endl;
+        expect(root.isDirectory());
 
         auto execute = [this, &office, &assistant](const juce::String& payload)
         {
