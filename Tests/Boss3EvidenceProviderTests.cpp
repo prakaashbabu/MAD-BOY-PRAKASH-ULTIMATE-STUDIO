@@ -98,7 +98,7 @@ public:
         bool pdfEvidenceAccepted = false;
         for (const auto& item : pdfLedger)
             if (item.getProperty("recordType", {}).toString() == "evidence-review"
-                && item.getProperty("reviewStatus", 0) == static_cast<int>(EvidenceReviewStatus::Accepted))
+                && item.getProperty("reviewStatus", 0).toString().getIntValue() == static_cast<int>(EvidenceReviewStatus::Accepted))
                 pdfEvidenceAccepted = true;
         expect(pdfEvidenceAccepted);
 
@@ -122,7 +122,7 @@ public:
         bool audioNeedsFollowUp = false;
         for (const auto& item : audioLedger)
             if (item.getProperty("recordType", {}).toString() == "evidence-review"
-                && item.getProperty("reviewStatus", 0) == static_cast<int>(EvidenceReviewStatus::NeedsFollowUp))
+                && item.getProperty("reviewStatus", 0).toString().getIntValue() == static_cast<int>(EvidenceReviewStatus::NeedsFollowUp))
                 audioNeedsFollowUp = true;
         expect(audioNeedsFollowUp);
 
