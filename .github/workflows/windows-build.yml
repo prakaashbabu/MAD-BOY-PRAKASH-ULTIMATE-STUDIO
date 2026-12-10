@@ -8,6 +8,12 @@ on:
       - main
     types: [opened, synchronize, reopened]
   workflow_dispatch:
+    inputs:
+      enable_final_package:
+        description: "Enable the final VST3 + Standalone ZIP package (only after all VST work is approved complete)"
+        required: true
+        type: boolean
+        default: false
 
 jobs:
   build:
@@ -38,6 +44,7 @@ jobs:
         run: ctest --test-dir build -C Release --output-on-failure
 
       - name: Package VST3 and Standalone
+        if: github.event_name == 'workflow_dispatch' && inputs.enable_final_package == true
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -70,6 +77,7 @@ jobs:
           "PACKAGE_PATH=$zip" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Upload complete Windows package
+        if: github.event_name == 'workflow_dispatch' && inputs.enable_final_package == true
         uses: actions/upload-artifact@v4
         with:
           name: MAD-BOY-PRAKASH-ULTIMATE-STUDIO-Windows-x64
