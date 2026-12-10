@@ -215,6 +215,51 @@ bool Boss2IntelligentCore::reviewTaskWithEvidenceReport(const juce::String& task
 }
 
 
+juce::var Boss2IntelligentCore::inspectEvidenceApprovalRecovery() const
+{
+    auto* report = new juce::DynamicObject();
+    report->setProperty("schemaVersion", 1);
+    report->setProperty("readOnly", true);
+    report->setProperty("automaticRepair", false);
+    juce::Array<juce::var> entries;
+    if (evidenceLedger == nullptr || evidenceLedger->hasCorruptRecords()) {
+        report->setProperty("ledgerReadable", false);
+        report->setProperty("requiresManualRecovery", true);
+        report->setProperty("entries", entries);
+        return juce::var(report);
+    }
+    report->setProperty("ledgerReadable", true);
+    bool unresolved = false;
+    for (const auto& transaction : evidenceLedger->loadRecords()) {
+        if (transaction.getProperty("recordType", {}).toString() != "evidence-review-batch"
+            || transaction.getProperty("taskId", {}).toString().isEmpty()) continue;
+        const auto taskId = transaction.getProperty("taskId").toString();
+        const auto transactionId = transaction.getProperty("transactionId").toString();
+        const auto reviewerId = transaction.getProperty("reviewerId").toString();
+        bool decisionFound = false;
+        for (const auto& decision : decisions)
+            if (decision.taskId == taskId && decision.event == DecisionEventType::EvidenceReviewed
+                && !transactionId.isEmpty() && decision.note.contains(transactionId)) decisionFound = true;
+        const auto* task = findTask(taskId);
+        const bool approved = task != nullptr && task->status == TaskStatus::Approved;
+        const bool complete = decisionFound && approved && reviewerId.isNotEmpty();
+        auto* item = new juce::DynamicObject();
+        item->setProperty("taskId", taskId);
+        item->setProperty("transactionId", transactionId);
+        item->setProperty("reviewerId", reviewerId);
+        item->setProperty("officeEvidenceDecisionFound", decisionFound);
+        item->setProperty("taskExists", task != nullptr);
+        item->setProperty("taskApproved", approved);
+        item->setProperty("state", complete ? "correlated-approved"
+            : (task == nullptr ? "orphaned-evidence-review" : "requires-boss2-reconciliation"));
+        entries.add(juce::var(item));
+        if (!complete) unresolved = true;
+    }
+    report->setProperty("entries", entries);
+    report->setProperty("requiresManualRecovery", unresolved);
+    return juce::var(report);
+}
+
 void Boss2IntelligentCore::recordDecision(const juce::String& taskId, DecisionEventType event, const juce::String& note)
 {
     OfficeDecisionRecord record;

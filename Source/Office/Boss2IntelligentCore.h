@@ -55,6 +55,9 @@ public:
                                           const juce::String& reviewNote);
     bool reviewTaskWithEvidenceReport(const juce::String& taskId, const juce::String& originalClaimsJson,
                                       const juce::String& claimId, const juce::String& reviewNote);
+    // Read-only startup audit: identifies evidence review transactions not fully correlated
+    // with a durable BOSS-2 EvidenceReviewed decision and Approved task state.
+    juce::var inspectEvidenceApprovalRecovery() const;
     juce::String delegateTask(MemberId assignee, const juce::String& title, const juce::String& instructions,
                               TaskPriority priority = TaskPriority::Normal, const juce::String& prerequisiteTaskId = {});
     int collectReports();

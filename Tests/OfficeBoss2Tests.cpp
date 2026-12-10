@@ -194,6 +194,17 @@ public:
         expect(approvalLedger.latestReviewStatus(secondEvidence.evidenceId, acceptedSecond, acceptedNote));
         expect(acceptedFirst == EvidenceReviewStatus::Accepted);
         expect(acceptedSecond == EvidenceReviewStatus::Accepted);
+        const auto recoveryReport = evidenceBoss.inspectEvidenceApprovalRecovery();
+        expect((bool) recoveryReport.getProperty("ledgerReadable", false));
+        expect(!(bool) recoveryReport.getProperty("requiresManualRecovery", true));
+        const auto recoveryEntries = recoveryReport.getProperty("entries");
+        expect(recoveryEntries.isArray());
+        bool foundCorrelatedApproved = false;
+        if (recoveryEntries.isArray())
+            for (const auto& entry : *recoveryEntries.getArray())
+                if (entry.getProperty("taskId").toString() == reportTask
+                    && entry.getProperty("state").toString() == "correlated-approved") foundCorrelatedApproved = true;
+        expect(foundCorrelatedApproved);
         const auto correlatedReviews = approvalLedger.findReviewTransactionsForTask(reportTask);
         expectEquals(correlatedReviews.size(), 1);
         if (!correlatedReviews.isEmpty()) {
@@ -201,6 +212,24 @@ public:
             expectEquals(correlatedReviews[0].getProperty("reviewerId").toString(), "trusted-test-reviewer");
             expectEquals(correlatedReviews[0].getProperty("taskId").toString(), reportTask);
         }
+
+        // An evidence-only transaction is surfaced for BOSS-2 reconciliation, never auto-repaired.
+        const auto orphanTask = evidenceBoss.delegateTask(MemberId::Boss3Research,
+            "Recovery inspection orphan", "Research task used to exercise recovery diagnostics.");
+        juce::StringArray orphanEvidenceIds; orphanEvidenceIds.add(approvalEvidence.evidenceId);
+        expect(approvalLedger.setReviewStatusesForTask(orphanEvidenceIds, EvidenceReviewStatus::Accepted,
+            "Simulated interruption after evidence append.", orphanTask, "trusted-test-reviewer", "orphan-transaction-17"));
+        const auto orphanReport = evidenceBoss.inspectEvidenceApprovalRecovery();
+        expect((bool) orphanReport.getProperty("requiresManualRecovery", false));
+        bool foundOrphan = false;
+        const auto orphanEntries = orphanReport.getProperty("entries");
+        if (orphanEntries.isArray())
+            for (const auto& entry : *orphanEntries.getArray())
+                if (entry.getProperty("transactionId").toString() == "orphan-transaction-17"
+                    && entry.getProperty("state").toString() == "requires-boss2-reconciliation") foundOrphan = true;
+        expect(foundOrphan);
+        expect((bool) orphanReport.getProperty("readOnly", false));
+        expect(!(bool) orphanReport.getProperty("automaticRepair", true));
 
         // Invalid IDs reject the entire batch before any review event is appended.
         const auto ledgerRowsBeforeInvalidBatch = approvalLedger.loadRecords().size();

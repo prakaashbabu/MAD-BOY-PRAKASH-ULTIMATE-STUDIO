@@ -195,6 +195,14 @@ BOSS-2 knowledge-promotion commands now carry the originating approved PRO VIDYA
 - BOSS-2 records human-reviewed source-origin groups in the Evidence Ledger. Approval ignores caller-supplied independence flags and requires distinct reviewed groups and distinct hashes. This remains a human provenance assertion, not cryptographic proof of authorship.
 
 ### Cross-store approval correlation (Audit Batch 17)
+- BOSS-2 evidence review batches carry a transaction UUID, originating task ID and authenticated reviewer ID; the corresponding Office evidence-review decision stores the same UUID.
+- This is a forensic correlation link, not a cross-store atomic transaction.
+
+### BOSS-2 approval recovery inspection (Audit Batch 18)
+- `inspectEvidenceApprovalRecovery()` is a read-only reconciliation report over the Evidence Ledger and restored BOSS-2 task/decision state.
+- It classifies transactions as `correlated-approved`, `orphaned-evidence-review`, or `requires-boss2-reconciliation`, and exposes task ID, transaction UUID, reviewer ID and the matching-decision/task-state flags.
+- A corrupt/unreadable Evidence Ledger fails closed and requires manual recovery. The report explicitly declares `readOnly=true` and `automaticRepair=false`; it never changes task or evidence status.
+- This provides startup/operator diagnostics, not automatic rollback or an ACID guarantee. BOSS-2 must make an explicit recovery decision after examining the original journals. No builds or tests were run.
 - BOSS-2 evidence review batches now carry a transaction UUID, originating task ID and authenticated reviewer ID in the same append-only Evidence Ledger event. The corresponding Office decision rationale records the same transaction UUID.
 - `findReviewTransactionsForTask()` exposes durable evidence-side records for startup/recovery reconciliation, and test source checks task/reviewer/transaction linkage.
 - This improves forensic correlation and makes orphaned evidence-review batches discoverable. It does **not** make the Evidence Ledger and Office journal an atomic transaction, nor does it automatically reconcile/roll back interrupted approvals. A later recovery coordinator must compare both journals and apply an explicit BOSS-2 recovery decision. No builds or tests were run.
