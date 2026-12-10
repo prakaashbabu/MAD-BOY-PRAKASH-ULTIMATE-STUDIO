@@ -72,6 +72,11 @@ public:
         const auto normalId = priorityBoss.delegateTask(MemberId::ChamberAssistant,
             "Normal office task", "Organise project notes.", TaskPriority::Normal);
         expectEquals(priorityBoss.nextTaskForAttention()->taskId, urgentId);
+        // Approve the critical task before checking that completed work is skipped.
+        expect(priorityOffice.send(MemberId::Boss3Research, MemberId::Boss2IntelligentCore,
+            MessageKind::Report, "Critical research complete", "Urgent findings submitted.", urgentId));
+        expectEquals(priorityBoss.collectReports(), 1);
+        expect(priorityBoss.reviewTask(urgentId, true, "Critical task completed and approved."));
         expect(priorityBoss.setTaskPriority(lowId, TaskPriority::High));
         expectEquals(priorityBoss.nextTaskForAttention()->taskId, lowId);
         expect(!priorityBoss.setTaskPriority("missing", TaskPriority::Critical));
