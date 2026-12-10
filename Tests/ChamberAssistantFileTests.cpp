@@ -9,8 +9,11 @@ public:
     void runTest() override
     {
         using namespace mbp::office;
-        // Construct a unique path without probing/deleting a pre-existing
-        // directory. ChamberAssistantService owns creation of its root.
+
+        // JUCE requires each assertion to belong to an active test section.
+        // Begin the first section before constructing any filesystem services.
+        beginTest("Assistant creates, reads and protects Office workspace files");
+
         const auto temp = juce::File::getSpecialLocation(juce::File::tempDirectory);
         const auto root = temp.getChildFile("MBP_ChamberAssistantFileTests_"
                                              + juce::Uuid().toString());
@@ -18,44 +21,43 @@ public:
                   << root.getFullPathName() << std::endl;
 
         OfficeCore office;
-        std::cerr << "[CHAMBER TEST] Constructing OfficeCore and assistant" << std::endl;
         ChamberAssistantService assistant(office, root);
-        std::cerr << "[CHAMBER TEST] Assistant constructed; root exists="
-                  << (root.isDirectory() ? "yes" : "no") << std::endl;
-        expect(root.isDirectory());
+        if (!expect(root.isDirectory(), "Chamber Assistant must create its permitted root"))
+            return;
 
         auto execute = [this, &office, &assistant](const juce::String& payload)
         {
             std::cerr << "[CHAMBER TEST] Sending: " << payload << std::endl;
-            expect(office.send(MemberId::Boss2IntelligentCore, MemberId::ChamberAssistant,
-                               MessageKind::Command, "Assistant file operation", payload));
-            std::cerr << "[CHAMBER TEST] Processing command" << std::endl;
-            expectEquals(assistant.processPendingCommands(), 1);
-            std::cerr << "[CHAMBER TEST] Command processed" << std::endl;
+            if (!expect(office.send(MemberId::Boss2IntelligentCore, MemberId::ChamberAssistant,
+                                    MessageKind::Command, "Assistant file operation", payload)))
+                return juce::String("TEST ERROR: command was not queued");
+
+            if (!expectEquals(assistant.processPendingCommands(), 1))
+                return juce::String("TEST ERROR: command was not processed");
+
             OfficeMessage report;
-            std::cerr << "[CHAMBER TEST] Receiving report" << std::endl;
-            expect(office.tryReceive(MemberId::Boss2IntelligentCore, report));
-            std::cerr << "[CHAMBER TEST] Report received" << std::endl;
+            if (!expect(office.tryReceive(MemberId::Boss2IntelligentCore, report)))
+                return juce::String("TEST ERROR: assistant report was not received");
             return report.payload;
         };
 
-        beginTest("Assistant creates a project folder and a new text file");
         expect(execute("MKDIR:boss1").contains("Created folder"));
         expect(execute("CREATE:boss1/plan.txt|Odia folk composition plan").contains("Created:"));
         auto plan = root.getChildFile("boss1/plan.txt");
         expect(plan.existsAsFile());
         expectEquals(plan.loadFileAsString(), juce::String("Odia folk composition plan"));
 
-        beginTest("Assistant reads the created file and refuses overwrite");
         expect(execute("READ:boss1/plan.txt").contains("Odia folk composition plan"));
         expect(execute("CREATE:boss1/plan.txt|replace this").contains("refusing to overwrite"));
         expectEquals(plan.loadFileAsString(), juce::String("Odia folk composition plan"));
 
-        beginTest("Assistant rejects traversal and unsupported file types");
         expect(execute("CREATE:../outside.txt|unsafe").contains("Rejected"));
         expect(execute("CREATE:boss1/program.exe|unsafe").contains("Rejected"));
         expect(!root.getParentDirectory().getChildFile("outside.txt").existsAsFile());
 
+        // Destroy the worker before deleting its workspace, keeping filesystem
+        // cleanup outside the lifetime of any object that may still reference it.
+        assistant.~ChamberAssistantService();
         root.deleteRecursively();
     }
 };
