@@ -59,6 +59,18 @@ public:
             repaint();
         };
         addAndMakeVisible(timeSignatureChoice);
+        zoomChoice.addItem("1x", 1); zoomChoice.addItem("2x", 2); zoomChoice.addItem("4x", 3);
+        zoomChoice.setSelectedId(1);
+        zoomChoice.setTooltip("Timeline zoom; Shift+mouse wheel pans horizontally");
+        zoomChoice.onChange = [this]
+        {
+            const double centre = viewStartBeat + viewportBeatSpan() * 0.5;
+            zoomFactor = zoomChoice.getSelectedId() == 3 ? 4.0 : zoomChoice.getSelectedId() == 2 ? 2.0 : 1.0;
+            viewStartBeat = juce::jlimit(0.0, juce::jmax(0.0, visibleBeatCount() - viewportBeatSpan()),
+                centre - viewportBeatSpan() * 0.5);
+            repaint();
+        };
+        addAndMakeVisible(zoomChoice);
         toolsButton.setButtonText("TOOLS");
         toolsButton.setTooltip("Quantize, transpose, strum, arpeggiate, randomize, slice and glue");
         toolsButton.onClick = [this] { showEditingTools(); };
@@ -103,6 +115,7 @@ public:
         settingsButton.setBounds(header.removeFromRight(76));
         toolsButton.setBounds(header.removeFromRight(54));
         timeSignatureChoice.setBounds(header.removeFromRight(54));
+        zoomChoice.setBounds(header.removeFromRight(48));
         snapChoice.setBounds(header.removeFromRight(86));
         toolChoice.setBounds(header.removeFromRight(66));
         stopButton.setBounds(header.removeFromRight(48));
@@ -322,15 +335,16 @@ public:
         g.drawText("MAD BOY PRAKASH", 7, 3, 106, 16, juce::Justification::centred);
         g.setColour(Theme::muted);
         g.setFont(10.0f);
-        g.drawText(headerInfo, header.withTrimmedLeft(120).reduced(2, 0).withTrimmedRight(500),
+        g.drawText(headerInfo, header.withTrimmedLeft(120).reduced(2, 0).withTrimmedRight(550),
                    juce::Justification::centredLeft);
 
         const auto grid = getGridBounds();
         if (grid.isEmpty())
             return;
-        const float cellW = static_cast<float>(grid.getWidth()) / 32.0f;
         const float cellH = static_cast<float>(grid.getHeight()) / 24.0f;
         const double beatCount = visibleBeatCount();
+        const double viewSpan = viewportBeatSpan();
+        const double viewEnd = viewStartBeat + viewSpan;
         const double barLength = beatsPerBar;
 
         for (int row = 0; row < 24; ++row)
@@ -367,22 +381,34 @@ public:
         auto ruler = juce::Rectangle<int>(pitchGutter, headerHeight, getWidth() - pitchGutter, rulerHeight);
         g.setColour(Theme::panelRaised);
         g.fillRect(ruler);
-        for (int bar = 0; bar <= 4; ++bar)
+        const int firstBar = juce::jmax(0, static_cast<int>(std::floor(viewStartBeat / barLength)));
+        const int lastBar = static_cast<int>(std::ceil(viewEnd / barLength));
+        for (int bar = firstBar; bar <= lastBar; ++bar)
         {
-            const double beat = std::min(beatCount, bar * barLength);
-            const int x = grid.getX() + juce::roundToInt(static_cast<double>(grid.getWidth()) * beat / beatCount);
+            const double beat = bar * barLength;
+            const int x = beatToX(beat, grid, viewStartBeat, viewSpan);
             g.setColour(Theme::warning.withAlpha(0.85f));
             g.drawVerticalLine(x, static_cast<float>(ruler.getY()), static_cast<float>(grid.getBottom()));
-            if (bar < 4)
-                g.drawText(juce::String(bar + 1), x + 3, ruler.getY(), 24, ruler.getHeight(),
+            if (beat >= viewStartBeat - 0.0001 && beat < viewEnd)
+                g.drawText(juce::String(bar + 1), x + 3, ruler.getY(), 28, ruler.getHeight(),
                            juce::Justification::centredLeft);
         }
-        for (int beat = 0; beat <= static_cast<int>(std::ceil(beatCount)); ++beat)
+        const int firstBeat = juce::jmax(0, static_cast<int>(std::floor(viewStartBeat)));
+        const int lastBeat = static_cast<int>(std::ceil(viewEnd));
+        for (int beat = firstBeat; beat <= lastBeat; ++beat)
         {
-            const int x = grid.getX() + juce::roundToInt(static_cast<double>(grid.getWidth()) * beat / beatCount);
+            const int x = beatToX(static_cast<double>(beat), grid, viewStartBeat, viewSpan);
             const bool barLine = std::abs(std::fmod(static_cast<double>(beat), barLength)) < 0.0001;
             g.setColour(barLine ? gridColour : gridColour.withAlpha(0.52f));
             g.drawVerticalLine(x, static_cast<float>(grid.getY()), static_cast<float>(grid.getBottom()));
+        }
+        for (const auto& marker : timeMarkers)
+        {
+            if (marker.beat < viewStartBeat || marker.beat > viewEnd) continue;
+            const int x = beatToX(marker.beat, grid, viewStartBeat, viewSpan);
+            g.setColour(Theme::success.withAlpha(0.9f));
+            g.drawVerticalLine(x, static_cast<float>(ruler.getY()), static_cast<float>(grid.getBottom()));
+            g.drawText(marker.label, x + 3, ruler.getY(), 70, ruler.getHeight(), juce::Justification::centredLeft);
         }
         for (int row = 0; row <= 24; ++row)
         {
@@ -402,13 +428,14 @@ public:
                 {
                     if (ghostNote.note < 48 || ghostNote.note > 71 || !std::isfinite(ghostNote.startBeat)
                         || !std::isfinite(ghostNote.lengthBeats) || ghostNote.startBeat < 0.0
-                        || ghostNote.lengthBeats <= 0.0 || ghostNote.startBeat >= beatCount) continue;
-                    const float gx = static_cast<float>(grid.getX())
-                        + static_cast<float>(ghostNote.startBeat / beatCount) * grid.getWidth() + 1.0f;
+                        || ghostNote.lengthBeats <= 0.0 || ghostNote.startBeat >= beatCount
+                        || ghostNote.startBeat + ghostNote.lengthBeats <= viewStartBeat) continue;
+                    const double ghostStart = juce::jmax(ghostNote.startBeat, viewStartBeat);
+                    const double ghostEnd = juce::jmin(ghostNote.startBeat + ghostNote.lengthBeats, viewEnd);
+                    const float gx = static_cast<float>(beatToX(ghostStart, grid, viewStartBeat, viewSpan)) + 1.0f;
                     const float gy = static_cast<float>(grid.getY()) + (71 - ghostNote.note) * cellH + 1.0f;
                     const float gw = juce::jmax(1.0f, static_cast<float>(
-                        std::min(ghostNote.lengthBeats, beatCount - ghostNote.startBeat) / beatCount)
-                        * grid.getWidth() - 2.0f);
+                        (ghostEnd - ghostStart) / viewSpan) * grid.getWidth() - 2.0f);
                     g.setColour(Theme::muted.withAlpha(0.20f));
                     g.fillRoundedRectangle(gx, gy, gw, juce::jmax(1.0f, cellH - 2.0f), 2.0f);
                 }
@@ -421,14 +448,14 @@ public:
             if (note.note < 48 || note.note > 71 || !std::isfinite(note.startBeat)
                 || !std::isfinite(note.lengthBeats) || note.startBeat < 0.0 || note.lengthBeats <= 0.0)
                 continue;
-            if (note.startBeat >= beatCount) continue;
+            if (note.startBeat >= beatCount || note.startBeat + note.lengthBeats <= viewStartBeat) continue;
             const int row = 71 - note.note;
-            const float x = static_cast<float>(grid.getX())
-                + static_cast<float>(note.startBeat / beatCount) * grid.getWidth() + 1.0f;
+            const double noteViewStart = juce::jmax(note.startBeat, viewStartBeat);
+            const double noteViewEnd = juce::jmin(note.startBeat + note.lengthBeats, viewEnd);
+            const float x = static_cast<float>(beatToX(noteViewStart, grid, viewStartBeat, viewSpan)) + 1.0f;
             const float y = static_cast<float>(grid.getY()) + row * cellH + 1.0f;
             const float width = juce::jmax(1.0f,
-                static_cast<float>(std::min(note.lengthBeats, beatCount - note.startBeat) / beatCount)
-                    * grid.getWidth() - 2.0f);
+                static_cast<float>((noteViewEnd - noteViewStart) / viewSpan) * grid.getWidth() - 2.0f);
             const float height = juce::jmax(1.0f, cellH - 2.0f);
             const bool playheadTouchesNote = previewPlaying && playheadBeat >= note.startBeat
                 && playheadBeat < note.startBeat + note.lengthBeats;
@@ -464,10 +491,9 @@ public:
             }
         }
 
-        if (playheadBeat >= 0.0 && playheadBeat <= visibleBeatCount())
+        if (playheadBeat >= viewStartBeat && playheadBeat <= viewEnd)
         {
-            const float playheadX = static_cast<float>(grid.getX())
-                + static_cast<float>(playheadBeat / visibleBeatCount()) * grid.getWidth();
+            const float playheadX = static_cast<float>(beatToX(playheadBeat, grid, viewStartBeat, viewSpan));
             if (playheadTrailEnabled && previewPlaying)
             {
                 const float trailWidth = juce::jmin(64.0f, playheadX - static_cast<float>(grid.getX()));
@@ -510,15 +536,40 @@ public:
 
     void mouseDown(const juce::MouseEvent& event) override
     {
+        const auto grid = getGridBounds();
+        const auto rulerBounds = juce::Rectangle<int>(pitchGutter, headerHeight, getWidth() - pitchGutter, rulerHeight);
+        if (rulerBounds.contains(event.getPosition()) && event.mods.isRightButtonDown())
+        {
+            const double markerBeat = positionToBeat(event.x, grid, viewStartBeat, viewportBeatSpan());
+            auto nearest = timeMarkers.end();
+            double nearestDistance = 0.20;
+            for (auto it = timeMarkers.begin(); it != timeMarkers.end(); ++it)
+            {
+                const double distance = std::abs(it->beat - markerBeat);
+                if (distance < nearestDistance) { nearestDistance = distance; nearest = it; }
+            }
+            juce::PopupMenu markerMenu;
+            markerMenu.addItem(1, "Add marker here");
+            if (nearest != timeMarkers.end()) markerMenu.addItem(2, "Remove nearby marker");
+            markerMenu.showMenuAsync(juce::PopupMenu::Options(),
+                [this, markerBeat, nearestIndex = nearest == timeMarkers.end() ? -1
+                    : static_cast<int>(std::distance(timeMarkers.begin(), nearest))](int result)
+                {
+                    if (result == 1 && timeMarkers.size() < 64)
+                        timeMarkers.push_back({ markerBeat, "MARKER " + juce::String(timeMarkers.size() + 1) });
+                    else if (result == 2 && nearestIndex >= 0 && nearestIndex < static_cast<int>(timeMarkers.size()))
+                        timeMarkers.erase(timeMarkers.begin() + nearestIndex);
+                    repaint();
+                });
+            return;
+        }
         const auto& track = fi.getTrack(selectedTrack);
         if (selectedTrack < 0 || !track.active || track.locked)
             return;
-
-        const auto grid = getGridBounds();
         if (!grid.contains(event.getPosition()))
             return;
 
-        const double rawBeat = positionToBeat(event.x, grid, visibleBeatCount());
+        const double rawBeat = positionToBeat(event.x, grid, viewStartBeat, viewportBeatSpan());
         const double snap = selectedSnapInterval();
         const double beat = juce::jlimit(0.0, juce::jmax(0.0, visibleBeatCount() - (snap > 0.0 ? snap : 0.0625)),
             snap > 0.0 ? std::round(rawBeat / snap) * snap : rawBeat);
@@ -561,8 +612,8 @@ public:
         {
             selectedNoteIndex = static_cast<int>(std::distance(notes.begin(), found));
             const auto& note = *found;
-            const float noteRight = static_cast<float>(grid.getX())
-                + static_cast<float>((note.startBeat + note.lengthBeats) / visibleBeatCount()) * grid.getWidth();
+            const float noteRight = static_cast<float>(beatToX(note.startBeat + note.lengthBeats, grid,
+                viewStartBeat, viewportBeatSpan()));
             const float cellWidth = static_cast<float>(grid.getWidth()) / 32.0f;
             const float resizeZone = juce::jmax(6.0f, cellWidth * 0.22f);
             dragMode = event.x >= noteRight - resizeZone ? DragMode::Resize : DragMode::Move;
@@ -595,7 +646,7 @@ public:
             return;
 
         const auto grid = getGridBounds();
-        const double rawBeat = positionToBeat(event.x, grid, visibleBeatCount());
+        const double rawBeat = positionToBeat(event.x, grid, viewStartBeat, viewportBeatSpan());
         const double snap = selectedSnapInterval();
         const double currentBeat = snap > 0.0 ? std::max(0.0, std::round(rawBeat / snap) * snap) : rawBeat;
         auto& note = editingNotes[static_cast<size_t>(selectedNoteIndex)];
@@ -650,7 +701,11 @@ private:
     static constexpr int rulerHeight = 18;
     static constexpr int pitchGutter = 36;
     juce::TextButton settingsButton, playButton, pauseButton, stopButton, toolsButton;
-    juce::ComboBox snapChoice, timeSignatureChoice, toolChoice;
+    juce::ComboBox snapChoice, timeSignatureChoice, toolChoice, zoomChoice;
+    struct TimeMarker { double beat = 0.0; juce::String label; };
+    std::vector<TimeMarker> timeMarkers;
+    double zoomFactor = 1.0;
+    double viewStartBeat = 0.0;
     double beatsPerBar = 4.0;
     bool previewPlaying = false;
     double playheadBeat = 0.0;
@@ -670,10 +725,36 @@ private:
         return getLocalBounds().withTrimmedTop(headerHeight + rulerHeight).withTrimmedLeft(pitchGutter);
     }
 
-    static double positionToBeat(int x, juce::Rectangle<int> grid, double beatCount)
+    double viewportBeatSpan() const noexcept { return visibleBeatCount() / zoomFactor; }
+
+    static int beatToX(double beat, juce::Rectangle<int> grid, double startBeat, double span) noexcept
     {
-        return juce::jlimit(0.0, beatCount,
-            static_cast<double>(x - grid.getX()) * beatCount / juce::jmax(1, grid.getWidth()));
+        return grid.getX() + juce::roundToInt((beat - startBeat) * grid.getWidth() / juce::jmax(0.0001, span));
+    }
+
+    static double positionToBeat(int x, juce::Rectangle<int> grid, double startBeat, double span)
+    {
+        return juce::jlimit(startBeat, startBeat + span,
+            startBeat + static_cast<double>(x - grid.getX()) * span / juce::jmax(1, grid.getWidth()));
+    }
+
+    void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails& wheel) override
+    {
+        const double span = viewportBeatSpan();
+        if (wheel.mods.isShiftDown())
+            viewStartBeat = juce::jlimit(0.0, juce::jmax(0.0, visibleBeatCount() - span),
+                viewStartBeat + wheel.deltaY * span * 0.5);
+        else
+        {
+            const double centre = viewStartBeat + span * 0.5;
+            zoomFactor = juce::jlimit(1.0, 4.0, zoomFactor * (wheel.deltaY > 0.0f ? 1.25 : 0.8));
+            const double newSpan = viewportBeatSpan();
+            viewStartBeat = juce::jlimit(0.0, juce::jmax(0.0, visibleBeatCount() - newSpan),
+                centre - newSpan * 0.5);
+            zoomChoice.setSelectedId(zoomFactor >= 3.5 ? 3 : zoomFactor >= 1.5 ? 2 : 1,
+                                     juce::dontSendNotification);
+        }
+        repaint();
     }
 
     static int positionToPitch(int y, juce::Rectangle<int> grid)
