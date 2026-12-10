@@ -553,15 +553,21 @@ public:
                 if (distance < nearestDistance) { nearestDistance = distance; nearest = it; }
             }
             juce::PopupMenu markerMenu;
-            markerMenu.addItem(1, "Add marker here");
-            if (nearest != timeMarkers.end()) markerMenu.addItem(2, "Remove nearby marker");
+            markerMenu.addSectionHeader("ADD ARRANGEMENT MARKER");
+            markerMenu.addItem(1, "Bar / Section Marker");
+            markerMenu.addItem(2, "Key Marker");
+            markerMenu.addItem(3, "Time Signature Marker");
+            if (nearest != timeMarkers.end()) markerMenu.addItem(4, "Remove nearby marker");
             markerMenu.showMenuAsync(juce::PopupMenu::Options(),
                 [this, markerBeat, nearestIndex = nearest == timeMarkers.end() ? -1
                     : static_cast<int>(std::distance(timeMarkers.begin(), nearest))](int result)
                 {
-                    if (result == 1 && timeMarkers.size() < 64)
-                        timeMarkers.push_back({ markerBeat, "MARKER " + juce::String(timeMarkers.size() + 1) });
-                    else if (result == 2 && nearestIndex >= 0 && nearestIndex < static_cast<int>(timeMarkers.size()))
+                    if (result >= 1 && result <= 3 && timeMarkers.size() < 64)
+                    {
+                        const auto prefix = result == 1 ? "BAR " : result == 2 ? "KEY " : "TIME ";
+                        timeMarkers.push_back({ markerBeat, prefix + juce::String(timeMarkers.size() + 1) });
+                    }
+                    else if (result == 4 && nearestIndex >= 0 && nearestIndex < static_cast<int>(timeMarkers.size()))
                         timeMarkers.erase(timeMarkers.begin() + nearestIndex);
                     repaint();
                 });
