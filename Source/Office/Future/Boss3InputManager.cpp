@@ -1,0 +1,77 @@
+#include "Boss3InputManager.h"
+#include <juce_cryptography/juce_cryptography.h>
+#include <memory>
+namespace mbp::office {
+namespace {
+juce::String safeStem(juce::String name) {
+ const int dot=name.lastIndexOfChar('.');
+ name=name.substring(0,dot>0?dot:name.length());
+ name=name.retainCharacters("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_");
+ return name.isEmpty()?"material":name.substring(0,48);
+}
+bool writeSegment(const juce::File& source,const juce::File& destination,juce::int64 offset,juce::int64 count,juce::String& error) {
+ juce::FileInputStream input(source);
+ if(!input.openedOk()||!input.setPosition(offset)){error="Could not seek to the requested source segment.";return false;}
+ std::unique_ptr<juce::FileOutputStream> output(destination.createOutputStream());
+ if(!output||!output->openedOk()){error="Could not create a staged segment file.";return false;}
+ constexpr int bufferBytes=256*1024; juce::HeapBlock<char> buffer(bufferBytes); juce::int64 remaining=count;
+ while(remaining>0) {
+  const int request=(int)juce::jmin<juce::int64>(remaining,bufferBytes);
+  const int received=input.read(buffer.getData(),request);
+  if(received<=0||!output->write(buffer.getData(),(size_t)received)){
+   error="Streaming intake stopped before the segment was completely written.";output->flush();destination.deleteFile();return false;
+  }
+  remaining-=received;
+ }
+ output->flush();
+ if(!output->getStatus().wasOk()||destination.getSize()!=count){error="A staged segment failed its size or write-status check.";destination.deleteFile();return false;}
+ return true;
+}
+}
+Boss3InputManager::Boss3InputManager(juce::File stagingRoot):root(std::move(stagingRoot)){}
+bool Boss3InputManager::initialise(juce::String& error) {
+ if(root==juce::File()||(!root.exists()&&!root.createDirectory().wasOk())||!root.isDirectory()){error="BOSS-3 staging directory could not be created.";return false;}
+ return true;
+}
+Boss3InputKind Boss3InputManager::classifyExtension(const juce::String& raw) noexcept {
+ const auto ext=raw.trimCharactersAtStart(".").toLowerCase();
+ if(juce::StringArray{"wav","wave","mp3","flac","aiff","aif","ogg","m4a","aac"}.contains(ext))return Boss3InputKind::Audio;
+ if(ext=="mid"||ext=="midi")return Boss3InputKind::Midi;
+ if(ext=="pdf")return Boss3InputKind::Pdf;
+ if(juce::StringArray{"doc","docx","odt","rtf","txt","md","html","htm","epub"}.contains(ext))return (ext=="txt"||ext=="md")?Boss3InputKind::Text:Boss3InputKind::Document;
+ if(juce::StringArray{"png","jpg","jpeg","tif","tiff","bmp","webp"}.contains(ext))return Boss3InputKind::Image;
+ return Boss3InputKind::Unknown;
+}
+juce::String Boss3InputManager::kindName(Boss3InputKind kind) {
+ switch(kind){case Boss3InputKind::Audio:return "audio";case Boss3InputKind::Midi:return "midi";case Boss3InputKind::Pdf:return "pdf";case Boss3InputKind::Document:return "document";case Boss3InputKind::Image:return "image";case Boss3InputKind::Text:return "text";default:return "unknown";}
+}
+bool Boss3InputManager::stage(const juce::File& source,Boss3InputDescriptor& descriptor,juce::String& error) {
+ error.clear();if(!initialise(error))return false;
+ if(!source.existsAsFile()){error="Selected BOSS-3 input does not exist.";return false;}
+ const auto size=source.getSize();
+ if(size<=0||size>maximumInputBytes){error="BOSS-3 accepts files from 1 byte up to 400 MB.";return false;}
+ const auto extension=source.getFileExtension().trimCharactersAtStart(".").toLowerCase();
+ const auto kind=classifyExtension(extension);
+ if(kind==Boss3InputKind::Unknown){error="Unsupported BOSS-3 input type. Accepted types: audio, MIDI, PDF, common documents, images and text.";return false;}
+ Boss3InputDescriptor staged;staged.inputId=juce::Uuid().toString().removeCharacters("{}-");staged.sourceName=source.getFileName();staged.sourcePath=source.getFullPathName();staged.extension=extension;staged.kind=kind;staged.byteSize=size;
+ // JUCE's file SHA-256 path avoids allocating a whole-file MemoryBlock.
+ staged.sha256=juce::SHA256(source).toHexString();
+ const auto directory=root.getChildFile(staged.inputId+"_"+safeStem(source.getFileName()));
+ if(!directory.createDirectory().wasOk()&&!directory.isDirectory()){error="Could not create the isolated BOSS-3 staging folder.";return false;}
+ const auto stride=segmentBytes-overlapBytes;
+ const auto count=size<=segmentBytes?1:1+(size-segmentBytes+stride-1)/stride;
+ for(juce::int64 index=0;index<count;++index) {
+  const auto offset=index*stride;const auto bytes=juce::jmin(segmentBytes,size-offset);
+  Boss3InputSegment segment;segment.sourceOffset=offset;segment.byteCount=bytes;
+  segment.file=directory.getChildFile("segment_"+juce::String(index+1).paddedLeft('0',4)+".bin");
+  if(bytes<=0||!writeSegment(source,segment.file,offset,bytes,error)){directory.deleteRecursively();return false;}
+  staged.segments.add(segment);
+ }
+ auto* manifest=new juce::DynamicObject();manifest->setProperty("schemaVersion",1);manifest->setProperty("inputId",staged.inputId);manifest->setProperty("sourceName",staged.sourceName);manifest->setProperty("sourcePath",staged.sourcePath);manifest->setProperty("sha256",staged.sha256);manifest->setProperty("extension",staged.extension);manifest->setProperty("kind",kindName(staged.kind));manifest->setProperty("byteSize",staged.byteSize);manifest->setProperty("maximumInputBytes",maximumInputBytes);manifest->setProperty("segmentBytes",segmentBytes);manifest->setProperty("overlapBytes",overlapBytes);manifest->setProperty("createdAt",juce::Time::getCurrentTime().toISO8601(true));
+ juce::Array<juce::var> segments;
+ for(int i=0;i<staged.segments.size();++i){const auto& segment=staged.segments.getReference(i);auto* item=new juce::DynamicObject();item->setProperty("index",i);item->setProperty("file",segment.file.getFileName());item->setProperty("sourceOffset",segment.sourceOffset);item->setProperty("byteCount",segment.byteCount);segments.add(juce::var(item));}
+ manifest->setProperty("segments",segments);staged.manifestFile=directory.getChildFile("input-manifest.json");
+ if(!staged.manifestFile.replaceWithText(juce::JSON::toString(juce::var(manifest),true))){error="Could not write the BOSS-3 input manifest.";directory.deleteRecursively();return false;}
+ descriptor=std::move(staged);return true;
+}
+}

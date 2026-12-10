@@ -1,0 +1,27 @@
+# PRO VIDYA — 12-Phase Implementation Plan
+**Component:** MAD BOY BOSS-3 — Advanced Music Research & Learning Engine  
+**Architecture:** keep research, ingestion, processing, model and evidence capabilities inside BOSS-3. BOSS-1, BOSS-2 and Chamber Assistant receive only stable contracts and necessary integration.
+
+1. **Core foundation:** BOSS-3 configuration, capability registry, model registry, speed controller and hardware abstraction.
+2. **Universal input:** audio, MIDI, PDF, text, documents and images; streaming intake up to 400 MB per file; source fingerprinting and resumable staging.
+3. **High-speed processing:** overlapping segments, bounded parallel workers, CPU/GPU scheduling, checkpoints and resume.
+4. **Fundamental audio intelligence:** duration/level, tempo and beat/onset, pitch/melody, chroma/key, timbre/instrument clues, sections and rhythm features.
+5. **Advanced music intelligence:** source separation, audio-to-MIDI/transcription, harmony, motif analysis and arrangement understanding.
+6. **Indian classical intelligence:** tonic/swara, raga and tala analysis, bols and explicit uncertainty boundaries.
+7. **Odia/Sambalpuri intelligence:** regional styles, instruments, forms, reference material and provenance-aware labels.
+8. **Document and music-theory learning:** books/PDFs/notation, music theory, audio/MIDI cross-reference, Hindi/English/Odia and page/source references.
+9. **AI model intelligence manager:** MOSS-Music, MERT, MT3, Demucs and BS-RoFormer model registration; import/version/compatibility; CPU/GPU backends; quantization/optimization; code and weight license checks.
+10. **Evidence and confidence validator:** evidence per result, task-specific confidence calibration, model agreement/disagreement and conflict detection. >=85% eligible for acceptance; 70–84% provisional; below 70% uncertain and blocked from automatic approval.
+11. **Music knowledge memory:** music knowledge graph, evidence memory, reusable techniques, raga/tala/instrument relationships, feature/fingerprint cache, SHA-256 duplicate detection, versioning, restart recovery and import/export through Chamber storage.
+12. **BOSS-2 integration and reporting:** structured reports with evidence/confidence, approve/reject/follow-up workflow, permanent approved knowledge store and actionable BOSS-1 instructions. BOSS-3 remains independent and never bypasses BOSS-2.
+
+## Progress accounting
+Only completed source/documentation changes count. Builds, tests, benchmarks and GitHub Actions are paused by user instruction and must not be run during this phase. A source commit is not a runtime verification claim.
+
+| Phase | Status |
+|---|---|
+| 1. Core foundation | Planned / in progress |
+| 2. Universal input | Streaming intake foundation implemented; integration and recovery pending |
+| 3–12 | Pending |
+
+**Baseline:** 0% at the user's instruction. Raise progress only after a meaningful integrated batch is committed.
