@@ -119,7 +119,7 @@ public:
     int percussionTrackId() const noexcept { return -1; } // Percussion is pad-only and never consumes a composition slot.
 
     void saveToConfig(ConfigService& config) const;
-    bool loadFromConfig(const ConfigService& config);
+    bool loadFromConfig(ConfigService& config);
 
 private:
     bool isValidTrack(int trackId) const noexcept;
