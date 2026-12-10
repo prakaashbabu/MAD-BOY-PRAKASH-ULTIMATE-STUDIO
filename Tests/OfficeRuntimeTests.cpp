@@ -75,7 +75,21 @@ public:
 
         beginTest("BOSS-2 approval releases completed office work and snapshot restores");
         expect(runtime.boss2().reviewTask(composerTask, true, "Composition brief accepted."));
-        expect(runtime.boss2().reviewTask(researchTask, true, "Research plan accepted."));
+        // BOSS-3 approvals must reference captured source evidence bound to this task.
+        const auto researchEvidenceRoot = assistantRoot.getChildFile("BOSS-3 R&D");
+        expect(researchEvidenceRoot.createDirectory().wasOk() || researchEvidenceRoot.isDirectory());
+        const auto researchSource = root.getChildFile("runtime-research.txt");
+        expect(researchSource.replaceWithText("Source-backed runtime research finding."));
+        ResearchEvidenceLedger runtimeEvidence(
+            researchEvidenceRoot.getChildFile("research-evidence.jsonl"));
+        ResearchEvidenceRecord runtimeEvidenceRecord;
+        expect(runtimeEvidence.recordSource(researchSource, "text", "UTF-8",
+            "Source-backed runtime research finding.", "Runtime integration test evidence.",
+            &runtimeEvidenceRecord, researchTask));
+        expect(!runtime.boss2().reviewTask(researchTask, true,
+            "Generic approval must not bypass the evidence gate."));
+        expect(runtime.boss2().reviewTaskWithEvidence(researchTask,
+            runtimeEvidenceRecord.evidenceId, true, "Research evidence verified and accepted."));
         expect(runtime.boss2().reviewTask(assistantTask, true, "Assistant listing accepted."));
         expect(runtime.boss2().reviewTask(unsafeTask, true, "Path rejection verified."));
 

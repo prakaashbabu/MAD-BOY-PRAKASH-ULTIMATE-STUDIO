@@ -206,7 +206,7 @@ bool ResearchEvidenceLedger::verifySourceIntegrity(const juce::String& id, juce:
     if (expectedSize <= 0 || expectedSize > 64 * 1024 * 1024
         || source.getSize() != expectedSize)
     {
-        report = "Evidence source size differs from the captured size or exceeds the 64 MB verification limit.";
+        report = "Evidence source changed: its byte size differs from the captured size or exceeds the 64 MB verification limit.";
         return false;
     }
     juce::MemoryBlock data;

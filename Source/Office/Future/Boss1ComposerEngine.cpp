@@ -149,9 +149,11 @@ CompositionBrief Boss1ComposerEngine::analyseBrief(const juce::String& instructi
     else if (mentions(text, "sambalpuri") || mentions(text, "kosli")) brief.language = "Sambalpuri";
     else if (mentions(text, "hindi")) brief.language = "Hindi";
 
-    auto bpmText = numericBefore(text, "bpm");
+    // Support both "BPM 115" and "115 BPM" without treating the word
+    // before BPM as a numeric value.
+    auto bpmText = valueAfter(text, "bpm");
     if (bpmText.isEmpty())
-        bpmText = valueAfter(text, "bpm");
+        bpmText = numericBefore(text, "bpm");
     if (bpmText.isEmpty())
         bpmText = valueAfter(text, "tempo");
     if (bpmText.isNotEmpty())
