@@ -1,0 +1,29 @@
+# BOSS-3 offline PDF/OCR and audio transcription setup
+
+BOSS-3 now wires a local command-line evidence provider into the Office coordinator. It makes no network requests and does not bundle third-party executables or speech models.
+
+## PDF text extraction
+Install Poppler and make `pdftotext` available on PATH. BOSS-3 invokes it with layout preservation. For scanned PDFs, install `pdftoppm` and Tesseract OCR, including the language data files required by the lecture.
+
+Optional environment variables:
+- `MBP_PDFTOTEXT`: full path or command name for pdftotext (default: `pdftotext`).
+- `MBP_PDFTOPPM`: full path or command name for pdftoppm (default: `pdftoppm`).
+- `MBP_TESSERACT`: full path or command name for tesseract (default: `tesseract`).
+- `MBP_TESSERACT_LANG`: Tesseract language expression (default: `eng`; set e.g. `eng+hin+ori` only when all corresponding traineddata files are installed).
+
+The OCR fallback rasterizes at most 40 pages at 180 DPI. Extracted text is capped before it is attached to the BOSS-2 review report.
+
+## Audio ASR
+Install a local whisper.cpp build and download a compatible multilingual model separately. No model is downloaded by the plug-in.
+
+Required environment variables:
+- `MBP_WHISPER_CLI`: full path or command name for `whisper-cli` (default command name: `whisper-cli`).
+- `MBP_WHISPER_MODEL`: full path to the local whisper.cpp model file.
+
+The provider asks whisper.cpp to auto-detect the spoken language. Language detection and transcription quality depend on the selected model; review Odia, Hindi and specialist music terminology manually before BOSS-2 approval.
+
+## Safety and limitations
+- Source size limits remain enforced by BOSS-3.
+- Temporary page images and transcripts are created under the OS temporary directory and removed after extraction.
+- A missing executable, model, language pack, timeout or failed extraction returns failure; BOSS-3 retains its explicit limitation notice rather than claiming that transcription happened.
+- The executable/model installation is a local machine prerequisite. This repository does not contain Poppler, Tesseract, whisper.cpp or model weights.
