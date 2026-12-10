@@ -38,6 +38,12 @@ private:
     std::unique_ptr<FIPianoRollComponent> pianoRoll;
     bool pianoRollVisible = false;
     std::array<juce::TextButton, FITrackOffice::percussionPadCount> padButtons;
+    std::array<juce::TextButton, 16> padStepButtons;
+    juce::ComboBox padLayerChoice;
+    juce::Slider padVelocity;
+    juce::TextButton padLockToggle { "LOCK PAD" };
+    juce::Label padSelectionStatus;
+    int selectedPad = 0;
     int selectedTrack = 0;
 };
 }
