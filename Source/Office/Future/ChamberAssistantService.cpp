@@ -103,7 +103,8 @@ juce::String ChamberAssistantService::createTextFile(const juce::String& relativ
     if (file.exists())
         return "Rejected: refusing to overwrite an existing file.";
     const auto parent = file.getParentDirectory();
-    if (!parent.isAChildOf(rootDirectory) || !parent.createDirectory().wasOk())
+    if ((parent != rootDirectory && !parent.isAChildOf(rootDirectory))
+        || !parent.createDirectory().wasOk())
         return "Rejected: could not create a safe parent folder.";
     if (!file.create())
         return "Rejected: could not create the file.";
