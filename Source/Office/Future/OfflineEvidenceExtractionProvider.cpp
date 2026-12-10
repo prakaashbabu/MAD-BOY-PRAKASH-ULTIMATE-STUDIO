@@ -148,8 +148,9 @@ bool OfflineEvidenceExtractionProvider::extractPdfText(const juce::File& source,
             // A machine may have only a subset of the language packs installed.
             // Retry individually so an absent Odia/Hindi pack does not block English OCR.
             success = false;
-            for (const auto* language : { "eng", "hin", "ori" })
+            for (int languageIndex = 0; languageIndex < 3; ++languageIndex)
             {
+                const char* language = languageIndex == 0 ? "eng" : (languageIndex == 1 ? "hin" : "ori");
                 juce::StringArray fallbackArgs;
                 fallbackArgs.add(tesseractExecutable);
                 fallbackArgs.add(pages[static_cast<size_t>(i)].getFullPathName());
