@@ -20,7 +20,9 @@ public:
         {
             OfficeCore office;
             ChamberAssistantService assistant(office, root);
-            if (!expect(root.isDirectory(), "Chamber Assistant must create its permitted root"))
+            const bool rootReady = root.isDirectory();
+            expect(rootReady, "Chamber Assistant must create its permitted root");
+            if (!rootReady)
             {
                 root.deleteRecursively();
                 return;
@@ -29,15 +31,21 @@ public:
             auto execute = [this, &office, &assistant](const juce::String& payload)
             {
                 std::cerr << "[CHAMBER TEST] Sending: " << payload << std::endl;
-                if (!expect(office.send(MemberId::Boss2IntelligentCore, MemberId::ChamberAssistant,
-                                        MessageKind::Command, "Assistant file operation", payload)))
+                const bool queued = office.send(MemberId::Boss2IntelligentCore, MemberId::ChamberAssistant,
+                                                MessageKind::Command, "Assistant file operation", payload);
+                expect(queued, "Assistant command must be queued");
+                if (!queued)
                     return juce::String("TEST ERROR: command was not queued");
 
-                if (!expectEquals(assistant.processPendingCommands(), 1))
+                const auto processed = assistant.processPendingCommands();
+                expectEquals(processed, 1);
+                if (processed != 1)
                     return juce::String("TEST ERROR: command was not processed");
 
                 OfficeMessage report;
-                if (!expect(office.tryReceive(MemberId::Boss2IntelligentCore, report)))
+                const bool received = office.tryReceive(MemberId::Boss2IntelligentCore, report);
+                expect(received, "Assistant report must be received");
+                if (!received)
                     return juce::String("TEST ERROR: assistant report was not received");
                 return report.payload;
             };
