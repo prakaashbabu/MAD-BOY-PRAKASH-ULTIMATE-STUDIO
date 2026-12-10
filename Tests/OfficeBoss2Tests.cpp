@@ -169,6 +169,36 @@ public:
             "Duplicate source IDs must not count as independent evidence."));
         expect(evidenceBoss.findTask(duplicateTask)->status == TaskStatus::AwaitingReview);
 
+        beginTest("BOSS-2 rejects validator count fields that disagree with evidence ID lists");
+        auto* mismatchedClaim = new juce::DynamicObject();
+        mismatchedClaim->setProperty("claimId", "mismatched-counts");
+        mismatchedClaim->setProperty("tier", "ACCEPTANCE_ELIGIBLE_FOR_BOSS2_REVIEW");
+        mismatchedClaim->setProperty("confidence", 0.95);
+        mismatchedClaim->setProperty("validEvidenceCount", 99);
+        mismatchedClaim->setProperty("independentSourceCount", 99);
+        mismatchedClaim->setProperty("conflictDetected", false);
+        juce::Array<juce::var> mismatchEvidenceIds, mismatchIndependentIds;
+        mismatchEvidenceIds.add(approvalEvidence.evidenceId);
+        mismatchEvidenceIds.add(secondEvidence.evidenceId);
+        mismatchIndependentIds.add(approvalEvidence.evidenceId);
+        mismatchIndependentIds.add(secondEvidence.evidenceId);
+        mismatchedClaim->setProperty("evidenceIds", mismatchEvidenceIds);
+        mismatchedClaim->setProperty("independentEvidenceIds", mismatchIndependentIds);
+        juce::Array<juce::var> mismatchedClaims;
+        mismatchedClaims.add(juce::var(mismatchedClaim));
+        reportRoot->setProperty("claims", mismatchedClaims);
+        const auto mismatchTask = evidenceBoss.delegateTask(MemberId::Boss3Research,
+            "Mismatched report count rejection", "Return a report with internally inconsistent counts.");
+        OfficeMessage mismatchCommand;
+        expect(evidenceOffice.tryReceive(MemberId::Boss3Research, mismatchCommand));
+        expect(evidenceOffice.send(MemberId::Boss3Research, MemberId::Boss2IntelligentCore,
+            MessageKind::Report, "Mismatched report", juce::JSON::toString(juce::var(envelope)), mismatchTask));
+        expectEquals(evidenceBoss.collectReports(), 1);
+        expect(!evidenceBoss.reviewTaskWithEvidenceReport(mismatchTask,
+            juce::JSON::toString(juce::var(reportRoot)), "mismatched-counts",
+            "Inconsistent validator counts must be rejected."));
+        expect(evidenceBoss.findTask(mismatchTask)->status == TaskStatus::AwaitingReview);
+
         expect(evidenceBoss.reviewTaskWithEvidence(evidenceTask, approvalEvidence.evidenceId,
             true, "Source verified and finding accepted."));
         expect(evidenceBoss.findTask(evidenceTask)->status == TaskStatus::Approved);

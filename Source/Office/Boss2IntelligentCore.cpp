@@ -113,7 +113,9 @@ bool Boss2IntelligentCore::reviewTaskWithEvidenceReport(const juce::String& task
     const auto* independentIds = independentValue.getArray();
     if (evidenceIds == nullptr || independentIds == nullptr
         || evidenceIds->size() < 2 || independentIds->size() < 2
-        || evidenceIds->size() > 100 || independentIds->size() > 100)
+        || evidenceIds->size() > 100 || independentIds->size() > 100
+        || (int) evidenceIds->size() != (int) claim->getProperty("validEvidenceCount", 0)
+        || (int) independentIds->size() != (int) claim->getProperty("independentSourceCount", 0))
         return false;
 
     juce::StringArray seenIds, seenIndependentIds, seenIndependentHashes;

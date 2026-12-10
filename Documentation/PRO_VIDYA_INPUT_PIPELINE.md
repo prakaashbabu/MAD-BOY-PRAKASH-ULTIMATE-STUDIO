@@ -115,3 +115,6 @@ The validator now deduplicates evidence by evidenceId before scoring. Repeated c
 BOSS-2 now exposes a validator-report review path for schema-v1 reports. It requires a unique selected claim with the acceptance-eligible tier, score >=0.85, no conflict, and at least two valid and independently listed evidence IDs. It ignores the report's integrity flags as authority: every referenced source must be re-hashed against the local evidence ledger. The independently listed sources must have distinct captured SHA-256 hashes. Only after all checks pass are the evidence review events appended and the research task approved. This is a conservative distinct-content check; distinct hashes do not prove independent authorship or truth, which still requires BOSS-2's documented human review rationale.
 
 The single-evidence approval path now finalizes through the same private reviewed-task transition rather than calling the public generic approval gate that intentionally blocks BOSS-3 approvals when a ledger is configured. This resolves a source-level self-blocking path identified during the audit.
+
+
+The BOSS-2 report gate also requires the report's valid-evidence and independent-source counts to exactly match the corresponding unique ID arrays. This rejects internally inconsistent summaries rather than accepting inflated count fields.
