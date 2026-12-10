@@ -1,5 +1,6 @@
 #include "FIWorkspaceComponent.h"
 #include "../UI/Theme.h"
+#include "FIPianoRollTools.h"
 #include <memory>
 #include <algorithm>
 #include <cmath>
@@ -17,6 +18,43 @@ public:
         settingsButton.setColour(juce::TextButton::buttonColourId, Theme::panelRaised);
         settingsButton.setColour(juce::TextButton::textColourOffId, Theme::ice);
         addAndMakeVisible(settingsButton);
+        snapChoice.addItem("MAIN 1/8", 1);
+        snapChoice.addItem("LINE 1/16", 2);
+        snapChoice.addItem("CELL 1/32", 3);
+        snapChoice.addItem("NONE", 4);
+        snapChoice.addItem("1/4", 5);
+        snapChoice.addItem("1/8", 6);
+        snapChoice.addItem("1/16", 7);
+        snapChoice.addItem("1/32", 8);
+        snapChoice.addItem("TRIPLET", 9);
+        snapChoice.addItem("BEAT", 10);
+        snapChoice.addItem("BAR", 11);
+        snapChoice.setSelectedId(1);
+        snapChoice.setTooltip("Piano Roll note snap division");
+        addAndMakeVisible(snapChoice);
+        timeSignatureChoice.addItem("4/4", 1);
+        timeSignatureChoice.addItem("3/4", 2);
+        timeSignatureChoice.addItem("6/8", 3);
+        timeSignatureChoice.addItem("5/4", 4);
+        timeSignatureChoice.addItem("7/8", 5);
+        timeSignatureChoice.setSelectedId(1);
+        timeSignatureChoice.setTooltip("Time signature; four bars are shown");
+        timeSignatureChoice.onChange = [this]
+        {
+            switch (timeSignatureChoice.getSelectedId())
+            {
+                case 2: case 3: beatsPerBar = 3.0; break;
+                case 4: beatsPerBar = 5.0; break;
+                case 5: beatsPerBar = 3.5; break;
+                default: beatsPerBar = 4.0; break;
+            }
+            repaint();
+        };
+        addAndMakeVisible(timeSignatureChoice);
+        toolsButton.setButtonText("TOOLS");
+        toolsButton.setTooltip("Quantize, transpose, strum, arpeggiate, randomize, slice and glue");
+        toolsButton.onClick = [this] { showEditingTools(); };
+        addAndMakeVisible(toolsButton);
         playButton.setButtonText("PLAY");
         pauseButton.setButtonText("PAUSE");
         stopButton.setButtonText("STOP");
@@ -51,8 +89,11 @@ public:
     void resized() override
     {
         auto header = getLocalBounds().removeFromTop(headerHeight).reduced(2);
-        settingsButton.setBounds(header.removeFromRight(82));
-        stopButton.setBounds(header.removeFromRight(52));
+        settingsButton.setBounds(header.removeFromRight(76));
+        toolsButton.setBounds(header.removeFromRight(54));
+        timeSignatureChoice.setBounds(header.removeFromRight(54));
+        snapChoice.setBounds(header.removeFromRight(86));
+        stopButton.setBounds(header.removeFromRight(48));
         pauseButton.setBounds(header.removeFromRight(58));
         playButton.setBounds(header.removeFromRight(52));
     }
@@ -61,9 +102,9 @@ public:
     {
         if (!previewPlaying) return;
         playheadBeat += (110.0 / 60.0) / 30.0;
-        if (playheadBeat >= 16.0)
+        if (playheadBeat >= visibleBeatCount())
         {
-            playheadBeat = 16.0;
+            playheadBeat = visibleBeatCount();
             previewPlaying = false;
             stopTimer();
         }
@@ -107,6 +148,101 @@ public:
                 else gridColour = converted;
                 repaint();
             }), true);
+    }
+
+    double selectedSnapInterval() const noexcept
+    {
+        switch (snapChoice.getSelectedId())
+        {
+            case 2: case 7: return 0.25;
+            case 3: case 8: return 0.125;
+            case 4: return 0.0;
+            case 5: case 10: return 1.0;
+            case 6: case 1: return 0.5;
+            case 9: return 1.0 / 3.0;
+            case 11: return beatsPerBar;
+            default: return 0.5;
+        }
+    }
+
+    double visibleBeatCount() const noexcept { return beatsPerBar * 4.0; }
+
+    void showEditingTools()
+    {
+        juce::PopupMenu menu;
+        menu.addSectionHeader("NOTE EDITING");
+        menu.addItem(1, "Quantize to selected Snap");
+        menu.addItem(2, "Transpose +12 semitones");
+        menu.addItem(3, "Transpose -12 semitones");
+        menu.addItem(4, "Strum chord (0.05 beat spread)");
+        menu.addItem(5, "Arpeggiate Up");
+        menu.addItem(6, "Arpeggiate Down");
+        menu.addItem(7, "Randomize velocity / timing");
+        menu.addItem(8, "Slice notes at Playhead");
+        menu.addItem(9, "Glue adjacent notes (all pitches)");
+        menu.addSeparator();
+        menu.addSectionHeader("STAMP");
+        menu.addItem(20, "Major chord at Playhead");
+        menu.addItem(21, "Minor chord at Playhead");
+        menu.addItem(22, "Major 7 chord at Playhead");
+        menu.addItem(23, "Minor 7 chord at Playhead");
+        menu.addItem(24, "Major scale at Playhead");
+        menu.addItem(25, "Natural minor scale at Playhead");
+        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&toolsButton),
+            [this](int result)
+            {
+                if (result == 0) return;
+                auto notes = fi.getTrack(selectedTrack).notes;
+                const double snap = selectedSnapInterval() > 0.0 ? selectedSnapInterval() : 0.5;
+                switch (result)
+                {
+                    case 1:
+                    {
+                        const auto snapMode = snapChoice.getSelectedId() == 11 ? FIPianoRollTools::Snap::Bar
+                            : snapChoice.getSelectedId() == 9 ? FIPianoRollTools::Snap::Triplet
+                            : snapChoice.getSelectedId() == 10 || snapChoice.getSelectedId() == 5 ? FIPianoRollTools::Snap::Beat
+                            : snapChoice.getSelectedId() == 7 ? FIPianoRollTools::Snap::SixteenthBeat
+                            : snapChoice.getSelectedId() == 8 ? FIPianoRollTools::Snap::ThirtySecondBeat
+                            : snapChoice.getSelectedId() == 4 ? FIPianoRollTools::Snap::None
+                            : snapChoice.getSelectedId() == 2 ? FIPianoRollTools::Snap::QuarterBeat
+                            : FIPianoRollTools::Snap::HalfBeat;
+                        FIPianoRollTools::quantize(notes, snapMode);
+                        break;
+                    }
+                    case 2: FIPianoRollTools::transpose(notes, 12); break;
+                    case 3: FIPianoRollTools::transpose(notes, -12); break;
+                    case 4: FIPianoRollTools::strum(notes, 0.05); break;
+                    case 5: FIPianoRollTools::arpeggiate(notes, snap, FIPianoRollTools::Arpeggio::Up); break;
+                    case 6: FIPianoRollTools::arpeggiate(notes, snap, FIPianoRollTools::Arpeggio::Down); break;
+                    case 7: FIPianoRollTools::randomize(notes, 8, 0.03, static_cast<std::uint32_t>(juce::Time::getMillisecondCounter())); break;
+                    case 8: FIPianoRollTools::slice(notes, playheadBeat); break;
+                    case 9:
+                        for (int pitch = 0; pitch <= 127; ++pitch) FIPianoRollTools::glue(notes, pitch);
+                        break;
+                    case 20: case 21: case 22: case 23:
+                    {
+                        const auto chord = result == 20 ? FIPianoRollTools::Chord::Major
+                            : result == 21 ? FIPianoRollTools::Chord::Minor
+                            : result == 22 ? FIPianoRollTools::Chord::Major7 : FIPianoRollTools::Chord::Minor7;
+                        const auto stamped = FIPianoRollTools::makeChord(60, chord, playheadBeat, snap);
+                        notes.insert(notes.end(), stamped.begin(), stamped.end());
+                        break;
+                    }
+                    case 24: case 25:
+                    {
+                        const std::vector<int> intervals = result == 24
+                            ? std::vector<int>{ 0, 2, 4, 5, 7, 9, 11, 12 }
+                            : std::vector<int>{ 0, 2, 3, 5, 7, 8, 10, 12 };
+                        const auto stamped = FIPianoRollTools::makeScale(60, intervals, playheadBeat, snap);
+                        notes.insert(notes.end(), stamped.begin(), stamped.end());
+                        break;
+                    }
+                    default: return;
+                }
+                if (notes.size() > FINoteSnapshot::maximumNotesPerTrack)
+                    notes.resize(FINoteSnapshot::maximumNotesPerTrack);
+                if (fi.setTrackNotes(selectedTrack, notes)) repaint();
+            });
     }
 
     void showColourSettings()
@@ -183,6 +319,8 @@ public:
             return;
         const float cellW = static_cast<float>(grid.getWidth()) / 32.0f;
         const float cellH = static_cast<float>(grid.getHeight()) / 24.0f;
+        const double beatCount = visibleBeatCount();
+        const double barLength = beatsPerBar;
 
         for (int row = 0; row < 24; ++row)
         {
@@ -207,14 +345,25 @@ public:
                        juce::Justification::centredRight);
         }
 
-        for (int step = 0; step <= 32; ++step)
+        // Four-bar ruler and beat divisions follow the selected time signature.
+        auto ruler = juce::Rectangle<int>(pitchGutter, headerHeight, getWidth() - pitchGutter, rulerHeight);
+        g.setColour(Theme::panelRaised);
+        g.fillRect(ruler);
+        for (int bar = 0; bar <= 4; ++bar)
         {
-            const bool barLine = step % 8 == 0;
-            const bool beatLine = step % 2 == 0;
-            g.setColour(barLine ? gridColour
-                : (beatLine ? gridColour.withAlpha(0.72f)
-                            : gridColour.withAlpha(0.28f)));
-            const int x = grid.getX() + juce::roundToInt(step * cellW);
+            const double beat = std::min(beatCount, bar * barLength);
+            const int x = grid.getX() + juce::roundToInt(static_cast<double>(grid.getWidth()) * beat / beatCount);
+            g.setColour(Theme::warning.withAlpha(0.85f));
+            g.drawVerticalLine(x, static_cast<float>(ruler.getY()), static_cast<float>(grid.getBottom()));
+            if (bar < 4)
+                g.drawText(juce::String(bar + 1), x + 3, ruler.getY(), 24, ruler.getHeight(),
+                           juce::Justification::centredLeft);
+        }
+        for (int beat = 0; beat <= static_cast<int>(std::ceil(beatCount)); ++beat)
+        {
+            const int x = grid.getX() + juce::roundToInt(static_cast<double>(grid.getWidth()) * beat / beatCount);
+            const bool barLine = std::abs(std::fmod(static_cast<double>(beat), barLength)) < 0.0001;
+            g.setColour(barLine ? gridColour : gridColour.withAlpha(0.52f));
             g.drawVerticalLine(x, static_cast<float>(grid.getY()), static_cast<float>(grid.getBottom()));
         }
         for (int row = 0; row <= 24; ++row)
@@ -230,13 +379,14 @@ public:
             if (note.note < 48 || note.note > 71 || !std::isfinite(note.startBeat)
                 || !std::isfinite(note.lengthBeats) || note.startBeat < 0.0 || note.lengthBeats <= 0.0)
                 continue;
-            const int step = juce::jlimit(0, 31, static_cast<int>(std::floor(note.startBeat * 2.0 + 0.000001)));
+            if (note.startBeat >= beatCount) continue;
             const int row = 71 - note.note;
-            const int widthSteps = juce::jlimit(1, 32 - step,
-                static_cast<int>(std::ceil(note.lengthBeats * 2.0 - 0.000001)));
-            const float x = static_cast<float>(grid.getX()) + step * cellW + 1.0f;
+            const float x = static_cast<float>(grid.getX())
+                + static_cast<float>(note.startBeat / beatCount) * grid.getWidth() + 1.0f;
             const float y = static_cast<float>(grid.getY()) + row * cellH + 1.0f;
-            const float width = juce::jmax(1.0f, widthSteps * cellW - 2.0f);
+            const float width = juce::jmax(1.0f,
+                static_cast<float>(std::min(note.lengthBeats, beatCount - note.startBeat) / beatCount)
+                    * grid.getWidth() - 2.0f);
             const float height = juce::jmax(1.0f, cellH - 2.0f);
             const bool playheadTouchesNote = previewPlaying && playheadBeat >= note.startBeat
                 && playheadBeat < note.startBeat + note.lengthBeats;
@@ -266,7 +416,8 @@ public:
 
         if (playheadBeat >= 0.0 && playheadBeat <= 16.0)
         {
-            const float playheadX = static_cast<float>(grid.getX()) + static_cast<float>(playheadBeat / 16.0) * grid.getWidth();
+            const float playheadX = static_cast<float>(grid.getX())
+                + static_cast<float>(playheadBeat / visibleBeatCount()) * grid.getWidth();
             if (playheadTrailEnabled && previewPlaying)
             {
                 const float trailWidth = juce::jmin(64.0f, playheadX - static_cast<float>(grid.getX()));
@@ -314,7 +465,9 @@ public:
         if (!grid.contains(event.getPosition()))
             return;
 
-        const int step = positionToStep(event.x, grid);
+        const double rawBeat = positionToBeat(event.x, grid, visibleBeatCount());
+        const double snap = selectedSnapInterval();
+        const double beat = snap > 0.0 ? std::max(0.0, std::round(rawBeat / snap) * snap) : rawBeat;
         const int pitch = positionToPitch(event.y, grid);
         auto notes = track.notes;
         auto found = notes.end();
@@ -327,9 +480,7 @@ public:
                 || !std::isfinite(it->lengthBeats) || it->startBeat < 0.0
                 || it->lengthBeats <= 0.0)
                 continue;
-            const int noteStart = static_cast<int>(std::floor(it->startBeat * 2.0 + 0.000001));
-            const int noteLength = juce::jmax(1, static_cast<int>(std::ceil(it->lengthBeats * 2.0 - 0.000001)));
-            if (step >= noteStart && step < noteStart + noteLength)
+            if (beat >= it->startBeat && beat < it->startBeat + it->lengthBeats)
             {
                 found = it;
                 break;
@@ -348,19 +499,17 @@ public:
         }
 
         originalNotes = notes;
-        dragStartStep = step;
+        dragStartBeat = beat;
         dragStartPitch = pitch;
         if (found != notes.end())
         {
             selectedNoteIndex = static_cast<int>(std::distance(notes.begin(), found));
             const auto& note = *found;
-            const int noteStart = static_cast<int>(std::floor(note.startBeat * 2.0 + 0.000001));
-            const int noteLength = juce::jmax(1, static_cast<int>(std::ceil(note.lengthBeats * 2.0 - 0.000001)));
-            const float cellWidth = static_cast<float>(grid.getWidth()) / 32.0f;
-            const float noteRight = static_cast<float>(grid.getX()) + (noteStart + noteLength) * cellWidth;
+            const float noteRight = static_cast<float>(grid.getX())
+                + static_cast<float>((note.startBeat + note.lengthBeats) / visibleBeatCount()) * grid.getWidth();
             const float resizeZone = juce::jmax(6.0f, cellWidth * 0.22f);
             dragMode = event.x >= noteRight - resizeZone ? DragMode::Resize : DragMode::Move;
-            originalNoteStartStep = noteStart;
+            originalNoteStartBeat = note.startBeat;
         }
         else
         {
@@ -369,10 +518,11 @@ public:
                 originalNotes.clear();
                 return;
             }
-            notes.push_back({ pitch, 96, step * 0.5, 0.5 });
+            const double initialLength = snap > 0.0 ? snap : 0.5;
+            notes.push_back({ pitch, 96, beat, initialLength });
             selectedNoteIndex = static_cast<int>(notes.size()) - 1;
             dragMode = DragMode::Create;
-            originalNoteStartStep = step;
+            originalNoteStartBeat = beat;
         }
 
         editingNotes = std::move(notes);
@@ -387,24 +537,25 @@ public:
             return;
 
         const auto grid = getGridBounds();
-        const int currentStep = positionToStep(event.x, grid);
+        const double rawBeat = positionToBeat(event.x, grid, visibleBeatCount());
+        const double snap = selectedSnapInterval();
+        const double currentBeat = snap > 0.0 ? std::max(0.0, std::round(rawBeat / snap) * snap) : rawBeat;
         auto& note = editingNotes[static_cast<size_t>(selectedNoteIndex)];
         if (dragMode == DragMode::Move)
         {
-            const int originalLength = juce::jmax(1, static_cast<int>(
-                std::ceil(note.lengthBeats * 2.0 - 0.000001)));
-            const int deltaStep = currentStep - dragStartStep;
+            const double deltaBeat = currentBeat - dragStartBeat;
             const int deltaPitch = positionToPitch(event.y, grid) - dragStartPitch;
-            const int newStart = juce::jlimit(0, 32 - originalLength,
-                                               originalNoteStartStep + deltaStep);
-            note.startBeat = static_cast<double>(newStart) * 0.5;
-            note.note = juce::jlimit(48, 71, note.note + deltaPitch);
+            note.startBeat = juce::jlimit(0.0, juce::jmax(0.0, visibleBeatCount() - note.lengthBeats),
+                                          originalNoteStartBeat + deltaBeat);
+            if (snap > 0.0) note.startBeat = std::round(note.startBeat / snap) * snap;
+            note.note = juce::jlimit(0, 127, note.note + deltaPitch);
         }
         else
         {
-            const int start = dragMode == DragMode::Create ? dragStartStep : originalNoteStartStep;
-            const int end = juce::jlimit(start, 31, currentStep);
-            note.lengthBeats = static_cast<double>(end - start + 1) * 0.5;
+            const double start = dragMode == DragMode::Create ? dragStartBeat : originalNoteStartBeat;
+            const double quantum = snap > 0.0 ? snap : 0.0625;
+            note.lengthBeats = juce::jmax(quantum, currentBeat - start + quantum);
+            note.lengthBeats = std::min(note.lengthBeats, visibleBeatCount() - start);
         }
         repaint();
     }
@@ -432,9 +583,12 @@ public:
     }
 
 private:
-    static constexpr int headerHeight = 22;
+    static constexpr int headerHeight = 40;
+    static constexpr int rulerHeight = 18;
     static constexpr int pitchGutter = 36;
-    juce::TextButton settingsButton, playButton, pauseButton, stopButton;
+    juce::TextButton settingsButton, playButton, pauseButton, stopButton, toolsButton;
+    juce::ComboBox snapChoice, timeSignatureChoice;
+    double beatsPerBar = 4.0;
     bool previewPlaying = false;
     double playheadBeat = 0.0;
     bool noteGlowEnabled = false;
@@ -446,13 +600,13 @@ private:
 
     juce::Rectangle<int> getGridBounds() const
     {
-        return getLocalBounds().withTrimmedTop(headerHeight).withTrimmedLeft(pitchGutter);
+        return getLocalBounds().withTrimmedTop(headerHeight + rulerHeight).withTrimmedLeft(pitchGutter);
     }
 
-    static int positionToStep(int x, juce::Rectangle<int> grid)
+    static double positionToBeat(int x, juce::Rectangle<int> grid, double beatCount)
     {
-        return juce::jlimit(0, 31, static_cast<int>(
-            (x - grid.getX()) * 32.0 / juce::jmax(1, grid.getWidth())));
+        return juce::jlimit(0.0, beatCount,
+            static_cast<double>(x - grid.getX()) * beatCount / juce::jmax(1, grid.getWidth()));
     }
 
     static int positionToPitch(int y, juce::Rectangle<int> grid)
@@ -467,9 +621,9 @@ private:
     enum class DragMode { None, Create, Move, Resize };
     std::vector<FITrackOffice::NoteEvent> originalNotes, editingNotes;
     int selectedNoteIndex = -1;
-    int dragStartStep = 0;
+    double dragStartBeat = 0.0;
     int dragStartPitch = 60;
-    int originalNoteStartStep = 0;
+    double originalNoteStartBeat = 0.0;
     DragMode dragMode = DragMode::None;
     bool hasPendingEdit = false;
 };
