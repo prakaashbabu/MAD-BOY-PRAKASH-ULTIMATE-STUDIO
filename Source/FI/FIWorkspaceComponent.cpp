@@ -24,38 +24,59 @@ public:
         settingsButton.setBounds(getLocalBounds().removeFromTop(headerHeight).removeFromRight(82).reduced(2));
     }
 
+    void showCmykEditor(const juce::String& title, int colourTarget)
+    {
+        auto* dialog = new juce::AlertWindow(title, "Enter CMYK percentages (0 to 100). The display converts CMYK to RGB.", juce::AlertWindow::NoIcon);
+        const auto current = colourTarget == 0 ? noteColour
+                           : colourTarget == 1 ? noteOutlineColour
+                           : colourTarget == 2 ? backgroundColour : gridColour;
+        const float r = current.getFloatRed(), g = current.getFloatGreen(), b = current.getFloatBlue();
+        const float k = 1.0f - juce::jmax(r, juce::jmax(g, b));
+        const float denominator = 1.0f - k;
+        const int c = denominator <= 0.0001f ? 0 : juce::roundToInt((1.0f - r - k) / denominator * 100.0f);
+        const int m = denominator <= 0.0001f ? 0 : juce::roundToInt((1.0f - g - k) / denominator * 100.0f);
+        const int y = denominator <= 0.0001f ? 0 : juce::roundToInt((1.0f - b - k) / denominator * 100.0f);
+        dialog->addTextEditor("cyan", juce::String(juce::jlimit(0, 100, c)), "Cyan (C)");
+        dialog->addTextEditor("magenta", juce::String(juce::jlimit(0, 100, m)), "Magenta (M)");
+        dialog->addTextEditor("yellow", juce::String(juce::jlimit(0, 100, y)), "Yellow (Y)");
+        dialog->addTextEditor("black", juce::String(juce::roundToInt(k * 100.0f)), "Key / Black (K)");
+        dialog->addButton("Apply", 1);
+        dialog->addButton("Cancel", 0);
+        dialog->enterModalState(true, juce::ModalCallbackFunction::create(
+            [this, dialog, colourTarget](int result)
+            {
+                if (result != 1)
+                    return;
+                const float cyan = juce::jlimit(0, 100, dialog->getTextEditorContents("cyan").getIntValue()) / 100.0f;
+                const float magenta = juce::jlimit(0, 100, dialog->getTextEditorContents("magenta").getIntValue()) / 100.0f;
+                const float yellow = juce::jlimit(0, 100, dialog->getTextEditorContents("yellow").getIntValue()) / 100.0f;
+                const float black = juce::jlimit(0, 100, dialog->getTextEditorContents("black").getIntValue()) / 100.0f;
+                const auto converted = juce::Colour::fromFloatRGBA(
+                    (1.0f - cyan) * (1.0f - black),
+                    (1.0f - magenta) * (1.0f - black),
+                    (1.0f - yellow) * (1.0f - black), 1.0f);
+                if (colourTarget == 0) noteColour = converted;
+                else if (colourTarget == 1) noteOutlineColour = converted;
+                else if (colourTarget == 2) backgroundColour = converted;
+                else gridColour = converted;
+                repaint();
+            }), true);
+    }
+
     void showColourSettings()
     {
-        juce::PopupMenu notes, borders, backgrounds, grids, menu;
-        const juce::StringArray palette { "FF55B8E8", "FF55D6A5", "FFAA88EE", "FFE987A8", "FFE6B85C", "FFE8EDF2" };
-        const juce::StringArray names { "Sky Blue", "Mint", "Violet", "Rose", "Amber", "White" };
-        for (int i = 0; i < names.size(); ++i) { notes.addItem(i + 1, names[i]); borders.addItem(i + 7, names[i]); }
-        backgrounds.addItem(13, "Deep Charcoal");
-        backgrounds.addItem(14, "Midnight Blue");
-        backgrounds.addItem(15, "Dark Plum");
-        grids.addItem(16, "Soft Grey");
-        grids.addItem(17, "Blue Grey");
-        grids.addItem(18, "Muted Violet");
-        menu.addSubMenu("Note Fill", notes);
-        menu.addSubMenu("Note Border", borders);
-        menu.addSubMenu("Background", backgrounds);
-        menu.addSubMenu("Grid Lines", grids);
+        juce::PopupMenu menu;
+        menu.addItem(1, "Note Fill — Custom CMYK");
+        menu.addItem(2, "Note Border — Custom CMYK");
+        menu.addItem(3, "Background — Custom CMYK");
+        menu.addItem(4, "Grid Lines — Custom CMYK");
         menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&settingsButton),
-            [this, palette](int result)
+            [this](int result)
             {
-                if (result >= 1 && result <= 6) noteColour = juce::Colour::fromString(palette[result - 1]);
-                else if (result >= 7 && result <= 12) noteOutlineColour = juce::Colour::fromString(palette[result - 7]);
-                else if (result >= 13 && result <= 15)
-                {
-                    const juce::StringArray colours { "FF171B22", "FF111C2B", "FF211827" };
-                    backgroundColour = juce::Colour::fromString(colours[result - 13]);
-                }
-                else if (result >= 16 && result <= 18)
-                {
-                    const juce::StringArray colours { "FF46515E", "FF40566B", "FF57465F" };
-                    gridColour = juce::Colour::fromString(colours[result - 16]);
-                }
-                repaint();
+                if (result >= 1 && result <= 4)
+                    showCmykEditor(result == 1 ? "Note Fill CMYK"
+                                   : result == 2 ? "Note Border CMYK"
+                                   : result == 3 ? "Background CMYK" : "Grid Lines CMYK", result - 1);
             });
     }
 
