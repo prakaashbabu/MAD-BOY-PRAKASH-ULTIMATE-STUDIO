@@ -1,4 +1,5 @@
 #include "ChamberAssistantService.h"
+#include "OfficeAdvancedServices.h"
 #include <algorithm>
 #include <vector>
 
@@ -147,8 +148,27 @@ juce::String ChamberAssistantService::handleCommand(const OfficeMessage& command
         return createTextFile(request.substring(7, separator).trim(),
                               request.substring(separator + 1));
     }
+    if (request.startsWith("BACKUP:"))
+    {
+        const auto destination = juce::File(request.substring(7).trim());
+        juce::String report;
+        const bool ok = OfficeWorkspaceBackup::create(rootDirectory, destination, report);
+        return ok ? "BACKUP succeeded: " + report : "BACKUP failed: " + report;
+    }
+    if (request.startsWith("RESTORE:"))
+    {
+        const auto separator = request.indexOfChar('|');
+        if (separator < 0)
+            return "Rejected: RESTORE syntax is RESTORE:<backup-directory>|<empty-destination>.";
+        const auto backup = juce::File(request.substring(8, separator).trim());
+        const auto destination = juce::File(request.substring(separator + 1).trim());
+        juce::String report;
+        const bool ok = OfficeWorkspaceBackup::restore(backup, destination, report);
+        return ok ? "RESTORE succeeded: " + report : "RESTORE failed: " + report;
+    }
     return "Supported requests: LIST, LIST:<relative-folder>, READ:<relative-text-file>, "
-           "MKDIR:<relative-folder>, CREATE:<relative-text-file>|<content>. "
-           "All paths stay inside the configured Office folder; existing files are never overwritten.";
+           "MKDIR:<relative-folder>, CREATE:<relative-text-file>|<content>, "
+           "BACKUP:<absolute-backup-directory>, RESTORE:<absolute-backup-directory>|<empty-destination>. "
+           "Existing files are never overwritten.";
 }
 }
