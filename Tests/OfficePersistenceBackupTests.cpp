@@ -27,12 +27,19 @@ public:
         OfficePersistenceStore store(journal);
         std::cerr << "[OFFICE PERSIST TEST] after store construction ready=" << store.isReady() << std::endl;
         expect(store.isReady());
+        std::cerr << "[OFFICE PERSIST TEST] readiness assertion complete" << std::endl;
 
+        std::cerr << "[OFFICE PERSIST TEST] before first beginTest" << std::endl;
         beginTest("Event journal appends valid records and ignores a truncated final line");
+        std::cerr << "[OFFICE PERSIST TEST] after first beginTest" << std::endl;
+        std::cerr << "[OFFICE PERSIST TEST] before eventA allocation" << std::endl;
         auto* eventA = new juce::DynamicObject();
         eventA->setProperty("event", "created");
+        std::cerr << "[OFFICE PERSIST TEST] eventA initialized" << std::endl;
         std::cerr << "[OFFICE PERSIST TEST] before first append" << std::endl;
-        expect(store.appendEvent(juce::var(eventA)));
+        const juce::var eventAVar(eventA);
+        std::cerr << "[OFFICE PERSIST TEST] before appendEvent call" << std::endl;
+        expect(store.appendEvent(eventAVar));
         std::cerr << "[OFFICE PERSIST TEST] after first append" << std::endl;
 
         auto* eventB = new juce::DynamicObject();
