@@ -43,11 +43,20 @@ double FIPianoRollTools::snapBeat(double beat, Snap snap) noexcept
 
 void FIPianoRollTools::quantize(std::vector<FITrackOffice::NoteEvent>& notes, Snap snap, double strength) noexcept
 {
-    if (snap == Snap::None) return;
+    quantizeToInterval(notes, snapInterval(snap), strength);
+}
+
+void FIPianoRollTools::quantizeToInterval(std::vector<FITrackOffice::NoteEvent>& notes,
+                                           double interval, double strength) noexcept
+{
+    if (!std::isfinite(interval) || interval <= 0.0) return;
     const double amount = juce::jlimit(0.0, 1.0, std::isfinite(strength) ? strength : 1.0);
     for (auto& note : notes)
         if (valid(note))
-            note.startBeat = std::max(0.0, note.startBeat + (snapBeat(note.startBeat, snap) - note.startBeat) * amount);
+        {
+            const double target = std::round(note.startBeat / interval) * interval;
+            note.startBeat = std::max(0.0, note.startBeat + (target - note.startBeat) * amount);
+        }
     sort(notes);
 }
 
