@@ -10,18 +10,20 @@ namespace
 bool runTool(const juce::StringArray& arguments, int timeoutMs, juce::String& output, int& exitCode)
 {
     juce::ChildProcess process;
-    if (arguments.isEmpty() || !process.start(arguments, timeoutMs))
+    if (arguments.isEmpty() || !process.start(arguments))
     {
         output = "Could not start the configured local executable.";
         return false;
     }
-    output = process.readAllProcessOutput();
-    if (process.isRunning())
+    if (!process.waitForProcessToFinish(timeoutMs))
     {
         process.kill();
+        process.waitForProcessToFinish(2000);
+        output = process.readAllProcessOutput();
         output << "\nProcess timed out and was terminated.";
         return false;
     }
+    output = process.readAllProcessOutput();
     exitCode = process.getExitCode();
     return exitCode == 0;
 }
@@ -331,7 +333,7 @@ bool OfficeWorkspaceBackup::restore(const juce::File& backupDirectory, const juc
                                     juce::String& report)
 {
     if (!backupDirectory.isDirectory()) { report = "Backup directory does not exist."; return false; }
-    if (destination.exists() && (!destination.isDirectory() || !destination.getNumberOfChildFiles(juce::File::findFilesAndDirectories) != 0))
+    if (destination.exists() && (!destination.isDirectory() || destination.getNumberOfChildFiles(juce::File::findFilesAndDirectories) != 0))
     { report = "Restore destination must be missing or an empty directory; existing files are never overwritten."; return false; }
     if (backupDirectory.isAChildOf(destination) || destination.isAChildOf(backupDirectory))
     { report = "Backup and restore directories must not contain one another."; return false; }
