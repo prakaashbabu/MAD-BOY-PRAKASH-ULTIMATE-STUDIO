@@ -12,6 +12,29 @@ juce::var makeDecisionEvent(const OfficeDecisionRecord& decision) {
  event->setProperty("note", decision.note);
  return juce::var(event);
 }
+juce::var makeTaskTransitionEvent(const OfficeTask& task, const OfficeDecisionRecord& decision) {
+ auto* event = new juce::DynamicObject();
+ event->setProperty("recordType", "office-task-transition");
+ event->setProperty("decision", makeDecisionEvent(decision));
+ auto* state = new juce::DynamicObject();
+ state->setProperty("taskId", task.taskId);
+ state->setProperty("assignee", static_cast<int>(task.assignee));
+ state->setProperty("title", task.title);
+ state->setProperty("instructions", task.instructions);
+ state->setProperty("prerequisiteTaskId", task.prerequisiteTaskId);
+ state->setProperty("status", static_cast<int>(task.status));
+ state->setProperty("priority", static_cast<int>(task.priority));
+ state->setProperty("latestReport", task.latestReport);
+ state->setProperty("latestStatusUpdate", task.latestStatusUpdate);
+ state->setProperty("reviewNote", task.reviewNote);
+ state->setProperty("failureReason", task.failureReason);
+ state->setProperty("reportSchemaVersion", task.reportSchemaVersion);
+ state->setProperty("reportComponent", task.reportComponent);
+ state->setProperty("reportSucceeded", task.reportSucceeded);
+ state->setProperty("reportRequiresReview", task.reportRequiresReview);
+ event->setProperty("task", juce::var(state));
+ return juce::var(event);
+}
 }
 OfficeRuntime::OfficeRuntime(juce::File assistantRoot, juce::File persistenceFile)
  : evidence(juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
@@ -27,7 +50,11 @@ OfficeRuntime::OfficeRuntime(juce::File assistantRoot, juce::File persistenceFil
  if (!learning.initialise(learningError))
   juce::Logger::writeToLog("Music Vidya initialisation failed: " + learningError);
  intelligentCore.setDecisionObserver([this](const OfficeDecisionRecord& decision) {
-  store.appendEvent(makeDecisionEvent(decision));
+  const auto* task = intelligentCore.findTask(decision.taskId);
+  if (task != nullptr)
+   store.appendEvent(makeTaskTransitionEvent(*task, decision));
+  else
+   store.appendEvent(makeDecisionEvent(decision));
  });
  // Restore the last committed office state before the runtime accepts new work.
  // A missing snapshot is a clean first launch; a corrupt snapshot is reported
@@ -88,9 +115,49 @@ bool OfficeRuntime::saveOfficeSnapshot() {
 }
 bool OfficeRuntime::restoreOfficeSnapshot() {
  if (!store.isReady()) return false;
- const auto snapshot = store.loadSnapshot();
- if (snapshot.isVoid()) return true;
- if (!intelligentCore.restoreFromSnapshot(snapshot)) return false;
+ auto snapshot = store.loadSnapshot();
+ if (snapshot.isVoid()) {
+  auto* empty = new juce::DynamicObject();
+  empty->setProperty("schemaVersion", 1);
+  empty->setProperty("tasks", juce::Array<juce::var>());
+  empty->setProperty("decisions", juce::Array<juce::var>());
+  snapshot = juce::var(empty);
+ }
+ auto* merged = new juce::DynamicObject();
+ merged->setProperty("schemaVersion", 1);
+ juce::Array<juce::var> tasks, decisions;
+ const auto savedTasks = snapshot.getProperty("tasks", {});
+ const auto savedDecisions = snapshot.getProperty("decisions", {});
+ if (!savedTasks.isArray() || !savedDecisions.isArray()) return false;
+ for (const auto& item : *savedTasks.getArray()) tasks.add(item);
+ for (const auto& item : *savedDecisions.getArray()) decisions.add(item);
+
+ // Replay complete task transitions written after/between snapshots. Each
+ // transition carries its decision and resulting task state in one JSONL row.
+ for (const auto& event : store.loadEvents()) {
+  if (event.getProperty("recordType", {}).toString() != "office-task-transition")
+   continue;
+  const auto taskValue = event.getProperty("task");
+  const auto decisionValue = event.getProperty("decision");
+  if (!taskValue.isObject() || !decisionValue.isObject()) continue;
+  const auto taskId = taskValue.getProperty("taskId", {}).toString();
+  const auto sequence = static_cast<juce::int64>(decisionValue.getProperty("sequence", 0));
+  if (taskId.isEmpty() || sequence <= 0) continue;
+  int existingTask = -1;
+  for (int i = 0; i < tasks.size(); ++i)
+   if (tasks.getReference(i).getProperty("taskId", {}).toString() == taskId)
+    existingTask = i;
+  if (existingTask >= 0) tasks.set(existingTask, taskValue);
+  else tasks.add(taskValue);
+  bool decisionExists = false;
+  for (const auto& saved : decisions)
+   if (static_cast<juce::int64>(saved.getProperty("sequence", 0)) == sequence)
+    decisionExists = true;
+  if (!decisionExists) decisions.add(decisionValue);
+ }
+ merged->setProperty("tasks", tasks);
+ merged->setProperty("decisions", decisions);
+ if (!intelligentCore.restoreFromSnapshot(juce::var(merged))) return false;
  intelligentCore.resumeOutstandingTasks();
  return true;
 }
