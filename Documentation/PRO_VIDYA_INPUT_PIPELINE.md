@@ -168,3 +168,10 @@ BOSS-2 knowledge-promotion commands now carry the originating approved PRO VIDYA
 - `hasCorruptRecords()` now delegates to the same inspection logic, keeping the fail-closed policy consistent.
 - Added test-source assertions for a valid first line followed by a malformed second line, including the diagnostic location and proof the source file remains unchanged.
 - Diagnostics do not repair, truncate, export, or overwrite the original ledger. Any recovery copy must be a separately reviewed operation. No builds or tests were executed.
+
+
+### BOSS-2 durable task-transition journal (Audit Batch 13)
+- The Office decision observer now appends a single `office-task-transition` JSONL event containing both the decision and the resulting full task state. This makes the approval/revision/status transition replayable even if a crash occurs before the next snapshot.
+- Startup merges transitions newer than the snapshot's latest decision sequence into the restored task/decision arrays, then runs the existing snapshot validation and outstanding-task recovery.
+- Added test source simulating an approval followed by restart without calling `saveOfficeSnapshot()`; the restored task is expected to remain Approved with its review rationale.
+- This is append-journal recovery, not a multi-file ACID transaction. A truncated/corrupt office journal still needs its own fail-closed integrity policy; no build or tests were executed.

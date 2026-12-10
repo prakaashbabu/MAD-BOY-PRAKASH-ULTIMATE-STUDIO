@@ -21,6 +21,37 @@ public:
 
         const auto journal = root.getChildFile("office-events.jsonl");
         const auto snapshot = root.getChildFile("office-events.snapshot.json");
+        beginTest("Decision journal restores task transition even when snapshot was not saved");
+        const auto recoveryRoot = root.getChildFile("journal-recovery");
+        recoveryRoot.createDirectory();
+        const auto recoveryAssistant = recoveryRoot.getChildFile("assistant");
+        recoveryAssistant.createDirectory();
+        const auto recoveryJournal = recoveryRoot.getChildFile("recovery-events.jsonl");
+        recoveryJournal.deleteFile();
+        const auto recoverySnapshot = recoveryRoot.getChildFile("recovery-events.snapshot.json");
+        recoverySnapshot.deleteFile();
+        juce::String recoveredTaskId;
+        {
+            OfficeRuntime beforeCrash(recoveryAssistant, recoveryJournal);
+            recoveredTaskId = beforeCrash.boss2().delegateTask(
+                MemberId::Boss1Composer, "Durable approval", "Prepare a short composition plan.");
+            expect(recoveredTaskId.isNotEmpty());
+            expectEquals(beforeCrash.tick(), 1);
+            expect(beforeCrash.boss2().reviewTask(
+                recoveredTaskId, true, "Approved before simulated restart."));
+            // Intentionally do not call saveOfficeSnapshot().
+        }
+        OfficeRuntime afterCrash(recoveryAssistant, recoveryJournal);
+        expect(afterCrash.startupRestoreSucceeded());
+        const auto* recoveredTask = afterCrash.boss2().findTask(recoveredTaskId);
+        expect(recoveredTask != nullptr);
+        if (recoveredTask != nullptr) {
+            expect(recoveredTask->status == TaskStatus::Approved);
+            expectEquals(recoveredTask->reviewNote,
+                         juce::String("Approved before simulated restart."));
+        }
+        expect(recoveryRoot.deleteRecursively());
+
         journal.deleteFile();
         snapshot.deleteFile();
 

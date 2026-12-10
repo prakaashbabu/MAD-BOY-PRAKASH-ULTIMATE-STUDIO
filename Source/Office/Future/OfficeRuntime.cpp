@@ -130,7 +130,12 @@ bool OfficeRuntime::restoreOfficeSnapshot() {
  const auto savedDecisions = snapshot.getProperty("decisions", {});
  if (!savedTasks.isArray() || !savedDecisions.isArray()) return false;
  for (const auto& item : *savedTasks.getArray()) tasks.add(item);
- for (const auto& item : *savedDecisions.getArray()) decisions.add(item);
+ juce::int64 snapshotDecisionSequence = 0;
+ for (const auto& item : *savedDecisions.getArray()) {
+  decisions.add(item);
+  snapshotDecisionSequence = juce::jmax(snapshotDecisionSequence,
+      static_cast<juce::int64>(item.getProperty("sequence", 0)));
+ }
 
  // Replay complete task transitions written after/between snapshots. Each
  // transition carries its decision and resulting task state in one JSONL row.
@@ -142,7 +147,7 @@ bool OfficeRuntime::restoreOfficeSnapshot() {
   if (!taskValue.isObject() || !decisionValue.isObject()) continue;
   const auto taskId = taskValue.getProperty("taskId", {}).toString();
   const auto sequence = static_cast<juce::int64>(decisionValue.getProperty("sequence", 0));
-  if (taskId.isEmpty() || sequence <= 0) continue;
+  if (taskId.isEmpty() || sequence <= snapshotDecisionSequence) continue;
   int existingTask = -1;
   for (int i = 0; i < tasks.size(); ++i)
    if (tasks.getReference(i).getProperty("taskId", {}).toString() == taskId)
