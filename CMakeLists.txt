@@ -71,6 +71,7 @@ if(MBP_BUILD_TESTS)
         Source/Office/Future/OfficeAdvancedServices.cpp Source/Office/Future/MusicVidyaLearningSystem.cpp
         Source/Office/Future/ResearchEvidenceLedger.cpp
         Source/Office/Future/RegionalArtistValidation.cpp
+        Source/Office/Future/RegionalRhythmIntelligence.cpp
         Source/FI/FITrackOffice.cpp)
     target_include_directories(MBP_CoreTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Source")
     target_link_libraries(MBP_CoreTests PRIVATE MBP_MusicVidyaData
