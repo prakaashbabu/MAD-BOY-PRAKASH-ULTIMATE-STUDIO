@@ -59,8 +59,8 @@ public:
         corruptAssistant.createDirectory();
         const auto corruptJournal = corruptRoot.getChildFile("office-events.jsonl");
         const auto corruptSnapshot = corruptRoot.getChildFile("office-events.snapshot.json");
-        corruptSnapshot.replaceWithText("{\\"schemaVersion\\":1,\\"tasks\\":[],\\"decisions\\":[]}"); 
-        const auto corruptContents = String("{\\"recordType\\":\\"office-decision\\",\\"sequence\\":1}\\n{damaged");
+        corruptSnapshot.replaceWithText("{\"schemaVersion\":1,\"tasks\":[],\"decisions\":[]}"); 
+        const auto corruptContents = String("{\"recordType\":\"office-decision\",\"sequence\":1}\n{damaged");
         corruptJournal.replaceWithText(corruptContents);
         {
             OfficePersistenceStore corruptStore(corruptJournal);
