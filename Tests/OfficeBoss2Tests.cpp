@@ -301,6 +301,18 @@ public:
         EvidenceReviewStatus preparedEvidenceStatus = EvidenceReviewStatus::Unreviewed;
         expect(approvalLedger.latestReviewStatus(approvalEvidence.evidenceId, preparedEvidenceStatus, acceptedNote));
         expect(preparedEvidenceStatus == EvidenceReviewStatus::Accepted);
+        const auto recoveryPlan = evidenceBoss.buildEvidenceRecoveryApplicationPlan(
+            preparedTask, "prepared-transaction-18");
+        expect((bool) recoveryPlan.getProperty("readOnly", false));
+        expect(!(bool) recoveryPlan.getProperty("actionPerformed", true));
+        expect(!(bool) recoveryPlan.getProperty("canApply", true));
+        expect((bool) recoveryPlan.getProperty("planReady", false));
+        expectEquals((int) recoveryPlan.getProperty("targetEvidenceReviewStatus", -1),
+            (int) EvidenceReviewStatus::Accepted);
+        expect(recoveryPlan.getProperty("targetTaskTransition").toString() == "approve-boss3-research-task");
+        expect(evidenceBoss.findTask(preparedTask)->status == TaskStatus::AwaitingReview);
+        expect(approvalLedger.latestReviewStatus(approvalEvidence.evidenceId, preparedEvidenceStatus, acceptedNote));
+        expect(preparedEvidenceStatus == EvidenceReviewStatus::Accepted);
 
         // Invalid IDs reject the entire batch before any review event is appended.
         const auto ledgerRowsBeforeInvalidBatch = approvalLedger.loadRecords().size();

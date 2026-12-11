@@ -212,6 +212,13 @@ BOSS-2 knowledge-promotion commands now carry the originating approved PRO VIDYA
 - Phase 1 records an authenticated, explicit durable intent but performs no status mutation.
 
 ### Prepared recovery readiness inspection (Audit Batch 22)
+- The readiness inspector remains read-only and never applies a recovery.
+
+### Deterministic recovery application plan (Audit Batch 23)
+- `buildEvidenceRecoveryApplicationPlan(taskId, transactionId)` produces a read-only plan only after the prepared-intent readiness gate passes.
+- It carries the exact evidence ID array, target evidence review status (`Accepted` or `Rejected`), and intended BOSS-2 task transition (`approve-boss3-research-task` or `request-boss3-revision`).
+- It requires the task still be `AwaitingReview`; any other state blocks the plan rather than guessing whether a previous partial application occurred.
+- The result always states `actionPerformed=false`, `canApply=false`, and `requiresSeparateApplyAuthorization=true`. It is an auditable execution plan, not the apply operation. Actual mutation remains disabled until an idempotent cross-journal recovery protocol can be guaranteed. No builds or tests were run.
 - `inspectPreparedEvidenceRecoveryApplication(taskId, transactionId)` is the read-only Phase 2 gate.
 - It rechecks Evidence Ledger/task/source integrity preconditions while allowing the already-prepared intent, then verifies exactly one durable prepared record, matching disposition, matching authenticated reviewer and non-empty confirmation.
 - It returns `readyForExplicitApply` only when every blocker is clear. It always reports `readOnly=true`, `actionPerformed=false`, and `automaticApplication=false`.

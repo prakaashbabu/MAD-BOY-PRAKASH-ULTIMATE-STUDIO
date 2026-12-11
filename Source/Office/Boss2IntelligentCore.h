@@ -68,6 +68,9 @@ public:
     // Read-only Phase 2 gate: verifies a durable prepared intent is still safe to apply.
     juce::var inspectPreparedEvidenceRecoveryApplication(const juce::String& taskId,
         const juce::String& transactionId) const;
+    // Read-only deterministic plan; does not apply any ledger or task transition.
+    juce::var buildEvidenceRecoveryApplicationPlan(const juce::String& taskId,
+        const juce::String& transactionId) const;
     // Phase 1: durably records an application intent after a clean preflight; does not mutate evidence/task state.
     bool prepareEvidenceRecoveryApplication(const juce::String& taskId,
         const juce::String& transactionId, const juce::String& confirmationNote);

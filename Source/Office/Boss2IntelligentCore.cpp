@@ -412,6 +412,45 @@ juce::var Boss2IntelligentCore::inspectPreparedEvidenceRecoveryApplication(const
     return juce::var(result);
 }
 
+juce::var Boss2IntelligentCore::buildEvidenceRecoveryApplicationPlan(const juce::String& taskId,
+    const juce::String& transactionId) const
+{
+    auto* plan = new juce::DynamicObject();
+    plan->setProperty("schemaVersion", 1);
+    plan->setProperty("readOnly", true);
+    plan->setProperty("actionPerformed", false);
+    plan->setProperty("canApply", false);
+    const auto readiness = inspectPreparedEvidenceRecoveryApplication(taskId, transactionId);
+    juce::StringArray blockers;
+    const auto readinessBlockers = readiness.getProperty("blockers");
+    if (readinessBlockers.isArray())
+        for (const auto& blocker : *readinessBlockers.getArray()) blockers.add(blocker.toString());
+    const auto* task = findTask(taskId.trim());
+    const auto disposition = readiness.getProperty("disposition").toString();
+    juce::String transition;
+    int targetReviewStatus = -1;
+    if (task == nullptr) blockers.add("task-not-found-for-plan");
+    else if (task->status != TaskStatus::AwaitingReview) blockers.add("task-must-remain-awaiting-review-for-application-plan");
+    if (disposition == "confirm-accepted") {
+        targetReviewStatus = static_cast<int>(EvidenceReviewStatus::Accepted);
+        transition = "approve-boss3-research-task";
+    } else if (disposition == "mark-rejected") {
+        targetReviewStatus = static_cast<int>(EvidenceReviewStatus::Rejected);
+        transition = "request-boss3-revision";
+    } else blockers.add("unsupported-recovery-disposition");
+    const auto ids = readiness.getProperty("evidenceIds");
+    plan->setProperty("taskId", taskId.trim());
+    plan->setProperty("transactionId", transactionId.trim());
+    plan->setProperty("disposition", disposition);
+    plan->setProperty("evidenceIds", ids);
+    plan->setProperty("targetEvidenceReviewStatus", targetReviewStatus);
+    plan->setProperty("targetTaskTransition", transition);
+    plan->setProperty("blockers", [&]() { juce::Array<juce::var> values; for (const auto& blocker : blockers) values.add(blocker); return juce::var(values); }());
+    plan->setProperty("planReady", blockers.isEmpty());
+    plan->setProperty("requiresSeparateApplyAuthorization", true);
+    return juce::var(plan);
+}
+
 bool Boss2IntelligentCore::prepareEvidenceRecoveryApplication(const juce::String& taskId,
     const juce::String& transactionId, const juce::String& confirmationNote)
 {
