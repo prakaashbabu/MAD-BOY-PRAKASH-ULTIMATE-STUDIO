@@ -12,7 +12,7 @@ public:
         using namespace mbp::office;
         const auto checkpoint = [](const char* label)
         {
-            std::fprintf(stderr, "[BOSS3 APPROVAL CHECKPOINT] %s\\n", label);
+            std::fprintf(stderr, "[BOSS3 APPROVAL CHECKPOINT] %s\n", label);
             std::fflush(stderr);
         };
 
@@ -25,7 +25,7 @@ public:
             tempPath = std::getenv("TEMP");
         if (tempPath == nullptr || *tempPath == 0)
             tempPath = std::getenv("TMP");
-        expect(tempPath != nullptr && *tempPath != '\\0');
+        expect(tempPath != nullptr && *tempPath != '\0');
         if (tempPath == nullptr || *tempPath == 0)
             return;
 
