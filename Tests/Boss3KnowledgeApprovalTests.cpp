@@ -1,4 +1,5 @@
 #include <JuceHeader.h>
+#include <filesystem>
 #include "../Source/Office/Future/Boss3MusicKnowledgeMemory.h"
 
 class Boss3KnowledgeApprovalTests final : public juce::UnitTest
@@ -16,7 +17,8 @@ public:
         };
 
         checkpoint("resolve temporary directory");
-        const auto temporaryDirectory = juce::File::getCurrentWorkingDirectory();
+        const auto nativeTemporaryPath = std::filesystem::temp_directory_path();
+        const juce::File temporaryDirectory(juce::String(nativeTemporaryPath.string()));
         expect(temporaryDirectory.isDirectory());
         if (!temporaryDirectory.isDirectory())
             return;
