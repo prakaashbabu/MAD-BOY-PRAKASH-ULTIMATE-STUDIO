@@ -112,22 +112,22 @@ jobs:
             const failed = jobs.jobs
               .filter(job => job.conclusion === 'failure')
               .map(job => `- **${job.name}** — ${job.html_url}`)
-              .join('\\n') || '- Build job failed; inspect the run log.';
+              .join('\n') || '- Build job failed; inspect the run log.';
             const body = [
               '## PRO VIDYA Auto-Care alert',
               '',
               'A Windows build or test workflow failed. No source files were changed automatically.',
               '',
               `- **Run:** [Open failed workflow](${runUrl})`,
-              `- **Branch:** ${context.payload.workflow_run?.head_branch || context.ref}`,
-              `- **Commit:** ${context.sha}`,
+              `- **Branch:** ${context.payload.pull_request?.head?.ref || context.payload.workflow_run?.head_branch || context.ref}`,
+              `- **Commit:** ${(context.payload.pull_request?.head?.sha || context.payload.workflow_run?.head_sha || context.sha)}`,
               '',
               '### Failed jobs',
               failed,
               '',
               '### Safe next step',
               'Review the compiler/test log, prepare a fix on a separate branch, and rerun CI. Do not merge or publish until the checks pass and the change is approved.'
-            ].join('\\n');
+            ].join('\n');
             await github.rest.issues.create({
               ...repo,
               title,
