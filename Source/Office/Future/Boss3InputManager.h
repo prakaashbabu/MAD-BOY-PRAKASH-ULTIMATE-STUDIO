@@ -19,6 +19,7 @@ public:
  explicit Boss3InputManager(juce::File stagingRoot);
  bool initialise(juce::String& error);
  bool stage(const juce::File& source, Boss3InputDescriptor& descriptor, juce::String& error);
+ juce::String inspectStagingRecovery() const;
  static Boss3InputKind classifyExtension(const juce::String& extension) noexcept;
  static juce::String kindName(Boss3InputKind kind);
 private: juce::File root;
