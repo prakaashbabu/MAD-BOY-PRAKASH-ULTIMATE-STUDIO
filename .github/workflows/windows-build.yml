@@ -92,6 +92,7 @@ jobs:
     needs: [build]
     if: always() && needs.build.result == 'failure'
     permissions:
+      actions: read
       issues: write
       contents: read
     steps:
