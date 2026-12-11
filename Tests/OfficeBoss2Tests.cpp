@@ -217,7 +217,7 @@ public:
         expectEquals(correlatedReviews.size(), 1);
         if (!correlatedReviews.isEmpty()) {
             expect(boss2TestProperty(correlatedReviews[0], "transactionId").toString().isNotEmpty());
-            expectEquals(boss2TestProperty(correlatedReviews[0], "reviewerId").toString(), "trusted-test-reviewer");
+            expectEquals(boss2TestProperty(correlatedReviews[0], "reviewerId").toString(), juce::String("trusted-test-reviewer"));
             expectEquals(boss2TestProperty(correlatedReviews[0], "taskId").toString(), reportTask);
         }
 
