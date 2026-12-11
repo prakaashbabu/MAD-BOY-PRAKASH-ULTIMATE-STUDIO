@@ -70,7 +70,9 @@ public:
             rootPathUtf8.data(), static_cast<int>(rootPathUtf8.size())));
 
         checkpoint("construct memory and add fact");
+        checkpoint("construct knowledge memory");
         Boss3MusicKnowledgeMemory memory(root);
+        checkpoint("knowledge memory constructed");
         juce::String report;
         Boss3KnowledgeFact fact;
         fact.factId = "fact-approval-1";
@@ -79,7 +81,10 @@ public:
         fact.sourceHash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
         fact.method = "reviewed-profile";
         fact.evidenceScore = 0.91;
-        expect(memory.addFact(fact, report));
+        checkpoint("call addFact");
+        const auto added = memory.addFact(fact, report);
+        checkpoint("addFact returned");
+        expect(added, report);
 
         checkpoint("search newly added fact");
         auto rows = memory.search("tala");
