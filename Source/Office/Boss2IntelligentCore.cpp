@@ -8,6 +8,19 @@
 
 namespace mbp::office
 {
+namespace
+{
+juce::var propertyOr(const juce::DynamicObject& object, const char* key, const juce::var& fallback)
+{
+    const juce::Identifier identifier(key);
+    return object.hasProperty(identifier) ? object.getProperty(identifier) : fallback;
+}
+juce::var propertyOr(const juce::var& value, const char* key, const juce::var& fallback)
+{
+    const auto* object = value.getDynamicObject();
+    return object != nullptr ? propertyOr(*object, key, fallback) : fallback;
+}
+}
 Boss2IntelligentCore::Boss2IntelligentCore(OfficeCore& officeCore, const MusicVidyaKnowledgeBase* knowledge) noexcept
     : office(officeCore), knowledgeBase(knowledge) {}
 
@@ -122,7 +135,7 @@ bool Boss2IntelligentCore::reviewTaskWithEvidenceReport(const juce::String& task
     // BOSS-2 accepts original claim inputs, never a caller-precomputed report.
     const auto parsed = juce::JSON::parse(originalClaimsJson);
     auto* root = parsed.getDynamicObject();
-    if (root == nullptr || (int) root->getProperty("schemaVersion", 0) != 1)
+    if (root == nullptr || (int) propertyOr(*root, "schemaVersion", 0) != 1)
         return false;
     const auto claimsValue = root->getProperty("claims");
     const auto* claims = claimsValue.getArray();
@@ -183,9 +196,9 @@ bool Boss2IntelligentCore::reviewTaskWithEvidenceReport(const juce::String& task
         independentGroups.add(group);
         juce::String hash;
         for (const auto& row : ledgerRows)
-            if (row.getProperty("recordType", {}).toString() == "research-evidence"
-                && row.getProperty("evidenceId", {}).toString() == id)
-                hash = row.getProperty("sha256", {}).toString().toLowerCase();
+            if (propertyOr(row, "recordType", {}).toString() == "research-evidence"
+                && propertyOr(row, "evidenceId", {}).toString() == id)
+                hash = propertyOr(row, "sha256", {}).toString().toLowerCase();
         if (hash.length() != 64 || independentHashes.contains(hash)) return false;
         independentHashes.add(hash);
     }
@@ -231,8 +244,8 @@ juce::var Boss2IntelligentCore::inspectEvidenceApprovalRecovery() const
     report->setProperty("ledgerReadable", true);
     bool unresolved = false;
     for (const auto& transaction : evidenceLedger->loadRecords()) {
-        if (transaction.getProperty("recordType", {}).toString() != "evidence-review-batch"
-            || transaction.getProperty("taskId", {}).toString().isEmpty()) continue;
+        if (propertyOr(transaction, "recordType", {}).toString() != "evidence-review-batch"
+            || propertyOr(transaction, "taskId", {}).toString().isEmpty()) continue;
         const auto taskId = transaction.getProperty("taskId").toString();
         const auto transactionId = transaction.getProperty("transactionId").toString();
         const auto reviewerId = transaction.getProperty("reviewerId").toString();
@@ -299,7 +312,7 @@ juce::var Boss2IntelligentCore::inspectEvidenceRecoveryPreflight(const juce::Str
     bool transactionFound = false;
     if (evidenceLedger != nullptr && !evidenceLedger->hasCorruptRecords() && cleanTask.isNotEmpty()) {
         for (const auto& row : evidenceLedger->findReviewTransactionsForTask(cleanTask))
-            if (row.getProperty("transactionId", {}).toString() == cleanTransaction) {
+            if (propertyOr(row, "transactionId", {}).toString() == cleanTransaction) {
                 if (transactionFound) { blockers.add("duplicate-transaction-id"); break; }
                 transaction = row;
                 transactionFound = true;
@@ -345,7 +358,7 @@ juce::var Boss2IntelligentCore::inspectEvidenceRecoveryPreflight(const juce::Str
             EvidenceReviewStatus latest = EvidenceReviewStatus::Unreviewed;
             juce::String latestNote;
             if (!evidenceLedger->latestReviewStatus(id, latest, latestNote)
-                || static_cast<int>(latest) != (int) transaction.getProperty("reviewStatus", -1))
+                || static_cast<int>(latest) != (int) propertyOr(transaction, "reviewStatus", -1))
                 blockers.add("evidence-review-state-no-longer-matches-transaction:" + id);
         }
     }
@@ -460,8 +473,8 @@ bool Boss2IntelligentCore::prepareEvidenceRecoveryApplication(const juce::String
     if (cleanTask.isEmpty() || cleanTransaction.isEmpty() || cleanConfirmation.isEmpty()
         || cleanConfirmation.length() > 4000 || !decisionObserver) return false;
     const auto preflight = inspectEvidenceRecoveryPreflight(cleanTask, cleanTransaction);
-    if (!(bool) preflight.getProperty("preflightPassed", false)
-        || (bool) preflight.getProperty("actionPerformed", true)) return false;
+    if (!(bool) propertyOr(preflight, "preflightPassed", false)
+        || (bool) propertyOr(preflight, "actionPerformed", true)) return false;
     const auto disposition = preflight.getProperty("disposition").toString();
     const auto reviewerId = authenticatedReviewerId();
     if (reviewerId.isEmpty() || (disposition != "confirm-accepted" && disposition != "mark-rejected"))
@@ -472,9 +485,10 @@ bool Boss2IntelligentCore::prepareEvidenceRecoveryApplication(const juce::String
             && decision.note.startsWith(prefix)) return false;
     // This durable intent is the first phase only. The separate apply phase must
     // re-run preflight and be idempotent after a crash; no status changes happen here.
-    recordDecision(cleanTask, DecisionEventType::EvidenceRecoveryPrepared,
-        prefix + "disposition=" + disposition + "; reviewer=" + reviewerId
-        + "; confirmation=" + cleanConfirmation);
+    juce::String recoveryNote(prefix);
+    recoveryNote << "disposition=" << disposition << "; reviewer=" << reviewerId
+                 << "; confirmation=" << cleanConfirmation;
+    recordDecision(cleanTask, DecisionEventType::EvidenceRecoveryPrepared, recoveryNote);
     return true;
 }
 
@@ -496,13 +510,13 @@ bool Boss2IntelligentCore::recordEvidenceRecoveryDisposition(const juce::String&
     const auto transactions = evidenceLedger->findReviewTransactionsForTask(cleanTask);
     const juce::var* selected = nullptr;
     for (const auto& row : transactions)
-        if (row.getProperty("transactionId", {}).toString() == cleanTransaction) {
+        if (propertyOr(row, "transactionId", {}).toString() == cleanTransaction) {
             if (selected != nullptr) return false;
             selected = &row;
         }
     if (selected == nullptr
-        || selected->getProperty("reviewerId", {}).toString() != reviewerId
-        || selected->getProperty("taskId", {}).toString() != cleanTask) return false;
+        || propertyOr(*selected, "reviewerId", {}).toString() != reviewerId
+        || propertyOr(*selected, "taskId", {}).toString() != cleanTask) return false;
 
     // Idempotency: a transaction may receive only one durable disposition.
     const auto prefix = "recovery-transaction=" + cleanTransaction + ";";
@@ -645,11 +659,11 @@ int Boss2IntelligentCore::collectReports()
         const auto parsedReport = juce::JSON::parse(message.payload);
         if (auto* envelope = parsedReport.getDynamicObject()) {
             const auto component = envelope->getProperty("component").toString();
-            const int schema = (int) envelope->getProperty("schemaVersion", 0);
+            const int schema = (int) propertyOr(*envelope, "schemaVersion", 0);
             if (component == "BOSS-3/PRO VIDYA" && schema == 1) {
                 it->reportSchemaVersion = schema; it->reportComponent = component;
-                it->reportSucceeded = (bool) envelope->getProperty("success", false);
-                it->reportRequiresReview = (bool) envelope->getProperty("reviewRequired", true);
+                it->reportSucceeded = (bool) propertyOr(*envelope, "success", false);
+                it->reportRequiresReview = (bool) propertyOr(*envelope, "reviewRequired", true);
             }
         }
         it->status = TaskStatus::AwaitingReview;
@@ -862,37 +876,37 @@ void Boss2IntelligentCore::setDecisionObserver(std::function<void(const OfficeDe
 }
 bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
 {
-    if (!snapshot.isObject() || static_cast<int>(snapshot.getProperty("schemaVersion", 0)) != 1) return false;
-    const auto taskArray = snapshot.getProperty("tasks", {});
-    const auto decisionArray = snapshot.getProperty("decisions", {});
+    if (!snapshot.isObject() || static_cast<int>(propertyOr(snapshot, "schemaVersion", 0)) != 1) return false;
+    const auto taskArray = propertyOr(snapshot, "tasks", {});
+    const auto decisionArray = propertyOr(snapshot, "decisions", {});
     if (!taskArray.isArray() || !decisionArray.isArray()) return false;
     std::vector<OfficeTask> restoredTasks;
     std::vector<OfficeDecisionRecord> restoredDecisions;
     std::unordered_set<juce::String> ids;
     for (const auto& item : *taskArray.getArray()) {
         OfficeTask task;
-        task.taskId = item.getProperty("taskId", {}).toString();
-        const int assignee = static_cast<int>(item.getProperty("assignee", -1));
-        const int status = static_cast<int>(item.getProperty("status", -1));
-        const int priority = static_cast<int>(item.getProperty("priority", -1));
+        task.taskId = propertyOr(item, "taskId", {}).toString();
+        const int assignee = static_cast<int>(propertyOr(item, "assignee", -1));
+        const int status = static_cast<int>(propertyOr(item, "status", -1));
+        const int priority = static_cast<int>(propertyOr(item, "priority", -1));
         if (task.taskId.isEmpty() || !ids.insert(task.taskId).second
             || assignee < 0 || assignee > static_cast<int>(MemberId::ChamberAssistant)
             || assignee == static_cast<int>(MemberId::Boss2IntelligentCore)
             || status < 0 || status > static_cast<int>(TaskStatus::Cancelled)
             || priority < 0 || priority > static_cast<int>(TaskPriority::Critical)) return false;
         task.assignee = static_cast<MemberId>(assignee);
-        task.title = item.getProperty("title", {}).toString();
-        task.instructions = item.getProperty("instructions", {}).toString();
-        task.prerequisiteTaskId = item.getProperty("prerequisiteTaskId", {}).toString();
+        task.title = propertyOr(item, "title", {}).toString();
+        task.instructions = propertyOr(item, "instructions", {}).toString();
+        task.prerequisiteTaskId = propertyOr(item, "prerequisiteTaskId", {}).toString();
         task.status = static_cast<TaskStatus>(status); task.priority = static_cast<TaskPriority>(priority);
-        task.latestReport = item.getProperty("latestReport", {}).toString();
-        task.latestStatusUpdate = item.getProperty("latestStatusUpdate", {}).toString();
-        task.reviewNote = item.getProperty("reviewNote", {}).toString();
-        task.failureReason = item.getProperty("failureReason", {}).toString();
-        task.reportSchemaVersion = static_cast<int>(item.getProperty("reportSchemaVersion", 0));
-        task.reportComponent = item.getProperty("reportComponent", {}).toString();
-        task.reportSucceeded = static_cast<bool>(item.getProperty("reportSucceeded", false));
-        task.reportRequiresReview = static_cast<bool>(item.getProperty("reportRequiresReview", false));
+        task.latestReport = propertyOr(item, "latestReport", {}).toString();
+        task.latestStatusUpdate = propertyOr(item, "latestStatusUpdate", {}).toString();
+        task.reviewNote = propertyOr(item, "reviewNote", {}).toString();
+        task.failureReason = propertyOr(item, "failureReason", {}).toString();
+        task.reportSchemaVersion = static_cast<int>(propertyOr(item, "reportSchemaVersion", 0));
+        task.reportComponent = propertyOr(item, "reportComponent", {}).toString();
+        task.reportSucceeded = static_cast<bool>(propertyOr(item, "reportSucceeded", false));
+        task.reportRequiresReview = static_cast<bool>(propertyOr(item, "reportRequiresReview", false));
         if (task.reportSchemaVersion != 0 && (task.reportSchemaVersion != 1
             || task.reportComponent != "BOSS-3/PRO VIDYA" || task.latestReport.isEmpty())) return false;
         if (task.title.isEmpty() || task.instructions.isEmpty()) return false;
@@ -900,15 +914,15 @@ bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
     }
     for (const auto& item : *decisionArray.getArray()) {
         OfficeDecisionRecord record;
-        record.sequence = static_cast<std::uint64_t>(static_cast<juce::int64>(item.getProperty("sequence", 0)));
+        record.sequence = static_cast<std::uint64_t>(static_cast<juce::int64>(propertyOr(item, "sequence", 0)));
         const int actor = static_cast<int>(item.getProperty("actor", static_cast<int>(MemberId::Boss2IntelligentCore)));
-        const int event = static_cast<int>(item.getProperty("event", -1));
+        const int event = static_cast<int>(propertyOr(item, "event", -1));
         if (record.sequence == 0 || actor < 0 || actor > static_cast<int>(MemberId::ChamberAssistant)
             || event < 0 || event > static_cast<int>(DecisionEventType::EvidenceReviewed)) return false;
-        record.timestamp = item.getProperty("timestamp", {}).toString();
-        record.taskId = item.getProperty("taskId", {}).toString();
+        record.timestamp = propertyOr(item, "timestamp", {}).toString();
+        record.taskId = propertyOr(item, "taskId", {}).toString();
         record.actor = static_cast<MemberId>(actor); record.event = static_cast<DecisionEventType>(event);
-        record.note = item.getProperty("note", {}).toString(); restoredDecisions.push_back(std::move(record));
+        record.note = propertyOr(item, "note", {}).toString(); restoredDecisions.push_back(std::move(record));
     }
     officeTasks = std::move(restoredTasks); decisions = std::move(restoredDecisions);
     nextDecisionSequence = decisions.empty() ? 1 : decisions.back().sequence + 1;
