@@ -11,15 +11,23 @@ public:
         using namespace mbp::office;
         const auto checkpoint = [](const char* label)
         {
-            std::fprintf(stderr, "[BOSS3 APPROVAL CHECKPOINT] %s\\n", label);
+            std::fprintf(stderr, "[BOSS3 APPROVAL CHECKPOINT] %s\n", label);
             std::fflush(stderr);
         };
 
-        checkpoint("create temporary root");
-        auto root = juce::File::getSpecialLocation(juce::File::tempDirectory)
-                        .getChildFile("MBP_Boss3KnowledgeApprovalTest");
-        root.deleteRecursively();
-        expect(root.createDirectory().wasOk());
+        checkpoint("resolve temporary directory");
+        const auto temporaryDirectory = juce::File::getSpecialLocation(juce::File::tempDirectory);
+        expect(temporaryDirectory.isDirectory());
+        if (!temporaryDirectory.isDirectory())
+            return;
+
+        checkpoint("create isolated temporary root");
+        const auto uniqueName = "MBP_Boss3KnowledgeApprovalTest-" + juce::Uuid().toString();
+        auto root = temporaryDirectory.getChildFile(uniqueName);
+        const auto rootCreated = root.createDirectory();
+        expect(rootCreated.wasOk());
+        if (!rootCreated.wasOk())
+            return;
 
         checkpoint("construct memory and add fact");
         Boss3MusicKnowledgeMemory memory(root);
