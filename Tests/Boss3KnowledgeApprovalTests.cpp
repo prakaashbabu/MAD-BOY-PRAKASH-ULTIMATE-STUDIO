@@ -16,7 +16,7 @@ public:
         };
 
         checkpoint("resolve temporary directory");
-        const auto temporaryDirectory = juce::File::getSpecialLocation(juce::File::tempDirectory);
+        const auto temporaryDirectory = juce::File::getCurrentWorkingDirectory();
         expect(temporaryDirectory.isDirectory());
         if (!temporaryDirectory.isDirectory())
             return;
