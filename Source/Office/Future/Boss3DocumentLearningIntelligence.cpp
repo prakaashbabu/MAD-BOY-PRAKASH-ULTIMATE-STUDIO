@@ -1,5 +1,6 @@
 #include "Boss3DocumentLearningIntelligence.h"
 #include <juce_cryptography/juce_cryptography.h>
+#include <cstring>
 namespace mbp::office {
 namespace {
 struct Term { const char* id; const char* text; const char* language; };
@@ -31,7 +32,8 @@ bool Boss3DocumentLearningIntelligence::review(const juce::String& text,const ju
  if(text.isEmpty()||text.length()>16*1024*1024){report="Extracted text must contain 1–16 MiB-equivalent UTF-8 text characters.";return false;}
  result.sourceName=name.isNotEmpty()?name:"unnamed-source";
  const auto utf8=text.toUTF8();
- juce::MemoryBlock utf8Bytes(utf8.getAddress(), (size_t) utf8.size());
+ juce::MemoryBlock utf8Bytes;
+ utf8Bytes.append(utf8.getAddress(), std::strlen(utf8.getAddress()));
  result.sourceSha256=juce::SHA256(utf8Bytes).toHexString();
  result.pageBoundariesPreserved=text.containsChar((juce::juce_wchar)0x000c);
  juce::StringArray pageTexts;
