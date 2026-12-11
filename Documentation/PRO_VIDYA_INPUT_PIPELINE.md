@@ -206,6 +206,14 @@ BOSS-2 knowledge-promotion commands now carry the originating approved PRO VIDYA
 - The authenticated disposition is an audit decision only; it never mutates evidence/task status.
 
 ### Recovery application preflight (Audit Batch 20)
+- Preflight is read-only and reports all blockers; it never mutates either journal.
+
+### Durable recovery application intent (Audit Batch 21)
+- `prepareEvidenceRecoveryApplication(taskId, transactionId, confirmationNote)` is Phase 1 of a two-phase recovery protocol.
+- It re-runs the read-only preflight, requires a clean result and authenticated reviewer, accepts only `confirm-accepted` or `mark-rejected`, and appends a durable `EvidenceRecoveryPrepared` decision with the transaction, disposition, reviewer and explicit confirmation note.
+- Duplicate preparation is rejected. Recovery inspection reports `applicationPrepared`, `preparedDisposition` and `applicationCompleted=false`.
+- This phase does not change Evidence Ledger review status or Office task status. `manual-investigation`, corrupt journals, changed source files, stale evidence state or any other preflight blocker prevent preparation.
+- The second phase that applies the prepared intent is deliberately not implemented yet: it must be idempotent and recoverable if the process stops between Evidence Ledger and Office task updates. A prepared intent is not a completed recovery. No builds or tests were run.
 - `inspectEvidenceRecoveryPreflight(taskId, transactionId)` performs a read-only check before any separately authorized recovery application.
 - It checks trusted reviewer availability, healthy Evidence Ledger, exact task/transaction match, one recorded disposition, reviewer match, task type/state, bounded unique evidence IDs, original source SHA-256/size integrity, and that each evidence item's latest review status still matches the target transaction.
 - `manual-investigation` explicitly blocks status changes. Any missing, duplicate, corrupt, changed-source or stale-status condition is returned as a blocker.

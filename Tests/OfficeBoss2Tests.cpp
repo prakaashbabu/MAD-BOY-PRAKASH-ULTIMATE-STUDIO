@@ -258,7 +258,17 @@ public:
                 if (blocker.toString() == "manual-investigation-disposition-does-not-authorize-status-change")
                     blockedManualDisposition = true;
         expect(blockedManualDisposition);
+        expect(!evidenceBoss.prepareEvidenceRecoveryApplication(orphanTask, "orphan-transaction-17",
+            "Must not prepare while manual investigation is required."));
         expect(evidenceBoss.findTask(orphanTask)->status == TaskStatus::Dispatched);
+        const auto stillReadOnly = evidenceBoss.inspectEvidenceApprovalRecovery();
+        bool orphanRemainsUnprepared = false;
+        const auto stillEntries = stillReadOnly.getProperty("entries");
+        if (stillEntries.isArray())
+            for (const auto& entry : *stillEntries.getArray())
+                if (entry.getProperty("transactionId").toString() == "orphan-transaction-17"
+                    && !(bool) entry.getProperty("applicationPrepared", true)) orphanRemainsUnprepared = true;
+        expect(orphanRemainsUnprepared);
 
         // Invalid IDs reject the entire batch before any review event is appended.
         const auto ledgerRowsBeforeInvalidBatch = approvalLedger.loadRecords().size();

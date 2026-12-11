@@ -259,6 +259,17 @@ juce::var Boss2IntelligentCore::inspectEvidenceApprovalRecovery() const
             : (task == nullptr ? "orphaned-evidence-review" : "requires-boss2-reconciliation"));
         item->setProperty("recoveryDisposition", disposition);
         item->setProperty("dispositionRecorded", disposition.isNotEmpty());
+        juce::String preparedDisposition;
+        bool applicationPrepared = false;
+        for (const auto& decision : decisions)
+            if (decision.taskId == taskId && decision.event == DecisionEventType::EvidenceRecoveryPrepared
+                && decision.note.startsWith("recovery-transaction=" + transactionId + ";")) {
+                applicationPrepared = true;
+                preparedDisposition = decision.note.fromFirstOccurrenceOf("disposition=", false).upToFirstOccurrenceOf(";", false);
+            }
+        item->setProperty("applicationPrepared", applicationPrepared);
+        item->setProperty("preparedDisposition", preparedDisposition);
+        item->setProperty("applicationCompleted", false);
         entries.add(juce::var(item));
         if (!complete) unresolved = true;
     }
@@ -312,6 +323,10 @@ juce::var Boss2IntelligentCore::inspectEvidenceRecoveryPreflight(const juce::Str
             }
     }
     if (!dispositionFound) blockers.add("recovery-disposition-not-recorded");
+    for (const auto& decision : decisions)
+        if (decision.taskId == cleanTask && decision.event == DecisionEventType::EvidenceRecoveryPrepared
+            && decision.note.startsWith("recovery-transaction=" + cleanTransaction + ";"))
+            blockers.add("recovery-application-already-prepared");
     if (disposition == "manual-investigation") blockers.add("manual-investigation-disposition-does-not-authorize-status-change");
     if (task != nullptr && task->status != TaskStatus::AwaitingReview && task->status != TaskStatus::Approved
         && task->status != TaskStatus::NeedsRevision) blockers.add("task-state-not-recoverable");
@@ -346,6 +361,33 @@ juce::var Boss2IntelligentCore::inspectEvidenceRecoveryPreflight(const juce::Str
     result->setProperty("preflightPassed", blockers.isEmpty());
     result->setProperty("requiresSeparateExplicitApplication", blockers.isEmpty());
     return juce::var(result);
+}
+
+bool Boss2IntelligentCore::prepareEvidenceRecoveryApplication(const juce::String& taskId,
+    const juce::String& transactionId, const juce::String& confirmationNote)
+{
+    const auto cleanTask = taskId.trim();
+    const auto cleanTransaction = transactionId.trim();
+    const auto cleanConfirmation = confirmationNote.trim();
+    if (cleanTask.isEmpty() || cleanTransaction.isEmpty() || cleanConfirmation.isEmpty()
+        || cleanConfirmation.length() > 4000) return false;
+    const auto preflight = inspectEvidenceRecoveryPreflight(cleanTask, cleanTransaction);
+    if (!(bool) preflight.getProperty("preflightPassed", false)
+        || (bool) preflight.getProperty("actionPerformed", true)) return false;
+    const auto disposition = preflight.getProperty("disposition").toString();
+    const auto reviewerId = authenticatedReviewerId();
+    if (reviewerId.isEmpty() || (disposition != "confirm-accepted" && disposition != "mark-rejected"))
+        return false;
+    const auto prefix = "recovery-transaction=" + cleanTransaction + ";";
+    for (const auto& decision : decisions)
+        if (decision.taskId == cleanTask && decision.event == DecisionEventType::EvidenceRecoveryPrepared
+            && decision.note.startsWith(prefix)) return false;
+    // This durable intent is the first phase only. The separate apply phase must
+    // re-run preflight and be idempotent after a crash; no status changes happen here.
+    recordDecision(cleanTask, DecisionEventType::EvidenceRecoveryPrepared,
+        prefix + "disposition=" + disposition + "; reviewer=" + reviewerId
+        + "; confirmation=" + cleanConfirmation);
+    return true;
 }
 
 bool Boss2IntelligentCore::recordEvidenceRecoveryDisposition(const juce::String& taskId,

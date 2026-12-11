@@ -12,7 +12,7 @@ class MusicVidyaKnowledgeBase;
 enum class TaskStatus { Dispatched, Blocked, AwaitingReview, Approved, NeedsRevision, Failed, Cancelled };
 enum class TaskPriority { Low = 0, Normal = 1, High = 2, Critical = 3 };
 enum class DecisionEventType { TaskDelegated, TaskBlocked, TaskDispatched, ReportReceived, RevisionRequested,
-    TaskApproved, PriorityChanged, TaskFailed, TaskRetried, TaskReassigned, TaskCancelled, StatusRequested, StatusUpdated, EvidenceReviewed, EvidenceRecoveryDisposition };
+    TaskApproved, PriorityChanged, TaskFailed, TaskRetried, TaskReassigned, TaskCancelled, StatusRequested, StatusUpdated, EvidenceReviewed, EvidenceRecoveryDisposition, EvidenceRecoveryPrepared };
 struct OfficeDecisionRecord
 {
     std::uint64_t sequence = 0;
@@ -65,6 +65,9 @@ public:
     // Read-only preflight for a separately authorized recovery action.
     juce::var inspectEvidenceRecoveryPreflight(const juce::String& taskId,
         const juce::String& transactionId) const;
+    // Phase 1: durably records an application intent after a clean preflight; does not mutate evidence/task state.
+    bool prepareEvidenceRecoveryApplication(const juce::String& taskId,
+        const juce::String& transactionId, const juce::String& confirmationNote);
     juce::String delegateTask(MemberId assignee, const juce::String& title, const juce::String& instructions,
                               TaskPriority priority = TaskPriority::Normal, const juce::String& prerequisiteTaskId = {});
     int collectReports();
