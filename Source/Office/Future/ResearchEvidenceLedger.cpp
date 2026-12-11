@@ -81,7 +81,7 @@ bool ResearchEvidenceLedger::setSourceProvenanceReview(const juce::StringArray& 
         || ids.size() != groups.size() || reviewer.trim().isEmpty() || note.trim().isEmpty()) return false;
     const auto records = loadRecords();
     juce::StringArray seenIds;
-    auto* entries = new juce::Array<juce::var>();
+    juce::Array<juce::var> entries;
     for (int i = 0; i < ids.size(); ++i)
     {
         const auto id = ids[i].trim();
@@ -96,11 +96,11 @@ bool ResearchEvidenceLedger::setSourceProvenanceReview(const juce::StringArray& 
         auto* entry = new juce::DynamicObject();
         entry->setProperty("evidenceId", id);
         entry->setProperty("sourceGroupId", group);
-        entries->add(juce::var(entry));
+        entries.add(juce::var(entry));
     }
     auto* event = new juce::DynamicObject();
     event->setProperty("recordType", "evidence-provenance-review");
-    event->setProperty("entries", juce::var(entries));
+    event->setProperty("entries", entries);
     event->setProperty("reviewerId", reviewer.trim());
     event->setProperty("reviewNote", note.trim().substring(0, 4000));
     event->setProperty("reviewedAt", juce::Time::getCurrentTime().toISO8601(true));
