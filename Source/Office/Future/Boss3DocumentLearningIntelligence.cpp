@@ -31,7 +31,8 @@ bool Boss3DocumentLearningIntelligence::review(const juce::String& text,const ju
  if(text.isEmpty()||text.length()>16*1024*1024){report="Extracted text must contain 1–16 MiB-equivalent UTF-8 text characters.";return false;}
  result.sourceName=name.isNotEmpty()?name:"unnamed-source";
  const auto utf8=text.toUTF8();
- result.sourceSha256=juce::SHA256(utf8.getAddress(),(size_t)utf8.size()).toHexString();
+ juce::MemoryBlock utf8Bytes(utf8.getAddress(), (size_t) utf8.size());
+ result.sourceSha256=juce::SHA256(utf8Bytes).toHexString();
  result.pageBoundariesPreserved=text.containsChar((juce::juce_wchar)0x000c);
  juce::StringArray pageTexts;
  if(result.pageBoundariesPreserved) pageTexts.addTokens(text,juce::String::charToString((juce::juce_wchar)0x000c),{});
