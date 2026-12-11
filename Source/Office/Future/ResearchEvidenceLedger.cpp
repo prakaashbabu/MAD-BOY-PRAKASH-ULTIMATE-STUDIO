@@ -121,7 +121,7 @@ juce::String ResearchEvidenceLedger::reviewedSourceGroup(const juce::String& id)
         if (row.getProperty("recordType", {}).toString() != "evidence-provenance-review"
             || row.getProperty("reviewerId", {}).toString().trim().isEmpty()
             || row.getProperty("reviewNote", {}).toString().trim().isEmpty()) continue;
-        const auto entriesValue = row.getProperty("entries");
+        const auto entriesValue = row.getProperty("entries", {});
         const auto* entries = entriesValue.getArray();
         if (entries == nullptr) continue;
         for (const auto& entry : *entries)
@@ -345,7 +345,7 @@ bool ResearchEvidenceLedger::latestReviewStatus(const juce::String& id,
         bool applies = recordType == "evidence-review"
             && row.getProperty("evidenceId", {}).toString() == id;
         if (recordType == "evidence-review-batch") {
-            const auto evidenceIdsValue = row.getProperty("evidenceIds");
+            const auto evidenceIdsValue = row.getProperty("evidenceIds", {});
             const auto* ids = evidenceIdsValue.getArray();
             if (ids != nullptr)
                 for (const auto& value : *ids)
