@@ -15,17 +15,17 @@ public:
             std::fflush(stderr);
         };
 
-        checkpoint("resolve temporary directory");
-        // Use JUCE's cross-platform location resolver. std::filesystem::temp_directory_path()
-        // can fail in the Windows CI runner before the test reaches its first assertion.
-        const auto temporaryDirectory = juce::File::getSpecialLocation(juce::File::tempDirectory);
-        expect(temporaryDirectory.isDirectory());
-        if (!temporaryDirectory.isDirectory())
+        checkpoint("resolve isolated working directory");
+        // Avoid platform temp-directory APIs in hosted Windows CI. The runner's
+        // checked-out workspace is writable and provides a stable test location.
+        const auto workingDirectory = juce::File::getCurrentWorkingDirectory();
+        expect(workingDirectory.isDirectory());
+        if (!workingDirectory.isDirectory())
             return;
 
         checkpoint("create isolated temporary root");
         const auto uniqueName = "MBP_Boss3KnowledgeApprovalTest-" + juce::Uuid().toString();
-        auto root = temporaryDirectory.getChildFile(uniqueName);
+        auto root = workingDirectory.getChildFile(uniqueName);
         const auto rootCreated = root.createDirectory();
         expect(rootCreated.wasOk());
         if (!rootCreated.wasOk())
