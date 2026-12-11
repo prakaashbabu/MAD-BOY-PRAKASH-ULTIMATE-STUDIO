@@ -70,10 +70,10 @@ public:
     void setBackendPreference(Boss3ComputeBackend preference) noexcept;
     Boss3ComputeBackend selectedBackend() const noexcept;
     int workerCountForTask(int requestedWorkers, bool memoryHeavy) const noexcept;
-    int maximumWorkers() const noexcept { return maximumWorkers; }
+    int maximumWorkers() const noexcept { return maximumWorkerCount; }
 private:
     Boss3HardwareProfile hardware;
-    int maximumWorkers = 1;
+    int maximumWorkerCount = 1;
     Boss3ComputeBackend preference = Boss3ComputeBackend::Automatic;
 };
 
