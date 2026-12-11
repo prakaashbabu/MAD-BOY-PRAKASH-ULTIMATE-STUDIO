@@ -46,6 +46,7 @@ juce::String Boss3InputManager::inspectStagingRecovery() const {
  for (const auto& folder : folders) {
   const auto manifest=folder.getChildFile("input-manifest.json"); const auto temp=folder.getChildFile("input-manifest.json.tmp");
   juce::String state="incomplete", reason="Final manifest is missing; staging was not committed.";
+  juce::StringArray expectedSegmentFiles, unexpectedSegmentFiles;
   if (manifest.existsAsFile()) {
    const auto parsed=juce::JSON::parse(manifest.loadFileAsString()); auto* object=parsed.getDynamicObject();
    const int schema=object!=nullptr?(int)object->getProperty("schemaVersion"):0;
@@ -64,6 +65,7 @@ juce::String Boss3InputManager::inspectStagingRecovery() const {
     auto* segment=(*array)[i].getDynamicObject(); if(segment==nullptr){valid=false;break;}
     const auto name=segment->getProperty("file").toString();
     const auto expectedName="segment_"+juce::String(i+1).paddedLeft('0',4)+".bin";
+    expectedSegmentFiles.add(expectedName);
     const auto file=folder.getChildFile(name);
     const auto bytes=(juce::int64)segment->getProperty("byteCount");
     const auto offset=(juce::int64)segment->getProperty("sourceOffset");
@@ -73,11 +75,24 @@ juce::String Boss3InputManager::inspectStagingRecovery() const {
     if(index!=i || offset!=expectedOffset || bytes!=expectedBytes || name!=expectedName || juce::File(name).getFileName()!=name || !file.existsAsFile() || file.getSize()!=bytes){valid=false;break;}
     if(schema>=2){const auto expectedHash=segment->getProperty("sha256").toString();if(!isLowerHexDigest(expectedHash) || juce::SHA256(file).toHexString()!=expectedHash){valid=false;break;}}
    }
+   juce::Array<juce::File> stagedFiles;
+   folder.findChildFiles(stagedFiles,juce::File::findFiles,false);
+   for(const auto& stagedFile:stagedFiles) {
+    const auto stagedName=stagedFile.getFileName();
+    if(stagedName.startsWith("segment_") && stagedName.endsWith(".bin") && !expectedSegmentFiles.contains(stagedName))
+     unexpectedSegmentFiles.add(stagedName);
+   }
+   if(!unexpectedSegmentFiles.isEmpty()) valid=false;
    if(valid && schema==1){state="legacy-needs-review";reason="Legacy manifest has no per-segment hashes; content cannot be verified.";++needsReview;}
    else if(valid){state="complete-content-verified";reason="Manifest and every staged segment size and SHA-256 match.";++complete;}
    else {state="invalid";reason="Manifest schema, segment size or segment SHA-256 verification failed.";++invalid;}
   } else { ++incomplete; if(temp.existsAsFile()) reason="Temporary manifest exists but final commit marker is missing."; }
-  auto* entry=new juce::DynamicObject(); entry->setProperty("folder",folder.getFileName()); entry->setProperty("state",state); entry->setProperty("reason",reason); entries.add(juce::var(entry));
+  auto* entry=new juce::DynamicObject(); entry->setProperty("folder",folder.getFileName()); entry->setProperty("state",state); entry->setProperty("reason",reason);
+  juce::Array<juce::var> unexpectedFiles;
+  for(const auto& unexpectedName:unexpectedSegmentFiles) unexpectedFiles.add(unexpectedName);
+  entry->setProperty("unexpectedSegmentFiles",unexpectedFiles);
+  entry->setProperty("unexpectedSegmentFileCount",unexpectedSegmentFiles.size());
+  entries.add(juce::var(entry));
  }
  report->setProperty("completeCount",complete); report->setProperty("incompleteCount",incomplete); report->setProperty("invalidCount",invalid); report->setProperty("needsReviewCount",needsReview); report->setProperty("entries",entries);
  return juce::JSON::toString(juce::var(report),true);
