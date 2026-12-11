@@ -36,22 +36,27 @@ bool Boss3InputManager::initialise(juce::String& error) {
 juce::String Boss3InputManager::inspectStagingRecovery() const {
  auto* report = new juce::DynamicObject();
  report->setProperty("readOnly", true); report->setProperty("automaticDeletion", false);
- juce::Array<juce::var> entries; int complete=0, incomplete=0, invalid=0;
- if (!root.isDirectory()) { report->setProperty("rootAvailable",false); report->setProperty("completeCount",0); report->setProperty("incompleteCount",0); report->setProperty("invalidCount",0); report->setProperty("entries",entries); return juce::JSON::toString(juce::var(report),true); }
+ juce::Array<juce::var> entries; int complete=0, incomplete=0, invalid=0, needsReview=0;
+ if (!root.isDirectory()) { report->setProperty("rootAvailable",false); report->setProperty("completeCount",0); report->setProperty("incompleteCount",0); report->setProperty("invalidCount",0); report->setProperty("needsReviewCount",0); report->setProperty("entries",entries); return juce::JSON::toString(juce::var(report),true); }
  report->setProperty("rootAvailable",true); juce::Array<juce::File> folders; root.findChildFiles(folders,juce::File::findDirectories,false);
  for (const auto& folder : folders) {
   const auto manifest=folder.getChildFile("input-manifest.json"); const auto temp=folder.getChildFile("input-manifest.json.tmp");
   juce::String state="incomplete", reason="Final manifest is missing; staging was not committed.";
   if (manifest.existsAsFile()) {
    const auto parsed=juce::JSON::parse(manifest.loadFileAsString()); auto* object=parsed.getDynamicObject();
-   bool valid=object!=nullptr && (int)object->getProperty("schemaVersion")==1 && object->getProperty("inputId").toString().isNotEmpty() && object->getProperty("sha256").toString().length()==64;
+   const int schema=object!=nullptr?(int)object->getProperty("schemaVersion"):0;
+   bool valid=object!=nullptr && (schema==1 || schema==2) && object->getProperty("inputId").toString().isNotEmpty() && object->getProperty("sha256").toString().length()==64;
    const auto segments=object!=nullptr?object->getProperty("segments"):juce::var(); auto* array=segments.getArray(); valid=valid && array!=nullptr && !array->isEmpty();
-   if(valid) for(const auto& item:*array) { auto* segment=item.getDynamicObject(); if(segment==nullptr){valid=false;break;} const auto name=segment->getProperty("file").toString(); const auto file=folder.getChildFile(name); const auto bytes=(juce::int64)segment->getProperty("byteCount"); if(name.isEmpty() || juce::File(name).getFileName()!=name || bytes<=0 || !file.existsAsFile() || file.getSize()!=bytes){valid=false;break;} }
-   if(valid){state="complete-manifest-structurally-valid";reason="Manifest and segment sizes are consistent; source hash is not recomputed by this read-only scan.";++complete;} else {state="invalid";reason="Manifest schema or staged segment checks failed.";++invalid;}
+   if(valid) for(const auto& item:*array) { auto* segment=item.getDynamicObject(); if(segment==nullptr){valid=false;break;} const auto name=segment->getProperty("file").toString(); const auto file=folder.getChildFile(name); const auto bytes=(juce::int64)segment->getProperty("byteCount"); if(name.isEmpty() || juce::File(name).getFileName()!=name || bytes<=0 || !file.existsAsFile() || file.getSize()!=bytes){valid=false;break;}
+     if(schema>=2){const auto expectedHash=segment->getProperty("sha256").toString();if(expectedHash.length()!=64 || juce::SHA256(file).toHexString()!=expectedHash){valid=false;break;}}
+    }
+   if(valid && schema==1){state="legacy-needs-review";reason="Legacy manifest has no per-segment hashes; content cannot be verified.";++needsReview;}
+   else if(valid){state="complete-content-verified";reason="Manifest and every staged segment size and SHA-256 match.";++complete;}
+   else {state="invalid";reason="Manifest schema, segment size or segment SHA-256 verification failed.";++invalid;}
   } else { ++incomplete; if(temp.existsAsFile()) reason="Temporary manifest exists but final commit marker is missing."; }
   auto* entry=new juce::DynamicObject(); entry->setProperty("folder",folder.getFileName()); entry->setProperty("state",state); entry->setProperty("reason",reason); entries.add(juce::var(entry));
  }
- report->setProperty("completeCount",complete); report->setProperty("incompleteCount",incomplete); report->setProperty("invalidCount",invalid); report->setProperty("entries",entries);
+ report->setProperty("completeCount",complete); report->setProperty("incompleteCount",incomplete); report->setProperty("invalidCount",invalid); report->setProperty("needsReviewCount",needsReview); report->setProperty("entries",entries);
  return juce::JSON::toString(juce::var(report),true);
 }
 Boss3InputKind Boss3InputManager::classifyExtension(const juce::String& raw) noexcept {
@@ -96,9 +101,9 @@ bool Boss3InputManager::stage(const juce::File& source,Boss3InputDescriptor& des
   directory.deleteRecursively();
   return false;
  }
- auto* manifest=new juce::DynamicObject();manifest->setProperty("schemaVersion",1);manifest->setProperty("inputId",staged.inputId);manifest->setProperty("sourceName",staged.sourceName);manifest->setProperty("sourcePath",staged.sourcePath);manifest->setProperty("sha256",staged.sha256);manifest->setProperty("extension",staged.extension);manifest->setProperty("kind",kindName(staged.kind));manifest->setProperty("byteSize",staged.byteSize);manifest->setProperty("maximumInputBytes",maximumInputBytes);manifest->setProperty("segmentBytes",segmentBytes);manifest->setProperty("overlapBytes",overlapBytes);manifest->setProperty("createdAt",juce::Time::getCurrentTime().toISO8601(true));
+ auto* manifest=new juce::DynamicObject();manifest->setProperty("schemaVersion",2);manifest->setProperty("inputId",staged.inputId);manifest->setProperty("sourceName",staged.sourceName);manifest->setProperty("sourcePath",staged.sourcePath);manifest->setProperty("sha256",staged.sha256);manifest->setProperty("extension",staged.extension);manifest->setProperty("kind",kindName(staged.kind));manifest->setProperty("byteSize",staged.byteSize);manifest->setProperty("maximumInputBytes",maximumInputBytes);manifest->setProperty("segmentBytes",segmentBytes);manifest->setProperty("overlapBytes",overlapBytes);manifest->setProperty("createdAt",juce::Time::getCurrentTime().toISO8601(true));
  juce::Array<juce::var> segments;
- for(int i=0;i<staged.segments.size();++i){const auto& segment=staged.segments.getReference(i);auto* item=new juce::DynamicObject();item->setProperty("index",i);item->setProperty("file",segment.file.getFileName());item->setProperty("sourceOffset",segment.sourceOffset);item->setProperty("byteCount",segment.byteCount);segments.add(juce::var(item));}
+ for(int i=0;i<staged.segments.size();++i){const auto& segment=staged.segments.getReference(i);auto* item=new juce::DynamicObject();item->setProperty("index",i);item->setProperty("file",segment.file.getFileName());item->setProperty("sourceOffset",segment.sourceOffset);item->setProperty("byteCount",segment.byteCount);item->setProperty("sha256",juce::SHA256(segment.file).toHexString());segments.add(juce::var(item));}
  manifest->setProperty("segments",segments);staged.manifestFile=directory.getChildFile("input-manifest.json");
  const auto manifestTemp = directory.getChildFile("input-manifest.json.tmp");
  const auto manifestText = juce::JSON::toString(juce::var(manifest),true);

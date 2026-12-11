@@ -18,7 +18,6 @@ public:
  static constexpr juce::int64 overlapBytes = 1LL * 1024LL * 1024LL;
  explicit Boss3InputManager(juce::File stagingRoot);
  bool initialise(juce::String& error);
- juce::String inspectStagingRecovery() const;
  bool stage(const juce::File& source, Boss3InputDescriptor& descriptor, juce::String& error);
  static Boss3InputKind classifyExtension(const juce::String& extension) noexcept;
  static juce::String kindName(Boss3InputKind kind);

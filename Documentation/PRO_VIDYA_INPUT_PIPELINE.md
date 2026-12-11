@@ -269,3 +269,10 @@ BOSS-2 knowledge-promotion commands now carry the originating approved PRO VIDYA
 - Scans immediate child folders under the configured BOSS-3 staging root and classifies each as incomplete (no final manifest), structurally valid complete-manifest, or invalid (manifest/schema/segment-size mismatch).
 - Checks that segment filenames remain within their staging folder and that each segment exists with the recorded byte size. It does not recompute source SHA-256, decode content, delete, quarantine, or repair anything.
 - The command is read-only and reports `automaticDeletion=false`; manual review is required before changing staged data.
+
+
+## Staging manifest schema v2 content integrity
+- New staging manifests use schema version 2 and record a SHA-256 digest for every staged segment, in addition to the original source digest.
+- `STAGING_RECOVERY_STATUS` recomputes each segment file digest and compares it with the manifest. A complete-content-verified classification requires matching size and SHA-256 for every segment.
+- Legacy schema-v1 manifests remain visible as `legacy-needs-review`: they are not falsely declared content-verified because they lack per-segment digests. They are not automatically modified or deleted.
+- The scanner does not reconstruct the original source from overlapping segments or compare the original source path; its guarantee is integrity of staged segment files against their recorded manifest hashes.

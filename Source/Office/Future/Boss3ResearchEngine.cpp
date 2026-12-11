@@ -147,12 +147,6 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
             + (state.lastError.isNotEmpty() ? "\nLast error: " + state.lastError : juce::String());
         executed = state.lastError != "Unknown job ID.";
     }
-    else if (fields.size() >= 1 && fields[0].equalsIgnoreCase("STAGING_RECOVERY_STATUS"))
-    {
-        operation = "Read-only staging recovery inspection";
-        report = inputManager.inspectStagingRecovery();
-        executed = true;
-    }
     else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("STAGE_INPUT"))
     {
         operation = "Universal input staging";
