@@ -1,5 +1,6 @@
 #include <JuceHeader.h>
-#include <cstdlib>
+#include <filesystem>
+#include <system_error>
 #include "../Source/Office/Future/Boss3MusicKnowledgeMemory.h"
 
 class Boss3KnowledgeApprovalTests final : public juce::UnitTest
@@ -17,22 +18,25 @@ public:
         };
 
         checkpoint("resolve isolated working directory");
-        // JUCE's Windows special-location/current-directory lookup crashes in
-        // the hosted runner before the test can create its fixture. Use the
-        // absolute runner-provided temp path instead of asking JUCE to resolve it.
-        const auto* tempPath = std::getenv("RUNNER_TEMP");
-        if (tempPath == nullptr || *tempPath == 0)
-            tempPath = std::getenv("TEMP");
-        if (tempPath == nullptr || *tempPath == 0)
-            tempPath = std::getenv("TMP");
-        expect(tempPath != nullptr && *tempPath != '\0');
-        if (tempPath == nullptr || *tempPath == 0)
+        // Resolve the OS temp directory through the C++17 filesystem API.
+        // This avoids JUCE special-location/current-directory calls, which
+        // have crashed in the hosted Windows test runner.
+        std::error_code tempPathError;
+        const auto tempPath = std::filesystem::temp_directory_path(tempPathError);
+        if (tempPathError || tempPath.empty())
+        {
+            expect(false, "Could not resolve the operating-system temporary directory.");
             return;
+        }
 
-        const juce::File workingDirectory(juce::String::fromUTF8(tempPath));
-        expect(workingDirectory.isDirectory());
+        const auto tempPathUtf8 = tempPath.u8string();
+        const juce::File workingDirectory(juce::String::fromUTF8(
+            tempPathUtf8.data(), static_cast<int>(tempPathUtf8.size())));
         if (!workingDirectory.isDirectory())
+        {
+            expect(false, "The operating-system temporary directory is not accessible.");
             return;
+        }
 
         checkpoint("create isolated temporary root");
         const auto uniqueName = "MBP_Boss3KnowledgeApprovalTest-" + juce::Uuid().toString();
