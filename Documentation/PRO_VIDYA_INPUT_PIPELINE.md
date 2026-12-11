@@ -256,3 +256,9 @@ BOSS-2 knowledge-promotion commands now carry the originating approved PRO VIDYA
 - Single-evidence and recomputed multi-evidence research approvals require the same authenticated principal. Knowledge-approval routing rejects a caller-supplied reviewer label unless it matches the authenticated host principal.
 - Test source covers rejection with no provider and acceptance after a trusted test provider is installed.
 - Trust boundary: this is an authentication integration interface, not a built-in password/credential system. Production must wire it to the host's authenticated account/session provider. No provider means no approvals. No builds or tests were run.
+
+
+## Input staging integrity hardening
+- After all segments are written, BOSS-3 checks that the original source still exists, retains its original byte size and has the same file-based SHA-256 fingerprint captured before staging. If the source changed during intake, the staging folder is discarded and no descriptor is published.
+- The manifest is written to a temporary file and then moved to the final manifest name. The final manifest name acts as the commit marker for a completed staging operation; a crash before publication leaves no apparently complete manifest.
+- Automatic restart recovery or quarantine of abandoned staging folders is not yet implemented. Such folders are deliberately not auto-deleted on startup because recovery must preserve potentially useful user data until a separate integrity scanner can classify them.

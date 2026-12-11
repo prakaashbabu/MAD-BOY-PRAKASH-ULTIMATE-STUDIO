@@ -67,11 +67,27 @@ bool Boss3InputManager::stage(const juce::File& source,Boss3InputDescriptor& des
   if(bytes<=0||!writeSegment(source,segment.file,offset,bytes,error)){directory.deleteRecursively();return false;}
   staged.segments.add(segment);
  }
+ // Re-fingerprint after copying: reject a source that changed during staging.
+ if (!source.existsAsFile() || source.getSize() != size
+     || juce::SHA256(source).toHexString() != staged.sha256)
+ {
+  error = "The source changed while BOSS-3 was staging it; the incomplete intake was discarded.";
+  directory.deleteRecursively();
+  return false;
+ }
  auto* manifest=new juce::DynamicObject();manifest->setProperty("schemaVersion",1);manifest->setProperty("inputId",staged.inputId);manifest->setProperty("sourceName",staged.sourceName);manifest->setProperty("sourcePath",staged.sourcePath);manifest->setProperty("sha256",staged.sha256);manifest->setProperty("extension",staged.extension);manifest->setProperty("kind",kindName(staged.kind));manifest->setProperty("byteSize",staged.byteSize);manifest->setProperty("maximumInputBytes",maximumInputBytes);manifest->setProperty("segmentBytes",segmentBytes);manifest->setProperty("overlapBytes",overlapBytes);manifest->setProperty("createdAt",juce::Time::getCurrentTime().toISO8601(true));
  juce::Array<juce::var> segments;
  for(int i=0;i<staged.segments.size();++i){const auto& segment=staged.segments.getReference(i);auto* item=new juce::DynamicObject();item->setProperty("index",i);item->setProperty("file",segment.file.getFileName());item->setProperty("sourceOffset",segment.sourceOffset);item->setProperty("byteCount",segment.byteCount);segments.add(juce::var(item));}
  manifest->setProperty("segments",segments);staged.manifestFile=directory.getChildFile("input-manifest.json");
- if(!staged.manifestFile.replaceWithText(juce::JSON::toString(juce::var(manifest),true))){error="Could not write the BOSS-3 input manifest.";directory.deleteRecursively();return false;}
+ const auto manifestTemp = directory.getChildFile("input-manifest.json.tmp");
+ const auto manifestText = juce::JSON::toString(juce::var(manifest),true);
+ if (!manifestTemp.replaceWithText(manifestText)
+     || !manifestTemp.moveFileTo(staged.manifestFile))
+ {
+  error="Could not publish the BOSS-3 input manifest; intake remains uncommitted.";
+  directory.deleteRecursively();
+  return false;
+ }
  descriptor=std::move(staged);return true;
 }
 }
