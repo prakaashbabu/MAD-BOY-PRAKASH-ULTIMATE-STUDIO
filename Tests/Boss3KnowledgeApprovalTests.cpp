@@ -84,7 +84,14 @@ public:
         checkpoint("call addFact");
         const auto added = memory.addFact(fact, report);
         checkpoint("addFact returned");
-        expect(added, report);
+        if (!added)
+        {
+            std::fprintf(stderr, "[BOSS3 APPROVAL FAILURE] addFact: %s\\n", report.toRawUTF8());
+            expect(false);
+            return;
+        }
+        expect(true);
+        checkpoint("addFact assertion completed");
 
         checkpoint("search newly added fact");
         auto rows = memory.search("tala");
