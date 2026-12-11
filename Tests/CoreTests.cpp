@@ -410,20 +410,35 @@ int main()
 {
     juce::ScopedJuceInitialiser_GUI initialiseJuce;
     juce::UnitTestRunner runner;
-    runner.runAllTests();
+    runner.setAssertOnFailure(false);
 
-    // A test executable must fail CI when any JUCE assertion fails.
+    // Run each suite separately so a native crash identifies the exact suite
+    // instead of hiding all test output behind one runAllTests() call.
     int failureCount = 0;
-    for (int i = 0; i < runner.getNumResults(); ++i)
-        if (const auto* result = runner.getResult(i))
-        {
-            failureCount += result->failures;
-            if (result->failures > 0)
-                std::cerr << "[FAILED SUITE] " << result->unitTestName << " / " << result->subcategoryName
-                          << " (" << result->failures << " failure(s))" << std::endl;
-            for (const auto& message : result->messages)
-                std::cerr << "[" << result->subcategoryName << "] " << message << std::endl;
-        }
+    const auto tests = juce::UnitTest::getAllTests();
+    for (auto* test : tests)
+    {
+        if (test == nullptr)
+            continue;
+
+        std::cerr << "[RUNNING SUITE] " << test->getName() << " / "
+                  << test->getCategory() << std::endl;
+        juce::Array<juce::UnitTest*> singleTest;
+        singleTest.add(test);
+        const int firstResult = runner.getNumResults();
+        runner.runTests(singleTest);
+
+        for (int i = firstResult; i < runner.getNumResults(); ++i)
+            if (const auto* result = runner.getResult(i))
+            {
+                failureCount += result->failures;
+                std::cerr << "[COMPLETED SUITE] " << result->unitTestName << " / "
+                          << result->subcategoryName << " ("
+                          << result->failures << " failure(s))" << std::endl;
+                for (const auto& message : result->messages)
+                    std::cerr << "[" << result->subcategoryName << "] " << message << std::endl;
+            }
+    }
 
     if (failureCount > 0)
         std::cerr << "MBP_CoreTests: " << failureCount << " assertion(s) failed." << std::endl;
