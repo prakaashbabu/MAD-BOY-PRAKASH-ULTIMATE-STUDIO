@@ -145,8 +145,8 @@ bool OfficeRuntime::restoreOfficeSnapshot() {
  for (const auto& event : store.loadEvents()) {
   if (event.getProperty("recordType", {}).toString() != "office-task-transition")
    continue;
-  const auto taskValue = event.getProperty("task");
-  const auto decisionValue = event.getProperty("decision");
+  const auto taskValue = event.getProperty("task", {});
+  const auto decisionValue = event.getProperty("decision", {});
   if (!taskValue.isObject() || !decisionValue.isObject()) continue;
   const auto taskId = taskValue.getProperty("taskId", {}).toString();
   const auto sequence = static_cast<juce::int64>(decisionValue.getProperty("sequence", 0));
