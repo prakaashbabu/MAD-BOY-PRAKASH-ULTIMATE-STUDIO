@@ -338,8 +338,11 @@ juce::var Boss2IntelligentCore::inspectEvidenceRecoveryPreflight(const juce::Str
     result->setProperty("transactionId", cleanTransaction);
     result->setProperty("disposition", disposition);
     result->setProperty("reviewerId", reviewerId);
-    result->setProperty("evidenceIds", evidenceIds);
-    result->setProperty("blockers", blockers);
+    juce::Array<juce::var> evidenceIdValues, blockerValues;
+    for (const auto& id : evidenceIds) evidenceIdValues.add(id);
+    for (const auto& blocker : blockers) blockerValues.add(blocker);
+    result->setProperty("evidenceIds", evidenceIdValues);
+    result->setProperty("blockers", blockerValues);
     result->setProperty("preflightPassed", blockers.isEmpty());
     result->setProperty("requiresSeparateExplicitApplication", blockers.isEmpty());
     return juce::var(result);
