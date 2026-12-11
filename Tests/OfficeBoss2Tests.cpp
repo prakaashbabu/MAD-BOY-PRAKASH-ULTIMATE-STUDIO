@@ -5,7 +5,7 @@ static juce::var boss2TestProperty(const juce::var& value, const juce::Identifie
                                    const juce::var& fallback = {})
 {
     if (const auto* object = value.getDynamicObject())
-        return object->getProperty(key, fallback);
+        return object->hasProperty(key) ? object->getProperty(key) : fallback;
     return fallback;
 }
 
