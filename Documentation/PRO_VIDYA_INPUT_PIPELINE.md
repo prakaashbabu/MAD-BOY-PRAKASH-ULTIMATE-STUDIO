@@ -283,3 +283,10 @@ BOSS-2 knowledge-promotion commands now carry the originating approved PRO VIDYA
 - The recorded segment count must equal the mathematically expected count for the source length. Every segment must have its expected zero-based index, source offset and byte count; this checks the intended overlap and complete source coverage without loading the original file.
 - Existing basename/path containment, file-size checks and schema-v2 SHA-256 checks still apply. Legacy schema-v1 records can be structurally checked but remain `legacy-needs-review` because they lack per-segment hashes.
 - This is manifest-to-staged-layout validation. It does not prove the manifest itself was authored by a trusted party, reconstruct the original source, or authenticate the original source path.
+
+
+## Manifest identity and record-shape hardening (Audit Batch 30)
+- Recovery inspection requires the input ID to be exactly 32 lowercase hexadecimal characters and to match the staging folder's identity prefix. The source SHA-256 must be exactly 64 lowercase hexadecimal characters.
+- Segment records must use the deterministic filename for their position (`segment_0001.bin`, etc.), exact sequential index, expected offset and expected byte count. This rejects duplicate, reordered or substituted filenames/indices rather than relying only on path basename checks.
+- Schema-v2 segment SHA-256 fields must be exactly 64 lowercase hexadecimal characters and match the recomputed file digest. Unknown or malformed digest text fails closed.
+- The scan remains read-only. It validates record shape and staged content against the manifest; it does not cryptographically sign or authenticate the manifest itself.

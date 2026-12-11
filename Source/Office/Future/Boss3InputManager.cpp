@@ -3,6 +3,10 @@
 #include <memory>
 namespace mbp::office {
 namespace {
+bool isLowerHexDigest(const juce::String& value) {
+ if (value.length() != 64) return false;
+ return value.retainCharacters("0123456789abcdef") == value;
+}
 juce::String safeStem(juce::String name) {
  const int dot=name.lastIndexOfChar('.');
  name=name.substring(0,dot>0?dot:name.length());
@@ -45,7 +49,9 @@ juce::String Boss3InputManager::inspectStagingRecovery() const {
   if (manifest.existsAsFile()) {
    const auto parsed=juce::JSON::parse(manifest.loadFileAsString()); auto* object=parsed.getDynamicObject();
    const int schema=object!=nullptr?(int)object->getProperty("schemaVersion"):0;
-   bool valid=object!=nullptr && (schema==1 || schema==2) && object->getProperty("inputId").toString().isNotEmpty() && object->getProperty("sha256").toString().length()==64;
+   const auto inputId=object!=nullptr?object->getProperty("inputId").toString():juce::String();
+   const auto sourceHash=object!=nullptr?object->getProperty("sha256").toString():juce::String();
+   bool valid=object!=nullptr && (schema==1 || schema==2) && inputId.length()==32 && inputId.retainCharacters("0123456789abcdef")==inputId && folder.getFileName().startsWith(inputId+"_") && isLowerHexDigest(sourceHash);
    const auto segments=object!=nullptr?object->getProperty("segments"):juce::var(); auto* array=segments.getArray(); valid=valid && array!=nullptr && !array->isEmpty();
    const auto sourceBytes=object!=nullptr?(juce::int64)object->getProperty("byteSize"):0;
    const auto windowBytes=object!=nullptr?(juce::int64)object->getProperty("segmentBytes"):0;
@@ -56,14 +62,16 @@ juce::String Boss3InputManager::inspectStagingRecovery() const {
    valid=valid && array!=nullptr && (juce::int64)array->size()==expectedCount;
    if(valid) for(int i=0;i<array->size();++i) {
     auto* segment=(*array)[i].getDynamicObject(); if(segment==nullptr){valid=false;break;}
-    const auto name=segment->getProperty("file").toString(); const auto file=folder.getChildFile(name);
+    const auto name=segment->getProperty("file").toString();
+    const auto expectedName="segment_"+juce::String(i+1).paddedLeft('0',4)+".bin";
+    const auto file=folder.getChildFile(name);
     const auto bytes=(juce::int64)segment->getProperty("byteCount");
     const auto offset=(juce::int64)segment->getProperty("sourceOffset");
     const auto index=(int)segment->getProperty("index");
     const auto expectedOffset=(juce::int64)i*stride;
     const auto expectedBytes=juce::jmin(windowBytes,sourceBytes-expectedOffset);
-    if(index!=i || offset!=expectedOffset || bytes!=expectedBytes || name.isEmpty() || juce::File(name).getFileName()!=name || !file.existsAsFile() || file.getSize()!=bytes){valid=false;break;}
-    if(schema>=2){const auto expectedHash=segment->getProperty("sha256").toString();if(expectedHash.length()!=64 || juce::SHA256(file).toHexString()!=expectedHash){valid=false;break;}}
+    if(index!=i || offset!=expectedOffset || bytes!=expectedBytes || name!=expectedName || juce::File(name).getFileName()!=name || !file.existsAsFile() || file.getSize()!=bytes){valid=false;break;}
+    if(schema>=2){const auto expectedHash=segment->getProperty("sha256").toString();if(!isLowerHexDigest(expectedHash) || juce::SHA256(file).toHexString()!=expectedHash){valid=false;break;}}
    }
    if(valid && schema==1){state="legacy-needs-review";reason="Legacy manifest has no per-segment hashes; content cannot be verified.";++needsReview;}
    else if(valid){state="complete-content-verified";reason="Manifest and every staged segment size and SHA-256 match.";++complete;}
