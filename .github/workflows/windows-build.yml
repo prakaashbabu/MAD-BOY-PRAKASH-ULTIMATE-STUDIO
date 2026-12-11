@@ -10,10 +10,10 @@ on:
   workflow_dispatch:
     inputs:
       enable_final_package:
-        description: "Enable the final VST3 + Standalone ZIP package (only after all VST work is approved complete)"
+        description: "Build and upload the complete Windows x64 VST3 + Standalone + source ZIP"
         required: true
         type: boolean
-        default: false
+        default: true
 
 jobs:
   build:
@@ -43,15 +43,16 @@ jobs:
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
 
-      - name: Package VST3 and Standalone
-        if: github.event_name == 'workflow_dispatch' && inputs.enable_final_package == true
+      - name: Package VST3, Standalone and Source
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.enable_final_package == true)
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           $stage = Join-Path $env:RUNNER_TEMP "MBP-Package"
           $vst3Out = Join-Path $stage "VST3"
           $standaloneOut = Join-Path $stage "Standalone"
-          New-Item -ItemType Directory -Force -Path $vst3Out, $standaloneOut | Out-Null
+          $sourceOut = Join-Path $stage "Source"
+          New-Item -ItemType Directory -Force -Path $vst3Out, $standaloneOut, $sourceOut | Out-Null
 
           $vst3 = Get-ChildItem -Path build -Directory -Filter "*.vst3" -Recurse |
             Where-Object { $_.FullName -match "MadBoyPrakash_artefacts" } |
@@ -69,6 +70,13 @@ jobs:
           }
           Copy-Item -Path $standalone.FullName -Destination $standaloneOut
 
+          $sourceItems = @("Source", "Documentation", "docs", "FLStudio", "PatcherTemplates", "scripts", "Tests", "CMakeLists.txt", "README.md", "CHANGELOG.md", "LICENSE", ".github")
+          foreach ($item in $sourceItems) {
+            if (Test-Path $item) {
+              Copy-Item -Path $item -Destination $sourceOut -Recurse -Force
+            }
+          }
+
           $zip = Join-Path $env:RUNNER_TEMP "MAD-BOY-PRAKASH-ULTIMATE-STUDIO-Windows-x64.zip"
           Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zip -CompressionLevel Optimal
           if (-not (Test-Path $zip)) {
@@ -77,7 +85,7 @@ jobs:
           "PACKAGE_PATH=$zip" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Upload complete Windows package
-        if: github.event_name == 'workflow_dispatch' && inputs.enable_final_package == true
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.enable_final_package == true)
         uses: actions/upload-artifact@v4
         with:
           name: MAD-BOY-PRAKASH-ULTIMATE-STUDIO-Windows-x64
