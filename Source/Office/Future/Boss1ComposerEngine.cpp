@@ -119,9 +119,14 @@ CompositionBrief Boss1ComposerEngine::analyseBrief(const juce::String& instructi
         bpmText = valueAfter(text, "bpm");
     if (bpmText.isEmpty())
         bpmText = valueAfter(text, "tempo");
+
+    // Parse the first numeric token explicitly. This also handles the natural
+    // phrasing "at BPM 115" without treating the word "at" as the tempo.
     if (bpmText.isNotEmpty())
     {
-        const auto bpm = bpmText.getDoubleValue();
+        const auto token = bpmText.trim().upToFirstOccurrenceOf(" ", false, false)
+                                      .upToFirstOccurrenceOf(",", false, false);
+        const auto bpm = token.getDoubleValue();
         if (std::isfinite(bpm) && bpm >= 30.0 && bpm <= 300.0)
         {
             brief.tempoBpm = bpm;
