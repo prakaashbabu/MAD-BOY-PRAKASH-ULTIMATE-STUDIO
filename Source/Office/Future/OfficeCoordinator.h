@@ -8,7 +8,7 @@ class MusicVidyaKnowledgeBase;
 class OfficeCoordinator {
 public:
  OfficeCoordinator(OfficeCore& office, juce::File assistantRoot, const MusicVidyaKnowledgeBase* knowledge = nullptr);
- int tick(int maximumPerMember = 16);
+ int tick(int maximumPerMember = 16, bool allowResearch = true);
  Boss1ComposerEngine& boss1() noexcept { return composer; }
  Boss3ResearchEngine& boss3() noexcept { return research; }
  ChamberAssistantService& assistant() noexcept { return chamberAssistant; }

@@ -26,6 +26,8 @@ public:
         expect(brief.instrumentRoles.size() >= 4);
         expect(brief.sectionPlan.size() >= 5);
         expect(brief.constraints.contains("separate MIDI channels"));
+        expect(brief.constraints.contains("do not infer a pentatonic scale"));
+        expect(brief.constraints.contains("source-linked performer review"));
 
         beginTest("BOSS-1 accepts BPM before or after the number");
         const auto bpmAfter = Boss1ComposerEngine::analyseBrief("Sambalpuri folk song at 110 BPM");

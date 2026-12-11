@@ -9,41 +9,63 @@ public:
     void runTest() override
     {
         using namespace mbp::office;
-        auto root = juce::File::getSpecialLocation(juce::File::tempDirectory)
-                        .getChildFile("MBP_ChamberAssistantFileTests");
-        root.deleteRecursively();
-        expect(root.createDirectory().wasOk());
+        beginTest("Assistant creates, reads and protects Office workspace files");
 
-        OfficeCore office;
-        ChamberAssistantService assistant(office, root);
+        const auto temp = juce::File::getSpecialLocation(juce::File::tempDirectory);
+        const auto root = temp.getChildFile("MBP_ChamberAssistantFileTests_"
+                                             + juce::Uuid().toString());
+        std::cerr << "[CHAMBER TEST] Using unique temporary root: "
+                  << root.getFullPathName() << std::endl;
 
-        auto execute = [this, &office, &assistant](const juce::String& payload)
         {
-            expect(office.send(MemberId::Boss2IntelligentCore, MemberId::ChamberAssistant,
-                               MessageKind::Command, "Assistant file operation", payload));
-            expectEquals(assistant.processPendingCommands(), 1);
-            OfficeMessage report;
-            expect(office.tryReceive(MemberId::Boss2IntelligentCore, report));
-            return report.payload;
-        };
+            OfficeCore office;
+            ChamberAssistantService assistant(office, root);
+            const bool rootReady = root.isDirectory();
+            expect(rootReady, "Chamber Assistant must create its permitted root");
+            if (!rootReady)
+            {
+                root.deleteRecursively();
+                return;
+            }
 
-        beginTest("Assistant creates a project folder and a new text file");
-        expect(execute("MKDIR:boss1").contains("Created folder"));
-        expect(execute("CREATE:boss1/plan.txt|Odia folk composition plan").contains("Created:"));
-        auto plan = root.getChildFile("boss1/plan.txt");
-        expect(plan.existsAsFile());
-        expectEquals(plan.loadFileAsString(), juce::String("Odia folk composition plan"));
+            auto execute = [this, &office, &assistant](const juce::String& payload)
+            {
+                std::cerr << "[CHAMBER TEST] Sending: " << payload << std::endl;
+                const bool queued = office.send(MemberId::Boss2IntelligentCore, MemberId::ChamberAssistant,
+                                                MessageKind::Command, "Assistant file operation", payload);
+                expect(queued, "Assistant command must be queued");
+                if (!queued)
+                    return juce::String("TEST ERROR: command was not queued");
 
-        beginTest("Assistant reads the created file and refuses overwrite");
-        expect(execute("READ:boss1/plan.txt").contains("Odia folk composition plan"));
-        expect(execute("CREATE:boss1/plan.txt|replace this").contains("refusing to overwrite"));
-        expectEquals(plan.loadFileAsString(), juce::String("Odia folk composition plan"));
+                const auto processed = assistant.processPendingCommands();
+                expectEquals(processed, 1);
+                if (processed != 1)
+                    return juce::String("TEST ERROR: command was not processed");
 
-        beginTest("Assistant rejects traversal and unsupported file types");
-        expect(execute("CREATE:../outside.txt|unsafe").contains("Rejected"));
-        expect(execute("CREATE:boss1/program.exe|unsafe").contains("Rejected"));
-        expect(!root.getParentDirectory().getChildFile("outside.txt").existsAsFile());
+                OfficeMessage report;
+                const bool received = office.tryReceive(MemberId::Boss2IntelligentCore, report);
+                expect(received, "Assistant report must be received");
+                if (!received)
+                    return juce::String("TEST ERROR: assistant report was not received");
+                return report.payload;
+            };
 
+            expect(execute("MKDIR:boss1").contains("Created folder"));
+            expect(execute("CREATE:boss1/plan.txt|Odia folk composition plan").contains("Created:"));
+            auto plan = root.getChildFile("boss1/plan.txt");
+            expect(plan.existsAsFile());
+            expectEquals(plan.loadFileAsString(), juce::String("Odia folk composition plan"));
+
+            expect(execute("READ:boss1/plan.txt").contains("Odia folk composition plan"));
+            expect(execute("CREATE:boss1/plan.txt|replace this").contains("refusing to overwrite"));
+            expectEquals(plan.loadFileAsString(), juce::String("Odia folk composition plan"));
+
+            expect(execute("CREATE:../outside.txt|unsafe").contains("Rejected"));
+            expect(execute("CREATE:boss1/program.exe|unsafe").contains("Rejected"));
+            expect(!root.getParentDirectory().getChildFile("outside.txt").existsAsFile());
+        }
+
+        // The worker and OfficeCore are now out of scope before workspace cleanup.
         root.deleteRecursively();
     }
 };

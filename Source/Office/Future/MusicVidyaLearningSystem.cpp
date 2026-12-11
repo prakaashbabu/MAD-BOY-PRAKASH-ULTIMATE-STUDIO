@@ -39,6 +39,72 @@ bool MusicVidyaLearningSystem::initialise(juce::String& error) {
  if(!root.createDirectory()||!materialDirectory.createDirectory()||!reportsDirectory.createDirectory()){error="Could not create Music Vidya library directories.";return false;}
  return stateFile.existsAsFile()?loadState(error):saveState(error);
 }
+bool MusicVidyaLearningSystem::setLibraryRoot(const juce::File& newRoot, juce::String& error)
+{
+ if (newRoot == juce::File() || newRoot.existsAsFile())
+ {
+  error = "Invalid Music Vidya library folder.";
+  return false;
+ }
+ if (newRoot == root) return true;
+ const auto parent = newRoot.getParentDirectory();
+ if (!parent.createDirectory().wasOk() && !parent.isDirectory())
+ {
+  error = "Could not create the Music Vidya parent folder.";
+  return false;
+ }
+ if (newRoot.exists() && newRoot.getChildFile("learning-state.json").existsAsFile())
+ {
+  root = newRoot;
+  materialDirectory = root.getChildFile("materials");
+  reportsDirectory = root.getChildFile("research-reports");
+  stateFile = root.getChildFile("learning-state.json");
+  return initialise(error);
+ }
+ if (newRoot.exists())
+ {
+  juce::Array<juce::File> existing;
+  newRoot.findChildFiles(existing, juce::File::findFilesAndDirectories, false);
+  if (!existing.isEmpty())
+  {
+   error = "The selected Music Vidya folder is not empty and has no recognized state file.";
+   return false;
+  }
+ }
+ else if (!newRoot.createDirectory().wasOk())
+ {
+  error = "Could not create the Music Vidya library folder.";
+  return false;
+ }
+
+ const auto newMaterials = newRoot.getChildFile("materials");
+ const auto newReports = newRoot.getChildFile("research-reports");
+ const auto newState = newRoot.getChildFile("learning-state.json");
+ if (materialDirectory.isDirectory() && !newMaterials.exists()
+     && !materialDirectory.copyDirectoryTo(newMaterials))
+ {
+  error = "Could not migrate Music Vidya source materials.";
+  return false;
+ }
+ if (reportsDirectory.isDirectory() && !newReports.exists()
+     && !reportsDirectory.copyDirectoryTo(newReports))
+ {
+  error = "Could not migrate Music Vidya research reports.";
+  return false;
+ }
+ if (stateFile.existsAsFile() && !newState.existsAsFile() && !stateFile.copyFileTo(newState))
+ {
+  error = "Could not migrate Music Vidya learning state.";
+  return false;
+ }
+
+ root = newRoot;
+ materialDirectory = root.getChildFile("materials");
+ reportsDirectory = root.getChildFile("research-reports");
+ stateFile = root.getChildFile("learning-state.json");
+ return initialise(error);
+}
+
 juce::Array<LearningCategory> MusicVidyaLearningSystem::categories()const{return categoryItems;}
 juce::Array<LearningMaterial> MusicVidyaLearningSystem::materials()const{return materialItems;}
 juce::Array<PresetProposal> MusicVidyaLearningSystem::proposals()const{return presetItems;}
@@ -77,8 +143,9 @@ bool MusicVidyaLearningSystem::setCategory(const juce::String& mid,const juce::S
  if(confirmed)m.state=LearningReviewState::AwaitingResearch;return saveState(error);
 }
 void MusicVidyaLearningSystem::setResearchEnabled(bool on){
- queueState=on?ResearchQueueState::Running:ResearchQueueState::Paused;
- if(!on) activeResearchId.clear();
+ // OFF is an explicit hold, not a destructive cancellation. Preserve the active
+ // material ID so the same BOSS-3 task can resume when the user turns research ON.
+ queueState=on?ResearchQueueState::Running:ResearchQueueState::Off;
  juce::String e; saveState(e);
 }
 ResearchQueueState MusicVidyaLearningSystem::researchState()const{return queueState;}
@@ -92,6 +159,14 @@ bool MusicVidyaLearningSystem::claimNextResearchItem(LearningMaterial& out) {
   return true;
  }
  return false;
+}
+bool MusicVidyaLearningSystem::resumeActiveResearch(const juce::String& id,juce::String& error) {
+ if(queueState!=ResearchQueueState::Running){error="Research is OFF; turn the Research switch ON before resuming work.";return false;}
+ int i=materialIndex(id);
+ if(i<0 || materialItems.getReference(i).deepResearchComplete){error="Cannot resume an unknown or completed research item.";return false;}
+ if(activeResearchId.isNotEmpty() && activeResearchId!=id){error="Another Music Vidya item is already active.";return false;}
+ activeResearchId=id;
+ return saveState(error);
 }
 bool MusicVidyaLearningSystem::completeResearch(const juce::String& id,const juce::String& report,juce::String& error) {
  int i=materialIndex(id);if(i<0||activeResearchId!=id){error="Completion does not match active queue item.";return false;}
@@ -151,6 +226,13 @@ bool MusicVidyaLearningSystem::loadState(juce::String& error) {
  auto ca=o->getProperty("categories");if(auto* a=ca.getArray()){categoryItems.clear();for(const auto& v:*a)if(auto* x=v.getDynamicObject())categoryItems.add({x->getProperty("id").toString(),x->getProperty("label").toString(),(bool)x->getProperty("userDefined")});}
  auto ma=o->getProperty("materials");if(auto* a=ma.getArray()){materialItems.clear();for(const auto& v:*a)if(auto* x=v.getDynamicObject()){LearningMaterial m;m.id=x->getProperty("id").toString();m.path=x->getProperty("path").toString();m.fileName=x->getProperty("fileName").toString();m.extension=x->getProperty("extension").toString();m.categoryId=x->getProperty("categoryId").toString();m.suggestedCategoryId=x->getProperty("suggestedCategoryId").toString();m.checksum=x->getProperty("checksum").toString();m.categoryConfirmed=(bool)x->getProperty("categoryConfirmed");m.deepResearchComplete=(bool)x->getProperty("deepResearchComplete");m.fileSize=(juce::int64)(double)x->getProperty("fileSize");m.kind=kindFromExtension(m.extension);m.language=x->getProperty("language").toString();m.contentKind=x->getProperty("contentKind").toString();m.durationSeconds=(double)x->getProperty("durationSeconds");auto tagValues=x->getProperty("tags");if(auto* tags=tagValues.getArray())for(const auto& tag:*tags)m.tags.add(tag.toString());m.state=m.deepResearchComplete?LearningReviewState::Researched:(m.categoryConfirmed?LearningReviewState::AwaitingResearch:LearningReviewState::Classified);materialItems.add(m);}}
  auto pr=o->getProperty("presets");if(auto* a=pr.getArray()){presetItems.clear();for(const auto& v:*a)if(auto* x=v.getDynamicObject()){PresetProposal p;p.id=x->getProperty("id").toString();p.name=x->getProperty("name").toString();p.categoryId=x->getProperty("categoryId").toString();p.summary=x->getProperty("summary").toString();p.validatedByBoss2=(bool)x->getProperty("validatedByBoss2");p.approvedByUser=(bool)x->getProperty("approvedByUser");auto ids=x->getProperty("sourceMaterialIds");if(auto* ia=ids.getArray())for(const auto& id:*ia)p.sourceMaterialIds.add(id.toString());presetItems.add(p);}}
- auto q=o->getProperty("queueState").toString();queueState=q=="running"?ResearchQueueState::Paused:(q=="paused"?ResearchQueueState::Paused:ResearchQueueState::Off);activeResearchId.clear();return true;
+ auto q=o->getProperty("queueState").toString();
+ // Online/deep research never auto-starts after a restart. Preserve an in-flight
+ // material association but require the user to turn Research ON again.
+ queueState=q=="paused"?ResearchQueueState::Paused:ResearchQueueState::Off;
+ activeResearchId=o->getProperty("activeResearchId").toString();
+ if(activeResearchId.isNotEmpty() && materialIndex(activeResearchId)<0)
+  activeResearchId.clear();
+ return true;
 }
 }

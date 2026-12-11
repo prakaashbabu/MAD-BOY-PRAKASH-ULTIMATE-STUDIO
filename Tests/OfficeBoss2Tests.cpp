@@ -81,15 +81,16 @@ public:
         auto evidenceSource = evidenceRoot.getChildFile("research.txt");
         expect(evidenceSource.replaceWithText("Source-backed research finding."));
         ResearchEvidenceLedger approvalLedger(evidenceRoot.getChildFile("ledger.jsonl"));
-        ResearchEvidenceRecord approvalEvidence;
-        expect(approvalLedger.recordSource(evidenceSource, "text", "UTF-8",
-            "Source-backed research finding.", "Requires domain expert validation.", &approvalEvidence));
         OfficeCore evidenceOffice;
         Boss2IntelligentCore evidenceBoss(evidenceOffice);
         evidenceBoss.setResearchEvidenceLedger(&approvalLedger);
         const auto evidenceTask = evidenceBoss.delegateTask(MemberId::Boss3Research,
             "Review sourced research", "Return a report tied to source evidence.");
         expect(evidenceTask.isNotEmpty());
+        ResearchEvidenceRecord approvalEvidence;
+        expect(approvalLedger.recordSource(evidenceSource, "text", "UTF-8",
+            "Source-backed research finding.", "Requires domain expert validation.",
+            &approvalEvidence, evidenceTask));
         OfficeMessage evidenceCommand;
         expect(evidenceOffice.tryReceive(MemberId::Boss3Research, evidenceCommand));
         expect(evidenceOffice.send(MemberId::Boss3Research, MemberId::Boss2IntelligentCore,

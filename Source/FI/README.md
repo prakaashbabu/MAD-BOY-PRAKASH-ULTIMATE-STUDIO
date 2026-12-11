@@ -26,7 +26,7 @@ The existing code has not yet completed this cutover:
 - External MIDI is currently stored as a reference path/mode, not as a slot-counted reference lane.
 - The legacy MultiTrackArrangement still contains a fixed 8-track model and is still called by the audio callback and editor.
 - Legacy arrangement state is still serialized alongside FI state.
-- The current BOSS-1 worker does not yet produce a generated MIDI note sequence; external MIDI parsing/alignment is also incomplete.
+- The current BOSS-1 worker still returns deterministic composition plans rather than artist-validated, production-quality regional MIDI. FI now parses external MIDI note events and tempo metadata for reference summaries, but automatic musical alignment remains incomplete. The FI Piano Roll supports note entry, undo/redo, clear, single-track and multitrack MIDI export; tempo is persisted and follows the host BPM; the percussion UI exposes layer, velocity, lock and 16-step pattern controls.
 
 These are known replacement tasks, not completed features. Do not describe the new architecture as implemented until the data model, audio path, UI, migration, and tests have all been cut over.
 

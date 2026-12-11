@@ -7,6 +7,8 @@ namespace mbp::office
 struct AudioAnalysisResult
 {
     double durationSeconds = 0.0;
+    int analysisWindows = 0;
+    double analysisSampledSeconds = 0.0;
     double rms = 0.0;
     double peak = 0.0;
     double estimatedPitchHz = 0.0;
@@ -14,6 +16,15 @@ struct AudioAnalysisResult
     double pitchConfidence = 0.0;
     double estimatedTempoBpm = 0.0;
     double tempoConfidence = 0.0;
+    int cycleLengthCandidate = 0;
+    double cycleConfidence = 0.0;
+    int subdivisionCandidate = 0;
+    double subdivisionConfidence = 0.0;
+    int samBeatCandidate = 0;       // 1-based beat position; signal hypothesis only.
+    int khaliBeatCandidate = 0;     // 1-based beat position; signal hypothesis only.
+    double samKhaliContrast = 0.0;
+    juce::Array<double> beatAccentProfile;
+    juce::String talaAnalysisSummary;
     juce::String summary() const;
 };
 

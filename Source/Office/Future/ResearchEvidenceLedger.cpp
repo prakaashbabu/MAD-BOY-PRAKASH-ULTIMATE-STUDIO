@@ -9,6 +9,7 @@ juce::var encode(const ResearchEvidenceRecord& r)
     auto* o = new juce::DynamicObject();
     o->setProperty("recordType", "research-evidence");
     o->setProperty("evidenceId", r.evidenceId);
+    o->setProperty("taskId", r.taskId);
     o->setProperty("sourcePath", r.sourcePath);
     o->setProperty("sourceType", r.sourceType);
     o->setProperty("sha256", r.sha256);
@@ -25,6 +26,47 @@ juce::var encode(const ResearchEvidenceRecord& r)
 
 ResearchEvidenceLedger::ResearchEvidenceLedger(juce::File f) : ledgerFile(std::move(f)) {}
 
+bool ResearchEvidenceLedger::setLedgerFile(const juce::File& newFile, juce::String& error)
+{
+    if (newFile == juce::File() || newFile.isDirectory())
+    {
+        error = "Invalid research evidence ledger path.";
+        return false;
+    }
+    const auto parent = newFile.getParentDirectory();
+    if (!parent.createDirectory().wasOk() && !parent.isDirectory())
+    {
+        error = "Could not create the BOSS-3 evidence folder.";
+        return false;
+    }
+    if (ledgerFile.existsAsFile() && !newFile.existsAsFile()
+        && !ledgerFile.copyFileTo(newFile))
+    {
+        error = "Could not migrate the BOSS-3 evidence ledger.";
+        return false;
+    }
+    ledgerFile = newFile;
+    return isReady();
+}
+
+bool ResearchEvidenceLedger::importLegacyFile(const juce::File& legacyFile, juce::String& error)
+{
+    if (!legacyFile.existsAsFile() || ledgerFile.existsAsFile())
+        return true;
+    if (!ledgerFile.getParentDirectory().createDirectory().wasOk()
+        && !ledgerFile.getParentDirectory().isDirectory())
+    {
+        error = "Could not create the new evidence ledger folder.";
+        return false;
+    }
+    if (!legacyFile.copyFileTo(ledgerFile))
+    {
+        error = "Could not import the legacy BOSS-3 evidence ledger.";
+        return false;
+    }
+    return true;
+}
+
 bool ResearchEvidenceLedger::isReady() const
 {
     if (ledgerFile == juce::File() || ledgerFile.isDirectory())
@@ -38,7 +80,8 @@ bool ResearchEvidenceLedger::recordSource(const juce::File& source,
                                           const juce::String& method,
                                           const juce::String& text,
                                           const juce::String& limits,
-                                          ResearchEvidenceRecord* output)
+                                          ResearchEvidenceRecord* output,
+                                          const juce::String& taskId)
 {
     if (!isReady() || !source.existsAsFile() || source.getSize() <= 0
         || source.getSize() > 64 * 1024 * 1024 || type.trim().isEmpty()
@@ -51,6 +94,7 @@ bool ResearchEvidenceLedger::recordSource(const juce::File& source,
 
     ResearchEvidenceRecord record;
     record.evidenceId = juce::Uuid().toString();
+    record.taskId = taskId.trim();
     record.sourcePath = source.getFullPathName();
     record.sourceType = type.trim();
     record.sha256 = juce::SHA256(data).toHexString();
@@ -123,7 +167,8 @@ juce::Array<juce::var> ResearchEvidenceLedger::loadRecords() const
     return records;
 }
 
-bool ResearchEvidenceLedger::verifySourceIntegrity(const juce::String& id, juce::String& report) const
+bool ResearchEvidenceLedger::verifySourceIntegrity(const juce::String& id, juce::String& report,
+                                                    const juce::String& expectedTaskId) const
 {
     if (id.trim().isEmpty())
     {
@@ -144,6 +189,12 @@ bool ResearchEvidenceLedger::verifySourceIntegrity(const juce::String& id, juce:
         report = "Evidence record was not found.";
         return false;
     }
+    if (expectedTaskId.isNotEmpty()
+        && matching->getProperty("taskId", {}).toString() != expectedTaskId)
+    {
+        report = "Evidence record is not bound to the selected BOSS-3 task.";
+        return false;
+    }
 
     const juce::File source(matching->getProperty("sourcePath", {}).toString());
     if (!source.existsAsFile())
@@ -155,7 +206,7 @@ bool ResearchEvidenceLedger::verifySourceIntegrity(const juce::String& id, juce:
     if (expectedSize <= 0 || expectedSize > 64 * 1024 * 1024
         || source.getSize() != expectedSize)
     {
-        report = "Evidence source size differs from the captured size or exceeds the 64 MB verification limit.";
+        report = "Evidence source changed: its byte size differs from the captured size or exceeds the 64 MB verification limit.";
         return false;
     }
     juce::MemoryBlock data;
@@ -176,6 +227,18 @@ bool ResearchEvidenceLedger::verifySourceIntegrity(const juce::String& id, juce:
 
     report = "Evidence source integrity verified: SHA-256 and byte size match the captured record.";
     return true;
+}
+
+bool ResearchEvidenceLedger::latestEvidenceForTask(const juce::String& taskId, juce::String& evidenceId) const
+{
+    evidenceId.clear();
+    if (taskId.trim().isEmpty())
+        return false;
+    for (const auto& row : loadRecords())
+        if (row.getProperty("recordType", {}).toString() == "research-evidence"
+            && row.getProperty("taskId", {}).toString() == taskId)
+            evidenceId = row.getProperty("evidenceId", {}).toString();
+    return evidenceId.isNotEmpty();
 }
 
 bool ResearchEvidenceLedger::latestReviewStatus(const juce::String& id,

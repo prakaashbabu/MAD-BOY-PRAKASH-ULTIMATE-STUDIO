@@ -7,7 +7,7 @@ class ChamberAssistantService final : public OfficeWorker
 {
 public:
     ChamberAssistantService(OfficeCore& office, juce::File permittedRoot);
-    bool setPermittedRoot(const juce::File& root);
+    bool setPermittedRoot(const juce::File& root, bool persistSelection = true);
     juce::File permittedRoot() const { return rootDirectory; }
 
 protected:

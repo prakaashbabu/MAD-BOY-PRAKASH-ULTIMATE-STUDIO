@@ -24,6 +24,10 @@ public:
     bool restoreOfficeSnapshot();
     bool startupRestoreSucceeded() const noexcept { return startupRestoreOk; }
     bool isPersistenceReady() const;
+    bool setStorageRoot(const juce::File& root, juce::String& error);
+    juce::File storageRoot() { return workers.assistant().permittedRoot(); }
+    static juce::File resolveStorageRoot(const juce::File& fallbackRoot);
+    static bool hasSavedStorageRoot();
 private:
     OfficeCore office;
     MusicVidyaKnowledgeBase knowledge;

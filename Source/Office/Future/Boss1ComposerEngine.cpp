@@ -2,6 +2,7 @@
 #include "MusicVidyaKnowledgeBase.h"
 #include "OfficeAdvancedServices.h"
 #include <cmath>
+#include <vector>
 
 namespace mbp::office
 {
@@ -66,6 +67,44 @@ juce::String listOrUnspecified(const juce::StringArray& values)
 {
     return values.isEmpty() ? "Not specified; leave the part unassigned." : values.joinIntoString("\n  - ");
 }
+
+juce::String createFiDraftNotePayload(const CompositionBrief& brief, const juce::String& request)
+{
+    const juce::StringArray sharpKeys { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+    const juce::StringArray flatKeys { "C", "DB", "D", "EB", "E", "F", "GB", "G", "AB", "A", "BB", "B" };
+    auto key = brief.requestedKey.trim().toUpperCase();
+    key = key.upToFirstOccurrenceOf(" ", false, false);
+    int root = 0;
+    for (int i = 0; i < 12; ++i)
+        if (key == sharpKeys[i] || key == flatKeys[i]) { root = i; break; }
+
+    std::vector<int> scale { 0, 2, 4, 5, 7, 9, 11 };
+    if (brief.requestedScale.containsIgnoreCase("minor"))
+        scale = { 0, 2, 3, 5, 7, 8, 10 };
+    else if (brief.requestedScale.containsIgnoreCase("pentatonic"))
+        scale = { 0, 2, 4, 7, 9 };
+    // Regional labels never select a scale automatically; use only an explicit scale
+    // request or a neutral provisional default that is clearly disclosed downstream.
+
+    const bool bassRole = mentions(request, "bass");
+    const int basePitch = bassRole ? 48 : (mentions(request, "high lead") ? 72 : 60);
+    const int degrees[8] { 0, 2, 4, 2, 3, 4, 2, 1 };
+    const int steps[8] { 0, 2, 4, 6, 8, 10, 12, 14 };
+    juce::String payload;
+    for (int bar = 0; bar < 4; ++bar)
+        for (int i = 0; i < 8; ++i)
+        {
+            int degree = degrees[(i + bar) % 8];
+            if (bar == 3 && i == 7) degree = 0;
+            const int pitch = juce::jlimit(0, 127, basePitch + root + scale[static_cast<size_t>(degree % static_cast<int>(scale.size()))]);
+            const int velocity = juce::jlimit(1, 127, 88 + ((bar + i) % 4) * 5);
+            const double start = bar * 4.0 + steps[i] * 0.25;
+            if (payload.isNotEmpty()) payload << ";";
+            payload << pitch << "," << velocity << "," << juce::String(start, 2) << ",0.5";
+        }
+    return payload;
+}
+
 }
 
 Boss1ComposerEngine::Boss1ComposerEngine(OfficeCore& office,
@@ -88,7 +127,9 @@ CompositionBrief Boss1ComposerEngine::analyseBrief(const juce::String& instructi
     // Keep the regional-variant review requirement in the constraints as well as
     // the style label, so downstream planning and validation cannot overlook it.
     if (mentions(text, "sambalpuri") || mentions(text, "kosli"))
-        brief.constraints = "Identify the requested regional variant before applying tradition-specific rules. "
+        brief.constraints = "Identify the Sambalpuri/Kosli sub-style, district/community and performance context; "
+            "do not infer a pentatonic scale, Dulduli/Dalkhai/Karma groove or fixed theka from the language label. "
+            "Keep each variant separate and require source-linked performer review before promoting patterns to rules. "
             + brief.constraints;
 
     if (mentions(text, "sambalpuri") || mentions(text, "kosli"))
@@ -108,9 +149,11 @@ CompositionBrief Boss1ComposerEngine::analyseBrief(const juce::String& instructi
     else if (mentions(text, "sambalpuri") || mentions(text, "kosli")) brief.language = "Sambalpuri";
     else if (mentions(text, "hindi")) brief.language = "Hindi";
 
-    auto bpmText = numericBefore(text, "bpm");
+    // Support both "BPM 115" and "115 BPM" without treating the word
+    // before BPM as a numeric value.
+    auto bpmText = valueAfter(text, "bpm");
     if (bpmText.isEmpty())
-        bpmText = valueAfter(text, "bpm");
+        bpmText = numericBefore(text, "bpm");
     if (bpmText.isEmpty())
         bpmText = valueAfter(text, "tempo");
     if (bpmText.isNotEmpty())
@@ -252,12 +295,24 @@ juce::String Boss1ComposerEngine::handleCommand(const OfficeMessage& command)
            << "Section plan:\n  - " << brief.sectionPlan.joinIntoString("\n  - ") << "\n"
            << "Instrument-role map:\n  - " << listOrUnspecified(brief.instrumentRoles) << "\n"
            << "Planned deliverable: " << brief.deliverable << "\n";
+    if (mentions(command.payload, "sambalpuri") || mentions(command.payload, "kosli")
+        || mentions(command.payload, "odia"))
+        result << "REGIONAL AUTHENTICITY CHECKLIST\n"
+               << "- Confirm the precise district/community, sub-style and language variety.\n"
+               << "- Preserve lyric pronunciation, syllable stress, phrase breathing and call/response.\n"
+               << "- Derive tala, accent map, bol and instrument articulation only from source-linked performances.\n"
+               << "- Keep competing local variants separate; never average them into a fictional standard.\n"
+               << "- Artist review packet must pass BOSS-3 evidence hash checks and named practitioner review.\n";
     if (knowledgeBase != nullptr && knowledgeBase->isReady())
         result << "MUSIC VIDYA CONTEXT USED\n" << knowledgeBase->contextFor(command.payload) << "\n";
     else
         result << "MUSIC VIDYA: unavailable; regional claims remain unverified.\n";
-    result << "Execution boundary: this pass creates an explicit arrangement plan, not finished MIDI/audio. "
+    result << "Execution boundary: this pass creates an explicit arrangement plan and a deterministic four-bar MIDI draft. "
               "Tradition-specific patterns require reviewed source performances before being promoted to hard rules.";
+    if (command.payload.startsWithIgnoreCase("FI TRACK REQUEST:"))
+        result << "\nBOSS-1 DRAFT NOTES — deterministic proposal; BOSS-2 approval is required before it is applied to FI.\n"
+               << "MBP_NOTES|" << createFiDraftNotePayload(brief, command.payload) << "\n"
+               << "Unspecified key/scale use the provisional C/major working default. This draft is a neutral scaffold, not an artist-validated Odia/Sambalpuri composition.";
     return result;
 }
 

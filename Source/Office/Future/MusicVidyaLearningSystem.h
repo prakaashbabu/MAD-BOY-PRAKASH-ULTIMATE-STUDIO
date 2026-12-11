@@ -20,6 +20,7 @@ class MusicVidyaLearningSystem {
 public:
  explicit MusicVidyaLearningSystem(const juce::File& libraryRoot);
  bool initialise(juce::String& error);
+ bool setLibraryRoot(const juce::File& newRoot, juce::String& error);
  juce::Array<LearningCategory> categories() const;
  juce::Array<LearningMaterial> materials() const;
  juce::Array<PresetProposal> proposals() const;
@@ -30,6 +31,7 @@ public:
  ResearchQueueState researchState() const;
  juce::StringArray pendingResearchIds() const;
  bool claimNextResearchItem(LearningMaterial& result);
+ bool resumeActiveResearch(const juce::String& materialId, juce::String& error);
  bool completeResearch(const juce::String& materialId, const juce::String& report, juce::String& error);
  bool failResearch(const juce::String& materialId, const juce::String& reason, juce::String& error);
  bool submitPresetProposal(const PresetProposal& proposal, juce::String& error);
