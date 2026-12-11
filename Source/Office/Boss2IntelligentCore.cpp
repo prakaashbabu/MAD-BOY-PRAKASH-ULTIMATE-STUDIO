@@ -20,6 +20,14 @@ juce::var propertyOr(const juce::var& value, const char* key, const juce::var& f
     const auto* object = value.getDynamicObject();
     return object != nullptr ? propertyOr(*object, key, fallback) : fallback;
 }
+juce::String fieldValue(const juce::String& text, const juce::String& key)
+{
+    const auto start = text.indexOf(key);
+    if (start < 0) return {};
+    const auto remainder = text.substring(start + key.length());
+    const auto end = remainder.indexOfChar(';');
+    return end < 0 ? remainder : remainder.substring(0, end);
+}
 }
 Boss2IntelligentCore::Boss2IntelligentCore(OfficeCore& officeCore, const MusicVidyaKnowledgeBase* knowledge) noexcept
     : office(officeCore), knowledgeBase(knowledge) {}
@@ -246,9 +254,9 @@ juce::var Boss2IntelligentCore::inspectEvidenceApprovalRecovery() const
     for (const auto& transaction : evidenceLedger->loadRecords()) {
         if (propertyOr(transaction, "recordType", {}).toString() != "evidence-review-batch"
             || propertyOr(transaction, "taskId", {}).toString().isEmpty()) continue;
-        const auto taskId = transaction.getProperty("taskId").toString();
-        const auto transactionId = transaction.getProperty("transactionId").toString();
-        const auto reviewerId = transaction.getProperty("reviewerId").toString();
+        const auto taskId = propertyOr(transaction, "taskId", {}).toString();
+        const auto transactionId = propertyOr(transaction, "transactionId", {}).toString();
+        const auto reviewerId = propertyOr(transaction, "reviewerId", {}).toString();
         bool decisionFound = false;
         for (const auto& decision : decisions)
             if (decision.taskId == taskId && decision.event == DecisionEventType::EvidenceReviewed
@@ -259,7 +267,7 @@ juce::var Boss2IntelligentCore::inspectEvidenceApprovalRecovery() const
         for (const auto& decision : decisions)
             if (decision.taskId == taskId && decision.event == DecisionEventType::EvidenceRecoveryDisposition
                 && decision.note.startsWith("recovery-transaction=" + transactionId + ";"))
-                disposition = decision.note.fromFirstOccurrenceOf("disposition=", false).upToFirstOccurrenceOf(";", false);
+                disposition = fieldValue(decision.note, "disposition=");
         const bool complete = decisionFound && approved && reviewerId.isNotEmpty();
         auto* item = new juce::DynamicObject();
         item->setProperty("taskId", taskId);
@@ -278,7 +286,7 @@ juce::var Boss2IntelligentCore::inspectEvidenceApprovalRecovery() const
             if (decision.taskId == taskId && decision.event == DecisionEventType::EvidenceRecoveryPrepared
                 && decision.note.startsWith("recovery-transaction=" + transactionId + ";")) {
                 applicationPrepared = true;
-                preparedDisposition = decision.note.fromFirstOccurrenceOf("disposition=", false).upToFirstOccurrenceOf(";", false);
+                preparedDisposition = fieldValue(decision.note, "disposition=");
             }
         item->setProperty("applicationPrepared", applicationPrepared);
         item->setProperty("preparedDisposition", preparedDisposition);
@@ -329,10 +337,10 @@ juce::var Boss2IntelligentCore::inspectEvidenceRecoveryPreflight(const juce::Str
                 && decision.note.startsWith(prefix)) {
                 if (dispositionFound) { blockers.add("duplicate-recovery-disposition"); break; }
                 dispositionFound = true;
-                disposition = decision.note.fromFirstOccurrenceOf("disposition=", false).upToFirstOccurrenceOf(";", false);
-                const auto recordedReviewer = decision.note.fromFirstOccurrenceOf("reviewer=", false).upToFirstOccurrenceOf(";", false);
+                disposition = fieldValue(decision.note, "disposition=");
+                const auto recordedReviewer = fieldValue(decision.note, "reviewer=");
                 if (recordedReviewer != reviewerId) blockers.add("reviewer-identity-mismatch");
-                if (decision.note.fromFirstOccurrenceOf("rationale=", false).trim().isEmpty()) blockers.add("recovery-rationale-missing");
+                if (fieldValue(decision.note, "rationale=").trim().isEmpty()) blockers.add("recovery-rationale-missing");
             }
     }
     if (!dispositionFound) blockers.add("recovery-disposition-not-recorded");
@@ -346,7 +354,7 @@ juce::var Boss2IntelligentCore::inspectEvidenceRecoveryPreflight(const juce::Str
 
     juce::StringArray evidenceIds;
     if (transactionFound) {
-        const auto idsValue = transaction.getProperty("evidenceIds");
+        const auto idsValue = propertyOr(transaction, "evidenceIds", {});
         const auto* ids = idsValue.getArray();
         if (ids == nullptr || ids->isEmpty() || ids->size() > 100) blockers.add("evidence-id-list-invalid");
         else for (const auto& value : *ids) {
@@ -390,10 +398,10 @@ juce::var Boss2IntelligentCore::inspectPreparedEvidenceRecoveryApplication(const
     juce::StringArray blockers;
     if (cleanTask.isEmpty() || cleanTransaction.isEmpty()) blockers.add("task-or-transaction-id-missing");
     const auto base = inspectEvidenceRecoveryPreflight(cleanTask, cleanTransaction, true);
-    const auto baseBlockers = base.getProperty("blockers");
+    const auto baseBlockers = propertyOr(base, "blockers", {});
     if (baseBlockers.isArray())
         for (const auto& blocker : *baseBlockers.getArray()) blockers.add(blocker.toString());
-    const auto disposition = base.getProperty("disposition").toString();
+    const auto disposition = propertyOr(base, "disposition", {}).toString();
     bool preparedFound = false;
     juce::String preparedDisposition, preparedReviewer;
     const auto prefix = "recovery-transaction=" + cleanTransaction + ";";
@@ -402,16 +410,16 @@ juce::var Boss2IntelligentCore::inspectPreparedEvidenceRecoveryApplication(const
             && decision.note.startsWith(prefix)) {
             if (preparedFound) { blockers.add("duplicate-prepared-intent"); continue; }
             preparedFound = true;
-            preparedDisposition = decision.note.fromFirstOccurrenceOf("disposition=", false).upToFirstOccurrenceOf(";", false);
-            preparedReviewer = decision.note.fromFirstOccurrenceOf("reviewer=", false).upToFirstOccurrenceOf(";", false);
-            if (decision.note.fromFirstOccurrenceOf("confirmation=", false).trim().isEmpty())
+            preparedDisposition = fieldValue(decision.note, "disposition=");
+            preparedReviewer = fieldValue(decision.note, "reviewer=");
+            if (fieldValue(decision.note, "confirmation=").trim().isEmpty())
                 blockers.add("prepared-confirmation-missing");
         }
     if (!preparedFound) blockers.add("durable-prepared-intent-not-found");
     if (preparedDisposition != disposition || (disposition != "confirm-accepted" && disposition != "mark-rejected"))
         blockers.add("prepared-disposition-mismatch-or-unsupported");
     if (reviewerId.isEmpty() || preparedReviewer != reviewerId
-        || base.getProperty("reviewerId").toString() != reviewerId)
+        || propertyOr(base, "reviewerId", {}).toString() != reviewerId)
         blockers.add("prepared-reviewer-identity-mismatch");
     juce::Array<juce::var> blockerValues;
     for (const auto& blocker : blockers) blockerValues.add(blocker);
@@ -435,11 +443,11 @@ juce::var Boss2IntelligentCore::buildEvidenceRecoveryApplicationPlan(const juce:
     plan->setProperty("canApply", false);
     const auto readiness = inspectPreparedEvidenceRecoveryApplication(taskId, transactionId);
     juce::StringArray blockers;
-    const auto readinessBlockers = readiness.getProperty("blockers");
+    const auto readinessBlockers = propertyOr(readiness, "blockers", {});
     if (readinessBlockers.isArray())
         for (const auto& blocker : *readinessBlockers.getArray()) blockers.add(blocker.toString());
     const auto* task = findTask(taskId.trim());
-    const auto disposition = readiness.getProperty("disposition").toString();
+    const auto disposition = propertyOr(readiness, "disposition", {}).toString();
     juce::String transition;
     int targetReviewStatus = -1;
     if (task == nullptr) blockers.add("task-not-found-for-plan");
@@ -451,7 +459,7 @@ juce::var Boss2IntelligentCore::buildEvidenceRecoveryApplicationPlan(const juce:
         targetReviewStatus = static_cast<int>(EvidenceReviewStatus::Rejected);
         transition = "request-boss3-revision";
     } else blockers.add("unsupported-recovery-disposition");
-    const auto ids = readiness.getProperty("evidenceIds");
+    const auto ids = propertyOr(readiness, "evidenceIds", {});
     plan->setProperty("taskId", taskId.trim());
     plan->setProperty("transactionId", transactionId.trim());
     plan->setProperty("disposition", disposition);
@@ -475,7 +483,7 @@ bool Boss2IntelligentCore::prepareEvidenceRecoveryApplication(const juce::String
     const auto preflight = inspectEvidenceRecoveryPreflight(cleanTask, cleanTransaction);
     if (!(bool) propertyOr(preflight, "preflightPassed", false)
         || (bool) propertyOr(preflight, "actionPerformed", true)) return false;
-    const auto disposition = preflight.getProperty("disposition").toString();
+    const auto disposition = propertyOr(preflight, "disposition", {}).toString();
     const auto reviewerId = authenticatedReviewerId();
     if (reviewerId.isEmpty() || (disposition != "confirm-accepted" && disposition != "mark-rejected"))
         return false;
@@ -485,9 +493,8 @@ bool Boss2IntelligentCore::prepareEvidenceRecoveryApplication(const juce::String
             && decision.note.startsWith(prefix)) return false;
     // This durable intent is the first phase only. The separate apply phase must
     // re-run preflight and be idempotent after a crash; no status changes happen here.
-    juce::String recoveryNote(prefix);
-    recoveryNote << "disposition=" << disposition << "; reviewer=" << reviewerId
-                 << "; confirmation=" << cleanConfirmation;
+    const juce::String recoveryNote = prefix + "disposition=" + disposition
+        + "; reviewer=" + reviewerId + "; confirmation=" + cleanConfirmation;
     recordDecision(cleanTask, DecisionEventType::EvidenceRecoveryPrepared, recoveryNote);
     return true;
 }
