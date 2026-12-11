@@ -1,6 +1,7 @@
 #include <JuceHeader.h>
 #include <filesystem>
 #include <system_error>
+#include <chrono>
 #include "../Source/Office/Future/Boss3MusicKnowledgeMemory.h"
 
 class Boss3KnowledgeApprovalTests final : public juce::UnitTest
@@ -39,12 +40,34 @@ public:
         }
 
         checkpoint("create isolated temporary root");
-        const auto uniqueName = "MBP_Boss3KnowledgeApprovalTest-" + juce::Uuid().toString();
-        auto root = workingDirectory.getChildFile(uniqueName);
-        const auto rootCreated = root.createDirectory();
-        expect(rootCreated.wasOk());
-        if (!rootCreated.wasOk())
+        // Create the directory with the same standard-library filesystem API
+        // used to resolve the temp location. This avoids a JUCE directory
+        // creation crash observed in the hosted Windows test process.
+        std::filesystem::path rootPath;
+        std::error_code createError;
+        for (int attempt = 0; attempt < 8; ++attempt)
+        {
+            const auto uniqueName = "MBP_Boss3KnowledgeApprovalTest-"
+                + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())
+                + "-" + std::to_string(attempt);
+            const auto candidate = tempPath / uniqueName;
+            createError.clear();
+            if (std::filesystem::create_directory(candidate, createError))
+            {
+                rootPath = candidate;
+                break;
+            }
+            if (createError && createError != std::errc::file_exists)
+                break;
+        }
+        if (rootPath.empty())
+        {
+            expect(false, "Could not create an isolated temporary test directory.");
             return;
+        }
+        const auto rootPathUtf8 = rootPath.u8string();
+        juce::File root(juce::String::fromUTF8(
+            rootPathUtf8.data(), static_cast<int>(rootPathUtf8.size())));
 
         checkpoint("construct memory and add fact");
         Boss3MusicKnowledgeMemory memory(root);
@@ -130,7 +153,9 @@ public:
         expectEquals(malformed.search({}).size(), 0);
 
         checkpoint("cleanup");
-        root.deleteRecursively();
+        std::error_code cleanupError;
+        std::filesystem::remove_all(rootPath, cleanupError);
+        expect(!cleanupError, "Could not remove the isolated temporary test directory.");
         checkpoint("suite complete");
     }
 };
