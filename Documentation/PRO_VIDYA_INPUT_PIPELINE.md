@@ -209,6 +209,13 @@ BOSS-2 knowledge-promotion commands now carry the originating approved PRO VIDYA
 - Preflight is read-only and reports all blockers; it never mutates either journal.
 
 ### Durable recovery application intent (Audit Batch 21)
+- Phase 1 records an authenticated, explicit durable intent but performs no status mutation.
+
+### Prepared recovery readiness inspection (Audit Batch 22)
+- `inspectPreparedEvidenceRecoveryApplication(taskId, transactionId)` is the read-only Phase 2 gate.
+- It rechecks Evidence Ledger/task/source integrity preconditions while allowing the already-prepared intent, then verifies exactly one durable prepared record, matching disposition, matching authenticated reviewer and non-empty confirmation.
+- It returns `readyForExplicitApply` only when every blocker is clear. It always reports `readOnly=true`, `actionPerformed=false`, and `automaticApplication=false`.
+- This is deliberately not the mutation step. Evidence and Office task statuses remain unchanged; actual application still needs a separately authorized, idempotent cross-journal transition with crash recovery. No builds or tests were run.
 - `prepareEvidenceRecoveryApplication(taskId, transactionId, confirmationNote)` is Phase 1 of a two-phase recovery protocol.
 - It re-runs the read-only preflight, requires a clean result and authenticated reviewer, accepts only `confirm-accepted` or `mark-rejected`, and appends a durable `EvidenceRecoveryPrepared` decision with the transaction, disposition, reviewer and explicit confirmation note.
 - Duplicate preparation is rejected. Recovery inspection reports `applicationPrepared`, `preparedDisposition` and `applicationCompleted=false`.

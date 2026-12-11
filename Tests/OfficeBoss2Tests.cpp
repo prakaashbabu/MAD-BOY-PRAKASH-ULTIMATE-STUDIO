@@ -270,6 +270,38 @@ public:
                     && !(bool) entry.getProperty("applicationPrepared", true)) orphanRemainsUnprepared = true;
         expect(orphanRemainsUnprepared);
 
+        // A distinct transaction exercises the prepared-intent Phase 2 inspection.
+        const auto preparedTask = evidenceBoss.delegateTask(MemberId::Boss3Research,
+            "Prepared recovery inspection", "Research task for prepared recovery preflight.");
+        OfficeMessage preparedCommand;
+        expect(evidenceOffice.tryReceive(MemberId::Boss3Research, preparedCommand));
+        auto* preparedEnvelope = new juce::DynamicObject();
+        preparedEnvelope->setProperty("schemaVersion", 1);
+        preparedEnvelope->setProperty("component", "BOSS-3/PRO VIDYA");
+        preparedEnvelope->setProperty("success", true);
+        preparedEnvelope->setProperty("reviewRequired", true);
+        expect(evidenceOffice.send(MemberId::Boss3Research, MemberId::Boss2IntelligentCore,
+            MessageKind::Report, "Prepared recovery report", juce::JSON::toString(juce::var(preparedEnvelope)), preparedTask));
+        expectEquals(evidenceBoss.collectReports(), 1);
+        expect(approvalLedger.setReviewStatusesForTask(orphanEvidenceIds, EvidenceReviewStatus::Accepted,
+            "Simulated accepted evidence before interrupted Office transition.", preparedTask,
+            "trusted-test-reviewer", "prepared-transaction-18"));
+        expect(evidenceBoss.recordEvidenceRecoveryDisposition(preparedTask, "prepared-transaction-18",
+            "confirm-accepted", "Confirm the source-verified evidence acceptance after reviewing the journals."));
+        expect(evidenceBoss.prepareEvidenceRecoveryApplication(preparedTask, "prepared-transaction-18",
+            "Explicitly authorize the recorded recovery intent for later controlled application."));
+        const auto preparedInspection = evidenceBoss.inspectPreparedEvidenceRecoveryApplication(
+            preparedTask, "prepared-transaction-18");
+        expect((bool) preparedInspection.getProperty("readOnly", false));
+        expect(!(bool) preparedInspection.getProperty("actionPerformed", true));
+        expect(!(bool) preparedInspection.getProperty("automaticApplication", true));
+        expect((bool) preparedInspection.getProperty("prepared", false));
+        expect((bool) preparedInspection.getProperty("readyForExplicitApply", false));
+        expect(evidenceBoss.findTask(preparedTask)->status == TaskStatus::AwaitingReview);
+        EvidenceReviewStatus preparedEvidenceStatus = EvidenceReviewStatus::Unreviewed;
+        expect(approvalLedger.latestReviewStatus(approvalEvidence.evidenceId, preparedEvidenceStatus, acceptedNote));
+        expect(preparedEvidenceStatus == EvidenceReviewStatus::Accepted);
+
         // Invalid IDs reject the entire batch before any review event is appended.
         const auto ledgerRowsBeforeInvalidBatch = approvalLedger.loadRecords().size();
         juce::StringArray invalidBatchIds;

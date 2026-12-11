@@ -64,6 +64,9 @@ public:
         const juce::String& rationale);
     // Read-only preflight for a separately authorized recovery action.
     juce::var inspectEvidenceRecoveryPreflight(const juce::String& taskId,
+        const juce::String& transactionId, bool allowPreparedIntent = false) const;
+    // Read-only Phase 2 gate: verifies a durable prepared intent is still safe to apply.
+    juce::var inspectPreparedEvidenceRecoveryApplication(const juce::String& taskId,
         const juce::String& transactionId) const;
     // Phase 1: durably records an application intent after a clean preflight; does not mutate evidence/task state.
     bool prepareEvidenceRecoveryApplication(const juce::String& taskId,

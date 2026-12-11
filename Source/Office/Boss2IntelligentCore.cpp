@@ -279,7 +279,7 @@ juce::var Boss2IntelligentCore::inspectEvidenceApprovalRecovery() const
 }
 
 juce::var Boss2IntelligentCore::inspectEvidenceRecoveryPreflight(const juce::String& taskId,
-    const juce::String& transactionId) const
+    const juce::String& transactionId, bool allowPreparedIntent) const
 {
     auto* result = new juce::DynamicObject();
     result->setProperty("schemaVersion", 1);
@@ -326,7 +326,7 @@ juce::var Boss2IntelligentCore::inspectEvidenceRecoveryPreflight(const juce::Str
     for (const auto& decision : decisions)
         if (decision.taskId == cleanTask && decision.event == DecisionEventType::EvidenceRecoveryPrepared
             && decision.note.startsWith("recovery-transaction=" + cleanTransaction + ";"))
-            blockers.add("recovery-application-already-prepared");
+            if (!allowPreparedIntent) blockers.add("recovery-application-already-prepared");
     if (disposition == "manual-investigation") blockers.add("manual-investigation-disposition-does-not-authorize-status-change");
     if (task != nullptr && task->status != TaskStatus::AwaitingReview && task->status != TaskStatus::Approved
         && task->status != TaskStatus::NeedsRevision) blockers.add("task-state-not-recoverable");
@@ -360,6 +360,55 @@ juce::var Boss2IntelligentCore::inspectEvidenceRecoveryPreflight(const juce::Str
     result->setProperty("blockers", blockerValues);
     result->setProperty("preflightPassed", blockers.isEmpty());
     result->setProperty("requiresSeparateExplicitApplication", blockers.isEmpty());
+    return juce::var(result);
+}
+
+juce::var Boss2IntelligentCore::inspectPreparedEvidenceRecoveryApplication(const juce::String& taskId,
+    const juce::String& transactionId) const
+{
+    auto* result = new juce::DynamicObject();
+    result->setProperty("schemaVersion", 1);
+    result->setProperty("readOnly", true);
+    result->setProperty("actionPerformed", false);
+    result->setProperty("automaticApplication", false);
+    const auto cleanTask = taskId.trim();
+    const auto cleanTransaction = transactionId.trim();
+    const auto reviewerId = authenticatedReviewerId();
+    juce::StringArray blockers;
+    if (cleanTask.isEmpty() || cleanTransaction.isEmpty()) blockers.add("task-or-transaction-id-missing");
+    const auto base = inspectEvidenceRecoveryPreflight(cleanTask, cleanTransaction, true);
+    const auto baseBlockers = base.getProperty("blockers");
+    if (baseBlockers.isArray())
+        for (const auto& blocker : *baseBlockers.getArray()) blockers.add(blocker.toString());
+    const auto disposition = base.getProperty("disposition").toString();
+    bool preparedFound = false;
+    juce::String preparedDisposition, preparedReviewer;
+    const auto prefix = "recovery-transaction=" + cleanTransaction + ";";
+    for (const auto& decision : decisions)
+        if (decision.taskId == cleanTask && decision.event == DecisionEventType::EvidenceRecoveryPrepared
+            && decision.note.startsWith(prefix)) {
+            if (preparedFound) { blockers.add("duplicate-prepared-intent"); continue; }
+            preparedFound = true;
+            preparedDisposition = decision.note.fromFirstOccurrenceOf("disposition=", false).upToFirstOccurrenceOf(";", false);
+            preparedReviewer = decision.note.fromFirstOccurrenceOf("reviewer=", false).upToFirstOccurrenceOf(";", false);
+            if (decision.note.fromFirstOccurrenceOf("confirmation=", false).trim().isEmpty())
+                blockers.add("prepared-confirmation-missing");
+        }
+    if (!preparedFound) blockers.add("durable-prepared-intent-not-found");
+    if (preparedDisposition != disposition || (disposition != "confirm-accepted" && disposition != "mark-rejected"))
+        blockers.add("prepared-disposition-mismatch-or-unsupported");
+    if (reviewerId.isEmpty() || preparedReviewer != reviewerId
+        || base.getProperty("reviewerId").toString() != reviewerId)
+        blockers.add("prepared-reviewer-identity-mismatch");
+    juce::Array<juce::var> blockerValues;
+    for (const auto& blocker : blockers) blockerValues.add(blocker);
+    result->setProperty("taskId", cleanTask);
+    result->setProperty("transactionId", cleanTransaction);
+    result->setProperty("disposition", disposition);
+    result->setProperty("reviewerId", reviewerId);
+    result->setProperty("prepared", preparedFound);
+    result->setProperty("blockers", blockerValues);
+    result->setProperty("readyForExplicitApply", blockers.isEmpty());
     return juce::var(result);
 }
 
