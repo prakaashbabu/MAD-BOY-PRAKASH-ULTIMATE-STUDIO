@@ -40,10 +40,29 @@ bool Boss2IntelligentCore::reviewTaskWithEvidence(const juce::String& taskId,
         || (!approve && latestStatus != EvidenceReviewStatus::Rejected))
         return false;
 
+    const auto evidenceNote = reviewNote + " [Evidence " + evidenceId
+        + " verified and reviewed.]";
     recordDecision(taskId, DecisionEventType::EvidenceReviewed,
                    "Evidence " + evidenceId + " integrity verified; review status "
                    + juce::String(static_cast<int>(latestStatus)) + ". " + latestNote);
-    return reviewTask(taskId, approve, reviewNote + " [Evidence " + evidenceId + " verified and reviewed.]");
+
+    if (!approve)
+        return reviewTask(taskId, false, evidenceNote);
+
+    // The generic approval path deliberately rejects BOSS-3 when a ledger is
+    // configured. Complete the transition here, after the evidence gate passed,
+    // rather than calling that guarded public path a second time.
+    auto it = std::find_if(officeTasks.begin(), officeTasks.end(),
+        [&taskId](const OfficeTask& task) { return task.taskId == taskId; });
+    if (it == officeTasks.end() || it->assignee != MemberId::Boss3Research
+        || it->status != TaskStatus::AwaitingReview)
+        return false;
+
+    it->status = TaskStatus::Approved;
+    it->reviewNote = evidenceNote;
+    recordDecision(taskId, DecisionEventType::TaskApproved, evidenceNote);
+    dispatchReadyTasks();
+    return true;
 }
 
 
