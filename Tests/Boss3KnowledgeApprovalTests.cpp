@@ -11,7 +11,8 @@ public:
         using namespace mbp::office;
         const auto checkpoint = [](const char* label)
         {
-            std::cerr << "[BOSS3 APPROVAL CHECKPOINT] " << label << std::endl;
+            std::fprintf(stderr, "[BOSS3 APPROVAL CHECKPOINT] %s\\n", label);
+            std::fflush(stderr);
         };
 
         checkpoint("create temporary root");
