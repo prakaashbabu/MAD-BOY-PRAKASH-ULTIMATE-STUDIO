@@ -290,3 +290,10 @@ BOSS-2 knowledge-promotion commands now carry the originating approved PRO VIDYA
 - Segment records must use the deterministic filename for their position (`segment_0001.bin`, etc.), exact sequential index, expected offset and expected byte count. This rejects duplicate, reordered or substituted filenames/indices rather than relying only on path basename checks.
 - Schema-v2 segment SHA-256 fields must be exactly 64 lowercase hexadecimal characters and match the recomputed file digest. Unknown or malformed digest text fails closed.
 - The scan remains read-only. It validates record shape and staged content against the manifest; it does not cryptographically sign or authenticate the manifest itself.
+
+
+## Consolidated staging recovery hardening (Final source batch)
+- Recovery inspection now requires the manifest's recorded maximum input size, segment window and overlap to match the BOSS-3 implementation limits; altered chunking parameters fail closed.
+- For committed manifests, the scanner inventories immediate files and subdirectories. Unreferenced segment files, unknown files and nested directories invalidate the staged folder and are listed in the read-only report with counts.
+- The final manifest and the exact expected segment files are the only accepted files in a committed staging folder. No cleanup, quarantine or repair is performed automatically.
+- This is source-level hardening only. It does not authenticate a manifest signature, guarantee filesystem durability across power loss, or replace Windows builds and runtime tests.

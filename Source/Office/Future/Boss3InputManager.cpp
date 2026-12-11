@@ -46,7 +46,7 @@ juce::String Boss3InputManager::inspectStagingRecovery() const {
  for (const auto& folder : folders) {
   const auto manifest=folder.getChildFile("input-manifest.json"); const auto temp=folder.getChildFile("input-manifest.json.tmp");
   juce::String state="incomplete", reason="Final manifest is missing; staging was not committed.";
-  juce::StringArray expectedSegmentFiles, unexpectedSegmentFiles;
+  juce::StringArray expectedSegmentFiles, unexpectedSegmentFiles, unexpectedFiles, unexpectedDirectories;
   if (manifest.existsAsFile()) {
    const auto parsed=juce::JSON::parse(manifest.loadFileAsString()); auto* object=parsed.getDynamicObject();
    const int schema=object!=nullptr?(int)object->getProperty("schemaVersion"):0;
@@ -58,7 +58,11 @@ juce::String Boss3InputManager::inspectStagingRecovery() const {
    const auto windowBytes=object!=nullptr?(juce::int64)object->getProperty("segmentBytes"):0;
    const auto overlapBytes=object!=nullptr?(juce::int64)object->getProperty("overlapBytes"):0;
    const auto stride=windowBytes-overlapBytes;
-   valid=valid && sourceBytes>0 && sourceBytes<=maximumInputBytes && windowBytes>0 && overlapBytes>=0 && overlapBytes<windowBytes && stride>0;
+   const auto recordedMaximum=object!=nullptr?(juce::int64)object->getProperty("maximumInputBytes"):0;
+   valid=valid && sourceBytes>0 && sourceBytes<=maximumInputBytes
+       && recordedMaximum==maximumInputBytes
+       && windowBytes==segmentBytes && overlapBytes==overlapBytes
+       && stride>0;
    const auto expectedCount=valid?(sourceBytes<=windowBytes?1:1+(sourceBytes-windowBytes+stride-1)/stride):0;
    valid=valid && array!=nullptr && (juce::int64)array->size()==expectedCount;
    if(valid) for(int i=0;i<array->size();++i) {
@@ -75,23 +79,35 @@ juce::String Boss3InputManager::inspectStagingRecovery() const {
     if(index!=i || offset!=expectedOffset || bytes!=expectedBytes || name!=expectedName || juce::File(name).getFileName()!=name || !file.existsAsFile() || file.getSize()!=bytes){valid=false;break;}
     if(schema>=2){const auto expectedHash=segment->getProperty("sha256").toString();if(!isLowerHexDigest(expectedHash) || juce::SHA256(file).toHexString()!=expectedHash){valid=false;break;}}
    }
-   juce::Array<juce::File> stagedFiles;
+   juce::Array<juce::File> stagedFiles, nestedFolders;
    folder.findChildFiles(stagedFiles,juce::File::findFiles,false);
+   folder.findChildFiles(nestedFolders,juce::File::findDirectories,false);
    for(const auto& stagedFile:stagedFiles) {
     const auto stagedName=stagedFile.getFileName();
-    if(stagedName.startsWith("segment_") && stagedName.endsWith(".bin") && !expectedSegmentFiles.contains(stagedName))
+    const bool knownManifest=stagedName=="input-manifest.json";
+    const bool knownSegment=expectedSegmentFiles.contains(stagedName);
+    if(stagedName.startsWith("segment_") && stagedName.endsWith(".bin") && !knownSegment)
      unexpectedSegmentFiles.add(stagedName);
+    else if(!knownManifest && !knownSegment)
+     unexpectedFiles.add(stagedName);
    }
-   if(!unexpectedSegmentFiles.isEmpty()) valid=false;
+   for(const auto& nestedFolder:nestedFolders) unexpectedDirectories.add(nestedFolder.getFileName());
+   if(!unexpectedSegmentFiles.isEmpty() || !unexpectedFiles.isEmpty() || !unexpectedDirectories.isEmpty()) valid=false;
    if(valid && schema==1){state="legacy-needs-review";reason="Legacy manifest has no per-segment hashes; content cannot be verified.";++needsReview;}
    else if(valid){state="complete-content-verified";reason="Manifest and every staged segment size and SHA-256 match.";++complete;}
    else {state="invalid";reason="Manifest schema, segment size or segment SHA-256 verification failed.";++invalid;}
   } else { ++incomplete; if(temp.existsAsFile()) reason="Temporary manifest exists but final commit marker is missing."; }
   auto* entry=new juce::DynamicObject(); entry->setProperty("folder",folder.getFileName()); entry->setProperty("state",state); entry->setProperty("reason",reason);
-  juce::Array<juce::var> unexpectedFiles;
-  for(const auto& unexpectedName:unexpectedSegmentFiles) unexpectedFiles.add(unexpectedName);
-  entry->setProperty("unexpectedSegmentFiles",unexpectedFiles);
+  juce::Array<juce::var> unexpectedSegmentNames, unexpectedFileNames, unexpectedDirectoryNames;
+  for(const auto& unexpectedName:unexpectedSegmentFiles) unexpectedSegmentNames.add(unexpectedName);
+  for(const auto& unexpectedName:unexpectedFiles) unexpectedFileNames.add(unexpectedName);
+  for(const auto& unexpectedName:unexpectedDirectories) unexpectedDirectoryNames.add(unexpectedName);
+  entry->setProperty("unexpectedSegmentFiles",unexpectedSegmentNames);
   entry->setProperty("unexpectedSegmentFileCount",unexpectedSegmentFiles.size());
+  entry->setProperty("unexpectedFiles",unexpectedFileNames);
+  entry->setProperty("unexpectedFileCount",unexpectedFiles.size());
+  entry->setProperty("unexpectedDirectories",unexpectedDirectoryNames);
+  entry->setProperty("unexpectedDirectoryCount",unexpectedDirectories.size());
   entries.add(juce::var(entry));
  }
  report->setProperty("completeCount",complete); report->setProperty("incompleteCount",incomplete); report->setProperty("invalidCount",invalid); report->setProperty("needsReviewCount",needsReview); report->setProperty("entries",entries);
