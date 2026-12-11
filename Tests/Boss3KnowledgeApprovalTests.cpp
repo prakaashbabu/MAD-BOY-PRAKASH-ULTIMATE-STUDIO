@@ -21,12 +21,12 @@ public:
         // the hosted runner before the test can create its fixture. Use the
         // absolute runner-provided temp path instead of asking JUCE to resolve it.
         const auto* tempPath = std::getenv("RUNNER_TEMP");
-        if (tempPath == nullptr || *tempPath == '\\0')
+        if (tempPath == nullptr || *tempPath == 0)
             tempPath = std::getenv("TEMP");
-        if (tempPath == nullptr || *tempPath == '\\0')
+        if (tempPath == nullptr || *tempPath == 0)
             tempPath = std::getenv("TMP");
         expect(tempPath != nullptr && *tempPath != '\\0');
-        if (tempPath == nullptr || *tempPath == '\\0')
+        if (tempPath == nullptr || *tempPath == 0)
             return;
 
         const juce::File workingDirectory(juce::String::fromUTF8(tempPath));
