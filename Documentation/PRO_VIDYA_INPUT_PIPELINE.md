@@ -276,3 +276,10 @@ BOSS-2 knowledge-promotion commands now carry the originating approved PRO VIDYA
 - `STAGING_RECOVERY_STATUS` recomputes each segment file digest and compares it with the manifest. A complete-content-verified classification requires matching size and SHA-256 for every segment.
 - Legacy schema-v1 manifests remain visible as `legacy-needs-review`: they are not falsely declared content-verified because they lack per-segment digests. They are not automatically modified or deleted.
 - The scanner does not reconstruct the original source from overlapping segments or compare the original source path; its guarantee is integrity of staged segment files against their recorded manifest hashes.
+
+
+## Staging segment sequence and coverage validation (Audit Batch 29)
+- Recovery inspection validates the manifest's source byte size, segment window, overlap and computed stride before accepting the segment list.
+- The recorded segment count must equal the mathematically expected count for the source length. Every segment must have its expected zero-based index, source offset and byte count; this checks the intended overlap and complete source coverage without loading the original file.
+- Existing basename/path containment, file-size checks and schema-v2 SHA-256 checks still apply. Legacy schema-v1 records can be structurally checked but remain `legacy-needs-review` because they lack per-segment hashes.
+- This is manifest-to-staged-layout validation. It does not prove the manifest itself was authored by a trusted party, reconstruct the original source, or authenticate the original source path.

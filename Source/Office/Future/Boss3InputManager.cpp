@@ -47,9 +47,24 @@ juce::String Boss3InputManager::inspectStagingRecovery() const {
    const int schema=object!=nullptr?(int)object->getProperty("schemaVersion"):0;
    bool valid=object!=nullptr && (schema==1 || schema==2) && object->getProperty("inputId").toString().isNotEmpty() && object->getProperty("sha256").toString().length()==64;
    const auto segments=object!=nullptr?object->getProperty("segments"):juce::var(); auto* array=segments.getArray(); valid=valid && array!=nullptr && !array->isEmpty();
-   if(valid) for(const auto& item:*array) { auto* segment=item.getDynamicObject(); if(segment==nullptr){valid=false;break;} const auto name=segment->getProperty("file").toString(); const auto file=folder.getChildFile(name); const auto bytes=(juce::int64)segment->getProperty("byteCount"); if(name.isEmpty() || juce::File(name).getFileName()!=name || bytes<=0 || !file.existsAsFile() || file.getSize()!=bytes){valid=false;break;}
-     if(schema>=2){const auto expectedHash=segment->getProperty("sha256").toString();if(expectedHash.length()!=64 || juce::SHA256(file).toHexString()!=expectedHash){valid=false;break;}}
-    }
+   const auto sourceBytes=object!=nullptr?(juce::int64)object->getProperty("byteSize"):0;
+   const auto windowBytes=object!=nullptr?(juce::int64)object->getProperty("segmentBytes"):0;
+   const auto overlapBytes=object!=nullptr?(juce::int64)object->getProperty("overlapBytes"):0;
+   const auto stride=windowBytes-overlapBytes;
+   valid=valid && sourceBytes>0 && sourceBytes<=maximumInputBytes && windowBytes>0 && overlapBytes>=0 && overlapBytes<windowBytes && stride>0;
+   const auto expectedCount=valid?(sourceBytes<=windowBytes?1:1+(sourceBytes-windowBytes+stride-1)/stride):0;
+   valid=valid && array!=nullptr && (juce::int64)array->size()==expectedCount;
+   if(valid) for(int i=0;i<array->size();++i) {
+    auto* segment=(*array)[i].getDynamicObject(); if(segment==nullptr){valid=false;break;}
+    const auto name=segment->getProperty("file").toString(); const auto file=folder.getChildFile(name);
+    const auto bytes=(juce::int64)segment->getProperty("byteCount");
+    const auto offset=(juce::int64)segment->getProperty("sourceOffset");
+    const auto index=(int)segment->getProperty("index");
+    const auto expectedOffset=(juce::int64)i*stride;
+    const auto expectedBytes=juce::jmin(windowBytes,sourceBytes-expectedOffset);
+    if(index!=i || offset!=expectedOffset || bytes!=expectedBytes || name.isEmpty() || juce::File(name).getFileName()!=name || !file.existsAsFile() || file.getSize()!=bytes){valid=false;break;}
+    if(schema>=2){const auto expectedHash=segment->getProperty("sha256").toString();if(expectedHash.length()!=64 || juce::SHA256(file).toHexString()!=expectedHash){valid=false;break;}}
+   }
    if(valid && schema==1){state="legacy-needs-review";reason="Legacy manifest has no per-segment hashes; content cannot be verified.";++needsReview;}
    else if(valid){state="complete-content-verified";reason="Manifest and every staged segment size and SHA-256 match.";++complete;}
    else {state="invalid";reason="Manifest schema, segment size or segment SHA-256 verification failed.";++invalid;}
