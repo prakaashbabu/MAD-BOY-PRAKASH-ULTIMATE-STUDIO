@@ -107,14 +107,25 @@ AudioAnalysisResult OfficeAudioAnalyzer::analyse(const juce::AudioBuffer<float>&
             monoSamples[static_cast<size_t>(i)] += channelData[i] * channelGain;
     }
     const auto* data = monoSamples.data();
+    // Measure level across all channels before downmixing. The mono analysis
+    // signal is useful for pitch tracking, but averaging channels here would
+    // under-report the RMS of independent stereo content.
+    for (int channel = 0; channel < audio.getNumChannels(); ++channel)
+    {
+        const auto* channelData = audio.getReadPointer(channel);
+        for (int i = 0; i < audio.getNumSamples(); ++i)
+        {
+            const double value = std::isfinite(channelData[i]) ? channelData[i] : 0.0;
+            sumSquares += value * value;
+            peak = juce::jmax(peak, std::abs(value));
+        }
+    }
     for (int i = 0; i < audio.getNumSamples(); ++i)
     {
         const double value = std::isfinite(data[i]) ? data[i] : 0.0;
         monoSamples[static_cast<size_t>(i)] = static_cast<float>(value);
-        sumSquares += value * value;
-        peak = juce::jmax(peak, std::abs(value));
     }
-    result.rms = std::sqrt(sumSquares / audio.getNumSamples());
+    result.rms = std::sqrt(sumSquares / (audio.getNumSamples() * audio.getNumChannels()));
     result.peak = peak;
 
     // Autocorrelation pitch estimate on a bounded, downsampled analysis window.
