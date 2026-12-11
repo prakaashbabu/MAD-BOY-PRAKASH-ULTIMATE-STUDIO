@@ -1,5 +1,4 @@
 #include <JuceHeader.h>
-#include <filesystem>
 #include "../Source/Office/Future/Boss3MusicKnowledgeMemory.h"
 
 class Boss3KnowledgeApprovalTests final : public juce::UnitTest
@@ -12,13 +11,14 @@ public:
         using namespace mbp::office;
         const auto checkpoint = [](const char* label)
         {
-            std::fprintf(stderr, "[BOSS3 APPROVAL CHECKPOINT] %s\n", label);
+            std::fprintf(stderr, "[BOSS3 APPROVAL CHECKPOINT] %s\\n", label);
             std::fflush(stderr);
         };
 
         checkpoint("resolve temporary directory");
-        const auto nativeTemporaryPath = std::filesystem::temp_directory_path();
-        const juce::File temporaryDirectory(juce::String(nativeTemporaryPath.string()));
+        // Use JUCE's cross-platform location resolver. std::filesystem::temp_directory_path()
+        // can fail in the Windows CI runner before the test reaches its first assertion.
+        const auto temporaryDirectory = juce::File::getSpecialLocation(juce::File::tempDirectory);
         expect(temporaryDirectory.isDirectory());
         if (!temporaryDirectory.isDirectory())
             return;
