@@ -46,5 +46,7 @@ private:
     Boss3InputManager inputManager;
     Boss3ProcessingEngine processingEngine;
     Boss3MusicKnowledgeMemory knowledgeMemory;
+    bool coreReady = false;
+    juce::String coreInitialisationError;
 };
 }

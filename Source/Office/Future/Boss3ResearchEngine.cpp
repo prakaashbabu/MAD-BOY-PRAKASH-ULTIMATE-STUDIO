@@ -91,8 +91,12 @@ Boss3ResearchEngine::Boss3ResearchEngine(OfficeCore& office, const MusicVidyaKno
       inputManager(boss3Core.config().stagingDirectory), processingEngine(boss3Core.speedController()), knowledgeMemory(defaultBoss3Root().getChildFile("Knowledge"))
 {
     juce::String error;
-    if (!boss3Core.initialise(error))
-        juce::Logger::writeToLog("PRO VIDYA core initialisation failed: " + error);
+    coreReady = boss3Core.initialise(error);
+    if (!coreReady)
+    {
+        coreInitialisationError = error.isNotEmpty() ? error : "Unknown BOSS-3 core initialisation failure.";
+        juce::Logger::writeToLog("PRO VIDYA core initialisation failed: " + coreInitialisationError);
+    }
 }
 
 ResearchFinding Boss3ResearchEngine::prepareResearch(const juce::String& question)
@@ -119,11 +123,18 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
     juce::String operation;
     juce::String report;
     bool executed = false;
-    if (fields.size() >= 1 && fields[0].equalsIgnoreCase("BOSS3_STATUS"))
+    if (!coreReady && (fields.isEmpty() || !fields[0].equalsIgnoreCase("BOSS3_STATUS")))
+    {
+        operation = "Core unavailable";
+        report = "PRO VIDYA commands are blocked because BOSS-3 core initialisation failed: " + coreInitialisationError;
+        executed = false;
+    }
+    else if (fields.size() >= 1 && fields[0].equalsIgnoreCase("BOSS3_STATUS"))
     {
         operation = "Core status";
-        report = boss3Core.statusSummary();
-        executed = true;
+        report = coreReady ? boss3Core.statusSummary()
+                           : "PRO VIDYA Core initialization FAILED: " + coreInitialisationError;
+        executed = coreReady;
     }
     else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("PROCESS_STATUS"))
     {

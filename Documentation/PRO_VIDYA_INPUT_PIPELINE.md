@@ -1,4 +1,9 @@
 # PRO VIDYA — Universal Input Pipeline
+## Core initialization fail-closed behavior
+- `Boss3ResearchEngine` records the result and error from `Boss3Core::initialise()`.
+- If core initialization fails (for example, invalid/corrupt model-registry persistence), all BOSS-3 operational commands are rejected with an explicit failure report; only `BOSS3_STATUS` remains available for diagnosis.
+- The status envelope reports `success=false` on initialization failure. This prevents a partially initialized core from appearing ready or accepting model/processing work.
+
 ## First implementation slice
 Boss3InputManager is the BOSS-3-only intake boundary. It accepts audio, MIDI, PDF, common document formats, images and text. It rejects empty, unsupported and over-limit files before staging.
 - Maximum source size: 400 MiB (400 × 1024 × 1024 bytes).
