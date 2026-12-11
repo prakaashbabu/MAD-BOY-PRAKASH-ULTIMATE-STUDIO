@@ -59,8 +59,8 @@ juce::String Boss3InputManager::inspectStagingRecovery() const {
    const auto overlapBytes=object!=nullptr?(juce::int64)object->getProperty("overlapBytes"):0;
    const auto stride=windowBytes-overlapBytes;
    const auto recordedMaximum=object!=nullptr?(juce::int64)object->getProperty("maximumInputBytes"):0;
-   valid=valid && sourceBytes>0 && sourceBytes<=maximumInputBytes
-       && recordedMaximum==maximumInputBytes
+   valid=valid && sourceBytes>0 && sourceBytes<=Boss3InputManager::maximumInputBytes
+       && recordedMaximum==Boss3InputManager::maximumInputBytes
        && windowBytes==Boss3InputManager::segmentBytes
        && overlapBytes==Boss3InputManager::overlapBytes
        && stride>0;
