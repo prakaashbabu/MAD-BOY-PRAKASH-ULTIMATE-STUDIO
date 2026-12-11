@@ -73,9 +73,15 @@ public:
         if (unsafe != nullptr)
             expect(unsafe->latestReport.contains("Rejected"));
 
-        beginTest("BOSS-2 approval releases completed office work and snapshot restores");
+        beginTest("BOSS-2 approval enforces the BOSS-3 evidence gate and snapshot restores");
         expect(runtime.boss2().reviewTask(composerTask, true, "Composition brief accepted."));
-        expect(runtime.boss2().reviewTask(researchTask, true, "Research plan accepted."));
+        // Research cannot be approved through the generic path while the
+        // runtime evidence ledger is active; it remains awaiting evidence review.
+        expect(!runtime.boss2().reviewTask(researchTask, true, "Research plan accepted."));
+        const auto* researchAwaitingEvidence = runtime.boss2().findTask(researchTask);
+        expect(researchAwaitingEvidence != nullptr);
+        if (researchAwaitingEvidence != nullptr)
+            expect(researchAwaitingEvidence->status == TaskStatus::AwaitingReview);
         expect(runtime.boss2().reviewTask(assistantTask, true, "Assistant listing accepted."));
         expect(runtime.boss2().reviewTask(unsafeTask, true, "Path rejection verified."));
 
