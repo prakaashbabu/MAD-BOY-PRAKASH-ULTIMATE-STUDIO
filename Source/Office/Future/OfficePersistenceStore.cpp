@@ -74,3 +74,4 @@ juce::Array<juce::var> OfficePersistenceStore::loadEvents() const {
  }
  return events;
 }
+}
