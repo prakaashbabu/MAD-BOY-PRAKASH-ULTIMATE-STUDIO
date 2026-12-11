@@ -33,6 +33,27 @@ bool Boss3InputManager::initialise(juce::String& error) {
  if(root==juce::File()||(!root.exists()&&!root.createDirectory().wasOk())||!root.isDirectory()){error="BOSS-3 staging directory could not be created.";return false;}
  return true;
 }
+juce::String Boss3InputManager::inspectStagingRecovery() const {
+ auto* report = new juce::DynamicObject();
+ report->setProperty("readOnly", true); report->setProperty("automaticDeletion", false);
+ juce::Array<juce::var> entries; int complete=0, incomplete=0, invalid=0;
+ if (!root.isDirectory()) { report->setProperty("rootAvailable",false); report->setProperty("completeCount",0); report->setProperty("incompleteCount",0); report->setProperty("invalidCount",0); report->setProperty("entries",entries); return juce::JSON::toString(juce::var(report),true); }
+ report->setProperty("rootAvailable",true); juce::Array<juce::File> folders; root.findChildFiles(folders,juce::File::findDirectories,false);
+ for (const auto& folder : folders) {
+  const auto manifest=folder.getChildFile("input-manifest.json"); const auto temp=folder.getChildFile("input-manifest.json.tmp");
+  juce::String state="incomplete", reason="Final manifest is missing; staging was not committed.";
+  if (manifest.existsAsFile()) {
+   const auto parsed=juce::JSON::parse(manifest.loadFileAsString()); auto* object=parsed.getDynamicObject();
+   bool valid=object!=nullptr && (int)object->getProperty("schemaVersion")==1 && object->getProperty("inputId").toString().isNotEmpty() && object->getProperty("sha256").toString().length()==64;
+   const auto segments=object!=nullptr?object->getProperty("segments"):juce::var(); auto* array=segments.getArray(); valid=valid && array!=nullptr && !array->isEmpty();
+   if(valid) for(const auto& item:*array) { auto* segment=item.getDynamicObject(); if(segment==nullptr){valid=false;break;} const auto name=segment->getProperty("file").toString(); const auto file=folder.getChildFile(name); const auto bytes=(juce::int64)segment->getProperty("byteCount"); if(name.isEmpty() || juce::File(name).getFileName()!=name || bytes<=0 || !file.existsAsFile() || file.getSize()!=bytes){valid=false;break;} }
+   if(valid){state="complete-manifest-structurally-valid";reason="Manifest and segment sizes are consistent; source hash is not recomputed by this read-only scan.";++complete;} else {state="invalid";reason="Manifest schema or staged segment checks failed.";++invalid;}
+  } else { ++incomplete; if(temp.existsAsFile()) reason="Temporary manifest exists but final commit marker is missing."; }
+  auto* entry=new juce::DynamicObject(); entry->setProperty("folder",folder.getFileName()); entry->setProperty("state",state); entry->setProperty("reason",reason); entries.add(juce::var(entry));
+ }
+ report->setProperty("completeCount",complete); report->setProperty("incompleteCount",incomplete); report->setProperty("invalidCount",invalid); report->setProperty("entries",entries);
+ return juce::JSON::toString(juce::var(report),true);
+}
 Boss3InputKind Boss3InputManager::classifyExtension(const juce::String& raw) noexcept {
  const auto ext=raw.trimCharactersAtStart(".").toLowerCase();
  if(juce::StringArray{"wav","wave","mp3","flac","aiff","aif","ogg","m4a","aac"}.contains(ext))return Boss3InputKind::Audio;

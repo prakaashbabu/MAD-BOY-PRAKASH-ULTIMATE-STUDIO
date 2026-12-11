@@ -262,3 +262,10 @@ BOSS-2 knowledge-promotion commands now carry the originating approved PRO VIDYA
 - After all segments are written, BOSS-3 checks that the original source still exists, retains its original byte size and has the same file-based SHA-256 fingerprint captured before staging. If the source changed during intake, the staging folder is discarded and no descriptor is published.
 - The manifest is written to a temporary file and then moved to the final manifest name. The final manifest name acts as the commit marker for a completed staging operation; a crash before publication leaves no apparently complete manifest.
 - Automatic restart recovery or quarantine of abandoned staging folders is not yet implemented. Such folders are deliberately not auto-deleted on startup because recovery must preserve potentially useful user data until a separate integrity scanner can classify them.
+
+
+## Read-only staging recovery inspection
+- Command: `STAGING_RECOVERY_STATUS`.
+- Scans immediate child folders under the configured BOSS-3 staging root and classifies each as incomplete (no final manifest), structurally valid complete-manifest, or invalid (manifest/schema/segment-size mismatch).
+- Checks that segment filenames remain within their staging folder and that each segment exists with the recorded byte size. It does not recompute source SHA-256, decode content, delete, quarantine, or repair anything.
+- The command is read-only and reports `automaticDeletion=false`; manual review is required before changing staged data.
