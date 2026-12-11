@@ -166,7 +166,7 @@ bool Boss3Config::validate(juce::String& error) const {
 void Boss3SpeedController::configure(const Boss3HardwareProfile& profile, int requestedMaximumWorkers) {
     hardware = profile;
     const auto automatic = (int) juce::jmax(1u, profile.recommendedCpuWorkers);
-    maximumWorkers = juce::jlimit(1, juce::jmax(1, (int) profile.logicalCpuCores),
+    maximumWorkerCount = juce::jlimit(1, juce::jmax(1, (int) profile.logicalCpuCores),
                                   requestedMaximumWorkers > 0 ? requestedMaximumWorkers : automatic);
 }
 void Boss3SpeedController::setBackendPreference(Boss3ComputeBackend value) noexcept { preference = value; }
@@ -177,7 +177,7 @@ Boss3ComputeBackend Boss3SpeedController::selectedBackend() const noexcept {
     return hardware.gpuRuntimeAvailable ? Boss3ComputeBackend::Gpu : Boss3ComputeBackend::Cpu;
 }
 int Boss3SpeedController::workerCountForTask(int requestedWorkers, bool memoryHeavy) const noexcept {
-    const int cap = memoryHeavy ? juce::jmax(1, maximumWorkers / 2) : maximumWorkers;
+    const int cap = memoryHeavy ? juce::jmax(1, maximumWorkerCount / 2) : maximumWorkerCount;
     return juce::jlimit(1, cap, requestedWorkers > 0 ? requestedWorkers : cap);
 }
 
