@@ -96,9 +96,17 @@ public:
 
         checkpoint("search newly added fact");
         auto rows = memory.search("tala");
+        checkpoint("search returned; assert row count");
         expectEquals(rows.size(), 1);
+        checkpoint("row count assertion returned");
         if (rows.size() == 1)
-            expect(!rows.getReference(0).boss2Approved);
+        {
+            checkpoint("read first search result");
+            const auto isApproved = rows.getReference(0).boss2Approved;
+            checkpoint("read first search result returned");
+            expect(!isApproved);
+            checkpoint("approval-state assertion returned");
+        }
 
         checkpoint("reject incomplete and missing approvals");
         expect(!memory.approveFact(fact.factId, {}, "note", "research-task-1", report));
