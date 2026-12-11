@@ -90,8 +90,9 @@ public:
             expect(false);
             return;
         }
-        expect(true);
-        checkpoint("addFact assertion completed");
+        // addFact() success is already established by the guarded failure path above.
+        // Avoid a redundant JUCE UnitTest assertion here while isolating the hosted-runner crash.
+        checkpoint("addFact success confirmed");
 
         checkpoint("search newly added fact");
         auto rows = memory.search("tala");
