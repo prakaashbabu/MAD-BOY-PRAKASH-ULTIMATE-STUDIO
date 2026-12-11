@@ -130,11 +130,38 @@ bool Boss3InputManager::stage(const juce::File& source,Boss3InputDescriptor& des
  manifest->setProperty("segments",segments);staged.manifestFile=directory.getChildFile("input-manifest.json");
  const auto manifestTemp = directory.getChildFile("input-manifest.json.tmp");
  const auto manifestText = juce::JSON::toString(juce::var(manifest),true);
- if (!manifestTemp.replaceWithText(manifestText)
-     || !manifestTemp.moveFileTo(staged.manifestFile))
+ if (!manifestTemp.replaceWithText(manifestText))
  {
-  error="Could not publish the BOSS-3 input manifest; intake remains uncommitted.";
-  directory.deleteRecursively();
+  error="Could not write the temporary BOSS-3 manifest; staged data was preserved for recovery inspection.";
+  return false;
+ }
+ // Read back the temporary record before it can become the completion marker.
+ const auto readBackText=manifestTemp.loadFileAsString();
+ const auto readBack=juce::JSON::parse(readBackText);
+ auto* readBackObject=readBack.getDynamicObject();
+ const auto readBackSegments=readBackObject!=nullptr?readBackObject->getProperty("segments"):juce::var();
+ auto* readBackArray=readBackSegments.getArray();
+ const bool readBackValid=readBackObject!=nullptr
+     && (int)readBackObject->getProperty("schemaVersion")==2
+     && readBackObject->getProperty("inputId").toString()==staged.inputId
+     && readBackObject->getProperty("sha256").toString()==staged.sha256
+     && (juce::int64)readBackObject->getProperty("byteSize")==staged.byteSize
+     && readBackArray!=nullptr
+     && readBackArray->size()==staged.segments.size()
+     && !readBackText.isEmpty();
+ if (!readBackValid)
+ {
+  error="Temporary BOSS-3 manifest failed read-back validation; staged data was preserved for recovery inspection.";
+  return false;
+ }
+ if (staged.manifestFile.existsAsFile())
+ {
+  error="A final BOSS-3 manifest already exists; refusing to overwrite the completion marker.";
+  return false;
+ }
+ if (!manifestTemp.moveFileTo(staged.manifestFile))
+ {
+  error="Could not publish the validated BOSS-3 manifest; staged data was preserved for recovery inspection.";
   return false;
  }
  descriptor=std::move(staged);return true;
