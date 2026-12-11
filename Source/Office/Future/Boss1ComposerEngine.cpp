@@ -33,7 +33,14 @@ juce::String numericBefore(const juce::String& text, const juce::String& marker)
         return {};
     auto prefix = text.substring(0, position).trimEnd();
     const auto space = prefix.lastIndexOfChar(' ');
-    return prefix.substring(space + 1).trim();
+    const auto candidate = prefix.substring(space + 1).trim();
+    // A preceding word such as "at" is not a tempo value. Only accept a
+    // complete numeric token so "at BPM 115" falls through to valueAfter().
+    if (candidate.isEmpty() || !candidate.containsOnly("0123456789.+-")
+        || !candidate.containsAnyOf("0123456789"))
+        return {};
+    const auto parsed = candidate.getDoubleValue();
+    return std::isfinite(parsed) ? candidate : juce::String();
 }
 
 void addRole(juce::StringArray& roles, const juce::String& instrument,
