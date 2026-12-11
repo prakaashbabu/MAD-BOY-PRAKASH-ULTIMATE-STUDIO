@@ -88,7 +88,7 @@ ResearchToolchainStatus Boss3ResearchEngine::detectLocalToolchain()
 
 Boss3ResearchEngine::Boss3ResearchEngine(OfficeCore& office, const MusicVidyaKnowledgeBase* knowledge) noexcept
     : OfficeWorker(office, MemberId::Boss3Research), knowledgeBase(knowledge), boss3Core(defaultBoss3Root()),
-      inputManager(boss3Core.config().stagingDirectory), processingEngine(boss3Core.speedController()), knowledgeMemory(defaultBoss3Root().getChildFile("Knowledge"))
+      inputManager(boss3Core.config().stagingDirectory), processingPipeline(boss3Core.speedController()), knowledgeMemory(defaultBoss3Root().getChildFile("Knowledge"))
 {
     juce::String error;
     coreReady = boss3Core.initialise(error);
@@ -139,7 +139,7 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
     else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("PROCESS_STATUS"))
     {
         operation = "Processing job status";
-        const auto state = processingEngine.status(fields[1].trim());
+        const auto state = processingPipeline.status(fields[1].trim());
         report = "Job: " + state.jobId
             + "\nSegments: " + juce::String(state.completedSegments) + "/" + juce::String(state.totalSegments)
             + "\nFailed segments: " + juce::String(state.failedSegments)
