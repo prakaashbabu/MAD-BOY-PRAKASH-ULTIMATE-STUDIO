@@ -46,7 +46,7 @@ bool Boss3ProcessingEngine::resume(const Boss3ProcessingJob& job,juce::String& e
  wake.notify_all();return true;
 }
 Boss3ProcessingStatus Boss3ProcessingEngine::status(const juce::String& jobId)const{
- std::shared_ptr<JobState> state;{std::lock_guard<std::mutex> lock(mutex);if(!jobs.contains(jobId)){Boss3ProcessingStatus missing;missing.jobId=jobId;missing.lastError="Unknown job ID.";return missing;}state = jobs.getReference(jobId);}
+ std::shared_ptr<JobState> state;{std::lock_guard<std::mutex> lock(mutex);if(!jobs.contains(jobId)){Boss3ProcessingStatus missing;missing.jobId=jobId;missing.lastError="Unknown job ID.";return missing;}state = jobs.getValue(jobId);}
  std::lock_guard<std::mutex> lock(state->stateMutex);Boss3ProcessingStatus result;result.jobId=jobId;result.totalSegments=state->job.segmentCount;result.completedSegments=state->completedCount;result.failedSegments=state->failedCount;result.complete=state->complete;result.lastError=state->lastError;return result;
 }
 void Boss3ProcessingEngine::workerLoop(){
