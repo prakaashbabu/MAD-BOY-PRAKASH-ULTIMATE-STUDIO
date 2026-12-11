@@ -137,7 +137,7 @@ bool Boss3MusicKnowledgeMemory::exportSnapshot(const juce::File& destination,juc
 bool Boss3MusicKnowledgeMemory::importSnapshot(const juce::File& source,juce::String& report) {
  if(!isReady(report)||!source.existsAsFile()||source.getSize()<=0||source.getSize()>32*1024*1024){report="Import file must exist and be <=32 MiB.";return false;}
  const auto parsed=juce::JSON::parse(source.loadFileAsString());auto* obj=parsed.getDynamicObject();
- if(obj==nullptr||(int)obj->getProperty("schemaVersion",0)!=1){report="Unsupported knowledge snapshot schema.";return false;}
+ if(obj==nullptr||(int)obj->getProperty("schemaVersion")!=1){report="Unsupported knowledge snapshot schema.";return false;}
  const auto eventsValue=obj->getProperty("events");const auto* events=eventsValue.getArray();
  if(events==nullptr||events->size()>100000){report="Knowledge snapshot event list is invalid or too large.";return false;}
  juce::StringArray existingIds, knownFactIds;
