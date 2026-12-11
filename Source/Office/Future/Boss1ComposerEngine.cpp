@@ -33,7 +33,13 @@ juce::String numericBefore(const juce::String& text, const juce::String& marker)
         return {};
     auto prefix = text.substring(0, position).trimEnd();
     const auto space = prefix.lastIndexOfChar(' ');
-    return prefix.substring(space + 1).trim();
+    const auto token = prefix.substring(space + 1).trim();
+
+    // Do not treat words such as "at" in "song at BPM 115" as a
+    // numeric value. Returning an empty token lets the caller parse after BPM.
+    if (token.isEmpty() || !token.containsOnly("0123456789."))
+        return {};
+    return token;
 }
 
 void addRole(juce::StringArray& roles, const juce::String& instrument,
