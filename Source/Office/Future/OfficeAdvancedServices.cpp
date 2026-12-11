@@ -3,6 +3,7 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_dsp/juce_dsp.h>
 #include <vector>
+#include <array>
 #include <algorithm>
 #include <cmath>
 #include <limits>

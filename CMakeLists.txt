@@ -65,11 +65,12 @@ if(MBP_BUILD_TESTS)
         Source/Office/OfficeDirectory.cpp Source/Office/OfficeMessageBus.cpp Source/Office/OfficeCore.cpp
         Source/Office/Boss2IntelligentCore.cpp Source/Office/Future/OfficeWorker.cpp
         Source/Office/Future/Boss1ComposerEngine.cpp Source/Office/Future/Boss2MusicRuleEngine.cpp
-        Source/Office/Future/Boss3ResearchEngine.cpp Source/Office/Future/MusicVidyaKnowledgeBase.cpp
+        Source/Office/Future/Boss3ResearchEngine.cpp Source/Office/Future/Boss3InputManager.cpp Source/Office/Future/Boss3Core.cpp Source/Office/Future/Boss3ProcessingEngine.cpp
+        Source/Office/Future/MusicVidyaKnowledgeBase.cpp
         Source/Office/Future/ChamberAssistantService.cpp Source/Office/Future/OfficeCoordinator.cpp
         Source/Office/Future/OfficePersistenceStore.cpp Source/Office/Future/OfficeRuntime.cpp
-        Source/Office/Future/OfficeAdvancedServices.cpp Source/Office/Future/MusicVidyaLearningSystem.cpp
-        Source/Office/Future/ResearchEvidenceLedger.cpp
+        Source/Office/Future/OfficeAdvancedServices.cpp Source/Office/Future/Boss3AdvancedMusicIntelligence.cpp Source/Office/Future/Boss3IndianClassicalIntelligence.cpp Source/Office/Future/Boss3RegionalMusicIntelligence.cpp Source/Office/Future/Boss3DocumentLearningIntelligence.cpp Source/Office/Future/Boss3ModelIntelligenceManager.cpp Source/Office/Future/MusicVidyaLearningSystem.cpp
+        Source/Office/Future/ResearchEvidenceLedger.cpp Source/Office/Future/Boss3EvidenceConfidenceValidator.cpp Source/Office/Future/Boss3MusicKnowledgeMemory.cpp
         Source/FI/FITrackOffice.cpp)
     target_include_directories(MBP_CoreTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Source")
     target_link_libraries(MBP_CoreTests PRIVATE MBP_MusicVidyaData

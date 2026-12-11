@@ -33,7 +33,13 @@ juce::String numericBefore(const juce::String& text, const juce::String& marker)
         return {};
     auto prefix = text.substring(0, position).trimEnd();
     const auto space = prefix.lastIndexOfChar(' ');
-    return prefix.substring(space + 1).trim();
+    const auto token = prefix.substring(space + 1).trim();
+
+    // Do not treat words such as "at" in "song at BPM 115" as a
+    // numeric value. Returning an empty token lets the caller parse after BPM.
+    if (token.isEmpty() || !token.containsOnly("0123456789."))
+        return {};
+    return token;
 }
 
 void addRole(juce::StringArray& roles, const juce::String& instrument,
@@ -113,9 +119,14 @@ CompositionBrief Boss1ComposerEngine::analyseBrief(const juce::String& instructi
         bpmText = valueAfter(text, "bpm");
     if (bpmText.isEmpty())
         bpmText = valueAfter(text, "tempo");
+
+    // Parse the first numeric token explicitly. This also handles the natural
+    // phrasing "at BPM 115" without treating the word "at" as the tempo.
     if (bpmText.isNotEmpty())
     {
-        const auto bpm = bpmText.getDoubleValue();
+        const auto token = bpmText.trim().upToFirstOccurrenceOf(" ", false, false)
+                                      .upToFirstOccurrenceOf(",", false, false);
+        const auto bpm = token.getDoubleValue();
         if (std::isfinite(bpm) && bpm >= 30.0 && bpm <= 300.0)
         {
             brief.tempoBpm = bpm;

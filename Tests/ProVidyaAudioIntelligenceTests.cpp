@@ -1,0 +1,23 @@
+#include <JuceHeader.h>
+#include "../Source/Office/Future/OfficeAdvancedServices.h"
+#include <cmath>
+class ProVidyaAudioIntelligenceTests final : public juce::UnitTest {
+public:
+ ProVidyaAudioIntelligenceTests():UnitTest("PRO VIDYA Fundamental Audio Intelligence","Office-BOSS3"){}
+ void runTest() override {
+  using namespace mbp::office;
+  beginTest("Silence yields finite descriptors and a twelve-bin chroma profile");
+  juce::AudioBuffer<float> silence(1,48000);silence.clear();
+  const auto silent=OfficeAudioAnalyzer::analyse(silence,48000.0);
+  expectEquals(silent.chromaProfile.size(),12);
+  expect(std::isfinite(silent.rms));expect(std::isfinite(silent.spectralCentroidHz));
+  beginTest("A stable tone produces measurable level, pitch and spectral features");
+  juce::AudioBuffer<float> tone(1,48000);
+  for(int i=0;i<tone.getNumSamples();++i)tone.setSample(0,i,0.25f*(float)std::sin(2.0*juce::MathConstants<double>::pi*440.0*i/48000.0));
+  const auto result=OfficeAudioAnalyzer::analyse(tone,48000.0);
+  expect(result.rms>0.1);expect(result.peak>0.2);expectEquals(result.chromaProfile.size(),12);
+  expect(result.spectralCentroidHz>0.0);expect(result.zeroCrossingRate>0.0);
+  expect(result.sectionEnergyRms.size()>0);
+ }
+};
+static ProVidyaAudioIntelligenceTests proVidyaAudioIntelligenceTests;

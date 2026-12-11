@@ -21,6 +21,64 @@ public:
 
         const auto journal = root.getChildFile("office-events.jsonl");
         const auto snapshot = root.getChildFile("office-events.snapshot.json");
+        beginTest("Decision journal restores task transition even when snapshot was not saved");
+        const auto recoveryRoot = root.getChildFile("journal-recovery");
+        recoveryRoot.createDirectory();
+        const auto recoveryAssistant = recoveryRoot.getChildFile("assistant");
+        recoveryAssistant.createDirectory();
+        const auto recoveryJournal = recoveryRoot.getChildFile("recovery-events.jsonl");
+        recoveryJournal.deleteFile();
+        const auto recoverySnapshot = recoveryRoot.getChildFile("recovery-events.snapshot.json");
+        recoverySnapshot.deleteFile();
+        juce::String recoveredTaskId;
+        {
+            OfficeRuntime beforeCrash(recoveryAssistant, recoveryJournal);
+            recoveredTaskId = beforeCrash.boss2().delegateTask(
+                MemberId::Boss1Composer, "Durable approval", "Prepare a short composition plan.");
+            expect(recoveredTaskId.isNotEmpty());
+            expectEquals(beforeCrash.tick(), 1);
+            expect(beforeCrash.boss2().reviewTask(
+                recoveredTaskId, true, "Approved before simulated restart."));
+            // Intentionally do not call saveOfficeSnapshot().
+        }
+        OfficeRuntime afterCrash(recoveryAssistant, recoveryJournal);
+        expect(afterCrash.startupRestoreSucceeded());
+        const auto* recoveredTask = afterCrash.boss2().findTask(recoveredTaskId);
+        expect(recoveredTask != nullptr);
+        if (recoveredTask != nullptr) {
+            expect(recoveredTask->status == TaskStatus::Approved);
+            expectEquals(recoveredTask->reviewNote,
+                         juce::String("Approved before simulated restart."));
+        }
+        expect(recoveryRoot.deleteRecursively());
+
+        beginTest("Corrupt Office journal fails closed without modifying source");
+        const auto corruptRoot = root.getChildFile("corrupt-journal");
+        corruptRoot.createDirectory();
+        const auto corruptAssistant = corruptRoot.getChildFile("assistant");
+        corruptAssistant.createDirectory();
+        const auto corruptJournal = corruptRoot.getChildFile("office-events.jsonl");
+        const auto corruptSnapshot = corruptRoot.getChildFile("office-events.snapshot.json");
+        corruptSnapshot.replaceWithText("{\"schemaVersion\":1,\"tasks\":[],\"decisions\":[]}"); 
+        const auto corruptContents = String("{\"recordType\":\"office-decision\",\"sequence\":1}\n{damaged");
+        corruptJournal.replaceWithText(corruptContents);
+        {
+            OfficePersistenceStore corruptStore(corruptJournal);
+            expect(corruptStore.hasCorruptEvents());
+            expect(corruptStore.loadEvents().isEmpty());
+            auto* blockedEvent = new juce::DynamicObject();
+            blockedEvent->setProperty("recordType", "must-not-append");
+            expect(!corruptStore.appendEvent(juce::var(blockedEvent)));
+            auto* blockedSnapshot = new juce::DynamicObject();
+            blockedSnapshot->setProperty("schemaVersion", 1);
+            expect(!corruptStore.saveSnapshot(juce::var(blockedSnapshot)));
+            expectEquals(corruptJournal.loadFileAsString(), corruptContents);
+        }
+        OfficeRuntime corruptRuntime(corruptAssistant, corruptJournal);
+        expect(!corruptRuntime.startupRestoreSucceeded());
+        expectEquals(corruptJournal.loadFileAsString(), corruptContents);
+        expect(corruptRoot.deleteRecursively());
+
         journal.deleteFile();
         snapshot.deleteFile();
 
@@ -58,8 +116,13 @@ public:
         const auto* assistant = runtime.boss2().findTask(assistantTask);
         if (composer != nullptr)
             expect(composer->latestReport.contains("BOSS-1 COMPOSITION PLAN"));
-        if (research != nullptr)
+        if (research != nullptr) {
             expect(research->latestReport.contains("BOSS-3 RESEARCH PLAN"));
+            expectEquals(research->reportSchemaVersion, 1);
+            expectEquals(research->reportComponent, juce::String("BOSS-3/PRO VIDYA"));
+            expect(research->reportSucceeded);
+            expect(research->reportRequiresReview);
+        }
         if (assistant != nullptr)
             expect(assistant->latestReport.contains("welcome.txt"));
 
@@ -101,6 +164,14 @@ public:
         expect(restoredComposer != nullptr);
         if (restoredComposer != nullptr)
             expect(restoredComposer->status == TaskStatus::Approved);
+        const auto* restoredResearch = restored.boss2().findTask(researchTask);
+        expect(restoredResearch != nullptr);
+        if (restoredResearch != nullptr) {
+            expectEquals(restoredResearch->reportSchemaVersion, 1);
+            expectEquals(restoredResearch->reportComponent, juce::String("BOSS-3/PRO VIDYA"));
+            expect(restoredResearch->reportSucceeded);
+            expect(restoredResearch->reportRequiresReview);
+        }
 
         journal.deleteFile();
         snapshot.deleteFile();

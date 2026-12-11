@@ -1,12 +1,41 @@
 #include "Boss3ResearchEngine.h"
 #include "MusicVidyaKnowledgeBase.h"
 #include "OfficeAdvancedServices.h"
+#include "Boss3AdvancedMusicIntelligence.h"
+#include "Boss3IndianClassicalIntelligence.h"
+#include "Boss3RegionalMusicIntelligence.h"
+#include "Boss3DocumentLearningIntelligence.h"
+#include "Boss3ModelIntelligenceManager.h"
+#include "Boss3EvidenceConfidenceValidator.h"
+#include "Boss3MusicKnowledgeMemory.h"
+#include <juce_audio_formats/juce_audio_formats.h>
 #include <cstdlib>
 
 namespace mbp::office
 {
 namespace
 {
+bool loadBoss3AudioWindow(const juce::File& file, juce::AudioBuffer<float>& audio, double& sampleRate, juce::String& report)
+{
+    if (!file.existsAsFile()) { report = "Audio file does not exist."; return false; }
+    juce::AudioFormatManager formats; formats.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(file));
+    if (reader == nullptr || reader->sampleRate <= 0.0 || reader->numChannels == 0 || reader->numChannels > 8 || reader->lengthInSamples < 4096)
+    { report = "Unsupported audio format, channel count or audio duration."; return false; }
+    const auto count = (int) juce::jmin<juce::int64>(reader->lengthInSamples, (juce::int64)(reader->sampleRate * 60.0));
+    audio.setSize((int)reader->numChannels, count);
+    if (!reader->read(&audio, 0, count, 0, true, true)) { report = "Could not decode the audio analysis window."; return false; }
+    sampleRate = reader->sampleRate; return true;
+}
+
+
+juce::File defaultBoss3Root()
+{
+    return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+        .getChildFile("MAD BOY PRAKASH").getChildFile("Ultimate Studio")
+        .getChildFile("Office").getChildFile("BOSS-3");
+}
+
 bool executableOnPath(const juce::StringArray& names)
 {
     const auto* rawPath = std::getenv("PATH");
@@ -58,7 +87,17 @@ ResearchToolchainStatus Boss3ResearchEngine::detectLocalToolchain()
 }
 
 Boss3ResearchEngine::Boss3ResearchEngine(OfficeCore& office, const MusicVidyaKnowledgeBase* knowledge) noexcept
-    : OfficeWorker(office, MemberId::Boss3Research), knowledgeBase(knowledge) {}
+    : OfficeWorker(office, MemberId::Boss3Research), knowledgeBase(knowledge), boss3Core(defaultBoss3Root()),
+      inputManager(boss3Core.config().stagingDirectory), processingPipeline(boss3Core.speedController()), knowledgeMemory(defaultBoss3Root().getChildFile("Knowledge"))
+{
+    juce::String error;
+    coreReady = boss3Core.initialise(error);
+    if (!coreReady)
+    {
+        coreInitialisationError = error.isNotEmpty() ? error : "Unknown BOSS-3 core initialisation failure.";
+        juce::Logger::writeToLog("PRO VIDYA core initialisation failed: " + coreInitialisationError);
+    }
+}
 
 ResearchFinding Boss3ResearchEngine::prepareResearch(const juce::String& question)
 {
@@ -84,11 +123,250 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
     juce::String operation;
     juce::String report;
     bool executed = false;
-    if (fields.size() >= 2 && fields[0].equalsIgnoreCase("ANALYSE_AUDIO"))
+    if (!coreReady && (fields.isEmpty() || !fields[0].equalsIgnoreCase("BOSS3_STATUS")))
+    {
+        operation = "Core unavailable";
+        report = "PRO VIDYA commands are blocked because BOSS-3 core initialisation failed: " + coreInitialisationError;
+        executed = false;
+    }
+    else if (fields.size() >= 1 && fields[0].equalsIgnoreCase("BOSS3_STATUS"))
+    {
+        operation = "Core status";
+        report = coreReady ? boss3Core.statusSummary()
+                           : "PRO VIDYA Core initialization FAILED: " + coreInitialisationError;
+        executed = coreReady;
+    }
+    else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("PROCESS_STATUS"))
+    {
+        operation = "Processing job status";
+        const auto state = processingPipeline.status(fields[1].trim());
+        report = "Job: " + state.jobId
+            + "\nSegments: " + juce::String(state.completedSegments) + "/" + juce::String(state.totalSegments)
+            + "\nFailed segments: " + juce::String(state.failedSegments)
+            + "\nComplete: " + juce::String(state.complete ? "yes" : "no")
+            + (state.lastError.isNotEmpty() ? "\nLast error: " + state.lastError : juce::String());
+        executed = state.lastError != "Unknown job ID.";
+    }
+    else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("STAGE_INPUT"))
+    {
+        operation = "Universal input staging";
+        Boss3InputDescriptor descriptor;
+        executed = inputManager.stage(juce::File(fields[1].trim()), descriptor, report);
+        if (executed)
+        {
+            report = "Input ID: " + descriptor.inputId
+                + "\nType: " + Boss3InputManager::kindName(descriptor.kind)
+                + "\nSource: " + descriptor.sourceName
+                + "\nSize: " + juce::String(descriptor.byteSize) + " bytes"
+                + "\nSHA-256: " + descriptor.sha256
+                + "\nSegments: " + juce::String(descriptor.segments.size())
+                + "\nManifest: " + descriptor.manifestFile.getFullPathName()
+                + "\nStaging completed only; decoding and musical interpretation are separate steps.";
+        }
+    }
+    else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("ANALYSE_AUDIO"))
     {
         operation = "Audio pitch/rhythm analysis";
         AudioAnalysisResult analysis;
         executed = OfficeAudioAnalyzer::analyseAudioFile(juce::File(fields[1]), analysis, report);
+    }
+    else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("ADVANCED_AUDIO_ANALYSIS"))
+    {
+        operation = "Advanced harmony, motif and arrangement analysis";
+        juce::AudioBuffer<float> audio; double sampleRate = 0.0;
+        executed = loadBoss3AudioWindow(juce::File(fields[1].trim()), audio, sampleRate, report);
+        if (executed)
+        {
+            const auto analysis = Boss3AdvancedMusicIntelligence::analyse(audio, sampleRate);
+            report = analysis.summary();
+            for (int i = 0; i < juce::jmin(8, analysis.harmony.size()); ++i)
+            {
+                const auto& chord = analysis.harmony.getReference(i);
+                report << "\nChord " << chord.chordName << " at " << juce::String(chord.startSeconds, 1)
+                       << "s (confidence " << juce::String(chord.confidence, 2) << ")";
+            }
+            for (int i = 0; i < juce::jmin(6, analysis.repeatedMotifs.size()); ++i)
+            {
+                const auto& motif = analysis.repeatedMotifs.getReference(i);
+                report << "\nMotif " << motif.intervalFingerprint << " at " << juce::String(motif.startSeconds, 1) << "s";
+            }
+            for (int i = 0; i < juce::jmin(6, analysis.arrangement.size()); ++i)
+            {
+                const auto& region = analysis.arrangement.getReference(i);
+                report << "\nRegion " << juce::String(region.startSeconds, 1) << "-" << juce::String(region.endSeconds, 1)
+                       << "s: " << region.interpretation;
+            }
+        }
+    }
+    else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("REGIONAL_MUSIC_ANALYSIS"))
+    {
+        operation = "Odia/Sambalpuri regional music descriptor analysis";
+        juce::AudioBuffer<float> audio; double sampleRate = 0.0;
+        executed = loadBoss3AudioWindow(juce::File(fields[1].trim()), audio, sampleRate, report);
+        if (executed)
+        {
+            juce::Array<RegionalMusicProfile> profiles;
+            if (fields.size() >= 3 && fields[2].trim().isNotEmpty())
+            {
+                juce::String profileReport;
+                Boss3RegionalMusicIntelligence::loadProfiles(juce::File(fields[2].trim()), profiles, profileReport);
+                report = profileReport + "\n";
+            }
+            const auto result = Boss3RegionalMusicIntelligence::analyseAudio(audio, sampleRate, profiles);
+            report << "Duration: " << juce::String(result.audio.durationSeconds, 2)
+                   << "s; RMS: " << juce::String(result.audio.rms, 4)
+                   << "; spectral centroid: " << juce::String(result.audio.spectralCentroidHz, 1)
+                   << " Hz; onset-rate proxy: " << juce::String(result.audio.onsetRatePerSecond, 2)
+                   << "/s; low/mid/high spectral ratios: "
+                   << juce::String(result.audio.lowBandEnergy, 2) << "/"
+                   << juce::String(result.audio.midBandEnergy, 2) << "/"
+                   << juce::String(result.audio.highBandEnergy, 2)
+                   << "; rough pulse: " << juce::String(result.audio.estimatedTempoBpm, 1) << " BPM.";
+            if (result.matches.isEmpty())
+                report << "\nNo eligible reviewed regional profile matched. No Odia/Sambalpuri style label was assigned.";
+            for (int i = 0; i < juce::jmin(5, result.matches.size()); ++i)
+            {
+                const auto& match = result.matches.getReference(i);
+                report << "\nCandidate " << match.tradition << " / " << match.styleName
+                       << " (profile " << match.profileId << ", descriptor similarity "
+                       << juce::String(match.confidence, 2) << "): " << match.evidence;
+            }
+        }
+    }
+    else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("REGIONAL_TEXT_REVIEW"))
+    {
+        operation = "Regional source-text script review";
+        const auto source = juce::File(fields[1].trim());
+        if (source.existsAsFile() && source.getSize() > 0 && source.getSize() <= 4 * 1024 * 1024)
+        {
+            const auto review = Boss3RegionalMusicIntelligence::reviewText(source.loadFileAsString());
+            report = review.summary();
+            executed = true;
+        }
+        else report = "Text source must exist and be between 1 byte and 4 MiB.";
+    }
+    else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("INDIAN_CLASSICAL_ANALYSIS"))
+    {
+        operation = "Indian classical tonic and swara analysis";
+        juce::AudioBuffer<float> audio; double sampleRate = 0.0;
+        executed = loadBoss3AudioWindow(juce::File(fields[1].trim()), audio, sampleRate, report);
+        if (executed)
+        {
+            const int tonicHint = fields.size() >= 3 ? fields[2].trim().getIntValue() : -1;
+            juce::Array<IndianRagaProfile> reviewedRagaProfiles;
+            juce::Array<IndianTalaProfile> reviewedTalaProfiles;
+            const auto result = Boss3IndianClassicalIntelligence::analyse(
+                audio, sampleRate, tonicHint, reviewedRagaProfiles, reviewedTalaProfiles);
+            report = result.summary();
+            report << "\nSwara sequence: " << result.swaraSequence.joinIntoString(" ");
+            report << "\nNamed raga/tala identification requires reviewed profiles; none were supplied by this command.";
+        }
+    }
+    else if (fields.size() >= 3 && fields[0].equalsIgnoreCase("AUDIO_TO_MIDI"))
+    {
+        operation = "Heuristic audio-to-MIDI draft";
+        juce::AudioBuffer<float> audio; double sampleRate = 0.0;
+        executed = loadBoss3AudioWindow(juce::File(fields[1].trim()), audio, sampleRate, report);
+        if (executed) executed = Boss3AdvancedMusicIntelligence::exportAudioToMidi(
+            audio, sampleRate, juce::File(fields[2].trim()), report);
+    }
+    else if (fields.size() >= 3 && fields[0].equalsIgnoreCase("EVIDENCE_VALIDATE"))
+    {
+        operation = "Evidence and confidence validation";
+        Boss3EvidenceValidationReport validation;
+        executed = Boss3EvidenceConfidenceValidator::validateFile(
+            juce::File(fields[1].trim()), validation, report);
+        if (executed && !Boss3EvidenceConfidenceValidator::writeReport(
+                validation, juce::File(fields[2].trim()), report))
+            executed = false;
+        if (executed) report << "\nEvidence decision report: " << fields[2].trim();
+    }
+    else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("KNOWLEDGE_ADD"))
+    {
+        operation = "Music knowledge memory append";
+        const auto source = juce::File(fields[1].trim());
+        if (source.existsAsFile() && source.getSize() > 0 && source.getSize() <= 1024 * 1024)
+        {
+            const auto parsed = juce::JSON::parse(source.loadFileAsString());
+            auto* object = parsed.getDynamicObject();
+            if (object != nullptr)
+            {
+                Boss3KnowledgeFact fact;
+                fact.topic = object->getProperty("topic").toString();
+                fact.content = object->getProperty("content").toString();
+                fact.sourceHash = object->getProperty("sourceHash").toString();
+                fact.sourceRef = object->getProperty("sourceRef").toString();
+                fact.method = object->getProperty("method").toString();
+                fact.evidenceScore = (double)object->getProperty("evidenceScore");
+                fact.boss2Approved = (bool)object->getProperty("boss2Approved");
+                fact.approvedBy = object->getProperty("approvedBy").toString();
+                executed = knowledgeMemory.addFact(fact, report);
+            }
+            else report = "Knowledge fact JSON must be an object.";
+        }
+        else report = "Knowledge fact JSON must exist and be <=1 MiB.";
+    }
+    else if (fields.size() >= 5 && fields[0].equalsIgnoreCase("KNOWLEDGE_APPROVE"))
+    {
+        operation = "BOSS-2 approved knowledge promotion";
+        executed = knowledgeMemory.approveFact(fields[1].trim(), fields[2].trim(), fields[3].trim(), fields[4].trim(), report);
+    }
+    else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("KNOWLEDGE_SEARCH"))
+    {
+        operation = "Music knowledge memory search";
+        const auto facts = knowledgeMemory.search(fields[1].trim());
+        report = "Matching active facts: " + juce::String(facts.size());
+        for (const auto& fact : facts)
+            report << "\n[" << (fact.boss2Approved ? "BOSS-2 APPROVED" : "RESEARCH ONLY")
+                   << "] " << fact.topic << " v" << juce::String(fact.version)
+                   << " — " << fact.content.substring(0, 500);
+        executed = true;
+    }
+    else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("KNOWLEDGE_EXPORT"))
+    {
+        operation = "Music knowledge memory export";
+        executed = knowledgeMemory.exportSnapshot(juce::File(fields[1].trim()), report);
+    }
+    else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("KNOWLEDGE_IMPORT"))
+    {
+        operation = "Music knowledge memory import";
+        executed = knowledgeMemory.importSnapshot(juce::File(fields[1].trim()), report);
+    }
+    else if (fields.size() >= 1 && fields[0].equalsIgnoreCase("KNOWLEDGE_STATUS"))
+    {
+        operation = "Music knowledge memory status";
+        juce::String ready; executed = knowledgeMemory.isReady(ready);
+        report = ready + "\n" + knowledgeMemory.status().summary();
+    }
+    else if (fields.size() >= 1 && fields[0].equalsIgnoreCase("MODEL_MANAGER_STATUS"))
+    {
+        operation = "AI model intelligence manager status";
+        report = Boss3ModelIntelligenceManager::catalogSummary(boss3Core.models(), boss3Core.hardware());
+        executed = true;
+    }
+    else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("MODEL_PACKAGE_INSPECT"))
+    {
+        operation = "Local AI model package inspection";
+        Boss3ModelPackageInfo packageInfo;
+        executed = Boss3ModelIntelligenceManager::inspectPackageManifest(
+            juce::File(fields[1].trim()), packageInfo, report);
+        if (executed) report << "\nPackage metadata inspected only. No weights were loaded, downloaded or executed.";
+    }
+    else if (fields.size() >= 3 && fields[0].equalsIgnoreCase("DOCUMENT_MUSIC_THEORY_REVIEW"))
+    {
+        operation = "Document and music-theory evidence review";
+        const auto source = juce::File(fields[1].trim());
+        const auto destination = juce::File(fields[2].trim());
+        if (source.existsAsFile() && source.getSize() > 0 && source.getSize() <= 16 * 1024 * 1024)
+        {
+            const auto extractedText = source.loadFileAsString();
+            Boss3DocumentLearningResult result;
+            executed = Boss3DocumentLearningIntelligence::review(extractedText, source.getFileName(), result, report);
+            if (executed && !Boss3DocumentLearningIntelligence::writeReport(result, destination, report))
+                executed = false;
+            if (executed) report << "\nStructured evidence report: " << destination.getFullPathName();
+        }
+        else report = "Extracted UTF-8 text must exist and be between 1 byte and 16 MiB. Run PDF/DOCUMENT extraction first.";
     }
     else if (fields.size() >= 3 && fields[0].equalsIgnoreCase("PDF"))
     {
@@ -171,7 +449,19 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
         if (executed) report << "\nTranscription:\n" << juce::File(fields[3]).loadFileAsString().substring(0, 80000);
     }
     if (operation.isNotEmpty())
-        return "BOSS-3 " + operation + (executed ? " succeeded: " : " failed: ") + report;
+    {
+        auto* envelope = new juce::DynamicObject();
+        envelope->setProperty("schemaVersion", 1);
+        envelope->setProperty("component", "BOSS-3/PRO VIDYA");
+        envelope->setProperty("operation", operation);
+        envelope->setProperty("success", executed);
+        envelope->setProperty("correlationId", command.correlationId);
+        envelope->setProperty("generatedAt", juce::Time::getCurrentTime().toISO8601(true));
+        envelope->setProperty("reviewRequired", true);
+        envelope->setProperty("automaticApproval", false);
+        envelope->setProperty("reportText", report);
+        return juce::JSON::toString(juce::var(envelope), true);
+    }
 
     const auto finding = prepareResearch(command.payload);
     const auto tools = detectLocalToolchain();
@@ -187,12 +477,22 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
         result << "MUSIC VIDYA: unavailable; curriculum review not performed.\n";
     result << "Verification rule: label each statement VERIFIED, INFERENCE or OPEN; "
            << "never treat a plan as a finding.\n"
-           << "Ingestion commands: PDF|input.pdf|output.txt, OCR|image|output.txt, "
+           << "Core command: BOSS3_STATUS. Ingestion commands: STAGE_INPUT|source-file, PDF|input.pdf|output.txt, OCR|image|output.txt, "
            << "TRANSCRIBE|audio|whisper-model|output.txt and ANALYSE_AUDIO|audio-file. "
            << "These execute configured local tools on explicit requests; Poppler, Tesseract, whisper-cli "
            << "and a compatible Whisper model must be installed.\n"
            << "Limitation: " << finding.limitation;
-    return result;
+    auto* envelope = new juce::DynamicObject();
+    envelope->setProperty("schemaVersion", 1);
+    envelope->setProperty("component", "BOSS-3/PRO VIDYA");
+    envelope->setProperty("operation", "Research plan");
+    envelope->setProperty("success", true);
+    envelope->setProperty("correlationId", command.correlationId);
+    envelope->setProperty("generatedAt", juce::Time::getCurrentTime().toISO8601(true));
+    envelope->setProperty("reviewRequired", true);
+    envelope->setProperty("automaticApproval", false);
+    envelope->setProperty("reportText", result);
+    return juce::JSON::toString(juce::var(envelope), true);
 }
 
 juce::String Boss3ResearchEngine::reportSubject(const OfficeMessage& command) const

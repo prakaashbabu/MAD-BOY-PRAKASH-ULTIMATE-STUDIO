@@ -12,7 +12,7 @@ class MusicVidyaKnowledgeBase;
 enum class TaskStatus { Dispatched, Blocked, AwaitingReview, Approved, NeedsRevision, Failed, Cancelled };
 enum class TaskPriority { Low = 0, Normal = 1, High = 2, Critical = 3 };
 enum class DecisionEventType { TaskDelegated, TaskBlocked, TaskDispatched, ReportReceived, RevisionRequested,
-    TaskApproved, PriorityChanged, TaskFailed, TaskRetried, TaskReassigned, TaskCancelled, StatusRequested, StatusUpdated, EvidenceReviewed };
+    TaskApproved, PriorityChanged, TaskFailed, TaskRetried, TaskReassigned, TaskCancelled, StatusRequested, StatusUpdated, EvidenceReviewed, EvidenceRecoveryDisposition, EvidenceRecoveryPrepared };
 struct OfficeDecisionRecord
 {
     std::uint64_t sequence = 0;
@@ -35,17 +35,50 @@ struct OfficeTask
     juce::String latestStatusUpdate;
     juce::String reviewNote;
     juce::String failureReason;
+    int reportSchemaVersion = 0;
+    juce::String reportComponent;
+    bool reportSucceeded = false;
+    bool reportRequiresReview = false;
 };
 class Boss2IntelligentCore
 {
 public:
     explicit Boss2IntelligentCore(OfficeCore& office, const MusicVidyaKnowledgeBase* knowledge = nullptr) noexcept;
+    using ReviewerIdentityProvider = std::function<juce::String()>;
+    // Must be wired by the trusted host sign-in/session layer; unset means deny approvals.
+    void setReviewerIdentityProvider(ReviewerIdentityProvider provider) { reviewerIdentityProvider = std::move(provider); }
     void setResearchEvidenceLedger(ResearchEvidenceLedger* ledger) noexcept { evidenceLedger = ledger; }
     bool reviewTaskWithEvidence(const juce::String& taskId, const juce::String& evidenceId,
                                 bool approve, const juce::String& reviewNote);
+    bool reviewEvidenceSourceIndependence(const juce::StringArray& evidenceIds,
+                                          const juce::StringArray& sourceGroupIds,
+                                          const juce::String& reviewNote);
+    bool reviewTaskWithEvidenceReport(const juce::String& taskId, const juce::String& originalClaimsJson,
+                                      const juce::String& claimId, const juce::String& reviewNote);
+    // Read-only startup audit: identifies evidence review transactions not fully correlated
+    // with a durable BOSS-2 EvidenceReviewed decision and Approved task state.
+    juce::var inspectEvidenceApprovalRecovery() const;
+    // Records an authenticated BOSS-2 disposition; it does not rewrite evidence or task status.
+    bool recordEvidenceRecoveryDisposition(const juce::String& taskId,
+        const juce::String& transactionId, const juce::String& disposition,
+        const juce::String& rationale);
+    // Read-only preflight for a separately authorized recovery action.
+    juce::var inspectEvidenceRecoveryPreflight(const juce::String& taskId,
+        const juce::String& transactionId, bool allowPreparedIntent = false) const;
+    // Read-only Phase 2 gate: verifies a durable prepared intent is still safe to apply.
+    juce::var inspectPreparedEvidenceRecoveryApplication(const juce::String& taskId,
+        const juce::String& transactionId) const;
+    // Read-only deterministic plan; does not apply any ledger or task transition.
+    juce::var buildEvidenceRecoveryApplicationPlan(const juce::String& taskId,
+        const juce::String& transactionId) const;
+    // Phase 1: durably records an application intent after a clean preflight; does not mutate evidence/task state.
+    bool prepareEvidenceRecoveryApplication(const juce::String& taskId,
+        const juce::String& transactionId, const juce::String& confirmationNote);
     juce::String delegateTask(MemberId assignee, const juce::String& title, const juce::String& instructions,
                               TaskPriority priority = TaskPriority::Normal, const juce::String& prerequisiteTaskId = {});
     int collectReports();
+    juce::String delegateComposerFromApprovedResearch(const juce::String&, const juce::String&, const juce::String&, TaskPriority priority = TaskPriority::Normal);
+    juce::String requestKnowledgeApproval(const juce::String&, const juce::String&, const juce::String&, const juce::String&);
     bool requestTaskStatus(const juce::String& taskId);
     bool reviewTask(const juce::String& taskId, bool approve, const juce::String& reviewNote = {});
     bool setTaskPriority(const juce::String& taskId, TaskPriority priority);
@@ -73,6 +106,9 @@ public:
     std::size_t decisionCount() const noexcept { return decisions.size(); }
 private:
     bool dispatchTask(OfficeTask& task);
+    bool approveReviewedResearchTask(const juce::String& taskId, const juce::String& reviewNote,
+                                     const juce::String& reviewerId);
+    juce::String authenticatedReviewerId() const;
     static bool isValidPriority(TaskPriority priority) noexcept;
     void recordDecision(const juce::String& taskId, DecisionEventType event, const juce::String& note);
     OfficeCore& office;
@@ -83,5 +119,6 @@ private:
     std::vector<OfficeDecisionRecord> decisions;
     std::uint64_t nextDecisionSequence = 1;
     std::function<void(const OfficeDecisionRecord&)> decisionObserver;
+    ReviewerIdentityProvider reviewerIdentityProvider;
 };
 }

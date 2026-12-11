@@ -40,7 +40,7 @@ bool ResearchEvidenceLedger::recordSource(const juce::File& source,
                                           const juce::String& limits,
                                           ResearchEvidenceRecord* output)
 {
-    if (!isReady() || !source.existsAsFile() || source.getSize() <= 0
+    if (!isReady() || hasCorruptRecords() || !source.existsAsFile() || source.getSize() <= 0
         || source.getSize() > 64 * 1024 * 1024 || type.trim().isEmpty()
         || method.trim().isEmpty())
         return false;
@@ -74,41 +74,189 @@ bool ResearchEvidenceLedger::recordSource(const juce::File& source,
     return true;
 }
 
+bool ResearchEvidenceLedger::setSourceProvenanceReview(const juce::StringArray& ids,
+    const juce::StringArray& groups, const juce::String& reviewer, const juce::String& note)
+{
+    if (!isReady() || hasCorruptRecords() || ids.size() < 2 || ids.size() > 100
+        || ids.size() != groups.size() || reviewer.trim().isEmpty() || note.trim().isEmpty()) return false;
+    const auto records = loadRecords();
+    juce::StringArray seenIds;
+    juce::Array<juce::var> entries;
+    for (int i = 0; i < ids.size(); ++i)
+    {
+        const auto id = ids[i].trim();
+        const auto group = groups[i].trim();
+        if (id.isEmpty() || group.isEmpty() || seenIds.contains(id)) return false;
+        bool exists = false;
+        for (const auto& row : records)
+            if (row.getProperty("recordType", {}).toString() == "research-evidence"
+                && row.getProperty("evidenceId", {}).toString() == id) exists = true;
+        if (!exists) return false;
+        seenIds.add(id);
+        auto* entry = new juce::DynamicObject();
+        entry->setProperty("evidenceId", id);
+        entry->setProperty("sourceGroupId", group);
+        entries.add(juce::var(entry));
+    }
+    auto* event = new juce::DynamicObject();
+    event->setProperty("recordType", "evidence-provenance-review");
+    event->setProperty("entries", entries);
+    event->setProperty("reviewerId", reviewer.trim());
+    event->setProperty("reviewNote", note.trim().substring(0, 4000));
+    event->setProperty("reviewedAt", juce::Time::getCurrentTime().toISO8601(true));
+    event->setProperty("transactionId", juce::Uuid().toString());
+    std::unique_ptr<juce::FileOutputStream> stream(ledgerFile.createOutputStream());
+    if (!stream || !stream->openedOk() || !stream->setPosition(ledgerFile.getSize())
+        || !stream->writeText(juce::JSON::toString(juce::var(event), true) + "\n", false, false, "\n")) return false;
+    stream->flush();
+    return stream->getStatus().wasOk();
+}
+
+juce::String ResearchEvidenceLedger::reviewedSourceGroup(const juce::String& id) const
+{
+    if (hasCorruptRecords() || id.trim().isEmpty()) return {};
+    juce::String group;
+    for (const auto& row : loadRecords())
+    {
+        if (row.getProperty("recordType", {}).toString() != "evidence-provenance-review"
+            || row.getProperty("reviewerId", {}).toString().trim().isEmpty()
+            || row.getProperty("reviewNote", {}).toString().trim().isEmpty()) continue;
+        const auto entriesValue = row.getProperty("entries", {});
+        const auto* entries = entriesValue.getArray();
+        if (entries == nullptr) continue;
+        for (const auto& entry : *entries)
+            if (entry.getProperty("evidenceId", {}).toString() == id)
+                group = entry.getProperty("sourceGroupId", {}).toString();
+    }
+    return group;
+}
+
 bool ResearchEvidenceLedger::setReviewStatus(const juce::String& id,
                                              EvidenceReviewStatus status,
                                              const juce::String& note)
 {
-    if (!isReady() || id.trim().isEmpty() || static_cast<int>(status) < 0
-        || static_cast<int>(status) > 3 || note.trim().isEmpty())
+    juce::StringArray ids;
+    ids.add(id);
+    return setReviewStatuses(ids, status, note);
+}
+
+bool ResearchEvidenceLedger::setReviewStatuses(const juce::StringArray& ids,
+                                               EvidenceReviewStatus status,
+                                               const juce::String& note)
+{
+    return setReviewStatusesForTask(ids, status, note, {}, {}, juce::Uuid().toString());
+}
+
+bool ResearchEvidenceLedger::setReviewStatusesForTask(const juce::StringArray& ids,
+    EvidenceReviewStatus status, const juce::String& note, const juce::String& taskId,
+    const juce::String& reviewerId, const juce::String& transactionId)
+{
+    if (!isReady() || hasCorruptRecords() || ids.isEmpty() || ids.size() > 100
+        || static_cast<int>(status) < 0 || static_cast<int>(status) > 3
+        || note.trim().isEmpty())
         return false;
 
-    bool evidenceExists = false;
-    for (const auto& row : loadRecords())
-        if (row.getProperty("recordType", {}).toString() == "research-evidence"
-            && row.getProperty("evidenceId", {}).toString() == id)
-            evidenceExists = true;
-    if (!evidenceExists)
-        return false;
+    juce::StringArray uniqueIds;
+    juce::Array<juce::var> evidenceArray;
+    const auto records = loadRecords();
+    for (const auto& id : ids)
+    {
+        const auto cleanId = id.trim();
+        if (cleanId.isEmpty() || uniqueIds.contains(cleanId))
+            return false;
+        bool exists = false;
+        for (const auto& row : records)
+            if (row.getProperty("recordType", {}).toString() == "research-evidence"
+                && row.getProperty("evidenceId", {}).toString() == cleanId)
+                exists = true;
+        if (!exists)
+            return false;
+        uniqueIds.add(cleanId);
+        evidenceArray.add(cleanId);
+    }
 
+    if (transactionId.trim().isEmpty() || (taskId.isEmpty() != reviewerId.isEmpty())) return false;
     auto* object = new juce::DynamicObject();
-    object->setProperty("recordType", "evidence-review");
-    object->setProperty("evidenceId", id);
+    object->setProperty("recordType", "evidence-review-batch");
+    object->setProperty("evidenceIds", evidenceArray);
     object->setProperty("reviewStatus", static_cast<int>(status));
     object->setProperty("reviewNote", note.substring(0, 4000));
     object->setProperty("reviewedAt", juce::Time::getCurrentTime().toISO8601(true));
+    object->setProperty("transactionId", transactionId.trim());
+    if (taskId.isNotEmpty()) {
+        object->setProperty("taskId", taskId.trim());
+        object->setProperty("reviewerId", reviewerId.trim());
+    }
 
+    const auto payload = juce::JSON::toString(juce::var(object), true) + "\n";
     std::unique_ptr<juce::FileOutputStream> stream(ledgerFile.createOutputStream());
-    if (!stream || !stream->openedOk() || !stream->setPosition(ledgerFile.getSize()))
-        return false;
-    if (!stream->writeText(juce::JSON::toString(juce::var(object), true) + "\n", false, false, "\n"))
+    if (!stream || !stream->openedOk() || !stream->setPosition(ledgerFile.getSize())
+        || !stream->writeText(payload, false, false, "\n"))
         return false;
     stream->flush();
     return stream->getStatus().wasOk();
 }
 
+juce::Array<juce::var> ResearchEvidenceLedger::findReviewTransactionsForTask(const juce::String& taskId) const
+{
+    juce::Array<juce::var> matches;
+    if (taskId.trim().isEmpty() || hasCorruptRecords()) return matches;
+    for (const auto& row : loadRecords())
+        if (row.getProperty("recordType", {}).toString() == "evidence-review-batch"
+            && row.getProperty("taskId", {}).toString() == taskId)
+            matches.add(row);
+    return matches;
+}
+
+ResearchEvidenceLedgerDiagnostics ResearchEvidenceLedger::inspectIntegrity() const
+{
+    ResearchEvidenceLedgerDiagnostics result;
+    if (!ledgerFile.existsAsFile())
+        return result;
+
+    const auto contents = ledgerFile.loadFileAsString();
+    if (contents.isEmpty())
+    {
+        if (ledgerFile.getSize() > 0)
+        {
+            result.readable = false;
+            result.malformedLineNumber = 1;
+            result.malformedLinePreview = "[non-empty file could not be decoded as text]";
+        }
+        return result;
+    }
+
+    juce::StringArray lines;
+    lines.addLines(contents);
+    for (int index = 0; index < lines.size(); ++index)
+    {
+        const auto& line = lines[index];
+        if (line.trim().isEmpty())
+            continue;
+        juce::var value;
+        if (!juce::JSON::parse(line, value).wasOk() || !value.isObject())
+        {
+            result.readable = false;
+            result.malformedLineNumber = index + 1;
+            result.malformedLinePreview = line.substring(0, 160);
+            break;
+        }
+        ++result.validRecordCount;
+    }
+    return result;
+}
+
+bool ResearchEvidenceLedger::hasCorruptRecords() const
+{
+    return !inspectIntegrity().readable;
+}
+
 juce::Array<juce::var> ResearchEvidenceLedger::loadRecords() const
 {
     juce::Array<juce::var> records;
+    // Never expose a partial history as if it were the complete audit ledger.
+    if (hasCorruptRecords())
+        return records;
     if (!ledgerFile.existsAsFile())
         return records;
 
@@ -125,6 +273,11 @@ juce::Array<juce::var> ResearchEvidenceLedger::loadRecords() const
 
 bool ResearchEvidenceLedger::verifySourceIntegrity(const juce::String& id, juce::String& report) const
 {
+    if (hasCorruptRecords())
+    {
+        report = "Evidence ledger contains a malformed or truncated JSONL record; integrity review is blocked pending recovery.";
+        return false;
+    }
     if (id.trim().isEmpty())
     {
         report = "Evidence ID is required.";
@@ -182,13 +335,23 @@ bool ResearchEvidenceLedger::latestReviewStatus(const juce::String& id,
                                                 EvidenceReviewStatus& status,
                                                 juce::String& note) const
 {
+    if (hasCorruptRecords())
+        return false;
     bool found = false;
     juce::int64 latestReviewTime = 0;
     for (const auto& row : loadRecords())
     {
-        if (row.getProperty("recordType", {}).toString() != "evidence-review"
-            || row.getProperty("evidenceId", {}).toString() != id)
-            continue;
+        const auto recordType = row.getProperty("recordType", {}).toString();
+        bool applies = recordType == "evidence-review"
+            && row.getProperty("evidenceId", {}).toString() == id;
+        if (recordType == "evidence-review-batch") {
+            const auto evidenceIdsValue = row.getProperty("evidenceIds", {});
+            const auto* ids = evidenceIdsValue.getArray();
+            if (ids != nullptr)
+                for (const auto& value : *ids)
+                    if (value.toString() == id) applies = true;
+        }
+        if (!applies) continue;
         const int rawStatus = static_cast<int>(row.getProperty("reviewStatus", -1));
         if (rawStatus < 0 || rawStatus > 3)
             continue;

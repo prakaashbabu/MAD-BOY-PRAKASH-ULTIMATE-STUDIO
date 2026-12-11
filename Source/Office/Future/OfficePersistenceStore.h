@@ -12,6 +12,8 @@ public:
     bool saveSnapshot(const juce::var& snapshot);
     juce::var loadSnapshot() const;
     juce::Array<juce::var> loadEvents() const;
+    // True only when every non-empty journal line is valid JSON object data.
+    bool hasCorruptEvents() const;
     const juce::File& file() const noexcept { return storageFile; }
 
 private:

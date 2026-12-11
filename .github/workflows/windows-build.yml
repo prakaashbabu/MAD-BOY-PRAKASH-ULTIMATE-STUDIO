@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - main
+      - work/pro-vidya-foundation
   pull_request:
     branches:
       - main
@@ -84,3 +85,52 @@ jobs:
           path: ${{ runner.temp }}/MAD-BOY-PRAKASH-ULTIMATE-STUDIO-Windows-x64.zip
           if-no-files-found: error
           retention-days: 14
+
+
+  auto-care-alert:
+    name: Auto-Care failure notification
+    runs-on: ubuntu-latest
+    needs: [build]
+    if: always() && needs.build.result == 'failure'
+    permissions:
+      actions: read
+      issues: write
+      contents: read
+    steps:
+      - name: Create a detailed failure alert
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const run = context.runId;
+            const repo = context.repo;
+            const runUrl = `https://github.com/${repo.owner}/${repo.repo}/actions/runs/${run}`;
+            const title = `Auto-Care: Windows Build failed (run #${context.runNumber})`;
+            const { data: jobs } = await github.rest.actions.listJobsForWorkflowRun({
+              ...repo,
+              run_id: run,
+              per_page: 100
+            });
+            const failed = jobs.jobs
+              .filter(job => job.conclusion === 'failure')
+              .map(job => `- **${job.name}** — ${job.html_url}`)
+              .join('\n') || '- Build job failed; inspect the run log.';
+            const body = [
+              '## PRO VIDYA Auto-Care alert',
+              '',
+              'A Windows build or test workflow failed. No source files were changed automatically.',
+              '',
+              `- **Run:** [Open failed workflow](${runUrl})`,
+              `- **Branch:** ${context.payload.pull_request?.head?.ref || context.payload.workflow_run?.head_branch || context.ref}`,
+              `- **Commit:** ${(context.payload.pull_request?.head?.sha || context.payload.workflow_run?.head_sha || context.sha)}`,
+              '',
+              '### Failed jobs',
+              failed,
+              '',
+              '### Safe next step',
+              'Review the compiler/test log, prepare a fix on a separate branch, and rerun CI. Do not merge or publish until the checks pass and the change is approved.'
+            ].join('\n');
+            await github.rest.issues.create({
+              ...repo,
+              title,
+              body
+            });
