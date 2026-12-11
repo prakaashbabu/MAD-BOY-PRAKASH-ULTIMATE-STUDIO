@@ -370,7 +370,7 @@ bool Boss2IntelligentCore::prepareEvidenceRecoveryApplication(const juce::String
     const auto cleanTransaction = transactionId.trim();
     const auto cleanConfirmation = confirmationNote.trim();
     if (cleanTask.isEmpty() || cleanTransaction.isEmpty() || cleanConfirmation.isEmpty()
-        || cleanConfirmation.length() > 4000) return false;
+        || cleanConfirmation.length() > 4000 || !decisionObserver) return false;
     const auto preflight = inspectEvidenceRecoveryPreflight(cleanTask, cleanTransaction);
     if (!(bool) preflight.getProperty("preflightPassed", false)
         || (bool) preflight.getProperty("actionPerformed", true)) return false;
