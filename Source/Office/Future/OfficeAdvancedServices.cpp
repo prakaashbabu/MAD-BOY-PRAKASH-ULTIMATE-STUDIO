@@ -107,14 +107,25 @@ AudioAnalysisResult OfficeAudioAnalyzer::analyse(const juce::AudioBuffer<float>&
             monoSamples[static_cast<size_t>(i)] += channelData[i] * channelGain;
     }
     const auto* data = monoSamples.data();
+    // Measure level across all channels before downmixing. The mono analysis
+    // signal is useful for pitch tracking, but averaging channels here would
+    // under-report the RMS of independent stereo content.
+    for (int channel = 0; channel < audio.getNumChannels(); ++channel)
+    {
+        const auto* channelData = audio.getReadPointer(channel);
+        for (int i = 0; i < audio.getNumSamples(); ++i)
+        {
+            const double value = std::isfinite(channelData[i]) ? channelData[i] : 0.0;
+            sumSquares += value * value;
+            peak = juce::jmax(peak, std::abs(value));
+        }
+    }
     for (int i = 0; i < audio.getNumSamples(); ++i)
     {
         const double value = std::isfinite(data[i]) ? data[i] : 0.0;
         monoSamples[static_cast<size_t>(i)] = static_cast<float>(value);
-        sumSquares += value * value;
-        peak = juce::jmax(peak, std::abs(value));
     }
-    result.rms = std::sqrt(sumSquares / audio.getNumSamples());
+    result.rms = std::sqrt(sumSquares / (audio.getNumSamples() * audio.getNumChannels()));
     result.peak = peak;
 
     // Autocorrelation pitch estimate on a bounded, downsampled analysis window.
@@ -175,31 +186,42 @@ AudioAnalysisResult OfficeAudioAnalyzer::analyse(const juce::AudioBuffer<float>&
     if (audio.getNumSamples() >= fftSize)
     {
         juce::dsp::FFT fft(fftOrder);
-        std::vector<float> fftData((size_t) fftSize * 2, 0.0f);
         const int offset = juce::jmax(0, (audio.getNumSamples() - fftSize) / 2);
-        for (int i = 0; i < fftSize; ++i)
+
+        // Detect spectral peaks per channel. A mono downmix can cancel or mask
+        // independent stereo parts, so preserve each channel's tonal candidates.
+        for (int channel = 0; channel < audio.getNumChannels()
+             && result.prominentPitchHz.size() < 6; ++channel)
         {
-            const double window = 0.5 - 0.5 * std::cos(juce::MathConstants<double>::twoPi * i / (fftSize - 1));
-            fftData[(size_t) i] = (float) (data[offset + i] * window);
-        }
-        fft.performFrequencyOnlyForwardTransform(fftData.data());
-        std::vector<std::pair<float, int>> peaks;
-        for (int bin = 2; bin < fftSize / 2 - 1; ++bin)
-        {
-            const float magnitude = fftData[(size_t) bin];
-            if (magnitude > fftData[(size_t) bin - 1] && magnitude >= fftData[(size_t) bin + 1])
-                peaks.emplace_back(magnitude, bin);
-        }
-        std::sort(peaks.begin(), peaks.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
-        for (const auto& peak : peaks)
-        {
-            const double hz = (double) peak.second * sampleRate / fftSize;
-            if (hz < 55.0 || hz > 2000.0) continue;
-            bool duplicate = false;
-            for (auto existing : result.prominentPitchHz)
-                if (std::abs(existing - hz) < 18.0) { duplicate = true; break; }
-            if (!duplicate) result.prominentPitchHz.add(hz);
-            if (result.prominentPitchHz.size() >= 6) break;
+            std::vector<float> fftData((size_t) fftSize * 2, 0.0f);
+            const auto* channelData = audio.getReadPointer(channel);
+            for (int i = 0; i < fftSize; ++i)
+            {
+                const double window = 0.5 - 0.5 * std::cos(
+                    juce::MathConstants<double>::twoPi * i / (fftSize - 1));
+                fftData[(size_t) i] = (float) (channelData[offset + i] * window);
+            }
+            fft.performFrequencyOnlyForwardTransform(fftData.data());
+            std::vector<std::pair<float, int>> peaks;
+            for (int bin = 2; bin < fftSize / 2 - 1; ++bin)
+            {
+                const float magnitude = fftData[(size_t) bin];
+                if (magnitude > fftData[(size_t) bin - 1]
+                    && magnitude >= fftData[(size_t) bin + 1])
+                    peaks.emplace_back(magnitude, bin);
+            }
+            std::sort(peaks.begin(), peaks.end(),
+                [](const auto& a, const auto& b) { return a.first > b.first; });
+            for (const auto& peak : peaks)
+            {
+                const double hz = (double) peak.second * sampleRate / fftSize;
+                if (hz < 55.0 || hz > 2000.0) continue;
+                bool duplicate = false;
+                for (auto existing : result.prominentPitchHz)
+                    if (std::abs(existing - hz) < 18.0) { duplicate = true; break; }
+                if (!duplicate) result.prominentPitchHz.add(hz);
+                if (result.prominentPitchHz.size() >= 6) break;
+            }
         }
     }
 
