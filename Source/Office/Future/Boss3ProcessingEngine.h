@@ -54,7 +54,7 @@ private:
     std::condition_variable wake;
     std::deque<SegmentTask> queue;
     std::vector<std::thread> workers;
-    juce::HashMap<juce::String, std::shared_ptr<JobState>> jobs;
+    mutable juce::HashMap<juce::String, std::shared_ptr<JobState>> jobs;
     bool stopping = false;
 };
 }
