@@ -55,7 +55,11 @@ juce::Array<juce::var> OfficePersistenceStore::loadEvents() const {
   if (line.trim().isEmpty()) continue;
   juce::var parsed;
   const auto parseResult = juce::JSON::parse(line, parsed);
-  if (parseResult.wasOk()) events.add(parsed);
+  // JSONL is append-only. Once a malformed/partial record is encountered,
+  // stop at that point rather than silently accepting later records out of order.
+  if (!parseResult.wasOk() || !parsed.isObject())
+   break;
+  events.add(parsed);
  }
  return events;
 }
