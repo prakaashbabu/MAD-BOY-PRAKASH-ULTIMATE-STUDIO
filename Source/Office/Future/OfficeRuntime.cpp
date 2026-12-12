@@ -82,6 +82,8 @@ bool OfficeRuntime::saveOfficeSnapshot()
         item->setProperty("latestStatusUpdate", task.latestStatusUpdate);
         item->setProperty("reviewNote", task.reviewNote);
         item->setProperty("failureReason", task.failureReason);
+        item->setProperty("researchEvidenceId", task.researchEvidenceId);
+        item->setProperty("learningMaterialId", task.learningMaterialId);
         tasks.add(juce::var(item));
     }
 
