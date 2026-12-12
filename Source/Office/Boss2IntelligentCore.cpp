@@ -328,7 +328,7 @@ int Boss2IntelligentCore::resumeOutstandingTasks()
     for (auto& task : officeTasks)
     {
         if ((task.status != TaskStatus::Dispatched && task.status != TaskStatus::NeedsRevision)
-            || resumedTaskIds.find(task.taskId) != resumedTaskIds.end())
+            || std::find(resumedTaskIds.begin(), resumedTaskIds.end(), task.taskId) != resumedTaskIds.end())
             continue;
 
         const auto payload = task.status == TaskStatus::NeedsRevision && task.reviewNote.isNotEmpty()
