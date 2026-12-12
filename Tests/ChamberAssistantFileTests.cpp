@@ -69,6 +69,17 @@ public:
         expect(execute("CREATE:boss1/plan.txt|replace this").contains("refusing to overwrite"));
         expectEquals(plan.loadFileAsString(), juce::String("Odia folk composition plan"));
 
+        beginTest("Assistant routes files into isolated BOSS areas");
+        std::cerr << "[CHAMBER TEST] begin scoped workspace case" << std::endl;
+        expect(execute("BOSS-1|CREATE:History/session.txt|composer history").contains("Created:"));
+        expect(root.getChildFile("BOSS-1/History/session.txt").existsAsFile());
+        expect(execute("BOSS-2|CREATE:notes/research.txt|research notes").contains("Created:"));
+        expect(root.getChildFile("BOSS-2/notes/research.txt").existsAsFile());
+        expect(execute("BOSS-1|LIST").contains("History"));
+        expect(execute("BOSS-3|LIST").contains("History"));
+        expect(!root.getChildFile("BOSS-1/notes/research.txt").existsAsFile());
+        expect(execute("BOSS-1|CREATE:../../escape.txt|unsafe").contains("Rejected"));
+
         beginTest("Assistant rejects traversal and unsupported file types");
         std::cerr << "[CHAMBER TEST] begin path rejection case" << std::endl;
         expect(execute("CREATE:../outside.txt|unsafe").contains("Rejected"));
