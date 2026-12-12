@@ -3,7 +3,7 @@
 #include <system_error>
 #include <chrono>
 #include <cstdio>
-#include "Boss3MusicKnowledgeMemory.h"
+#include "../Source/Office/Future/Boss3MusicKnowledgeMemory.h"
 
 class Boss3KnowledgeApprovalTests final : public juce::UnitTest
 {
