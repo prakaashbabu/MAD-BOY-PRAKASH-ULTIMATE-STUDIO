@@ -119,7 +119,7 @@ public:
 
         checkpoint("verify approved fact");
         rows = memory.search("tala");
-        expectEquals(rows.size(), 1);
+        expect(rows.size() == 1, "Expected exactly one matching knowledge fact.");
         if (rows.size() == 1)
         {
             expect(rows.getReference(0).boss2Approved);
@@ -142,7 +142,7 @@ public:
         Boss3MusicKnowledgeMemory restored(otherRoot);
         expect(restored.importSnapshot(snapshot, report));
         rows = restored.search("tala");
-        expectEquals(rows.size(), 1);
+        expect(rows.size() == 1, "Expected exactly one matching knowledge fact.");
         if (rows.size() == 1)
         {
             expect(rows.getReference(0).boss2Approved);
