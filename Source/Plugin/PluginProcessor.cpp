@@ -25,6 +25,7 @@ MadBoyPrakashAudioProcessor::MadBoyPrakashAudioProcessor()
     assistantRoot.createDirectory();
     const auto journal = officeRoot.getChildFile("office-events.jsonl");
     officeRuntime = std::make_unique<mbp::office::OfficeRuntime>(assistantRoot, journal);
+    officeRuntime->setAssistantRoot(assistantRoot);
     if (!officeRuntime->startupRestoreSucceeded())
         mbp::Logger::warning("Office snapshot recovery failed; check the Office snapshot file");
     fiOffice = std::make_unique<mbp::fi::FITrackOffice>(officeRuntime->boss2());
@@ -58,6 +59,20 @@ int MadBoyPrakashAudioProcessor::getOfficeTaskCount() const noexcept
 bool MadBoyPrakashAudioProcessor::isOfficeRuntimeReady() const noexcept
 {
     return officeRuntime != nullptr && officeRuntime->isPersistenceReady();
+}
+
+bool MadBoyPrakashAudioProcessor::setOfficeStorageRoot(const juce::File& root)
+{
+    if (officeRuntime == nullptr || !officeRuntime->setAssistantRoot(root))
+        return false;
+    config.setString("office.storageRoot", root.getFullPathName());
+    return true;
+}
+
+juce::File MadBoyPrakashAudioProcessor::getOfficeStorageRoot() const
+{
+    const auto configured = config.getString("office.storageRoot");
+    return configured.isNotEmpty() ? juce::File(configured) : officeRuntime->assistantRoot();
 }
 
 void MadBoyPrakashAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
@@ -156,6 +171,8 @@ void MadBoyPrakashAudioProcessor::setStateInformation(const void* data, int size
     {
         arrangement.loadFromConfig(config);
         if (fiOffice != nullptr) fiOffice->loadFromConfig(config);
+        const auto storagePath = config.getString("office.storageRoot");
+        if (storagePath.isNotEmpty()) setOfficeStorageRoot(juce::File(storagePath));
     }
 }
 
