@@ -30,7 +30,8 @@ public:
  ResearchQueueState researchState() const;
  juce::StringArray pendingResearchIds() const;
  bool claimNextResearchItem(LearningMaterial& result);
- bool completeResearch(const juce::String& materialId, const juce::String& report, juce::String& error);
+ bool completeResearch(const juce::String& materialId, const juce::String& report,
+                       bool approvedByBoss2, juce::String& error);
  bool failResearch(const juce::String& materialId, const juce::String& reason, juce::String& error);
  bool submitPresetProposal(const PresetProposal& proposal, juce::String& error);
  bool validatePresetProposal(const juce::String& proposalId, bool acceptedByBoss2, juce::String& review, juce::String& error);
