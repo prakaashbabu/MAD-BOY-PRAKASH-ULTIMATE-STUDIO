@@ -156,6 +156,15 @@ void MadBoyPrakashAudioProcessor::setStateInformation(const void* data, int size
     {
         arrangement.loadFromConfig(config);
         if (fiOffice != nullptr) fiOffice->loadFromConfig(config);
+        const auto officeRoot = config.getString("office.assistantRoot");
+        if (officeRoot.isNotEmpty())
+        {
+            const juce::File selectedRoot(officeRoot);
+            if (selectedRoot.isDirectory())
+                officeRuntime->coordinator().assistant().setPermittedRoot(selectedRoot);
+            else
+                config.setString("office.assistantRoot", {});
+        }
     }
 }
 
