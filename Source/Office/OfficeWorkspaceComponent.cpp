@@ -279,7 +279,7 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
                 if (!officeRuntime.learningSystem().completeResearch(
                         reviewedTask->learningMaterialId,
                         reviewedTask->latestReport,
-                        completionError))
+                        true, completionError))
                     learningStatusLabel.setText("Report approved; learning record update failed: " + completionError,
                                                 juce::dontSendNotification);
                 else
@@ -302,6 +302,32 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
     addAndMakeVisible(reviseButton);
     addAndMakeVisible(approveEvidenceButton);
 
+    for (const auto& task : officeRuntime.boss2().tasks())
+    {
+        if (task.assignee != MemberId::Boss3Research || task.status != TaskStatus::AwaitingReview
+            || !task.title.startsWith("[MV:"))
+            continue;
+        const int close = task.title.indexOf("]");
+        if (close <= 4) continue;
+        const auto materialId = task.title.substring(4, close);
+        if (task.researchEvidenceId.isNotEmpty())
+        {
+            selectedTaskId = task.taskId;
+            pendingEvidenceTaskId = task.taskId;
+            pendingEvidenceMaterialId = task.learningMaterialId;
+            evidenceIdEditor.setText(task.researchEvidenceId, juce::dontSendNotification);
+            learningStatusLabel.setText("Recovered BOSS-3 evidence for explicit BOSS-2 review: " + task.researchEvidenceId,
+                                        juce::dontSendNotification);
+        }
+        else if (activeLearningTaskId.isEmpty())
+        {
+            activeLearningTaskId = task.taskId;
+            activeLearningMaterialId = materialId;
+            selectedTaskId = task.taskId;
+            learningStatusLabel.setText("Recovered pending BOSS-3 research task. Waiting for its report/evidence capture.",
+                                        juce::dontSendNotification);
+        }
+    }
     refreshTasks();
     startTimerHz(2);
 }
@@ -407,6 +433,19 @@ void OfficeWorkspaceComponent::timerCallback()
         const auto* task = officeRuntime.boss2().findTask(activeLearningTaskId);
         if (task != nullptr && task->status == TaskStatus::AwaitingReview)
         {
+            if (task->researchEvidenceId.isNotEmpty())
+            {
+                selectedTaskId = activeLearningTaskId;
+                pendingEvidenceTaskId = activeLearningTaskId;
+                pendingEvidenceMaterialId = task->learningMaterialId;
+                evidenceIdEditor.setText(task->researchEvidenceId, juce::dontSendNotification);
+                learningStatusLabel.setText("Recovered evidence is awaiting explicit BOSS-2 review: "
+                    + task->researchEvidenceId, juce::dontSendNotification);
+                activeLearningTaskId.clear();
+                activeLearningMaterialId.clear();
+                refreshTasks();
+                return;
+            }
             const auto report = task->latestReport;
             if (report.containsIgnoreCase(" succeeded:"))
             {
@@ -429,15 +468,18 @@ void OfficeWorkspaceComponent::timerCallback()
                     if (!officeRuntime.boss2().attachResearchEvidence(activeLearningTaskId,
                             evidenceRecord.evidenceId, activeLearningMaterialId))
                     {
-                        learningStatusLabel.setText("Evidence captured but could not be linked to the BOSS-2 task.",
+                        learningStatusLabel.setText("Evidence was captured but task linkage failed. It is NOT ready for approval; retry or inspect the ledger.",
                                                     juce::dontSendNotification);
                     }
-                    pendingEvidenceTaskId = activeLearningTaskId;
-                    pendingEvidenceMaterialId = activeLearningMaterialId;
-                    learningStatusLabel.setText(
-                        "Evidence captured: " + evidenceRecord.evidenceId
-                        + ". Awaiting your explicit BOSS-2 review; no automatic approval was performed.",
-                        juce::dontSendNotification);
+                    else
+                    {
+                        pendingEvidenceTaskId = activeLearningTaskId;
+                        pendingEvidenceMaterialId = activeLearningMaterialId;
+                        learningStatusLabel.setText(
+                            "Evidence captured: " + evidenceRecord.evidenceId
+                            + ". Awaiting your explicit BOSS-2 review; no automatic approval was performed.",
+                            juce::dontSendNotification);
+                    }
                 }
                 else
                 {
