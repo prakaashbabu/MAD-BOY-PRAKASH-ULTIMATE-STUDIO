@@ -97,7 +97,7 @@ public:
         checkpoint("search newly added fact");
         auto rows = memory.search("tala");
         checkpoint("search returned; assert row count");
-        expectEquals(rows.size(), 1);
+        expect(rows.size() == 1, "Expected exactly one matching knowledge fact.");
         checkpoint("row count assertion returned");
         if (rows.size() == 1)
         {
@@ -171,7 +171,7 @@ public:
         expect(malformed.importSnapshot(malformedSnapshot, report));
 
         checkpoint("verify orphan approval was rejected");
-        expectEquals(malformed.search({}).size(), 0);
+        expect(malformed.search({}).isEmpty(), "Malformed orphan approval must not create a knowledge fact.");
 
         checkpoint("cleanup");
         std::error_code cleanupError;
