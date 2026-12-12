@@ -272,12 +272,13 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
         {
             statusLabel.setText("BOSS-2 verified source integrity and approved the BOSS-3 report.",
                                 juce::dontSendNotification);
-            if (pendingEvidenceTaskId == selectedTaskId && pendingEvidenceMaterialId.isNotEmpty())
+            const auto* reviewedTask = officeRuntime.boss2().findTask(selectedTaskId);
+            if (reviewedTask != nullptr && reviewedTask->learningMaterialId.isNotEmpty())
             {
                 juce::String completionError;
                 if (!officeRuntime.learningSystem().completeResearch(
-                        pendingEvidenceMaterialId,
-                        officeRuntime.boss2().findTask(selectedTaskId)->latestReport,
+                        reviewedTask->learningMaterialId,
+                        reviewedTask->latestReport,
                         completionError))
                     learningStatusLabel.setText("Report approved; learning record update failed: " + completionError,
                                                 juce::dontSendNotification);
@@ -356,7 +357,9 @@ void OfficeWorkspaceComponent::refreshSelectedTask()
     statusButton.setEnabled(task->status == TaskStatus::Dispatched || task->status == TaskStatus::NeedsRevision);
     const bool researchTask = task->assignee == MemberId::Boss3Research;
     approveButton.setEnabled(awaiting && !researchTask);
-    approveEvidenceButton.setEnabled(awaiting && researchTask);
+    approveEvidenceButton.setEnabled(awaiting && researchTask && task->researchEvidenceId.isNotEmpty());
+    if (researchTask && task->researchEvidenceId.isNotEmpty())
+        evidenceIdEditor.setText(task->researchEvidenceId, juce::dontSendNotification);
     reviseButton.setEnabled(awaiting);
 }
 
@@ -423,6 +426,12 @@ void OfficeWorkspaceComponent::timerCallback()
                 if (captured)
                 {
                     evidenceIdEditor.setText(evidenceRecord.evidenceId, juce::dontSendNotification);
+                    if (!officeRuntime.boss2().attachResearchEvidence(activeLearningTaskId,
+                            evidenceRecord.evidenceId, activeLearningMaterialId))
+                    {
+                        learningStatusLabel.setText("Evidence captured but could not be linked to the BOSS-2 task.",
+                                                    juce::dontSendNotification);
+                    }
                     pendingEvidenceTaskId = activeLearningTaskId;
                     pendingEvidenceMaterialId = activeLearningMaterialId;
                     learningStatusLabel.setText(
