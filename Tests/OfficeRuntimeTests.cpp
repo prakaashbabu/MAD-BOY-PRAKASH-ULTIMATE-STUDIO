@@ -43,6 +43,7 @@ public:
 
         const auto processed = runtime.tick();
         expectEquals(processed, 3);
+        expect(snapshot.existsAsFile()); // Worker activity must checkpoint task and report state.
         expectEquals(runtime.boss2().collectReports(), 0);
 
         for (const auto* taskId : { &composerTask, &researchTask, &assistantTask })
