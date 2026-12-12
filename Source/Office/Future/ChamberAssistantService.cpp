@@ -34,7 +34,8 @@ bool ChamberAssistantService::initializeWorkspace(const juce::File& root)
     }
     rootDirectory = normalizedRoot;
     workspaceInitialized = true;
-    return true;}
+    return true;
+}
 
 bool ChamberAssistantService::resolveSafePath(const juce::String& relativePath,
                                                juce::File& result) const
