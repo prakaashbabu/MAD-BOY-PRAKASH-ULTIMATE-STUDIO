@@ -29,6 +29,17 @@ public:
   Boss3Config config;config.stagingDirectory=juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("pro-vidya-test-staging");
   expect(config.validate(error));config.maximumInputBytes=401LL*1024*1024;expect(!config.validate(error));
   config.maximumInputBytes=400LL*1024*1024;config.allowNetworkModelDownloads=true;config.offlineFirst=true;expect(!config.validate(error));
+  beginTest("Core persists validated offline-first settings and restores them on restart");
+  const auto dataRoot=juce::File::createTempFile("pro-vidya-core").getSiblingFile("pro-vidya-core-"+juce::Uuid().toString().removeCharacters("{}-"));
+  Boss3Core first(dataRoot); first.config().maximumCpuWorkers=2; first.config().minimumFreeWorkers=1;
+  first.config().offlineFirst=true; first.config().gpuRequested=true;
+  expect(first.initialise(error));
+  expect(dataRoot.getChildFile("boss3-settings.json").existsAsFile());
+  Boss3Core restored(dataRoot); expect(restored.initialise(error));
+  expectEquals(restored.config().maximumCpuWorkers,2);
+  expect(restored.config().offlineFirst); expect(restored.config().gpuRequested);
+  expectEquals(restored.config().stagingDirectory.getFullPathName(),dataRoot.getChildFile("Staging").getFullPathName());
+  dataRoot.deleteRecursively();
  }
 };
 static ProVidyaCoreTests proVidyaCoreTests;
