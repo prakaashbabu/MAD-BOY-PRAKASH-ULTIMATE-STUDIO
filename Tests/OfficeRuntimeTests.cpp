@@ -43,6 +43,9 @@ public:
 
         const auto processed = runtime.tick();
         expectEquals(processed, 3);
+        expectEquals(static_cast<int>(runtime.coordinator().boss1().completedCommandCount()), 1);
+        expectEquals(static_cast<int>(runtime.coordinator().boss3().completedCommandCount()), 1);
+        expectEquals(static_cast<int>(runtime.coordinator().assistant().completedCommandCount()), 1);
         expect(snapshot.existsAsFile()); // Worker activity must checkpoint task and report state.
         expectEquals(runtime.boss2().collectReports(), 0);
 
