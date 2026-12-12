@@ -38,6 +38,10 @@ public:
         std::cerr << "[CHAMBER TEST] construct ChamberAssistantService" << std::endl;
         ChamberAssistantService assistant(office, root);
         expect(assistant.permittedRoot().isDirectory());
+        expect(root.getChildFile("BOSS-1/History").isDirectory());
+        expect(root.getChildFile("BOSS-2/History").isDirectory());
+        expect(root.getChildFile("BOSS-3/History").isDirectory());
+        expect(root.getChildFile("Shared/History").isDirectory());
         std::cerr << "[CHAMBER TEST] service ready" << std::endl;
 
         auto execute = [this, &office, &assistant](const juce::String& payload)
@@ -77,6 +81,8 @@ public:
         expect(root.getChildFile("BOSS-2/notes/research.txt").existsAsFile());
         expect(execute("BOSS-1|LIST").contains("History"));
         expect(execute("BOSS-3|LIST").contains("History"));
+        expect(execute("BOSS-1|HISTORY").contains("CREATE:History/session.txt"));
+        expect(root.getChildFile("BOSS-1/History/assistant-history.log").existsAsFile());
         expect(!root.getChildFile("BOSS-1/notes/research.txt").existsAsFile());
         expect(execute("BOSS-1|CREATE:../../escape.txt|unsafe").contains("Rejected"));
 
