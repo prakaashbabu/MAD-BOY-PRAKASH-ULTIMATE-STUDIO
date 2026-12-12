@@ -285,26 +285,33 @@ bool ResearchEvidenceLedger::verifySourceIntegrity(const juce::String& id, juce:
     }
 
     const auto records = loadRecords();
-    const juce::var* matching = nullptr;
+    // Keep an owning var copy rather than retaining an address into JUCE Array
+    // storage. This makes the selected record's lifetime explicit and stable
+    // if the container implementation or surrounding code changes.
+    juce::var matchingRecord;
+    bool foundMatchingRecord = false;
     for (const auto& row : records)
     {
         if (row.getProperty("recordType", {}).toString() == "research-evidence"
             && row.getProperty("evidenceId", {}).toString() == id)
-            matching = &row;
+        {
+            matchingRecord = row;
+            foundMatchingRecord = true;
+        }
     }
-    if (matching == nullptr)
+    if (!foundMatchingRecord)
     {
         report = "Evidence record was not found.";
         return false;
     }
 
-    const juce::File source(matching->getProperty("sourcePath", {}).toString());
+    const juce::File source(matchingRecord.getProperty("sourcePath", {}).toString());
     if (!source.existsAsFile())
     {
         report = "Original evidence source is missing; integrity cannot be verified.";
         return false;
     }
-    const auto expectedSize = static_cast<juce::int64>(matching->getProperty("byteSize", 0));
+    const auto expectedSize = static_cast<juce::int64>(matchingRecord.getProperty("byteSize", 0));
     if (expectedSize <= 0 || expectedSize > 64 * 1024 * 1024
         || source.getSize() != expectedSize)
     {
@@ -318,7 +325,7 @@ bool ResearchEvidenceLedger::verifySourceIntegrity(const juce::String& id, juce:
         return false;
     }
 
-    const auto expectedHash = matching->getProperty("sha256", {}).toString();
+    const auto expectedHash = matchingRecord.getProperty("sha256", {}).toString();
     const auto actualHash = juce::SHA256(data).toHexString();
     if (data.getSize() != static_cast<size_t>(expectedSize)
         || !actualHash.equalsIgnoreCase(expectedHash))
