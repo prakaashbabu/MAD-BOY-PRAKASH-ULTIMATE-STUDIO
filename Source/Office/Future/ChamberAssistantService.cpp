@@ -7,7 +7,7 @@ namespace mbp::office
 {
 ChamberAssistantService::ChamberAssistantService(OfficeCore& office, juce::File permittedRoot)
     : OfficeWorker(office, MemberId::ChamberAssistant),
-      rootDirectory(std::move(permittedRoot))
+      rootDirectory(permittedRoot)
 {
     // Deliberately no filesystem access here. The host must initialize the
     // selected workspace explicitly after construction.
