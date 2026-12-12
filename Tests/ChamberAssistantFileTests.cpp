@@ -13,14 +13,25 @@ public:
         const auto testId = juce::Uuid().toString().removeCharacters("{}-");
         auto root = juce::File::getSpecialLocation(juce::File::tempDirectory)
                         .getChildFile("MBP_ChamberAssistantFileTests_" + testId);
+        std::cerr << "[CHAMBER TEST] temp parent exists: "
+                  << root.getParentDirectory().isDirectory() << std::endl;
         std::cerr << "[CHAMBER TEST] create isolated root: " << root.getFullPathName() << std::endl;
+
+        // Keep the filesystem operation separate from JUCE's test assertions.
+        // This makes a native filesystem failure distinguishable from an assertion failure.
         const auto createRootResult = root.createDirectory();
-        expect(createRootResult.wasOk());
-        if (!root.isDirectory())
+        std::cerr << "[CHAMBER TEST] createDirectory returned: "
+                  << createRootResult.wasOk() << std::endl;
+
+        if (!createRootResult.wasOk() || !root.isDirectory())
         {
-            std::cerr << "[CHAMBER TEST] abort: isolated root was not created" << std::endl;
+            std::cerr << "[CHAMBER TEST] abort: isolated root creation failed: "
+                      << createRootResult.getErrorMessage() << std::endl;
+            expect(false, "Could not create isolated Chamber Assistant test directory");
             return;
         }
+        expect(root.isDirectory());
+        std::cerr << "[CHAMBER TEST] isolated root ready" << std::endl;
 
         std::cerr << "[CHAMBER TEST] construct OfficeCore" << std::endl;
         OfficeCore office;
