@@ -47,6 +47,8 @@ public:
     bool saveOfficeRuntime();
     int getOfficeTaskCount() const noexcept;
     bool isOfficeRuntimeReady() const noexcept;
+    bool setOfficeStorageRoot(const juce::File& root);
+    juce::File getOfficeStorageRoot() const;
 
 private:
     mbp::ModuleRegistry modules;
