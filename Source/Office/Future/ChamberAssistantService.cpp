@@ -13,17 +13,25 @@ ChamberAssistantService::ChamberAssistantService(OfficeCore& office, juce::File 
 
 bool ChamberAssistantService::setPermittedRoot(const juce::File& root)
 {
-    if (!root.isDirectory())
+    // Avoid relying on isDirectory() immediately after creating a directory.
+    // On some Windows runners that metadata probe caused the test process to fault.
+    if (root.existsAsFile())
+        return false;
+    if (!root.exists() && !root.createDirectory().wasOk())
         return false;
     const auto normalizedRoot = root.getFullPathName();
     const juce::String areas[] { "BOSS-1", "BOSS-2", "BOSS-3", "Shared" };
     for (const auto& area : areas)
     {
         const auto areaFolder = juce::File(normalizedRoot).getChildFile(area);
-        if (!areaFolder.createDirectory().wasOk() && !areaFolder.isDirectory())
+        if (!areaFolder.exists() && !areaFolder.createDirectory().wasOk())
+            return false;
+        if (areaFolder.existsAsFile())
             return false;
         const auto historyFolder = areaFolder.getChildFile("History");
-        if (!historyFolder.createDirectory().wasOk() && !historyFolder.isDirectory())
+        if (!historyFolder.exists() && !historyFolder.createDirectory().wasOk())
+            return false;
+        if (historyFolder.existsAsFile())
             return false;
     }
     rootDirectory = normalizedRoot;
@@ -52,7 +60,7 @@ juce::String ChamberAssistantService::listFiles(const juce::String& relativePath
     juce::File folder = rootDirectory;
     if (relativePath.isNotEmpty() && !resolveSafePath(relativePath, folder))
         return "Rejected: path is outside the permitted Office folder.";
-    if (!folder.isDirectory())
+    if (!folder.exists() || folder.existsAsFile())
         return "Not a directory: " + relativePath;
 
     std::vector<juce::File> entries;
