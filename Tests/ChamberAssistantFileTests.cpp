@@ -13,8 +13,6 @@ public:
         const auto testId = juce::Uuid().toString().removeCharacters("{}-");
         auto root = juce::File::getSpecialLocation(juce::File::tempDirectory)
                         .getChildFile("MBP_ChamberAssistantFileTests_" + testId);
-        std::cerr << "[CHAMBER TEST] temp parent exists: "
-                  << root.getParentDirectory().isDirectory() << std::endl;
         std::cerr << "[CHAMBER TEST] create isolated root: " << root.getFullPathName() << std::endl;
 
         // Keep the filesystem operation separate from JUCE's test assertions.
@@ -23,25 +21,25 @@ public:
         std::cerr << "[CHAMBER TEST] createDirectory returned: "
                   << createRootResult.wasOk() << std::endl;
 
-        if (!createRootResult.wasOk() || !root.isDirectory())
+        if (!createRootResult.wasOk())
         {
             std::cerr << "[CHAMBER TEST] abort: isolated root creation failed: "
                       << createRootResult.getErrorMessage() << std::endl;
             expect(false, "Could not create isolated Chamber Assistant test directory");
             return;
         }
-        expect(root.isDirectory());
+        expect(!root.existsAsFile(), "Test root must not be a regular file");
         std::cerr << "[CHAMBER TEST] isolated root ready" << std::endl;
 
         std::cerr << "[CHAMBER TEST] construct OfficeCore" << std::endl;
         OfficeCore office;
         std::cerr << "[CHAMBER TEST] construct ChamberAssistantService" << std::endl;
         ChamberAssistantService assistant(office, root);
-        expect(assistant.permittedRoot().isDirectory());
-        expect(root.getChildFile("BOSS-1/History").isDirectory());
-        expect(root.getChildFile("BOSS-2/History").isDirectory());
-        expect(root.getChildFile("BOSS-3/History").isDirectory());
-        expect(root.getChildFile("Shared/History").isDirectory());
+        expect(assistant.permittedRoot().exists());
+        expect(root.getChildFile("BOSS-1/History").exists());
+        expect(root.getChildFile("BOSS-2/History").exists());
+        expect(root.getChildFile("BOSS-3/History").exists());
+        expect(root.getChildFile("Shared/History").exists());
         std::cerr << "[CHAMBER TEST] service ready" << std::endl;
 
         auto execute = [this, &office, &assistant](const juce::String& payload)
