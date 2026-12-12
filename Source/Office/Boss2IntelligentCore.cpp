@@ -67,6 +67,22 @@ bool Boss2IntelligentCore::reviewTaskWithEvidence(const juce::String& taskId,
 
 
 
+bool Boss2IntelligentCore::attachResearchEvidence(const juce::String& taskId,
+    const juce::String& evidenceId, const juce::String& materialId)
+{
+    auto it = std::find_if(officeTasks.begin(), officeTasks.end(),
+        [&taskId](const OfficeTask& task) { return task.taskId == taskId; });
+    if (it == officeTasks.end() || it->assignee != MemberId::Boss3Research
+        || it->status != TaskStatus::AwaitingReview
+        || evidenceId.trim().isEmpty() || materialId.trim().isEmpty())
+        return false;
+    it->researchEvidenceId = evidenceId.trim();
+    it->learningMaterialId = materialId.trim();
+    recordDecision(taskId, DecisionEventType::EvidenceReviewed,
+                   "Research evidence linked to task for durable BOSS-2 review.");
+    return true;
+}
+
 void Boss2IntelligentCore::recordDecision(const juce::String& taskId, DecisionEventType event, const juce::String& note)
 {
     OfficeDecisionRecord record;
@@ -383,6 +399,8 @@ bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
         task.latestStatusUpdate = item.getProperty("latestStatusUpdate", {}).toString();
         task.reviewNote = item.getProperty("reviewNote", {}).toString();
         task.failureReason = item.getProperty("failureReason", {}).toString();
+        task.researchEvidenceId = item.getProperty("researchEvidenceId", {}).toString();
+        task.learningMaterialId = item.getProperty("learningMaterialId", {}).toString();
         if (task.title.isEmpty() || task.instructions.isEmpty()) return false;
         restoredTasks.push_back(std::move(task));
     }
