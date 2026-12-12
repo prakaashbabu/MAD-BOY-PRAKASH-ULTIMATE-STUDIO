@@ -21,6 +21,7 @@ MadBoyPrakashAudioProcessor::MadBoyPrakashAudioProcessor()
     const auto officeRoot = appData.getChildFile("MAD BOY PRAKASH")
                                     .getChildFile("Ultimate Studio")
                                     .getChildFile("Office");
+    officeRoot.createDirectory();
     juce::PropertiesFile::Options settingsOptions;
     settingsOptions.applicationName = "MAD BOY PRAKASH";
     settingsOptions.folderName = "MAD BOY PRAKASH/Ultimate Studio";
