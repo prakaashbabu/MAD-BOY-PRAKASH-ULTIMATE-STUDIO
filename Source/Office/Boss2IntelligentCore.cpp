@@ -181,7 +181,9 @@ bool Boss2IntelligentCore::dispatchTask(OfficeTask& task)
 {
     if (!office.send(MemberId::Boss2IntelligentCore, task.assignee, MessageKind::Command,
                      task.title, task.instructions, task.taskId)) return false;
-    task.status = TaskStatus::Dispatched; return true;
+    task.status = TaskStatus::Dispatched;
+    resumedTaskIds.push_back(task.taskId);
+    return true;
 }
 
 int Boss2IntelligentCore::collectReports()
@@ -281,6 +283,8 @@ bool Boss2IntelligentCore::retryTask(const juce::String& taskId)
     if (!office.send(MemberId::Boss2IntelligentCore, it->assignee, MessageKind::Command,
                      "Retry: " + it->title, retryInstructions, it->taskId)) return false;
     it->status = TaskStatus::Dispatched; it->failureReason.clear();
+    if (std::find(resumedTaskIds.begin(), resumedTaskIds.end(), taskId) == resumedTaskIds.end())
+        resumedTaskIds.push_back(taskId);
     recordDecision(taskId, DecisionEventType::TaskRetried, "Task retried and command resent to its current assignee."); return true;
 }
 
@@ -296,6 +300,8 @@ bool Boss2IntelligentCore::reassignTask(const juce::String& taskId, MemberId new
     if (shouldDispatch && !office.send(MemberId::Boss2IntelligentCore, newAssignee, MessageKind::Command,
         "Reassigned: " + it->title, it->status == TaskStatus::NeedsRevision ? it->reviewNote : it->instructions, it->taskId)) return false;
     it->assignee = newAssignee; if (shouldDispatch) it->status = TaskStatus::Dispatched;
+    if (shouldDispatch && std::find(resumedTaskIds.begin(), resumedTaskIds.end(), taskId) == resumedTaskIds.end())
+        resumedTaskIds.push_back(taskId);
     recordDecision(taskId, DecisionEventType::TaskReassigned, reason + " Previous assignee: "
         + juce::String(static_cast<int>(previousAssignee)) + "; new assignee: " + juce::String(static_cast<int>(newAssignee)) + ".");
     return true;
