@@ -96,8 +96,12 @@ public:
 
         checkpoint("search newly added fact");
         auto rows = memory.search("tala");
-        checkpoint("search returned; assert row count");
-        expect(rows.size() == 1, "Expected exactly one matching knowledge fact.");
+        checkpoint("search returned; inspect row count");
+        const auto rowCount = rows.size();
+        std::fprintf(stderr, "[BOSS3 APPROVAL DIAGNOSTIC] search row count = %d\\n", rowCount);
+        std::fflush(stderr);
+        checkpoint("row count read returned");
+        expect(rowCount == 1, "Expected exactly one matching knowledge fact.");
         checkpoint("row count assertion returned");
         if (rows.size() == 1)
         {
