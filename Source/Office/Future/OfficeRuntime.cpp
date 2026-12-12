@@ -63,7 +63,7 @@ OfficeRuntime::OfficeRuntime(juce::File assistantRoot, juce::File persistenceFil
 }
 bool OfficeRuntime::setAssistantRoot(const juce::File& root) {
  if (!root.createDirectory().wasOk() && !root.isDirectory()) return false;
- const juce::StringArray areas { "BOSS-1", "BOSS-2", "BOSS-3", "Shared" };
+ const juce::String areas[] { "BOSS-1", "BOSS-2", "BOSS-3", "Shared" };
  for (const auto& area : areas) {
   const auto folder = root.getChildFile(area);
   if (!folder.createDirectory().wasOk() && !folder.isDirectory()) return false;
