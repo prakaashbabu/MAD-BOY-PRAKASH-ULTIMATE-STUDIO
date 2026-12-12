@@ -19,6 +19,8 @@ public:
     MusicVidyaKnowledgeBase& musicKnowledge() noexcept { return knowledge; }
     MusicVidyaLearningSystem& learningSystem() noexcept { return learning; }
     ResearchEvidenceLedger& evidenceLedger() noexcept { return evidence; }
+    bool setAssistantRoot(const juce::File& root);
+    juce::File assistantRoot() const { return workers.assistant().permittedRoot(); }
     int tick();
     bool saveOfficeSnapshot();
     bool restoreOfficeSnapshot();
