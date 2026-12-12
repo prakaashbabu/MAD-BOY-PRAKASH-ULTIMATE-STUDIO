@@ -794,6 +794,10 @@ MadBoyPrakashAudioProcessorEditor::MadBoyPrakashAudioProcessorEditor(MadBoyPraka
     product.setColour(juce::Label::textColourId, mbp::Theme::muted);
     addAndMakeVisible(product);
 
+    storageButton.setTooltip("Choose the local Office workspace folder. BOSS-1, BOSS-2, BOSS-3 and Shared folders are created inside it.");
+    storageButton.onClick = [this] { chooseOfficeStorage(false); };
+    addAndMakeVisible(storageButton);
+
     status.setText("MIDI GENERATOR: READY  •  MULTI-ROUTE: PATCHER SETUP REQUIRED", juce::dontSendNotification);
     status.setFont(juce::Font(juce::FontOptions(10.0f)));
     status.setColour(juce::Label::textColourId, mbp::Theme::success);
@@ -824,6 +828,8 @@ MadBoyPrakashAudioProcessorEditor::MadBoyPrakashAudioProcessorEditor(MadBoyPraka
     page = std::make_unique<StudioPage>(*studioLookAndFeel, processor);
     addAndMakeVisible(*page);
     showPage(0);
+    if (processor.getConfig().getString("office.storageRoot").isEmpty())
+        chooseOfficeStorage(true);
     startTimerHz(4); // Office work runs on the message thread, never in processBlock().
 }
 
@@ -842,6 +848,34 @@ void MadBoyPrakashAudioProcessorEditor::showPage(int pageIndex)
     pageTitle.setText(pageNames[(size_t)currentPage].toUpperCase(), juce::dontSendNotification);
     updateNavigation();
     resized();
+}
+
+void MadBoyPrakashAudioProcessorEditor::chooseOfficeStorage(bool firstLaunch)
+{
+    storageChooser = std::make_unique<juce::FileChooser>(
+        firstLaunch ? "Choose MAD BOY Office storage folder" : "Change MAD BOY Office storage folder",
+        processor.getOfficeStorageRoot(), "*");
+    juce::Component::SafePointer<MadBoyPrakashAudioProcessorEditor> safeThis(this);
+    storageChooser->launchAsync(juce::FileBrowserComponent::openMode
+        | juce::FileBrowserComponent::canSelectDirectories,
+        [safeThis](const juce::FileChooser& chooser)
+        {
+            if (safeThis == nullptr) return;
+            const auto selected = chooser.getResult();
+            if (!selected.isDirectory()) return;
+            if (!safeThis->processor.setOfficeStorageRoot(selected))
+            {
+                juce::AlertWindow::showMessageBoxAsync(juce::AlertWindow::WarningIcon,
+                    "Office storage unavailable",
+                    "The selected folder could not be prepared. Choose a writable folder and try again.");
+                return;
+            }
+            safeThis->processor.saveOfficeRuntime();
+            juce::AlertWindow::showMessageBoxAsync(juce::AlertWindow::InfoIcon,
+                "Office storage updated",
+                "BOSS-1, BOSS-2, BOSS-3 and Shared folders are ready in:\\n"
+                    + selected.getFullPathName());
+        });
 }
 
 void MadBoyPrakashAudioProcessorEditor::updateNavigation()
@@ -875,6 +909,7 @@ void MadBoyPrakashAudioProcessorEditor::resized()
     auto header = area.removeFromTop(62);
     brand.setBounds(header.removeFromTop(30));
     product.setBounds(header);
+    storageButton.setBounds(getWidth() - 560, 25, 150, 26);
     status.setBounds(getWidth() - 390, 25, 345, 24);
 
     area.removeFromTop(14);
