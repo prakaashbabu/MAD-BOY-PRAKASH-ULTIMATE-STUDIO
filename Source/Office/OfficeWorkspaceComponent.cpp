@@ -86,6 +86,10 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
     statusLabel.setText("BOSS-2 controls assignments, receives reports and approves completed work.",
                         juce::dontSendNotification);
     addAndMakeVisible(statusLabel);
+    officeStatusLabel.setColour(juce::Label::textColourId, Theme::muted);
+    officeStatusLabel.setJustificationType(juce::Justification::centredLeft);
+    officeStatusLabel.setTooltip("Live worker-seat counters and BOSS-2 review queue.");
+    addAndMakeVisible(officeStatusLabel);
 
     const auto learningCategories = officeRuntime.learningSystem().categories();
     for (int i = 0; i < learningCategories.size(); ++i)
@@ -390,6 +394,16 @@ void OfficeWorkspaceComponent::refreshTasks()
         selectedTaskId = tasks.back().taskId;
     }
     taskChoice.setSelectedId(selectedId, juce::dontSendNotification);
+
+    const auto& coordinator = officeRuntime.coordinator();
+    const auto awaitingReview = officeRuntime.boss2().taskCountByStatus(TaskStatus::AwaitingReview);
+    officeStatusLabel.setText(
+        "BOSS-1 " + juce::String(static_cast<juce::int64>(coordinator.boss1().completedCommandCount()))
+        + " done  |  BOSS-3 " + juce::String(static_cast<juce::int64>(coordinator.boss3().completedCommandCount()))
+        + " done  |  CHAMBER " + juce::String(static_cast<juce::int64>(coordinator.assistant().completedCommandCount()))
+        + " done  |  BOSS-2 review queue " + juce::String(static_cast<juce::int64>(awaitingReview))
+        + "  |  decisions " + juce::String(static_cast<juce::int64>(officeRuntime.boss2().decisionCount())),
+        juce::dontSendNotification);
     refreshSelectedTask();
 }
 
@@ -557,8 +571,9 @@ void OfficeWorkspaceComponent::resized()
 {
     auto area = getLocalBounds().reduced(14);
     area.removeFromTop(30);
-    statusLabel.setBounds(area.removeFromTop(26));
-    area.removeFromTop(6);
+    statusLabel.setBounds(area.removeFromTop(24));
+    officeStatusLabel.setBounds(area.removeFromTop(20));
+    area.removeFromTop(5);
     auto assignment = area.removeFromTop(34);
     assigneeChoice.setBounds(assignment.removeFromLeft(210));
     assignment.removeFromLeft(8);
