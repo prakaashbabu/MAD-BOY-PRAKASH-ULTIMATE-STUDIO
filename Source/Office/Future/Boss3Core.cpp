@@ -181,6 +181,49 @@ int Boss3SpeedController::workerCountForTask(int requestedWorkers, bool memoryHe
     return juce::jlimit(1, cap, requestedWorkers > 0 ? requestedWorkers : cap);
 }
 
+bool Boss3Core::loadSettings(juce::String& error) {
+    const auto file = root.getChildFile("boss3-settings.json");
+    if (!file.existsAsFile()) return true;
+    if (file.getSize() <= 0 || file.getSize() > 64 * 1024) {
+        error = "BOSS-3 settings file is empty or exceeds the 64 KiB safety limit.";
+        return false;
+    }
+    const auto parsed = juce::JSON::parse(file.loadFileAsString());
+    auto* object = parsed.getDynamicObject();
+    if (object == nullptr || (int)object->getProperty("schemaVersion") != 1) {
+        error = "BOSS-3 settings are invalid or use an unsupported schema.";
+        return false;
+    }
+    settings.maximumInputBytes = (juce::int64)object->getProperty("maximumInputBytes");
+    settings.maximumCpuWorkers = (int)object->getProperty("maximumCpuWorkers");
+    settings.minimumFreeWorkers = (int)object->getProperty("minimumFreeWorkers");
+    settings.offlineFirst = (bool)object->getProperty("offlineFirst");
+    settings.gpuRequested = (bool)object->getProperty("gpuRequested");
+    settings.allowNetworkModelDownloads = (bool)object->getProperty("allowNetworkModelDownloads");
+    const auto stagingPath = object->getProperty("stagingDirectory").toString().trim();
+    settings.stagingDirectory = stagingPath.isNotEmpty() ? juce::File(stagingPath)
+                                                           : root.getChildFile("Staging");
+    return settings.validate(error);
+}
+
+bool Boss3Core::saveSettings(juce::String& error) const {
+    auto* object = new juce::DynamicObject();
+    object->setProperty("schemaVersion", 1);
+    object->setProperty("maximumInputBytes", settings.maximumInputBytes);
+    object->setProperty("maximumCpuWorkers", settings.maximumCpuWorkers);
+    object->setProperty("minimumFreeWorkers", settings.minimumFreeWorkers);
+    object->setProperty("offlineFirst", settings.offlineFirst);
+    object->setProperty("gpuRequested", settings.gpuRequested);
+    object->setProperty("allowNetworkModelDownloads", settings.allowNetworkModelDownloads);
+    object->setProperty("stagingDirectory", settings.stagingDirectory.getFullPathName());
+    const auto destination = root.getChildFile("boss3-settings.json");
+    if (!destination.replaceWithText(juce::JSON::toString(juce::var(object), true))) {
+        error = "Could not persist BOSS-3 settings.";
+        return false;
+    }
+    return true;
+}
+
 Boss3Core::Boss3Core(juce::File dataRoot) : root(std::move(dataRoot)) {
     settings.stagingDirectory = root.getChildFile("Staging");
 }
@@ -189,13 +232,16 @@ bool Boss3Core::initialise(juce::String& error) {
     if (root == juce::File() || (!root.exists() && !root.createDirectory().wasOk()) || !root.isDirectory()) {
         error = "BOSS-3 data directory could not be created."; return false;
     }
+    if (!loadSettings(error)) return false;
     if (!settings.stagingDirectory.createDirectory().wasOk() && !settings.stagingDirectory.isDirectory()) {
         error = "BOSS-3 staging directory could not be created."; return false;
     }
-    if (!settings.validate(error)) return false;
+    if (!settings.validate(error) || !saveSettings(error)) return false;
     Boss3SystemHardwareProbe probe;
     profile = probe.detect();
     speed.configure(profile, settings.maximumCpuWorkers);
+    speed.setBackendPreference(settings.gpuRequested ? Boss3ComputeBackend::Gpu
+                                                     : Boss3ComputeBackend::Automatic);
     registry.addRecommendedCatalog();
     if (!registry.load(root.getChildFile("model-registry.json"), error)) return false;
     registry.addRecommendedCatalog();
