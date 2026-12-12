@@ -82,7 +82,10 @@ public:
         const auto* researchAwaitingEvidence = runtime.boss2().findTask(researchTask);
         expect(researchAwaitingEvidence != nullptr);
         if (researchAwaitingEvidence != nullptr)
+        {
             expect(researchAwaitingEvidence->status == TaskStatus::AwaitingReview);
+            expect(runtime.boss2().attachResearchEvidence(researchTask, "evidence-test-id", "material-test-id"));
+        }
         expect(runtime.boss2().reviewTask(assistantTask, true, "Assistant listing accepted."));
         expect(runtime.boss2().reviewTask(unsafeTask, true, "Path rejection verified."));
 
@@ -108,6 +111,13 @@ public:
         expect(restoredComposer != nullptr);
         if (restoredComposer != nullptr)
             expect(restoredComposer->status == TaskStatus::Approved);
+        const auto* restoredResearch = restored.boss2().findTask(researchTask);
+        expect(restoredResearch != nullptr);
+        if (restoredResearch != nullptr)
+        {
+            expectEquals(restoredResearch->researchEvidenceId, juce::String("evidence-test-id"));
+            expectEquals(restoredResearch->learningMaterialId, juce::String("material-test-id"));
+        }
 
         journal.deleteFile();
         snapshot.deleteFile();
