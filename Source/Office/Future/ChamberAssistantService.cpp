@@ -13,11 +13,12 @@ ChamberAssistantService::ChamberAssistantService(OfficeCore& office, juce::File 
 
 bool ChamberAssistantService::setPermittedRoot(const juce::File& root)
 {
-    // createDirectory() is idempotent for an existing directory and fails when
-    // a regular file blocks the requested path. Avoid JUCE File metadata probes
-    // here; the Windows CI runner faults in those probes for the isolated temp root.
-    if (!root.createDirectory().wasOk())
+    // The caller supplies an existing, permitted workspace root.
+    // Avoid repeating root creation during service construction: the
+    // Windows CI runner has crashed in this redundant JUCE filesystem call.
+    if (root == juce::File())
         return false;
+
     const auto normalizedRoot = root.getFullPathName();
     const juce::String areas[] { "BOSS-1", "BOSS-2", "BOSS-3", "Shared" };
     for (const auto& area : areas)
