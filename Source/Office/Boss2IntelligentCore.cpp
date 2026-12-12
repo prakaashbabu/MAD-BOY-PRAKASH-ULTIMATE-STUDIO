@@ -345,7 +345,7 @@ int Boss2IntelligentCore::resumeOutstandingTasks()
             continue;
 
         task.status = TaskStatus::Dispatched;
-        resumedTaskIds.insert(task.taskId);
+        resumedTaskIds.push_back(task.taskId);
         recordDecision(task.taskId, DecisionEventType::TaskRetried,
                        "Outstanding task re-dispatched after restoring the Office snapshot.");
         ++resumed;
@@ -427,6 +427,7 @@ bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
         record.note = item.getProperty("note", {}).toString(); restoredDecisions.push_back(std::move(record));
     }
     officeTasks = std::move(restoredTasks); decisions = std::move(restoredDecisions);
+    resumedTaskIds.clear();
     nextDecisionSequence = decisions.empty() ? 1 : decisions.back().sequence + 1;
     return true;
 }
