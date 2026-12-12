@@ -828,8 +828,7 @@ MadBoyPrakashAudioProcessorEditor::MadBoyPrakashAudioProcessorEditor(MadBoyPraka
     page = std::make_unique<StudioPage>(*studioLookAndFeel, processor);
     addAndMakeVisible(*page);
     showPage(0);
-    const auto savedStoragePath = processor.getConfig().getString("office.storageRoot");
-    if (savedStoragePath.isEmpty() || !juce::File(savedStoragePath).isDirectory())
+    if (!processor.getOfficeStorageRoot().isDirectory())
         chooseOfficeStorage(true);
     startTimerHz(4); // Office work runs on the message thread, never in processBlock().
 }
