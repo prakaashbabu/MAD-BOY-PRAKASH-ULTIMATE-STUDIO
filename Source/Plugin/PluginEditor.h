@@ -16,6 +16,7 @@ private:
     class StudioPage;
     void showPage(int pageIndex);
     void updateNavigation();
+    void chooseOfficeStorage(bool firstLaunch = false);
     void timerCallback() override;
 
     MadBoyPrakashAudioProcessor& processor;
@@ -25,6 +26,8 @@ private:
     juce::Label status;
     juce::Label pageTitle;
     juce::Label pageDescription;
+    juce::TextButton storageButton { "OFFICE STORAGE" };
+    std::unique_ptr<juce::FileChooser> storageChooser;
     juce::TextButton homeButton { "OVERVIEW" };
     juce::TextButton compositionButton { "COMPOSITION" };
     juce::TextButton rhythmButton { "RHYTHM" };
