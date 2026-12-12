@@ -93,11 +93,18 @@ bool MusicVidyaLearningSystem::claimNextResearchItem(LearningMaterial& out) {
  }
  return false;
 }
-bool MusicVidyaLearningSystem::completeResearch(const juce::String& id,const juce::String& report,juce::String& error) {
- int i=materialIndex(id);if(i<0||activeResearchId!=id){error="Completion does not match active queue item.";return false;}
+bool MusicVidyaLearningSystem::completeResearch(const juce::String& id,const juce::String& report,
+                                                   bool approvedByBoss2,juce::String& error) {
+ int i=materialIndex(id);
+ if(i<0 || (!activeResearchId.isEmpty() && activeResearchId!=id)) {
+  error="Completion does not match the active or recovered research item.";return false;
+ }
+ if(!approvedByBoss2){error="Only an explicit BOSS-2 approval can complete research.";return false;}
  if(report.trim().isEmpty()||report.length()>100000){error="Research report must contain 1–100000 characters.";return false;}
  if(!reportsDirectory.getChildFile(id+".txt").replaceWithText(report)){error="Could not save research report.";return false;}
- materialItems.getReference(i).deepResearchComplete=true;materialItems.getReference(i).state=LearningReviewState::Researched;activeResearchId.clear();return saveState(error);
+ materialItems.getReference(i).deepResearchComplete=true;
+ materialItems.getReference(i).state=LearningReviewState::Approved;
+ activeResearchId.clear();return saveState(error);
 }
 bool MusicVidyaLearningSystem::failResearch(const juce::String& id,const juce::String& why,juce::String& error) {
  if(materialIndex(id)<0||activeResearchId!=id){error="Failure does not match active queue item.";return false;}
@@ -140,7 +147,7 @@ bool MusicVidyaLearningSystem::saveState(juce::String& error)const {
  auto* o=new juce::DynamicObject();o->setProperty("schemaVersion",1);o->setProperty("queueState",queueName(queueState));o->setProperty("activeResearchId",activeResearchId);
  juce::Array<juce::var> cats,mats,props;
  for(const auto& c:categoryItems){auto* x=new juce::DynamicObject();x->setProperty("id",c.id);x->setProperty("label",c.label);x->setProperty("userDefined",c.userDefined);cats.add(juce::var(x));}
- for(const auto& m:materialItems){auto* x=new juce::DynamicObject();x->setProperty("id",m.id);x->setProperty("path",m.path);x->setProperty("fileName",m.fileName);x->setProperty("extension",m.extension);x->setProperty("categoryId",m.categoryId);x->setProperty("suggestedCategoryId",m.suggestedCategoryId);x->setProperty("checksum",m.checksum);x->setProperty("kind",kindName(m.kind));x->setProperty("categoryConfirmed",m.categoryConfirmed);x->setProperty("deepResearchComplete",m.deepResearchComplete);x->setProperty("fileSize",(double)m.fileSize);x->setProperty("language",m.language);x->setProperty("contentKind",m.contentKind);x->setProperty("durationSeconds",m.durationSeconds);juce::Array<juce::var> tags;for(const auto& tag:m.tags)tags.add(tag);x->setProperty("tags",tags);mats.add(juce::var(x));}
+ for(const auto& m:materialItems){auto* x=new juce::DynamicObject();x->setProperty("id",m.id);x->setProperty("path",m.path);x->setProperty("fileName",m.fileName);x->setProperty("extension",m.extension);x->setProperty("categoryId",m.categoryId);x->setProperty("suggestedCategoryId",m.suggestedCategoryId);x->setProperty("checksum",m.checksum);x->setProperty("kind",kindName(m.kind));x->setProperty("categoryConfirmed",m.categoryConfirmed);x->setProperty("deepResearchComplete",m.deepResearchComplete);x->setProperty("reviewState",static_cast<int>(m.state));x->setProperty("fileSize",(double)m.fileSize);x->setProperty("language",m.language);x->setProperty("contentKind",m.contentKind);x->setProperty("durationSeconds",m.durationSeconds);juce::Array<juce::var> tags;for(const auto& tag:m.tags)tags.add(tag);x->setProperty("tags",tags);mats.add(juce::var(x));}
  for(const auto& p:presetItems){auto* x=new juce::DynamicObject();x->setProperty("id",p.id);x->setProperty("name",p.name);x->setProperty("categoryId",p.categoryId);x->setProperty("summary",p.summary);x->setProperty("validatedByBoss2",p.validatedByBoss2);x->setProperty("approvedByUser",p.approvedByUser);juce::Array<juce::var> ids;for(const auto& id:p.sourceMaterialIds)ids.add(id);x->setProperty("sourceMaterialIds",ids);props.add(juce::var(x));}
  o->setProperty("categories",cats);o->setProperty("materials",mats);o->setProperty("presets",props);
  if(!stateFile.replaceWithText(juce::JSON::toString(juce::var(o),true))){error="Could not persist learning state.";return false;}return true;
@@ -149,7 +156,14 @@ bool MusicVidyaLearningSystem::loadState(juce::String& error) {
  auto parsed=juce::JSON::parse(stateFile.loadFileAsString());auto* o=parsed.getDynamicObject();
  if(!o||(int)o->getProperty("schemaVersion")!=1){error="Invalid learning state schema.";return false;}
  auto ca=o->getProperty("categories");if(auto* a=ca.getArray()){categoryItems.clear();for(const auto& v:*a)if(auto* x=v.getDynamicObject())categoryItems.add({x->getProperty("id").toString(),x->getProperty("label").toString(),(bool)x->getProperty("userDefined")});}
- auto ma=o->getProperty("materials");if(auto* a=ma.getArray()){materialItems.clear();for(const auto& v:*a)if(auto* x=v.getDynamicObject()){LearningMaterial m;m.id=x->getProperty("id").toString();m.path=x->getProperty("path").toString();m.fileName=x->getProperty("fileName").toString();m.extension=x->getProperty("extension").toString();m.categoryId=x->getProperty("categoryId").toString();m.suggestedCategoryId=x->getProperty("suggestedCategoryId").toString();m.checksum=x->getProperty("checksum").toString();m.categoryConfirmed=(bool)x->getProperty("categoryConfirmed");m.deepResearchComplete=(bool)x->getProperty("deepResearchComplete");m.fileSize=(juce::int64)(double)x->getProperty("fileSize");m.kind=kindFromExtension(m.extension);m.language=x->getProperty("language").toString();m.contentKind=x->getProperty("contentKind").toString();m.durationSeconds=(double)x->getProperty("durationSeconds");auto tagValues=x->getProperty("tags");if(auto* tags=tagValues.getArray())for(const auto& tag:*tags)m.tags.add(tag.toString());m.state=m.deepResearchComplete?LearningReviewState::Researched:(m.categoryConfirmed?LearningReviewState::AwaitingResearch:LearningReviewState::Classified);materialItems.add(m);}}
+ auto ma=o->getProperty("materials");if(auto* a=ma.getArray()){materialItems.clear();for(const auto& v:*a)if(auto* x=v.getDynamicObject()){LearningMaterial m;m.id=x->getProperty("id").toString();m.path=x->getProperty("path").toString();m.fileName=x->getProperty("fileName").toString();m.extension=x->getProperty("extension").toString();m.categoryId=x->getProperty("categoryId").toString();m.suggestedCategoryId=x->getProperty("suggestedCategoryId").toString();m.checksum=x->getProperty("checksum").toString();m.categoryConfirmed=(bool)x->getProperty("categoryConfirmed");m.deepResearchComplete=(bool)x->getProperty("deepResearchComplete");m.fileSize=(juce::int64)(double)x->getProperty("fileSize");m.kind=kindFromExtension(m.extension);m.language=x->getProperty("language").toString();m.contentKind=x->getProperty("contentKind").toString();m.durationSeconds=(double)x->getProperty("durationSeconds");auto tagValues=x->getProperty("tags");if(auto* tags=tagValues.getArray())for(const auto& tag:*tags)m.tags.add(tag.toString());const int restoredState=static_cast<int>(x->getProperty("reviewState",
+  m.deepResearchComplete?static_cast<int>(LearningReviewState::Researched):
+  (m.categoryConfirmed?static_cast<int>(LearningReviewState::AwaitingResearch):static_cast<int>(LearningReviewState::Classified))));
+ m.state=(restoredState>=static_cast<int>(LearningReviewState::Uploaded)
+  && restoredState<=static_cast<int>(LearningReviewState::Rejected))
+  ?static_cast<LearningReviewState>(restoredState)
+  :(m.deepResearchComplete?LearningReviewState::Researched:LearningReviewState::AwaitingResearch);
+ materialItems.add(m);}}
  auto pr=o->getProperty("presets");if(auto* a=pr.getArray()){presetItems.clear();for(const auto& v:*a)if(auto* x=v.getDynamicObject()){PresetProposal p;p.id=x->getProperty("id").toString();p.name=x->getProperty("name").toString();p.categoryId=x->getProperty("categoryId").toString();p.summary=x->getProperty("summary").toString();p.validatedByBoss2=(bool)x->getProperty("validatedByBoss2");p.approvedByUser=(bool)x->getProperty("approvedByUser");auto ids=x->getProperty("sourceMaterialIds");if(auto* ia=ids.getArray())for(const auto& id:*ia)p.sourceMaterialIds.add(id.toString());presetItems.add(p);}}
  auto q=o->getProperty("queueState").toString();queueState=q=="running"?ResearchQueueState::Paused:(q=="paused"?ResearchQueueState::Paused:ResearchQueueState::Off);activeResearchId.clear();return true;
 }
