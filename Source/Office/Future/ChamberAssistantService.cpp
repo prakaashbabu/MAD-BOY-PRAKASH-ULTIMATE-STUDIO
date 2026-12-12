@@ -15,7 +15,18 @@ bool ChamberAssistantService::setPermittedRoot(const juce::File& root)
 {
     if (!root.isDirectory())
         return false;
-    rootDirectory = root.getFullPathName();
+    const auto normalizedRoot = root.getFullPathName();
+    const juce::String areas[] { "BOSS-1", "BOSS-2", "BOSS-3", "Shared" };
+    for (const auto& area : areas)
+    {
+        const auto areaFolder = juce::File(normalizedRoot).getChildFile(area);
+        if (!areaFolder.createDirectory().wasOk() && !areaFolder.isDirectory())
+            return false;
+        const auto historyFolder = areaFolder.getChildFile("History");
+        if (!historyFolder.createDirectory().wasOk() && !historyFolder.isDirectory())
+            return false;
+    }
+    rootDirectory = normalizedRoot;
     return true;
 }
 
@@ -131,7 +142,41 @@ juce::String ChamberAssistantService::createFolder(const juce::String& relativeP
 
 juce::String ChamberAssistantService::handleCommand(const OfficeMessage& command)
 {
-    const auto request = command.payload.trim();
+    auto request = command.payload.trim();
+    // Scoped syntax: BOSS-1|LIST, BOSS-2|CREATE:notes/plan.md|...
+    // Each area is confined to its own folder; traversal remains rejected by resolveSafePath.
+    const auto scopeSeparator = request.indexOfChar('|');
+    if (scopeSeparator > 0)
+    {
+        const auto scope = request.substring(0, scopeSeparator).trim().toUpperCase();
+        const bool validScope = scope == "BOSS-1" || scope == "BOSS-2"
+                             || scope == "BOSS-3" || scope == "SHARED";
+        if (validScope)
+        {
+            const auto scopedRequest = request.substring(scopeSeparator + 1).trim();
+            if (scopedRequest.startsWith("BACKUP:") || scopedRequest.startsWith("RESTORE:"))
+                return "Rejected: BACKUP and RESTORE are workspace-wide operations; use them without an area scope.";
+            if (scopedRequest == "LIST")
+                request = "LIST:" + scope;
+            else if (scopedRequest.startsWith("LIST:"))
+                request = "LIST:" + scope + "/" + scopedRequest.substring(5).trim();
+            else if (scopedRequest.startsWith("READ:"))
+                request = "READ:" + scope + "/" + scopedRequest.substring(5).trim();
+            else if (scopedRequest.startsWith("MKDIR:"))
+                request = "MKDIR:" + scope + "/" + scopedRequest.substring(6).trim();
+            else if (scopedRequest.startsWith("CREATE:"))
+            {
+                const auto separator = scopedRequest.indexOfChar('|');
+                if (separator < 0)
+                    return "Rejected: scoped CREATE syntax is AREA|CREATE:<relative-file>|<text-content>.";
+                request = "CREATE:" + scope + "/" + scopedRequest.substring(7, separator).trim()
+                    + "|" + scopedRequest.substring(separator + 1);
+            }
+            else
+                return "Rejected: scoped areas support LIST, READ, MKDIR and CREATE.";
+        }
+    }
+
     if (request == "LIST")
         return listFiles({});
     if (request.startsWith("LIST:"))
@@ -169,6 +214,8 @@ juce::String ChamberAssistantService::handleCommand(const OfficeMessage& command
     return "Supported requests: LIST, LIST:<relative-folder>, READ:<relative-text-file>, "
            "MKDIR:<relative-folder>, CREATE:<relative-text-file>|<content>, "
            "BACKUP:<absolute-backup-directory>, RESTORE:<absolute-backup-directory>|<empty-destination>. "
+           "Scoped syntax: BOSS-1|LIST, BOSS-2|READ:<file>, BOSS-3|CREATE:<file>|<content>, "
+           "SHARED|MKDIR:<folder>. Each area has a History folder. "
            "Existing files are never overwritten.";
 }
 }
