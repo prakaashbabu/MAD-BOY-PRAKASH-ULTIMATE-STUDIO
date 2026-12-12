@@ -37,11 +37,22 @@ public:
         std::cerr << "[CHAMBER TEST] construct ChamberAssistantService" << std::endl;
         ChamberAssistantService assistant(office, root);
         std::cerr << "[CHAMBER TEST] service constructed without filesystem initialization" << std::endl;
+        std::cerr << "[CHAMBER TEST] checkpoint A: before beginTest" << std::endl;
         beginTest("Workspace initialization is explicit and creates office areas");
-        expect(!assistant.workspaceReady(), "Constructor must not initialize the filesystem");
-        expect(assistant.initializeWorkspace(root), "Explicit workspace initialization must succeed");
-        expect(assistant.workspaceReady(), "Workspace should be ready after initialization");
-        expectEquals(assistant.permittedRoot().getFullPathName(), root.getFullPathName());
+        std::cerr << "[CHAMBER TEST] checkpoint B: after beginTest" << std::endl;
+        const auto initiallyReady = assistant.workspaceReady();
+        std::cerr << "[CHAMBER TEST] checkpoint C: workspaceReady returned " << initiallyReady << std::endl;
+        expect(!initiallyReady, "Constructor must not initialize the filesystem");
+        std::cerr << "[CHAMBER TEST] checkpoint D: before initializeWorkspace" << std::endl;
+        const auto initialized = assistant.initializeWorkspace(root);
+        std::cerr << "[CHAMBER TEST] checkpoint E: initializeWorkspace returned " << initialized << std::endl;
+        expect(initialized, "Explicit workspace initialization must succeed");
+        const auto readyAfterInit = assistant.workspaceReady();
+        std::cerr << "[CHAMBER TEST] checkpoint F: workspaceReady after init " << readyAfterInit << std::endl;
+        expect(readyAfterInit, "Workspace should be ready after initialization");
+        const auto permittedRootPath = assistant.permittedRoot().getFullPathName();
+        std::cerr << "[CHAMBER TEST] checkpoint G: permittedRoot returned" << std::endl;
+        expectEquals(permittedRootPath, root.getFullPathName());
         std::cerr << "[CHAMBER TEST] service ready" << std::endl;
 
         auto execute = [this, &office, &assistant](const juce::String& payload)
