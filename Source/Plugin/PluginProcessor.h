@@ -49,6 +49,7 @@ public:
     bool isOfficeRuntimeReady() const noexcept;
     bool setOfficeStorageRoot(const juce::File& root);
     juce::File getOfficeStorageRoot() const;
+    bool hasConfiguredOfficeStorageRoot() const;
 
 private:
     mbp::ModuleRegistry modules;
