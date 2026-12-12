@@ -1,4 +1,5 @@
 #include <JuceHeader.h>
+#include <iostream>
 #include "../Source/Office/Future/ChamberAssistantService.h"
 
 class ChamberAssistantFileTests final : public juce::UnitTest
@@ -9,42 +10,63 @@ public:
     void runTest() override
     {
         using namespace mbp::office;
+        const auto testId = juce::Uuid().toString().removeCharacters("{}-");
         auto root = juce::File::getSpecialLocation(juce::File::tempDirectory)
-                        .getChildFile("MBP_ChamberAssistantFileTests");
-        root.deleteRecursively();
-        expect(root.createDirectory().wasOk());
+                        .getChildFile("MBP_ChamberAssistantFileTests_" + testId);
+        std::cerr << "[CHAMBER TEST] create isolated root: " << root.getFullPathName() << std::endl;
+        const auto createRootResult = root.createDirectory();
+        expect(createRootResult.wasOk());
+        if (!root.isDirectory())
+        {
+            std::cerr << "[CHAMBER TEST] abort: isolated root was not created" << std::endl;
+            return;
+        }
 
+        std::cerr << "[CHAMBER TEST] construct OfficeCore" << std::endl;
         OfficeCore office;
+        std::cerr << "[CHAMBER TEST] construct ChamberAssistantService" << std::endl;
         ChamberAssistantService assistant(office, root);
+        expect(assistant.permittedRoot().isDirectory());
+        std::cerr << "[CHAMBER TEST] service ready" << std::endl;
 
         auto execute = [this, &office, &assistant](const juce::String& payload)
         {
+            std::cerr << "[CHAMBER TEST] send: " << payload << std::endl;
             expect(office.send(MemberId::Boss2IntelligentCore, MemberId::ChamberAssistant,
                                MessageKind::Command, "Assistant file operation", payload));
+            std::cerr << "[CHAMBER TEST] process command" << std::endl;
             expectEquals(assistant.processPendingCommands(), 1);
+            std::cerr << "[CHAMBER TEST] receive report" << std::endl;
             OfficeMessage report;
             expect(office.tryReceive(MemberId::Boss2IntelligentCore, report));
+            std::cerr << "[CHAMBER TEST] report received" << std::endl;
             return report.payload;
         };
 
         beginTest("Assistant creates a project folder and a new text file");
+        std::cerr << "[CHAMBER TEST] begin folder creation case" << std::endl;
         expect(execute("MKDIR:boss1").contains("Created folder"));
+        std::cerr << "[CHAMBER TEST] begin file creation case" << std::endl;
         expect(execute("CREATE:boss1/plan.txt|Odia folk composition plan").contains("Created:"));
         auto plan = root.getChildFile("boss1/plan.txt");
         expect(plan.existsAsFile());
         expectEquals(plan.loadFileAsString(), juce::String("Odia folk composition plan"));
 
         beginTest("Assistant reads the created file and refuses overwrite");
+        std::cerr << "[CHAMBER TEST] begin read/overwrite case" << std::endl;
         expect(execute("READ:boss1/plan.txt").contains("Odia folk composition plan"));
         expect(execute("CREATE:boss1/plan.txt|replace this").contains("refusing to overwrite"));
         expectEquals(plan.loadFileAsString(), juce::String("Odia folk composition plan"));
 
         beginTest("Assistant rejects traversal and unsupported file types");
+        std::cerr << "[CHAMBER TEST] begin path rejection case" << std::endl;
         expect(execute("CREATE:../outside.txt|unsafe").contains("Rejected"));
         expect(execute("CREATE:boss1/program.exe|unsafe").contains("Rejected"));
         expect(!root.getParentDirectory().getChildFile("outside.txt").existsAsFile());
 
-        root.deleteRecursively();
+        std::cerr << "[CHAMBER TEST] cleanup isolated root" << std::endl;
+        expect(root.deleteRecursively());
+        std::cerr << "[CHAMBER TEST] suite body complete" << std::endl;
     }
 };
 
