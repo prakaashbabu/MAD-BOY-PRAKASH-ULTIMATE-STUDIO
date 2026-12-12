@@ -24,10 +24,15 @@ OfficeMessage OfficeMessage::create(MemberId sender,
 bool OfficeMessageBus::post(const OfficeMessage& message)
 {
     if (message.messageId.isEmpty() || message.subject.isEmpty()
-        || message.payload.isEmpty() || message.createdAtMilliseconds <= 0)
+        || message.payload.isEmpty() || message.createdAtMilliseconds <= 0
+        || message.subject.getNumBytesAsUTF8() > maximumSubjectBytes
+        || message.payload.getNumBytesAsUTF8() > maximumPayloadBytes)
         return false;
 
     const std::lock_guard<std::mutex> lock(mutex);
+    if (queue.size() >= maximumPendingMessages)
+        return false;
+
     queue.push_back(message);
     return true;
 }
