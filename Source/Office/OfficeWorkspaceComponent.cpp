@@ -269,8 +269,26 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
         const auto note = reviewNote.getText().trim();
         if (officeRuntime.boss2().reviewTaskWithEvidence(selectedTaskId, evidenceId, true,
                 note.isNotEmpty() ? note : "Evidence verified and approved in Office workspace."))
+        {
             statusLabel.setText("BOSS-2 verified source integrity and approved the BOSS-3 report.",
                                 juce::dontSendNotification);
+            if (pendingEvidenceTaskId == selectedTaskId && pendingEvidenceMaterialId.isNotEmpty())
+            {
+                juce::String completionError;
+                if (!officeRuntime.learningSystem().completeResearch(
+                        pendingEvidenceMaterialId,
+                        officeRuntime.boss2().findTask(selectedTaskId)->latestReport,
+                        completionError))
+                    learningStatusLabel.setText("Report approved; learning record update failed: " + completionError,
+                                                juce::dontSendNotification);
+                else
+                    learningStatusLabel.setText("BOSS-2 approved and recorded the researched material.",
+                                                juce::dontSendNotification);
+                pendingEvidenceTaskId.clear();
+                pendingEvidenceMaterialId.clear();
+                refreshLearning();
+            }
+        }
         else
             statusLabel.setText("Evidence approval blocked: check task, Evidence ID, report and source integrity.",
                                 juce::dontSendNotification);
@@ -399,24 +417,27 @@ void OfficeWorkspaceComponent::timerCallback()
                 const bool captured = originalSource.existsAsFile()
                     && officeRuntime.evidenceLedger().recordSource(originalSource,
                         originalSource.getFileExtension().trimCharactersAtStart("."),
-                        "BOSS-3 local extraction; report captured for BOSS-2 review",
+                        "BOSS-3 local extraction; report captured for explicit BOSS-2 review",
                         report, "Automated local extraction is provisional; musical authenticity and interpretation require expert review.",
                         &evidenceRecord);
                 if (captured)
+                {
                     evidenceIdEditor.setText(evidenceRecord.evidenceId, juce::dontSendNotification);
-
-                const bool accepted = captured && officeRuntime.boss2().reviewTaskWithEvidence(
-                    activeLearningTaskId, evidenceRecord.evidenceId, true,
-                    "BOSS-2 reviewed BOSS-3 local extraction; source SHA-256 and byte size verified.");
-                juce::String error;
-                if (accepted)
-                    officeRuntime.learningSystem().completeResearch(activeLearningMaterialId, report, error);
+                    pendingEvidenceTaskId = activeLearningTaskId;
+                    pendingEvidenceMaterialId = activeLearningMaterialId;
+                    learningStatusLabel.setText(
+                        "Evidence captured: " + evidenceRecord.evidenceId
+                        + ". Awaiting your explicit BOSS-2 review; no automatic approval was performed.",
+                        juce::dontSendNotification);
+                }
                 else
-                    evidenceError = captured ? "BOSS-2 evidence review rejected the report."
-                                             : "Could not capture source evidence: " + originalSource.getFullPathName();
-                learningStatusLabel.setText(accepted
-                    ? "BOSS-2 approved BOSS-3 report with verified source evidence: " + evidenceRecord.evidenceId
-                    : evidenceError, juce::dontSendNotification);
+                {
+                    const auto error = "Could not capture source evidence: " + originalSource.getFullPathName();
+                    officeRuntime.boss2().reviewTask(activeLearningTaskId, false, error);
+                    juce::String ignored;
+                    officeRuntime.learningSystem().failResearch(activeLearningMaterialId, error, ignored);
+                    learningStatusLabel.setText(error, juce::dontSendNotification);
+                }
             }
             else
             {
