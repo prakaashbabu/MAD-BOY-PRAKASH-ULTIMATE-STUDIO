@@ -172,7 +172,8 @@ void MadBoyPrakashAudioProcessor::setStateInformation(const void* data, int size
         arrangement.loadFromConfig(config);
         if (fiOffice != nullptr) fiOffice->loadFromConfig(config);
         const auto storagePath = config.getString("office.storageRoot");
-        if (storagePath.isNotEmpty()) setOfficeStorageRoot(juce::File(storagePath));
+        if (storagePath.isNotEmpty() && juce::File(storagePath).isDirectory())
+            setOfficeStorageRoot(juce::File(storagePath));
     }
 }
 
