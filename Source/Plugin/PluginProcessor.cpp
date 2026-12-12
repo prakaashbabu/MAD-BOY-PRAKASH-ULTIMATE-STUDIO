@@ -21,7 +21,15 @@ MadBoyPrakashAudioProcessor::MadBoyPrakashAudioProcessor()
     const auto officeRoot = appData.getChildFile("MAD BOY PRAKASH")
                                     .getChildFile("Ultimate Studio")
                                     .getChildFile("Office");
-    const auto assistantRoot = officeRoot.getChildFile("Assistant");
+    juce::PropertiesFile::Options settingsOptions;
+    settingsOptions.applicationName = "MAD BOY PRAKASH";
+    settingsOptions.folderName = "MAD BOY PRAKASH/Ultimate Studio";
+    settingsOptions.filenameSuffix = "settings";
+    settingsOptions.osxLibrarySubFolder = "Application Support";
+    userSettings = std::make_unique<juce::PropertiesFile>(settingsOptions);
+    const auto configuredRoot = userSettings->getValue("office.storageRoot");
+    const auto savedRoot = configuredRoot.isNotEmpty() ? juce::File(configuredRoot) : juce::File();
+    const auto assistantRoot = savedRoot.isDirectory() ? savedRoot : officeRoot.getChildFile("Assistant");
     assistantRoot.createDirectory();
     const auto journal = officeRoot.getChildFile("office-events.jsonl");
     officeRuntime = std::make_unique<mbp::office::OfficeRuntime>(assistantRoot, journal);
@@ -66,11 +74,20 @@ bool MadBoyPrakashAudioProcessor::setOfficeStorageRoot(const juce::File& root)
     if (officeRuntime == nullptr || !officeRuntime->setAssistantRoot(root))
         return false;
     config.setString("office.storageRoot", root.getFullPathName());
+    if (userSettings != nullptr)
+    {
+        userSettings->setValue("office.storageRoot", root.getFullPathName());
+        userSettings->saveIfNeeded();
+    }
+    updateHostDisplay(juce::AudioProcessor::ChangeDetails().withNonParameterStateChanged(true));
     return true;
 }
 
 juce::File MadBoyPrakashAudioProcessor::getOfficeStorageRoot() const
 {
+    const auto globalPath = userSettings != nullptr ? userSettings->getValue("office.storageRoot") : juce::String();
+    if (globalPath.isNotEmpty() && juce::File(globalPath).isDirectory())
+        return juce::File(globalPath);
     const auto configured = config.getString("office.storageRoot");
     return configured.isNotEmpty() ? juce::File(configured) : officeRuntime->assistantRoot();
 }
@@ -171,7 +188,10 @@ void MadBoyPrakashAudioProcessor::setStateInformation(const void* data, int size
     {
         arrangement.loadFromConfig(config);
         if (fiOffice != nullptr) fiOffice->loadFromConfig(config);
-        const auto storagePath = config.getString("office.storageRoot");
+        const auto globalStoragePath = userSettings != nullptr
+            ? userSettings->getValue("office.storageRoot") : juce::String();
+        const auto storagePath = globalStoragePath.isNotEmpty()
+            ? globalStoragePath : config.getString("office.storageRoot");
         if (storagePath.isNotEmpty() && juce::File(storagePath).isDirectory())
             setOfficeStorageRoot(juce::File(storagePath));
     }
