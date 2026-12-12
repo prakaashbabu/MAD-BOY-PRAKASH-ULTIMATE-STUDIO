@@ -56,6 +56,7 @@ private:
     mbp::PluginState state;
     mbp::StepMidiGenerator midiGenerator;
     mbp::MultiTrackArrangement arrangement;
+    std::unique_ptr<juce::PropertiesFile> userSettings;
     std::unique_ptr<mbp::office::OfficeRuntime> officeRuntime;
     std::unique_ptr<mbp::fi::FITrackOffice> fiOffice;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MadBoyPrakashAudioProcessor)
