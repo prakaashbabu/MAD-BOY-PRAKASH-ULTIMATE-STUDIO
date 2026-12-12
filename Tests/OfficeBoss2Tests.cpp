@@ -137,37 +137,57 @@ public:
         std::cerr << "[BOSS2 CHECKPOINT] entering: Evidence Ledger fails closed on malformed or truncated JSONL" << std::endl;
         beginTest("Evidence Ledger fails closed on malformed or truncated JSONL");
         auto corruptLedgerFile = evidenceRoot.getChildFile("corrupt-ledger.jsonl");
+        std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: before writing truncated JSONL" << std::endl;
         expect(corruptLedgerFile.replaceWithText("{\"recordType\":\"research-evidence\",\"evidenceId\":"));
+        std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: after writing truncated JSONL" << std::endl;
         ResearchEvidenceLedger corruptLedger(corruptLedgerFile);
+        std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: before isReady" << std::endl;
         expect(corruptLedger.isReady());
+        std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: before hasCorruptRecords" << std::endl;
         expect(corruptLedger.hasCorruptRecords());
+        std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: before loadRecords" << std::endl;
         expect(corruptLedger.loadRecords().isEmpty());
+        std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: checks complete" << std::endl;
 
         // A valid prefix followed by a damaged tail must not leak partial records.
         auto mixedLedgerFile = evidenceRoot.getChildFile("mixed-corrupt-ledger.jsonl");
+        std::cerr << "[BOSS2 CHECKPOINT] mixed-ledger: before writing valid-prefix plus damaged tail" << std::endl;
         expect(mixedLedgerFile.replaceWithText("{\"recordType\":\"research-evidence\",\"evidenceId\":\"valid-prefix\"}\n{broken"));
+        std::cerr << "[BOSS2 CHECKPOINT] mixed-ledger: after writing damaged tail" << std::endl;
         ResearchEvidenceLedger mixedLedger(mixedLedgerFile);
+        std::cerr << "[BOSS2 CHECKPOINT] mixed-ledger: before hasCorruptRecords" << std::endl;
         expect(mixedLedger.hasCorruptRecords());
+        std::cerr << "[BOSS2 CHECKPOINT] mixed-ledger: before loadRecords" << std::endl;
         expect(mixedLedger.loadRecords().isEmpty());
+        std::cerr << "[BOSS2 CHECKPOINT] mixed-ledger: before inspectIntegrity" << std::endl;
         const auto mixedDiagnostics = mixedLedger.inspectIntegrity();
+        std::cerr << "[BOSS2 CHECKPOINT] mixed-ledger: after inspectIntegrity" << std::endl;
         expect(!mixedDiagnostics.readable);
         expectEquals(mixedDiagnostics.validRecordCount, 1);
         expectEquals(mixedDiagnostics.malformedLineNumber, 2);
         expect(mixedDiagnostics.malformedLinePreview.startsWith("{broken"));
+        std::cerr << "[BOSS2 CHECKPOINT] mixed-ledger: before source file read" << std::endl;
         expect(mixedLedgerFile.loadFileAsString().contains("{broken"));
+        std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: before recordSource rejection" << std::endl;
         expect(!corruptLedger.recordSource(sourceTwo, "text", "UTF-8",
             "Must not append behind a damaged tail.", "Recovery required."));
+        std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: after recordSource rejection" << std::endl;
         juce::StringArray corruptIds;
         corruptIds.add("any-evidence-id");
+        std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: before setReviewStatuses rejection" << std::endl;
         expect(!corruptLedger.setReviewStatuses(corruptIds,
             EvidenceReviewStatus::Accepted, "Must fail closed."));
+        std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: before verifySourceIntegrity rejection" << std::endl;
         juce::String corruptIntegrity;
         expect(!corruptLedger.verifySourceIntegrity("any-evidence-id", corruptIntegrity));
+        std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: before latestReviewStatus rejection" << std::endl;
         EvidenceReviewStatus corruptStatus = EvidenceReviewStatus::Unreviewed;
         juce::String corruptNote;
         expect(!corruptLedger.latestReviewStatus("any-evidence-id", corruptStatus, corruptNote));
+        std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: before final file assertions" << std::endl;
         expect(corruptLedgerFile.loadFileAsString().startsWith("{\"recordType\":"));
         expect(!corruptLedgerFile.loadFileAsString().contains("Must not append"));
+        std::cerr << "[BOSS2 CHECKPOINT] malformed/truncated JSONL test complete" << std::endl;
 
         auto reportRoot = new juce::DynamicObject();
         reportRoot->setProperty("schemaVersion", 1);
