@@ -1,4 +1,5 @@
 #include <JuceHeader.h>
+#include <iostream>
 #include "../Source/Office/Boss2IntelligentCore.h"
 
 static juce::var boss2TestProperty(const juce::var& value, const juce::Identifier& key,
@@ -18,29 +19,29 @@ public:
     {
         using namespace mbp::office;
 
-        DBG("[BOSS2 CHECKPOINT] entering: BOSS-2 parses BPM in prefix and suffix forms and clamps to style range");
+        std::cerr << "[BOSS2 CHECKPOINT] entering: BOSS-2 parses BPM in prefix and suffix forms and clamps to style range" << std::endl;
         beginTest("BOSS-2 parses BPM in prefix and suffix forms and clamps to style range");
-        DBG("[BOSS2 CHECKPOINT] BPM: construct OfficeCore");
+        std::cerr << "[BOSS2 CHECKPOINT] BPM: construct OfficeCore" << std::endl;
         OfficeCore bpmOffice;
-        DBG("[BOSS2 CHECKPOINT] BPM: construct BOSS-2");
+        std::cerr << "[BOSS2 CHECKPOINT] BPM: construct BOSS-2" << std::endl;
         Boss2IntelligentCore bpmBoss(bpmOffice);
-        DBG("[BOSS2 CHECKPOINT] BPM: set reviewer");
+        std::cerr << "[BOSS2 CHECKPOINT] BPM: set reviewer" << std::endl;
         bpmBoss.setReviewerIdentityProvider([] { return juce::String("trusted-test-reviewer"); });
-        DBG("[BOSS2 CHECKPOINT] BPM: build suffix 110");
+        std::cerr << "[BOSS2 CHECKPOINT] BPM: build suffix 110" << std::endl;
         const auto bpmAfter = bpmBoss.buildMusicPresetFor("Sambalpuri folk song, 110 BPM");
-        DBG("[BOSS2 CHECKPOINT] BPM: build prefix 115");
+        std::cerr << "[BOSS2 CHECKPOINT] BPM: build prefix 115" << std::endl;
         const auto bpmBefore = bpmBoss.buildMusicPresetFor("Sambalpuri folk song, BPM 115");
-        DBG("[BOSS2 CHECKPOINT] BPM: build clamp 190");
+        std::cerr << "[BOSS2 CHECKPOINT] BPM: build clamp 190" << std::endl;
         const auto bpmTooFast = bpmBoss.buildMusicPresetFor("Sambalpuri folk song, 190 BPM");
-        DBG("[BOSS2 CHECKPOINT] BPM: build invalid 0");
+        std::cerr << "[BOSS2 CHECKPOINT] BPM: build invalid 0" << std::endl;
         const auto bpmInvalid = bpmBoss.buildMusicPresetFor("Sambalpuri folk song, BPM 0");
-        DBG("[BOSS2 CHECKPOINT] BPM: verify results");
+        std::cerr << "[BOSS2 CHECKPOINT] BPM: verify results" << std::endl;
         expectWithinAbsoluteError(bpmAfter.defaultBpm, 110.0, 0.001);
         expectWithinAbsoluteError(bpmBefore.defaultBpm, 115.0, 0.001);
         expectWithinAbsoluteError(bpmTooFast.defaultBpm, 125.0, 0.001);
         expectWithinAbsoluteError(bpmInvalid.defaultBpm, 100.0, 0.001);
 
-        DBG("[BOSS2 CHECKPOINT] entering: BOSS-2 delegates work to approved Office members");
+        std::cerr << "[BOSS2 CHECKPOINT] entering: BOSS-2 delegates work to approved Office members" << std::endl;
         beginTest("BOSS-2 delegates work to approved Office members");
         OfficeCore office;
         Boss2IntelligentCore boss2(office);
@@ -60,14 +61,14 @@ public:
         expectEquals(command.subject, juce::String("Compose motif"));
         expect(command.sender == MemberId::Boss2IntelligentCore);
 
-        DBG("[BOSS2 CHECKPOINT] entering: BOSS-2 rejects invalid assignments");
+        std::cerr << "[BOSS2 CHECKPOINT] entering: BOSS-2 rejects invalid assignments" << std::endl;
         beginTest("BOSS-2 rejects invalid assignments");
         expect(boss2.delegateTask(MemberId::Boss2IntelligentCore, "Self task", "Invalid").isEmpty());
         expect(boss2.delegateTask(MemberId::Boss3Research, {}, "Missing title").isEmpty());
         expect(boss2.delegateTask(MemberId::ChamberAssistant, "Missing instructions", {}).isEmpty());
         expectEquals(static_cast<int>(boss2.taskCount()), 1);
 
-        DBG("[BOSS2 CHECKPOINT] entering: Reports are matched to the task and await BOSS-2 review");
+        std::cerr << "[BOSS2 CHECKPOINT] entering: Reports are matched to the task and await BOSS-2 review" << std::endl;
         beginTest("Reports are matched to the task and await BOSS-2 review");
         expect(office.send(MemberId::Boss1Composer, MemberId::Boss2IntelligentCore,
                            MessageKind::Report, "Motif ready",
@@ -78,7 +79,7 @@ public:
         expectEquals(boss2.findTask(taskId)->latestReport,
                      juce::String("Draft motif attached."));
 
-        DBG("[BOSS2 CHECKPOINT] entering: BOSS-2 refuses empty reports as review evidence");
+        std::cerr << "[BOSS2 CHECKPOINT] entering: BOSS-2 refuses empty reports as review evidence" << std::endl;
         beginTest("BOSS-2 refuses empty reports as review evidence");
         OfficeCore emptyReportOffice;
         Boss2IntelligentCore emptyReportBoss(emptyReportOffice);
@@ -97,7 +98,7 @@ public:
         expect(!emptyReportBoss.reviewTask(emptyReportTask, true, "Cannot approve missing evidence."));
         expect(emptyReportBoss.decisionLog().back().note.contains("Empty report rejected"));
 
-        DBG("[BOSS2 CHECKPOINT] entering: BOSS-2 approval is linked to verified and accepted research evidence");
+        std::cerr << "[BOSS2 CHECKPOINT] entering: BOSS-2 approval is linked to verified and accepted research evidence" << std::endl;
         beginTest("BOSS-2 approval is linked to verified and accepted research evidence");
         auto evidenceRoot = juce::File::getSpecialLocation(juce::File::tempDirectory)
                                 .getChildFile("MBP_Boss2EvidenceApprovalTest");
@@ -125,7 +126,7 @@ public:
         expect(!evidenceBoss.reviewTask(evidenceTask, true, "Generic approval must be blocked."));
         expect(evidenceBoss.findTask(evidenceTask)->status == TaskStatus::AwaitingReview);
 
-        DBG("[BOSS2 CHECKPOINT] entering: BOSS-2 validator-report approval rechecks unique ledger sources and independent hashes");
+        std::cerr << "[BOSS2 CHECKPOINT] entering: BOSS-2 validator-report approval rechecks unique ledger sources and independent hashes" << std::endl;
         beginTest("BOSS-2 validator-report approval rechecks unique ledger sources and independent hashes");
         auto sourceTwo = evidenceRoot.getChildFile("research-second.txt");
         expect(sourceTwo.replaceWithText("A separately authored second research source."));
@@ -133,7 +134,7 @@ public:
         expect(approvalLedger.recordSource(sourceTwo, "text", "independent manual review",
             "Second source content.", "Independence requires human review.", &secondEvidence));
 
-        DBG("[BOSS2 CHECKPOINT] entering: Evidence Ledger fails closed on malformed or truncated JSONL");
+        std::cerr << "[BOSS2 CHECKPOINT] entering: Evidence Ledger fails closed on malformed or truncated JSONL" << std::endl;
         beginTest("Evidence Ledger fails closed on malformed or truncated JSONL");
         auto corruptLedgerFile = evidenceRoot.getChildFile("corrupt-ledger.jsonl");
         expect(corruptLedgerFile.replaceWithText("{\"recordType\":\"research-evidence\",\"evidenceId\":"));
@@ -374,7 +375,7 @@ public:
             "Duplicate source IDs must not count as independent evidence."));
         expect(evidenceBoss.findTask(duplicateTask)->status == TaskStatus::AwaitingReview);
 
-        DBG("[BOSS2 CHECKPOINT] entering: BOSS-2 rejects validator count fields that disagree with evidence ID lists");
+        std::cerr << "[BOSS2 CHECKPOINT] entering: BOSS-2 rejects validator count fields that disagree with evidence ID lists" << std::endl;
         beginTest("BOSS-2 rejects validator count fields that disagree with evidence ID lists");
         auto* mismatchedClaim = new juce::DynamicObject();
         mismatchedClaim->setProperty("claimId", "mismatched-counts");
@@ -422,7 +423,7 @@ public:
         expect(evidenceBoss.findTask(composerEvidenceTask)->status == TaskStatus::AwaitingReview);
         evidenceRoot.deleteRecursively();
 
-        DBG("[BOSS2 CHECKPOINT] entering: BOSS-2 can return work for revision and later approve it");
+        std::cerr << "[BOSS2 CHECKPOINT] entering: BOSS-2 can return work for revision and later approve it" << std::endl;
         beginTest("BOSS-2 can return work for revision and later approve it");
         expect(!boss2.reviewTask(taskId, false, {}));
         expect(boss2.reviewTask(taskId, false, "Revise the ending cadence."));
@@ -440,7 +441,7 @@ public:
         expectEquals(static_cast<int>(boss2.findTask(taskId)->status),
                      static_cast<int>(TaskStatus::Approved));
         expect(!boss2.reviewTask("unknown-task", true));
-        DBG("[BOSS2 CHECKPOINT] entering: BOSS-2 approval fails closed without authenticated reviewer identity");
+        std::cerr << "[BOSS2 CHECKPOINT] entering: BOSS-2 approval fails closed without authenticated reviewer identity" << std::endl;
         beginTest("BOSS-2 approval fails closed without authenticated reviewer identity");
         OfficeCore unauthOffice;
         Boss2IntelligentCore unauthBoss(unauthOffice);
@@ -457,7 +458,7 @@ public:
         expect(unauthBoss.reviewTask(unauthTask, true, "Authenticated approval test."));
         expect(unauthBoss.decisionLog().back().note.startsWith("Authenticated reviewer trusted-test-reviewer:"));
 
-        DBG("[BOSS2 CHECKPOINT] entering: BOSS-2 approval requires an explicit rationale");
+        std::cerr << "[BOSS2 CHECKPOINT] entering: BOSS-2 approval requires an explicit rationale" << std::endl;
         beginTest("BOSS-2 approval requires an explicit rationale");
         const auto rationaleTask = boss2.delegateTask(MemberId::Boss1Composer,
             "Rationale required", "Submit a short composition draft.");
@@ -471,7 +472,7 @@ public:
         expect(boss2.reviewTask(rationaleTask, true, "BOSS-2 reviewed the draft and approved its cadence."));
 
 
-        DBG("[BOSS2 CHECKPOINT] entering: BOSS-2 prioritises urgent work and skips approved tasks");
+        std::cerr << "[BOSS2 CHECKPOINT] entering: BOSS-2 prioritises urgent work and skips approved tasks" << std::endl;
         beginTest("BOSS-2 prioritises urgent work and skips approved tasks");
         OfficeCore priorityOffice;
         Boss2IntelligentCore priorityBoss(priorityOffice);
@@ -494,7 +495,7 @@ public:
         expect(priorityBoss.nextTaskForAttention() != nullptr);
         expect(priorityBoss.findTask(normalId) != nullptr);
 
-        DBG("[BOSS2 CHECKPOINT] entering: Dependent tasks stay blocked until prerequisite approval");
+        std::cerr << "[BOSS2 CHECKPOINT] entering: Dependent tasks stay blocked until prerequisite approval" << std::endl;
         beginTest("Dependent tasks stay blocked until prerequisite approval");
         OfficeCore dependencyOffice;
         Boss2IntelligentCore dependencyBoss(dependencyOffice);
@@ -525,14 +526,14 @@ public:
         expectEquals(dependencyCommand.correlationId, composeId);
         expectEquals(dependencyCommand.subject, juce::String("Compose with confirmed range"));
 
-        DBG("[BOSS2 CHECKPOINT] entering: BOSS-2 rejects unknown prerequisites");
+        std::cerr << "[BOSS2 CHECKPOINT] entering: BOSS-2 rejects unknown prerequisites" << std::endl;
         beginTest("BOSS-2 rejects unknown prerequisites");
         expect(dependencyBoss.delegateTask(MemberId::Boss1Composer,
             "Invalid dependent task", "Cannot start.", TaskPriority::Normal,
             "not-a-real-task").isEmpty());
 
 
-        DBG("[BOSS2 CHECKPOINT] entering: Task lifecycle: failure, retry, reassignment and cancellation");
+        std::cerr << "[BOSS2 CHECKPOINT] entering: Task lifecycle: failure, retry, reassignment and cancellation" << std::endl;
         beginTest("Task lifecycle: failure, retry, reassignment and cancellation");
         OfficeCore lifecycleOffice;
         Boss2IntelligentCore lifecycleBoss(lifecycleOffice);
@@ -596,7 +597,7 @@ public:
         expect(lifecycleBoss.findTask(blockedId)->assignee == MemberId::ChamberAssistant);
 
 
-        DBG("[BOSS2 CHECKPOINT] entering: BOSS-2 requests progress and separates status updates from final reports");
+        std::cerr << "[BOSS2 CHECKPOINT] entering: BOSS-2 requests progress and separates status updates from final reports" << std::endl;
         beginTest("BOSS-2 requests progress and separates status updates from final reports");
         OfficeCore statusOffice;
         Boss2IntelligentCore statusBoss(statusOffice);
@@ -631,7 +632,7 @@ public:
         expect(statusBoss.taskCountByStatus(TaskStatus::Approved) == 1);
 
 
-        DBG("[BOSS2 CHECKPOINT] entering: BOSS-2 structured report and Composer routing gate");
+        std::cerr << "[BOSS2 CHECKPOINT] entering: BOSS-2 structured report and Composer routing gate" << std::endl;
         beginTest("BOSS-2 structured report and Composer routing gate");
         OfficeCore routeOffice; Boss2IntelligentCore routeBoss(routeOffice);
         routeBoss.setReviewerIdentityProvider([] { return juce::String("trusted-test-reviewer"); });
@@ -660,7 +661,7 @@ public:
         expect(knowledgeApprovalTask.isNotEmpty());
         expect(routeOffice.tryReceive(MemberId::Boss3Research,workerCommand));
         expect(workerCommand.payload.startsWith("KNOWLEDGE_APPROVE|fact-id-1|BOSS-2-reviewer|"));
-                DBG("[BOSS2 CHECKPOINT] entering: Composer routing rejects unapproved BOSS-3 findings");
+                std::cerr << "[BOSS2 CHECKPOINT] entering: Composer routing rejects unapproved BOSS-3 findings" << std::endl;
         beginTest("Composer routing rejects unapproved BOSS-3 findings");
         OfficeCore pendingOffice; Boss2IntelligentCore pendingBoss(pendingOffice);
         pendingBoss.setReviewerIdentityProvider([] { return juce::String("trusted-test-reviewer"); });
@@ -668,7 +669,7 @@ public:
         expect(pendingOffice.tryReceive(MemberId::Boss3Research,workerCommand));
         expect(pendingBoss.delegateComposerFromApprovedResearch(pendingId,"Too early","No.").isEmpty());
 
-        DBG("[BOSS2 CHECKPOINT] entering: BOSS-2 validates member assignments and priority values");
+        std::cerr << "[BOSS2 CHECKPOINT] entering: BOSS-2 validates member assignments and priority values" << std::endl;
         beginTest("BOSS-2 validates member assignments and priority values");
         OfficeCore validationOffice;
         Boss2IntelligentCore validationBoss(validationOffice);
@@ -680,7 +681,7 @@ public:
         expect(!validationBoss.reassignTask("missing", MemberId::Boss1Composer,
                                             "No task exists."));
 
-        DBG("[BOSS2 CHECKPOINT] entering: Decision log records a sequenced audit trail");
+        std::cerr << "[BOSS2 CHECKPOINT] entering: Decision log records a sequenced audit trail" << std::endl;
         beginTest("Decision log records a sequenced audit trail");
         OfficeCore auditOffice;
         Boss2IntelligentCore auditBoss(auditOffice);
