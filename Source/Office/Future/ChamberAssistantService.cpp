@@ -152,8 +152,7 @@ juce::String ChamberAssistantService::handleCommand(const OfficeMessage& command
             const auto areaFolder = rootDirectory.getChildFile(scope);
             const auto historyFile = areaFolder.getChildFile("History").getChildFile("assistant-history.log");
             if (scopedRequest == "HISTORY")
-                return historyFile.existsAsFile() ? historyFile.loadFileAsString()
-                                                  : "No history recorded for " + scope + ".";
+                return historyFile.loadFileAsString();
             if (!scopedRequest.startsWith("BACKUP:") && !scopedRequest.startsWith("RESTORE:"))
             {
                 historyFile.appendText(juce::Time::getCurrentTime().toISO8601(true)
