@@ -35,9 +35,15 @@ public:
         expect(recovered.initialise(error));
         expect(recovered.researchState() == ResearchQueueState::Paused);
         expect(recovered.pendingResearchIds().contains(material.id));
+        expect(recovered.materials().getReference(0).state == LearningReviewState::AwaitingResearch);
         recovered.setResearchEnabled(true);
         expect(recovered.claimNextResearchItem(claimed));
-        expect(recovered.completeResearch(material.id, "Evidence-backed research report.", error));
+        expect(!recovered.completeResearch(material.id, "Evidence-backed research report.", false, error));
+        expect(recovered.completeResearch(material.id, "Evidence-backed research report.", true, error));
+        MusicVidyaLearningSystem afterApproval(root.getChildFile("library"));
+        expect(afterApproval.initialise(error));
+        expect(afterApproval.materials().getReference(0).state == LearningReviewState::Approved);
+        expect(afterApproval.materials().getReference(0).deepResearchComplete);
 
         beginTest("Preset proposals require completed source research and explicit review");
         PresetProposal proposal;
