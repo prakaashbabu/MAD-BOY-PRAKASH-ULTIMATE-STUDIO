@@ -5,7 +5,7 @@
 #include "Future/ResearchEvidenceLedger.h"
 #include <vector>
 #include <functional>
-#include <unordered_set>
+
 
 namespace mbp::office
 {
@@ -88,7 +88,7 @@ private:
     std::vector<OfficeDecisionRecord> decisions;
     // Prevent repeated recovery calls from enqueueing the same command twice
     // during one runtime lifetime. A fresh runtime has a fresh bus and set.
-    std::unordered_set<juce::String> resumedTaskIds;
+    std::vector<juce::String> resumedTaskIds;
     std::uint64_t nextDecisionSequence = 1;
     std::function<void(const OfficeDecisionRecord&)> decisionObserver;
 };
