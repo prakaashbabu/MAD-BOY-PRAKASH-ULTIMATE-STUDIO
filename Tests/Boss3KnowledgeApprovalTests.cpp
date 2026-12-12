@@ -101,9 +101,14 @@ public:
         std::fprintf(stderr, "[BOSS3 APPROVAL DIAGNOSTIC] search row count = %d\\n", rowCount);
         std::fflush(stderr);
         checkpoint("row count read returned");
-        expect(rowCount == 1, "Expected exactly one matching knowledge fact.");
-        checkpoint("row count assertion returned");
-        if (rows.size() == 1)
+        if (rowCount != 1)
+        {
+            std::fprintf(stderr, "[BOSS3 APPROVAL FAILURE] expected one row, received %d\\n", rowCount);
+            expect(false, "Expected exactly one matching knowledge fact.");
+            return;
+        }
+        checkpoint("row count validated");
+        if (rowCount == 1)
         {
             checkpoint("read first search result");
             const auto isApproved = rows.getReference(0).boss2Approved;
