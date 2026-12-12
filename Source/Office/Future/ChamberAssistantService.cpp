@@ -6,19 +6,21 @@
 namespace mbp::office
 {
 ChamberAssistantService::ChamberAssistantService(OfficeCore& office, juce::File permittedRoot)
-    : OfficeWorker(office, MemberId::ChamberAssistant)
+    : OfficeWorker(office, MemberId::ChamberAssistant),
+      rootDirectory(std::move(permittedRoot))
 {
-    setPermittedRoot(permittedRoot);
+    // Deliberately no filesystem access here. The host must initialize the
+    // selected workspace explicitly after construction.
 }
 
-bool ChamberAssistantService::setPermittedRoot(const juce::File& root)
+bool ChamberAssistantService::initializeWorkspace(const juce::File& root)
 {
-    // The caller supplies an existing, permitted workspace root.
-    // Avoid repeating root creation during service construction: the
-    // Windows CI runner has crashed in this redundant JUCE filesystem call.
+    workspaceInitialized = false;
     if (root == juce::File())
         return false;
 
+    // The selected root must already exist; only create the Office-owned
+    // subdirectories here, outside the service constructor.
     const auto normalizedRoot = root.getFullPathName();
     const juce::String areas[] { "BOSS-1", "BOSS-2", "BOSS-3", "Shared" };
     for (const auto& area : areas)
@@ -31,13 +33,13 @@ bool ChamberAssistantService::setPermittedRoot(const juce::File& root)
             return false;
     }
     rootDirectory = normalizedRoot;
-    return true;
-}
+    workspaceInitialized = true;
+    return true;}
 
 bool ChamberAssistantService::resolveSafePath(const juce::String& relativePath,
                                                juce::File& result) const
 {
-    if (rootDirectory == juce::File() || relativePath.isEmpty()
+    if (!workspaceInitialized || rootDirectory == juce::File() || relativePath.isEmpty()
         || juce::File::isAbsolutePath(relativePath))
         return false;
 
@@ -138,6 +140,9 @@ juce::String ChamberAssistantService::createFolder(const juce::String& relativeP
 
 juce::String ChamberAssistantService::handleCommand(const OfficeMessage& command)
 {
+    if (!workspaceInitialized)
+        return "Unavailable: select and initialize an Office workspace before using Chamber Assistant.";
+
     auto request = command.payload.trim();
     // Scoped syntax: BOSS-1|LIST, BOSS-2|CREATE:notes/plan.md|...
     // Each area is confined to its own folder; traversal remains rejected by resolveSafePath.
