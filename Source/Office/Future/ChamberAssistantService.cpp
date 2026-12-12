@@ -13,7 +13,7 @@ ChamberAssistantService::ChamberAssistantService(OfficeCore& office, juce::File 
 
 bool ChamberAssistantService::setPermittedRoot(const juce::File& root)
 {
-    if (root == juce::File() || juce::File::isAChildOf(root.getFullPathName(), rootDirectory.getFullPathName()))
+    if (root == juce::File())
         return false;
 
     if (!root.isDirectory() && !root.createDirectory().wasOk())
