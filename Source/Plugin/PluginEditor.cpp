@@ -174,6 +174,41 @@ public:
             juce::dontSendNotification);
         addAndMakeVisible(sectionBarsChoice);
 
+        grooveModeChoice.addItem("MACHINE", 1);
+        grooveModeChoice.addItem("HYBRID", 2);
+        grooveModeChoice.addItem("HUMAN", 3);
+        grooveModeChoice.setTooltip("Machine = exact grid; Hybrid = natural performance blended with grid precision; Human = full groove shaping.");
+        grooveModeChoice.onChange = [this] { publishGrooveControls(); };
+        addAndMakeVisible(grooveModeChoice);
+        const std::array<juce::String, 8> grooveProfiles {
+            "BASS", "PLUCK", "LEAD", "PAD", "DRUMS", "PIANO", "STRINGS", "VOCAL"
+        };
+        for (int i = 0; i < static_cast<int>(grooveProfiles.size()); ++i)
+            grooveProfileChoice.addItem(grooveProfiles[(size_t)i], i + 1);
+        grooveProfileChoice.setTooltip("Instrument-aware groove response for the selected MIDI track.");
+        grooveProfileChoice.onChange = [this]
+        {
+            const auto defaults = mbp::GrooveEngine::profileDefaults(grooveProfileChoice.getSelectedId() - 1);
+            grooveSliders[0].setValue(defaults.timingHumanizeMs, juce::dontSendNotification);
+            grooveSliders[1].setValue(defaults.velocityHumanize, juce::dontSendNotification);
+            grooveSliders[2].setValue(defaults.swingPercent, juce::dontSendNotification);
+            publishGrooveControls();
+        };
+        addAndMakeVisible(grooveProfileChoice);
+        const std::array<juce::String, 3> grooveNames { "TIMING ms", "VELOCITY", "SWING %" };
+        for (int i = 0; i < 3; ++i)
+        {
+            auto& slider = grooveSliders[(size_t)i];
+            slider.setSliderStyle(juce::Slider::LinearHorizontal);
+            slider.setTextBoxStyle(juce::Slider::TextBoxRight, false, 42, 20);
+            slider.setRange(i == 0 ? 0.0 : (i == 1 ? 0.0 : 50.0),
+                            i == 0 ? 25.0 : (i == 1 ? 32.0 : 75.0), 1.0);
+            slider.setName(grooveNames[(size_t)i]);
+            slider.setTooltip(grooveNames[(size_t)i] + " • Per-track deterministic groove shaping.");
+            slider.onValueChange = [this] { publishGrooveControls(); };
+            addAndMakeVisible(slider);
+        }
+
         generatorEnabled.setClickingTogglesState(true);
         generatorEnabled.setButtonText("GENERATOR OFF");
         generatorEnabled.onClick = [this]
@@ -453,6 +488,9 @@ public:
         updateLowCpuModeButton();
 
         const bool isMidiPage = current == 4;
+        grooveModeChoice.setVisible(isMidiPage);
+        grooveProfileChoice.setVisible(isMidiPage);
+        for (auto& slider : grooveSliders) slider.setVisible(isMidiPage);
         for (auto& button : stepButtons) button.setVisible(isMidiPage);
         scaleChoice.setVisible(isMidiPage);
         trackChoice.setVisible(isMidiPage);
@@ -478,6 +516,7 @@ public:
             generatorEnabled.setToggleState(parameters.enabled, juce::dontSendNotification);
             updateGeneratorButton();
             refreshStepButtons();
+            refreshSelectedTrackControls();
         }
         repaint();
     }
@@ -492,6 +531,17 @@ public:
         audioProcessor.getArrangement().setTrack(selectedTrack, track);
     }
 
+    void publishGrooveControls()
+    {
+        auto track = audioProcessor.getArrangement().getTrack(selectedTrack);
+        track.generator.grooveMode = juce::jlimit(0, 2, grooveModeChoice.getSelectedId() - 1);
+        track.generator.grooveProfile = juce::jlimit(0, 7, grooveProfileChoice.getSelectedId() - 1);
+        track.generator.timingHumanizeMs = static_cast<float>(grooveSliders[0].getValue());
+        track.generator.velocityHumanize = static_cast<int>(grooveSliders[1].getValue());
+        track.generator.swingPercent = static_cast<int>(grooveSliders[2].getValue());
+        audioProcessor.getArrangement().setTrack(selectedTrack, track);
+    }
+
     void refreshSelectedTrackControls()
     {
         const auto parameters = audioProcessor.getArrangement().getTrack(selectedTrack).generator;
@@ -499,6 +549,11 @@ public:
         sliders[1].setValue(parameters.rootNote, juce::dontSendNotification);
         sliders[2].setValue(parameters.gate, juce::dontSendNotification);
         sliders[3].setValue(parameters.velocity, juce::dontSendNotification);
+        grooveModeChoice.setSelectedId(parameters.grooveMode + 1, juce::dontSendNotification);
+        grooveProfileChoice.setSelectedId(parameters.grooveProfile + 1, juce::dontSendNotification);
+        grooveSliders[0].setValue(parameters.timingHumanizeMs, juce::dontSendNotification);
+        grooveSliders[1].setValue(parameters.velocityHumanize, juce::dontSendNotification);
+        grooveSliders[2].setValue(parameters.swingPercent, juce::dontSendNotification);
         scaleChoice.setSelectedId(parameters.scale == 1 ? 2 : 1, juce::dontSendNotification);
         divisionChoice.setSelectedId(parameters.stepDivision, juce::dontSendNotification);
         const auto activeSection = audioProcessor.getArrangement().getActiveSection();
@@ -632,7 +687,7 @@ public:
             g.setColour(mbp::Theme::muted);
             g.setFont(11.0f);
             g.drawText("16-STEP PATTERN", midiArea.removeFromTop(20), juce::Justification::centredLeft);
-            g.drawText("GENERATOR SETTINGS", midiArea.removeFromBottom(20), juce::Justification::centredLeft);
+            g.drawText("GENERATOR + HUMAN GROOVE SETTINGS", midiArea.removeFromBottom(20), juce::Justification::centredLeft);
         }
 
         auto footer = getLocalBounds().reduced(28);
@@ -712,7 +767,7 @@ public:
             top.removeFromLeft(6);
             generatorEnabled.setBounds(top.removeFromLeft(150).reduced(2));
             area.removeFromTop(8);
-            auto stepArea = area.removeFromTop(176);
+            auto stepArea = area.removeFromTop(142);
             const int stepGap = 7;
             const int stepWidth = (stepArea.getWidth() - stepGap * 7) / 8;
             for (int i = 0; i < 16; ++i)
@@ -723,7 +778,14 @@ public:
                     stepArea.getY() + row * 76, stepWidth, 62);
                 stepButtons[(size_t)i].setBounds(bounds);
             }
-            area.removeFromTop(12);
+            area.removeFromTop(6);
+            auto grooveRow = area.removeFromTop(42);
+            grooveModeChoice.setBounds(grooveRow.removeFromLeft(112).reduced(2));
+            grooveProfileChoice.setBounds(grooveRow.removeFromLeft(112).reduced(2));
+            const int grooveWidth = grooveRow.getWidth() / 3;
+            for (int i = 0; i < 3; ++i)
+                grooveSliders[(size_t)i].setBounds(grooveRow.removeFromLeft(grooveWidth).reduced(3, 2));
+            area.removeFromTop(5);
             const int gap = 12;
             const int cardWidth = (area.getWidth() - gap * 3) / 4;
             for (int i = 0; i < 4; ++i)
@@ -763,6 +825,8 @@ private:
     juce::ComboBox divisionChoice;
     juce::ComboBox sectionChoice;
     juce::ComboBox sectionBarsChoice;
+    juce::ComboBox grooveModeChoice, grooveProfileChoice;
+    std::array<juce::Slider, 3> grooveSliders;
     int selectedTrack = 0;
     juce::TextButton generatorEnabled { "GENERATOR OFF" };
     juce::TextButton lowCpuModeButton { "LOW CPU MODE: OFF" };
