@@ -194,8 +194,8 @@ int Boss2IntelligentCore::collectReports()
         auto it = std::find_if(officeTasks.begin(), officeTasks.end(),
             [&message](const OfficeTask& task) { return task.taskId == message.correlationId; });
         if (it == officeTasks.end() || message.sender != it->assignee
-            || it->status == TaskStatus::Failed || it->status == TaskStatus::Cancelled
-            || it->status == TaskStatus::Approved || it->status == TaskStatus::Blocked) continue;
+            || (it->status != TaskStatus::Dispatched && it->status != TaskStatus::NeedsRevision))
+            continue;
         if (message.kind == MessageKind::StatusUpdate) {
             it->latestStatusUpdate = message.payload;
             recordDecision(it->taskId, DecisionEventType::StatusUpdated, message.subject + " | " + message.payload);
