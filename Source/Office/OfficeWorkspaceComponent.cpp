@@ -256,8 +256,19 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
     reviseButton.onClick = [this]
     {
         const auto note = reviewNote.getText().trim();
-        if (officeRuntime.boss2().reviewTask(selectedTaskId, false, note))
-            statusLabel.setText("Revision instructions returned by BOSS-2.", juce::dontSendNotification);
+        const auto* task = officeRuntime.boss2().findTask(selectedTaskId);
+        const bool evidenceReview = task != nullptr
+            && task->assignee == MemberId::Boss3Research
+            && task->researchEvidenceId.isNotEmpty();
+        const bool accepted = evidenceReview
+            ? officeRuntime.boss2().reviewTaskWithEvidence(selectedTaskId,
+                task->researchEvidenceId, false,
+                note.isNotEmpty() ? note : "BOSS-2 rejected this evidence and requested revision.")
+            : officeRuntime.boss2().reviewTask(selectedTaskId, false, note);
+        if (accepted)
+            statusLabel.setText(evidenceReview
+                ? "Evidence rejected in the ledger; revision requested from BOSS-3."
+                : "Revision instructions returned by BOSS-2.", juce::dontSendNotification);
         else
             statusLabel.setText("Enter revision instructions and select a report awaiting review.",
                                 juce::dontSendNotification);
@@ -301,6 +312,33 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
     addAndMakeVisible(approveButton);
     addAndMakeVisible(reviseButton);
     addAndMakeVisible(approveEvidenceButton);
+
+    // If BOSS-2 approval was saved but the Music Vidya state write failed
+    // before shutdown, reconcile the learning record from the approved task.
+    // Re-check the append-only evidence ledger and source hash before completion.
+    for (const auto& task : officeRuntime.boss2().tasks())
+    {
+        if (task.assignee == MemberId::Boss3Research && task.status == TaskStatus::Approved
+            && task.learningMaterialId.isNotEmpty() && task.researchEvidenceId.isNotEmpty())
+        {
+            EvidenceReviewStatus reviewStatus = EvidenceReviewStatus::Unreviewed;
+            juce::String reviewNote, integrity;
+            if (officeRuntime.evidenceLedger().latestReviewStatus(task.researchEvidenceId, reviewStatus, reviewNote)
+                && reviewStatus == EvidenceReviewStatus::Accepted
+                && officeRuntime.evidenceLedger().verifySourceIntegrity(task.researchEvidenceId, integrity))
+            {
+                const auto materials = officeRuntime.learningSystem().materials();
+                for (const auto& material : materials)
+                    if (material.id == task.learningMaterialId && !material.deepResearchComplete)
+                    {
+                        juce::String recoveryError;
+                        officeRuntime.learningSystem().completeResearch(material.id,
+                            task.latestReport, true, recoveryError);
+                        break;
+                    }
+            }
+        }
+    }
 
     for (const auto& task : officeRuntime.boss2().tasks())
     {
