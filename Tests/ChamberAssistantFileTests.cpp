@@ -16,6 +16,12 @@ public:
 
         OfficeCore office;
         ChamberAssistantService assistant(office, root);
+        beginTest("First launch creates isolated Office seat folders and shared storage");
+        expect(assistant.workspaceStructureReady());
+        expect(root.getChildFile("BOSS-1-Composer").isDirectory());
+        expect(root.getChildFile("BOSS-2-Intelligent-Core").isDirectory());
+        expect(root.getChildFile("BOSS-3-R-and-D").isDirectory());
+        expect(root.getChildFile("Shared").isDirectory());
 
         auto execute = [this, &office, &assistant](const juce::String& payload)
         {
