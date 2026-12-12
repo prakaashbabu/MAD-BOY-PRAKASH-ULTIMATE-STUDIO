@@ -48,6 +48,15 @@ public:
         expectEquals(static_cast<int>(runtime.coordinator().assistant().completedCommandCount()), 1);
         expect(snapshot.existsAsFile()); // Worker activity must checkpoint task and report state.
         expectEquals(runtime.boss2().collectReports(), 0);
+        // A late/duplicate worker report must not replace the first report
+        // already waiting for BOSS-2 review.
+        expect(runtime.transport().send(MemberId::Boss1Composer, MemberId::Boss2IntelligentCore,
+            MessageKind::Report, "Late duplicate", "STALE REPORT", composerTask));
+        expectEquals(runtime.boss2().collectReports(), 0);
+        const auto* firstComposerReport = runtime.boss2().findTask(composerTask);
+        expect(firstComposerReport != nullptr);
+        if (firstComposerReport != nullptr)
+            expect(firstComposerReport->latestReport.contains("BOSS-1 COMPOSITION PLAN"));
 
         for (const auto* taskId : { &composerTask, &researchTask, &assistantTask })
         {
