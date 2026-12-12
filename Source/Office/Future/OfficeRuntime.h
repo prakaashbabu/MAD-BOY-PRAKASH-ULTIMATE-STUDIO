@@ -32,6 +32,7 @@ private:
     OfficeCoordinator workers;
     OfficePersistenceStore store;
     MusicVidyaLearningSystem learning;
+    unsigned ticksSinceSnapshot = 0;
     bool startupRestoreOk = true;
 };
 }
