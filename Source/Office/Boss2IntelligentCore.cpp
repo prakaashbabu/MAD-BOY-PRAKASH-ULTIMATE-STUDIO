@@ -327,7 +327,8 @@ int Boss2IntelligentCore::resumeOutstandingTasks()
     int resumed = 0;
     for (auto& task : officeTasks)
     {
-        if (task.status != TaskStatus::Dispatched && task.status != TaskStatus::NeedsRevision)
+        if ((task.status != TaskStatus::Dispatched && task.status != TaskStatus::NeedsRevision)
+            || resumedTaskIds.find(task.taskId) != resumedTaskIds.end())
             continue;
 
         const auto payload = task.status == TaskStatus::NeedsRevision && task.reviewNote.isNotEmpty()
@@ -337,6 +338,7 @@ int Boss2IntelligentCore::resumeOutstandingTasks()
             continue;
 
         task.status = TaskStatus::Dispatched;
+        resumedTaskIds.insert(task.taskId);
         recordDecision(task.taskId, DecisionEventType::TaskRetried,
                        "Outstanding task re-dispatched after restoring the Office snapshot.");
         ++resumed;
