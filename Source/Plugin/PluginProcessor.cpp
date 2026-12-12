@@ -92,6 +92,13 @@ juce::File MadBoyPrakashAudioProcessor::getOfficeStorageRoot() const
     return configured.isNotEmpty() ? juce::File(configured) : officeRuntime->assistantRoot();
 }
 
+bool MadBoyPrakashAudioProcessor::hasConfiguredOfficeStorageRoot() const
+{
+    if (userSettings == nullptr) return false;
+    const auto path = userSettings->getValue("office.storageRoot");
+    return path.isNotEmpty() && juce::File(path).isDirectory();
+}
+
 void MadBoyPrakashAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
     juce::ignoreUnused(samplesPerBlock);
