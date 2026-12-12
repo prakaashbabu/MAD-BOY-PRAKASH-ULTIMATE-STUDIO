@@ -195,6 +195,49 @@ public:
         lowCpuModeButton.setTooltip("Reduces this plugin's own visual glow workload. It does not control or suspend external FL Studio/Patcher instruments.");
         addAndMakeVisible(lowCpuModeButton);
 
+        chooseOfficeStorageButton.setTooltip("Choose the local folder used by Chamber Assistant for BOSS-1, BOSS-2, BOSS-3 and shared files.");
+        chooseOfficeStorageButton.onClick = [this]
+        {
+            const auto currentPath = config.getString("office.assistantRoot");
+            officeStorageChooser = std::make_unique<juce::FileChooser>(
+                "Choose MAD BOY Office storage folder",
+                currentPath.isNotEmpty() ? juce::File(currentPath) : juce::File(),
+                "*");
+            officeStorageChooser->launchAsync(
+                juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                [this](const juce::FileChooser& chooser)
+                {
+                    const auto selected = chooser.getResult();
+                    if (!selected.isDirectory())
+                        return;
+                    if (!audioProcessor.getOfficeRuntime().coordinator().assistant().setPermittedRoot(selected))
+                    {
+                        officeStorageStatus.setText("Folder unavailable or cannot create Office workspaces.",
+                                                    juce::dontSendNotification);
+                        return;
+                    }
+                    config.setString("office.assistantRoot", selected.getFullPathName());
+                    officeStorageStatus.setText("Office storage: " + selected.getFullPathName(),
+                                                juce::dontSendNotification);
+                });
+        };
+        addAndMakeVisible(chooseOfficeStorageButton);
+        officeStorageStatus.setColour(juce::Label::textColourId, mbp::Theme::muted);
+        officeStorageStatus.setText(
+            "Office storage: " + config.getString("office.assistantRoot", "Default application data folder"),
+            juce::dontSendNotification);
+        addAndMakeVisible(officeStorageStatus);
+
+        if (config.getString("office.assistantRoot").isEmpty())
+        {
+            juce::Component::SafePointer<StudioPage> safeThis(this);
+            juce::MessageManager::callAsync([safeThis]
+            {
+                if (safeThis != nullptr)
+                    safeThis->chooseOfficeStorageButton.onClick();
+            });
+        }
+
         const std::array<juce::String, 5> patcherSteps {
             "1. Open FL Studio Patcher and keep your existing instruments/presets.",
             "2. Connect MAD BOY PRAKASH MIDI/Event output to each instrument's Event input.",
@@ -448,6 +491,8 @@ public:
 
         const bool isSettingsPage = current == 8;
         lowCpuModeButton.setVisible(isSettingsPage);
+        chooseOfficeStorageButton.setVisible(isSettingsPage);
+        officeStorageStatus.setVisible(isSettingsPage);
         lowCpuModeButton.setToggleState(config.getInt("performance.lowCpuMode", 0) != 0,
                                         juce::dontSendNotification);
         updateLowCpuModeButton();
@@ -659,7 +704,11 @@ public:
             return;
         }
         if (current == 8)
+        {
+            chooseOfficeStorageButton.setBounds(getWidth() - 440, 72, 204, 28);
             lowCpuModeButton.setBounds(getWidth() - 222, 72, 194, 28);
+            officeStorageStatus.setBounds(getWidth() - 440, 108, 410, 26);
+        }
         if (current == 1)
         {
             area.removeFromTop(4);
@@ -766,6 +815,9 @@ private:
     int selectedTrack = 0;
     juce::TextButton generatorEnabled { "GENERATOR OFF" };
     juce::TextButton lowCpuModeButton { "LOW CPU MODE: OFF" };
+    juce::TextButton chooseOfficeStorageButton { "CHOOSE OFFICE STORAGE" };
+    juce::Label officeStorageStatus;
+    std::unique_ptr<juce::FileChooser> officeStorageChooser;
     std::array<juce::ToggleButton, 5> patcherChecklist;
     juce::Label patcherAssistantStatus;
     juce::Label patcherAssistantNotice;
