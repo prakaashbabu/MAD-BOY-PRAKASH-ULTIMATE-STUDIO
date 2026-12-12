@@ -35,6 +35,8 @@ struct OfficeTask
     juce::String latestStatusUpdate;
     juce::String reviewNote;
     juce::String failureReason;
+    juce::String researchEvidenceId;
+    juce::String learningMaterialId;
 };
 class Boss2IntelligentCore
 {
@@ -43,6 +45,8 @@ public:
     void setResearchEvidenceLedger(ResearchEvidenceLedger* ledger) noexcept { evidenceLedger = ledger; }
     bool reviewTaskWithEvidence(const juce::String& taskId, const juce::String& evidenceId,
                                 bool approve, const juce::String& reviewNote);
+    bool attachResearchEvidence(const juce::String& taskId, const juce::String& evidenceId,
+                                const juce::String& materialId);
     juce::String delegateTask(MemberId assignee, const juce::String& title, const juce::String& instructions,
                               TaskPriority priority = TaskPriority::Normal, const juce::String& prerequisiteTaskId = {});
     int collectReports();
