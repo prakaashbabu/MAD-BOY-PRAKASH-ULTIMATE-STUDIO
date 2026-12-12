@@ -62,13 +62,13 @@ OfficeRuntime::OfficeRuntime(juce::File assistantRoot, juce::File persistenceFil
  startupRestoreOk = restoreOfficeSnapshot();
 }
 bool OfficeRuntime::setAssistantRoot(const juce::File& root) {
- if (!root.createDirectory().wasOk() && !root.isDirectory()) return false;
- const juce::String areas[] { "BOSS-1", "BOSS-2", "BOSS-3", "Shared" };
- for (const auto& area : areas) {
-  const auto folder = root.getChildFile(area);
-  if (!folder.createDirectory().wasOk() && !folder.isDirectory()) return false;
- }
- return workers.assistant().setPermittedRoot(root);
+    if (root == juce::File())
+        return false;
+
+    if (!root.createDirectory().wasOk())
+        return false;
+
+    return workers.assistant().initializeWorkspace(root);
 }
 int OfficeRuntime::tick() {
  const auto completed = workers.tick();
