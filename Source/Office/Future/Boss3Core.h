@@ -89,6 +89,8 @@ public:
     Boss3SpeedController& speedController() noexcept { return speed; }
     juce::String statusSummary() const;
 private:
+    bool loadSettings(juce::String& error);
+    bool saveSettings(juce::String& error) const;
     juce::File root;
     Boss3Config settings;
     Boss3HardwareProfile profile;
