@@ -828,7 +828,8 @@ MadBoyPrakashAudioProcessorEditor::MadBoyPrakashAudioProcessorEditor(MadBoyPraka
     page = std::make_unique<StudioPage>(*studioLookAndFeel, processor);
     addAndMakeVisible(*page);
     showPage(0);
-    if (processor.getConfig().getString("office.storageRoot").isEmpty())
+    const auto savedStoragePath = processor.getConfig().getString("office.storageRoot");
+    if (savedStoragePath.isEmpty() || !juce::File(savedStoragePath).isDirectory())
         chooseOfficeStorage(true);
     startTimerHz(4); // Office work runs on the message thread, never in processBlock().
 }
@@ -873,7 +874,7 @@ void MadBoyPrakashAudioProcessorEditor::chooseOfficeStorage(bool firstLaunch)
             safeThis->processor.saveOfficeRuntime();
             juce::AlertWindow::showMessageBoxAsync(juce::AlertWindow::InfoIcon,
                 "Office storage updated",
-                "BOSS-1, BOSS-2, BOSS-3 and Shared folders are ready in:\\n"
+                "BOSS-1, BOSS-2, BOSS-3 and Shared folders are ready in:\n"
                     + selected.getFullPathName());
         });
 }
