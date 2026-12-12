@@ -164,7 +164,7 @@ juce::String ChamberAssistantService::handleCommand(const OfficeMessage& command
                 if (!historyFile.existsAsFile())
                     historyFile.create();
                 historyFile.appendText(juce::Time::getCurrentTime().toISO8601(true)
-                    + " | " + scopedRequest + "\\n");
+                    + " | " + scopedRequest + "\n");
             }
             if (scopedRequest.startsWith("BACKUP:") || scopedRequest.startsWith("RESTORE:"))
                 return "Rejected: BACKUP and RESTORE are workspace-wide operations; use them without an area scope.";
