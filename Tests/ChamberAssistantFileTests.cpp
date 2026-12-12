@@ -37,6 +37,7 @@ public:
         std::cerr << "[CHAMBER TEST] construct ChamberAssistantService" << std::endl;
         ChamberAssistantService assistant(office, root);
         std::cerr << "[CHAMBER TEST] service constructed without filesystem initialization" << std::endl;
+        beginTest("Workspace initialization is explicit and creates office areas");
         expect(!assistant.workspaceReady(), "Constructor must not initialize the filesystem");
         expect(assistant.initializeWorkspace(root), "Explicit workspace initialization must succeed");
         expect(assistant.workspaceReady(), "Workspace should be ready after initialization");
