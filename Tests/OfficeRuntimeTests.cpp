@@ -107,6 +107,9 @@ public:
         expect(restoredPending != nullptr);
         if (restoredPending != nullptr)
             expect(restoredPending->status == TaskStatus::Dispatched);
+        // Recovery is idempotent within this runtime: a second call must not
+        // enqueue a duplicate command for the same restored task.
+        expectEquals(restored.boss2().resumeOutstandingTasks(), 0);
         const auto* restoredComposer = restored.boss2().findTask(composerTask);
         expect(restoredComposer != nullptr);
         if (restoredComposer != nullptr)
