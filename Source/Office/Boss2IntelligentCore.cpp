@@ -17,7 +17,8 @@ bool Boss2IntelligentCore::reviewTaskWithEvidence(const juce::String& taskId,
         || task == nullptr || task->assignee != MemberId::Boss3Research
         || task->status != TaskStatus::AwaitingReview
         || taskId.trim().isEmpty() || evidenceId.trim().isEmpty()
-        || (task->researchEvidenceId.isNotEmpty() && task->researchEvidenceId != evidenceId.trim())
+        || task->researchEvidenceId.trim().isEmpty()
+        || task->researchEvidenceId != evidenceId.trim()
         || reviewNote.trim().isEmpty())
         return false;
 
