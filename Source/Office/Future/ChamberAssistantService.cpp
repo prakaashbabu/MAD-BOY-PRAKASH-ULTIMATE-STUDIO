@@ -13,16 +13,42 @@ ChamberAssistantService::ChamberAssistantService(OfficeCore& office, juce::File 
 
 bool ChamberAssistantService::setPermittedRoot(const juce::File& root)
 {
-    if (!root.isDirectory())
+    if (root == juce::File() || juce::File::isAChildOf(root.getFullPathName(), rootDirectory.getFullPathName()))
         return false;
-    rootDirectory = root.getFullPathName();
+
+    if (!root.isDirectory() && !root.createDirectory().wasOk())
+        return false;
+
+    rootDirectory = juce::File(root.getFullPathName());
+    workspaceReady = createWorkspaceStructure();
+    return workspaceReady;
+}
+
+bool ChamberAssistantService::createWorkspaceStructure()
+{
+    if (!rootDirectory.isDirectory())
+        return false;
+
+    // Keep each Office seat's working files isolated while retaining one
+    // shared exchange area for approved cross-seat material.
+    const juce::StringArray folders {
+        "BOSS-1-Composer", "BOSS-2-Intelligent-Core",
+        "BOSS-3-R-and-D", "Shared"
+    };
+
+    for (const auto& name : folders)
+    {
+        const auto folder = rootDirectory.getChildFile(name);
+        if (!folder.isDirectory() && !folder.createDirectory().wasOk())
+            return false;
+    }
     return true;
 }
 
 bool ChamberAssistantService::resolveSafePath(const juce::String& relativePath,
                                                juce::File& result) const
 {
-    if (rootDirectory == juce::File() || relativePath.isEmpty()
+    if (!workspaceReady || rootDirectory == juce::File() || relativePath.isEmpty()
         || juce::File::isAbsolutePath(relativePath))
         return false;
 
