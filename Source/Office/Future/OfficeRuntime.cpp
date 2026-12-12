@@ -61,6 +61,15 @@ OfficeRuntime::OfficeRuntime(juce::File assistantRoot, juce::File persistenceFil
  // by restoreOfficeSnapshot() and does not prevent the host plug-in from loading.
  startupRestoreOk = restoreOfficeSnapshot();
 }
+bool OfficeRuntime::setAssistantRoot(const juce::File& root) {
+ if (!root.createDirectory().wasOk() && !root.isDirectory()) return false;
+ const juce::StringArray areas { "BOSS-1", "BOSS-2", "BOSS-3", "Shared" };
+ for (const auto& area : areas) {
+  const auto folder = root.getChildFile(area);
+  if (!folder.createDirectory().wasOk() && !folder.isDirectory()) return false;
+ }
+ return workers.assistant().setPermittedRoot(root);
+}
 int OfficeRuntime::tick() {
  const auto completed = workers.tick();
  intelligentCore.collectReports();
