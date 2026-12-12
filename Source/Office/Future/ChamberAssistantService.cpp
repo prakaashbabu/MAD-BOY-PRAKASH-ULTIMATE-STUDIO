@@ -154,6 +154,18 @@ juce::String ChamberAssistantService::handleCommand(const OfficeMessage& command
         if (validScope)
         {
             const auto scopedRequest = request.substring(scopeSeparator + 1).trim();
+            const auto areaFolder = rootDirectory.getChildFile(scope);
+            const auto historyFile = areaFolder.getChildFile("History").getChildFile("assistant-history.log");
+            if (scopedRequest == "HISTORY")
+                return historyFile.existsAsFile() ? historyFile.loadFileAsString()
+                                                  : "No history recorded for " + scope + ".";
+            if (!scopedRequest.startsWith("BACKUP:") && !scopedRequest.startsWith("RESTORE:"))
+            {
+                if (!historyFile.existsAsFile())
+                    historyFile.create();
+                historyFile.appendText(juce::Time::getCurrentTime().toISO8601(true)
+                    + " | " + scopedRequest + "\\n");
+            }
             if (scopedRequest.startsWith("BACKUP:") || scopedRequest.startsWith("RESTORE:"))
                 return "Rejected: BACKUP and RESTORE are workspace-wide operations; use them without an area scope.";
             if (scopedRequest == "LIST")
@@ -215,7 +227,7 @@ juce::String ChamberAssistantService::handleCommand(const OfficeMessage& command
            "MKDIR:<relative-folder>, CREATE:<relative-text-file>|<content>, "
            "BACKUP:<absolute-backup-directory>, RESTORE:<absolute-backup-directory>|<empty-destination>. "
            "Scoped syntax: BOSS-1|LIST, BOSS-2|READ:<file>, BOSS-3|CREATE:<file>|<content>, "
-           "SHARED|MKDIR:<folder>. Each area has a History folder. "
+           "SHARED|MKDIR:<folder>, BOSS-1|HISTORY. Each area records requests in History/assistant-history.log. "
            "Existing files are never overwritten.";
 }
 }
