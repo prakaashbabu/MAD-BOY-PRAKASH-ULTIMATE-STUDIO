@@ -36,6 +36,10 @@ public:
         OfficeCore office;
         std::cerr << "[CHAMBER TEST] construct ChamberAssistantService" << std::endl;
         ChamberAssistantService assistant(office, root);
+        std::cerr << "[CHAMBER TEST] service constructed without filesystem initialization" << std::endl;
+        expect(!assistant.workspaceReady(), "Constructor must not initialize the filesystem");
+        expect(assistant.initializeWorkspace(root), "Explicit workspace initialization must succeed");
+        expect(assistant.workspaceReady(), "Workspace should be ready after initialization");
         expectEquals(assistant.permittedRoot().getFullPathName(), root.getFullPathName());
         std::cerr << "[CHAMBER TEST] service ready" << std::endl;
 
