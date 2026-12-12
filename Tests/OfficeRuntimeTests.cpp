@@ -78,7 +78,25 @@ public:
             expect(unsafe->latestReport.contains("Rejected"));
 
         beginTest("BOSS-2 approval enforces the BOSS-3 evidence gate and snapshot restores");
+        const auto dependentTask = runtime.boss2().delegateTask(
+            MemberId::Boss1Composer, "Create approved follow-up", "Prepare the next composition pass.",
+            TaskPriority::Normal, composerTask);
+        expect(dependentTask.isNotEmpty());
+        const auto* blockedFollowUp = runtime.boss2().findTask(dependentTask);
+        expect(blockedFollowUp != nullptr);
+        if (blockedFollowUp != nullptr)
+            expect(blockedFollowUp->status == TaskStatus::Blocked);
+
         expect(runtime.boss2().reviewTask(composerTask, true, "Composition brief accepted."));
+        const auto* releasedFollowUp = runtime.boss2().findTask(dependentTask);
+        expect(releasedFollowUp != nullptr);
+        if (releasedFollowUp != nullptr)
+            expect(releasedFollowUp->status == TaskStatus::Dispatched);
+        expectEquals(runtime.tick(), 1);
+        const auto* followUpReport = runtime.boss2().findTask(dependentTask);
+        expect(followUpReport != nullptr);
+        if (followUpReport != nullptr)
+            expect(followUpReport->status == TaskStatus::AwaitingReview);
         // Research cannot be approved through the generic path while the
         // runtime evidence ledger is active; it remains awaiting evidence review.
         expect(!runtime.boss2().reviewTask(researchTask, true, "Research plan accepted."));
@@ -101,7 +119,7 @@ public:
         // A fresh runtime restores state and re-dispatches unfinished work automatically.
         OfficeRuntime restored(assistantRoot, journal);
         expect(restored.startupRestoreSucceeded());
-        expectEquals(static_cast<int>(restored.boss2().taskCount()), 5);
+        expectEquals(static_cast<int>(restored.boss2().taskCount()), 6);
         OfficeMessage resumedCommand;
         expect(restored.transport().tryReceive(MemberId::Boss3Research, resumedCommand));
         expectEquals(resumedCommand.correlationId, resumeTask);
