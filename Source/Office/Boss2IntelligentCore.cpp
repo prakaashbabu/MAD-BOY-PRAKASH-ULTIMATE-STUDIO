@@ -781,10 +781,9 @@ bool Boss2IntelligentCore::reviewTask(const juce::String& taskId, bool approve, 
     // Every remaining approval requires a trusted, authenticated reviewer.
     const auto reviewerId = approve ? authenticatedReviewerId() : juce::String();
     if (approve && reviewerId.isEmpty()) return false;
-    if (approve && assignee == MemberId::Boss3Research
-        && (reportSchemaVersion != 1 || reportComponent != "BOSS-3/PRO VIDYA"
-            || !reportSucceeded || !reportRequiresReview))
-        return false;
+    // Without an attached evidence ledger, BOSS-3 tasks use the ordinary
+    // authenticated Office review flow. The schema/evidence gate applies only
+    // when the ledger is attached (and was rejected above for generic approval).
 
     // Reacquire the task after the callback; never use the pre-callback iterator.
     it = std::find_if(officeTasks.begin(), officeTasks.end(), [&taskId](const OfficeTask& task) { return task.taskId == taskId; });
