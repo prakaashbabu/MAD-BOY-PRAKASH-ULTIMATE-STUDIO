@@ -192,6 +192,7 @@ bool Boss3MusicKnowledgeMemory::approveFact(const juce::String& factId,
     ||targetFact.evidenceIds.size()<2||targetFact.independentEvidenceIds.size()<2){
   report="Fact has no complete evidence-report provenance; BOSS-2 approval is blocked.";return false;
  }
+ if(!evidenceReport.existsAsFile()||evidenceReport.getSize()<=0||evidenceReport.getSize()>4*1024*1024){report="BOSS-2 approval evidence report must exist and be <=4 MiB.";return false;}
  juce::String reportHash;
  if(!fingerprintFile(evidenceReport,reportHash,report)||!reportHash.equalsIgnoreCase(targetFact.evidenceReportHash)){
   report="BOSS-2 approval requires the exact evidence report whose SHA-256 is pinned to this fact.";return false;

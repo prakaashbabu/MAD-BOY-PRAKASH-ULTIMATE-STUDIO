@@ -72,7 +72,7 @@ public:
         Boss3KnowledgeFact unlinked = fact; unlinked.factId = "unlinked-fact";
         unlinked.evidenceReportHash.clear(); unlinked.evidenceClaimId.clear(); unlinked.evidenceIds.clear(); unlinked.independentEvidenceIds.clear();
         expect(!memory.addFact(unlinked, report));
-        expect(!memory.approveFact("unlinked-fact", "BOSS-2", "No provenance.", "task-19", report));
+        expect(!memory.approveFact("unlinked-fact", "BOSS-2", "No provenance.", "task-19", evidenceFile, report));
 
         beginTest("Snapshot export and import preserve append-only facts and approval metadata");
         const auto snapshot = root.getChildFile("knowledge.snapshot.json");
