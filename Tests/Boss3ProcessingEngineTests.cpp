@@ -2,6 +2,7 @@
 #include <atomic>
 #include <chrono>
 #include <thread>
+#include <stdexcept>
 #include "../Source/Office/Future/Boss3ProcessingEngine.h"
 
 class Boss3ProcessingEngineTests final : public juce::UnitTest
@@ -62,6 +63,27 @@ public:
         expect(maximumActive.load() <= 2,
                "A memory-heavy job should use at most half of the four configured workers.");
         expect(job.checkpointFile.existsAsFile(), "Completed work must leave a durable checkpoint.");
+
+        beginTest("A throwing segment callback becomes a failed job instead of terminating a worker");
+        Boss3ProcessingJob throwingJob;
+        throwingJob.jobId = "throwing-callback";
+        throwingJob.segmentCount = 1;
+        throwingJob.checkpointFile = root.getChildFile("throwing-checkpoint.json");
+        throwingJob.processSegment = [](int, juce::String&) -> bool
+        {
+            throw std::runtime_error("simulated adapter failure");
+        };
+        expect(engine.submit(throwingJob, error), error);
+        Boss3ProcessingStatus failedState;
+        for (int attempt = 0; attempt < 200; ++attempt)
+        {
+            failedState = engine.status(throwingJob.jobId);
+            if (failedState.failedSegments > 0)
+                break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        expectEquals(failedState.failedSegments, 1);
+        expect(failedState.lastError.contains("simulated adapter failure"));
 
         engine.stop();
         expect(root.deleteRecursively());

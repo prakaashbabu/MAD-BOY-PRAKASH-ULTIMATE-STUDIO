@@ -1,5 +1,6 @@
 #include "Boss3ProcessingEngine.h"
 #include <algorithm>
+#include <exception>
 
 namespace mbp::office
 {
