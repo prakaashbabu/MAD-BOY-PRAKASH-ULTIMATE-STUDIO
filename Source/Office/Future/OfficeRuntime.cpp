@@ -87,6 +87,13 @@ int OfficeRuntime::tick() {
  office.processDeliveryTimeouts();
  const auto completed = workers.tick();
  intelligentCore.collectReports();
+ if (office.transportRevision() != lastSavedTransportRevision
+     || intelligentCore.decisionCount() != lastSavedDecisionCount) {
+  if (!saveOfficeSnapshot()) {
+   startupRestoreOk = false;
+   startupRestoreMessage = "BOSS-2 autosave failed; Office processing is paused to protect recoverability.";
+  }
+ }
  return completed;
 }
 bool OfficeRuntime::saveOfficeSnapshot() {
@@ -136,6 +143,8 @@ bool OfficeRuntime::saveOfficeSnapshot() {
   event->setProperty("taskCount", static_cast<int>(intelligentCore.taskCount()));
   event->setProperty("decisionCount", static_cast<juce::int64>(intelligentCore.decisionCount()));
   if (!store.appendEvent(juce::var(event))) return false;
+  lastSavedTransportRevision = office.transportRevision();
+  lastSavedDecisionCount = intelligentCore.decisionCount();
  }
  return saved;
 }
@@ -275,6 +284,8 @@ bool OfficeRuntime::restoreOfficeSnapshot() {
  merged->setProperty("decisions", decisions);
  const auto transportSnapshot = snapshot.getProperty("transport", {});\n if (!transportSnapshot.isVoid() && !office.restoreTransportSnapshot(transportSnapshot)) return failRestore("the saved message bus state is invalid or exceeds recovery limits");\n if (!intelligentCore.restoreFromSnapshot(juce::var(merged))) return failRestore("BOSS-2 rejected the recovered snapshot contents");
  intelligentCore.resumeOutstandingTasks();
+ lastSavedTransportRevision = office.transportRevision();
+ lastSavedDecisionCount = intelligentCore.decisionCount();
  return true;
 }
 bool OfficeRuntime::retryStartupRecovery() {

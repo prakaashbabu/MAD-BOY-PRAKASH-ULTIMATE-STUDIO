@@ -13,5 +13,6 @@ std::vector<DeliveryAuditRecord> OfficeCore::deliveryAuditHistory()const{return 
 juce::var OfficeCore::createTransportSnapshot()const{return messageBus.createPersistenceSnapshot();}
 bool OfficeCore::restoreTransportSnapshot(const juce::var& v){return messageBus.restorePersistenceSnapshot(v);}
 std::size_t OfficeCore::pendingMessageCount()const{return messageBus.pendingCount();}
+std::uint64_t OfficeCore::transportRevision()const{return messageBus.stateRevision();}
 void OfficeCore::clearMessages(){messageBus.clear();}
 }

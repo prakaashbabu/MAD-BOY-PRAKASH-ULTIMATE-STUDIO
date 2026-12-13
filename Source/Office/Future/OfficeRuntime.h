@@ -37,6 +37,8 @@ private:
     OfficeCoordinator workers;
     OfficePersistenceStore store;
     MusicVidyaLearningSystem learning;
+    std::uint64_t lastSavedTransportRevision = 0;
+    std::size_t lastSavedDecisionCount = 0;
     bool startupRestoreOk = true;
     juce::String startupRestoreMessage;
 };

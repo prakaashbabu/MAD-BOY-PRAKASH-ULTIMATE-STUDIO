@@ -56,6 +56,7 @@ public:
     std::size_t processDeliveryTimeouts(juce::int64 nowMilliseconds);
     std::size_t inFlightCount() const;
     std::size_t pendingCount() const;
+    std::uint64_t stateRevision() const;
     std::vector<OfficeDeadLetter> deadLetters() const;
     std::vector<DeliveryAuditRecord> deliveryAuditHistory() const;
     juce::var createPersistenceSnapshot() const;
@@ -74,6 +75,7 @@ private:
     std::vector<InFlightDelivery> inFlight;
     std::vector<DeadLetterEntry> deadLetterQueue;
     std::deque<DeliveryAuditRecord> auditHistory;
+    std::uint64_t revision = 0;
     std::size_t pendingPayloadCharacters = 0;
     std::array<std::size_t, 4> pendingBySender {};
 };

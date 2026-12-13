@@ -70,43 +70,44 @@ bool OfficeMessageBus::post(const OfficeMessage& m) {
 bool OfficeMessageBus::tryReceive(MemberId r,OfficeMessage& m) {
  if(memberIndex(r)<0)return false;const std::lock_guard<std::mutex> lock(mutex);auto it=findNextFor(r);if(it==queue.end())return false;
  pendingPayloadCharacters-=static_cast<std::size_t>(it->payload.length());const auto si=memberIndex(it->sender);if(si>=0)--pendingBySender[static_cast<std::size_t>(si)];
- m=std::move(*it);queue.erase(it);recordAudit(m,DeliveryAuditEvent::Delivered,juce::Time::getCurrentTime().toMilliseconds(),"Legacy consume-on-receive delivery.");return true;
+ m=std::move(*it);queue.erase(it);++revision;recordAudit(m,DeliveryAuditEvent::Delivered,juce::Time::getCurrentTime().toMilliseconds(),"Legacy consume-on-receive delivery.");return true;
 }
 bool OfficeMessageBus::tryReceiveWithAcknowledgement(MemberId r,OfficeMessage& m) {
  if(memberIndex(r)<0)return false;const std::lock_guard<std::mutex> lock(mutex);auto it=findNextFor(r);if(it==queue.end()||inFlight.size()>=maxPendingMessages)return false;
  auto d=std::move(*it);queue.erase(it);++d.deliveryAttempt;const auto now=juce::Time::getCurrentTime().toMilliseconds();d.deliveryDeadlineMilliseconds=now+deliveryAcknowledgementTimeoutMilliseconds;
- m=d;inFlight.push_back({std::move(d)});recordAudit(m,DeliveryAuditEvent::Delivered,now,"Delivery awaiting acknowledgement.");return true;
+ m=d;inFlight.push_back({std::move(d)});++revision;recordAudit(m,DeliveryAuditEvent::Delivered,now,"Delivery awaiting acknowledgement.");return true;
 }
 bool OfficeMessageBus::acknowledge(const juce::String& id) {
  if(id.isEmpty())return false;const std::lock_guard<std::mutex> lock(mutex);auto it=std::find_if(inFlight.begin(),inFlight.end(),[&id](const InFlightDelivery& x){return x.message.messageId==id;});if(it==inFlight.end())return false;
  auto m=it->message;pendingPayloadCharacters-=static_cast<std::size_t>(m.payload.length());const auto si=memberIndex(m.sender);if(si>=0)--pendingBySender[static_cast<std::size_t>(si)];
- inFlight.erase(it);recordAudit(m,DeliveryAuditEvent::Acknowledged,juce::Time::getCurrentTime().toMilliseconds(),"Receiver acknowledged delivery.");return true;
+ inFlight.erase(it);++revision;recordAudit(m,DeliveryAuditEvent::Acknowledged,juce::Time::getCurrentTime().toMilliseconds(),"Receiver acknowledged delivery.");return true;
 }
 bool OfficeMessageBus::retryDelivery(const juce::String& id) {
  if(id.isEmpty())return false;const std::lock_guard<std::mutex> lock(mutex);auto it=std::find_if(inFlight.begin(),inFlight.end(),[&id](const InFlightDelivery& x){return x.message.messageId==id;});
- if(it==inFlight.end()||it->message.deliveryAttempt>=maxDeliveryAttempts)return false;auto m=std::move(it->message);inFlight.erase(it);m.deliveryDeadlineMilliseconds=0;queue.push_back(m);
+ if(it==inFlight.end()||it->message.deliveryAttempt>=maxDeliveryAttempts)return false;auto m=std::move(it->message);inFlight.erase(it);m.deliveryDeadlineMilliseconds=0;queue.push_back(m);++revision;
  recordAudit(m,DeliveryAuditEvent::RetryScheduled,juce::Time::getCurrentTime().toMilliseconds(),"Explicit retry requested.");return true;
 }
 bool OfficeMessageBus::replayDeadLetter(const juce::String& id) {
  if(id.isEmpty())return false;const std::lock_guard<std::mutex> lock(mutex);auto it=std::find_if(deadLetterQueue.begin(),deadLetterQueue.end(),[&id](const DeadLetterEntry& x){return x.message.messageId==id;});if(it==deadLetterQueue.end())return false;
  const auto si=memberIndex(it->message.sender);const auto size=static_cast<std::size_t>(it->message.payload.length());
  if(si<0||queue.size()+inFlight.size()>=maxPendingMessages||pendingBySender[static_cast<std::size_t>(si)]>=maxPendingMessagesPerSender||size>maxPendingPayloadCharacters-pendingPayloadCharacters)return false;
- auto m=std::move(it->message);deadLetterQueue.erase(it);m.deliveryAttempt=0;m.deliveryDeadlineMilliseconds=0;queue.push_back(m);pendingPayloadCharacters+=size;++pendingBySender[static_cast<std::size_t>(si)];
+ auto m=std::move(it->message);deadLetterQueue.erase(it);m.deliveryAttempt=0;m.deliveryDeadlineMilliseconds=0;queue.push_back(m);pendingPayloadCharacters+=size;++pendingBySender[static_cast<std::size_t>(si)];++revision;
  recordAudit(m,DeliveryAuditEvent::ManuallyReplayed,juce::Time::getCurrentTime().toMilliseconds(),"Operator manually replayed dead-letter message; attempt counter reset.");return true;
 }
 std::size_t OfficeMessageBus::processDeliveryTimeouts(juce::int64 now) {
  if(now<=0)return 0;const std::lock_guard<std::mutex> lock(mutex);std::size_t processed=0;auto it=inFlight.begin();
  while(it!=inFlight.end()){
   if(it->message.deliveryDeadlineMilliseconds<=0||it->message.deliveryDeadlineMilliseconds>now){++it;continue;}
-  if(it->message.deliveryAttempt<maxDeliveryAttempts){auto m=std::move(it->message);it=inFlight.erase(it);m.deliveryDeadlineMilliseconds=0;queue.push_back(m);recordAudit(m,DeliveryAuditEvent::RetryScheduled,now,"Acknowledgement timeout; automatic retry queued.");++processed;continue;}
+  if(it->message.deliveryAttempt<maxDeliveryAttempts){auto m=std::move(it->message);it=inFlight.erase(it);m.deliveryDeadlineMilliseconds=0;queue.push_back(m);++revision;recordAudit(m,DeliveryAuditEvent::RetryScheduled,now,"Acknowledgement timeout; automatic retry queued.");++processed;continue;}
   if(deadLetterQueue.size()>=maxDeadLetters){++it;continue;}auto m=std::move(it->message);OfficeDeadLetter d;
   d.messageId=m.messageId;d.correlationId=m.correlationId;d.subject=m.subject;d.sender=m.sender;d.recipient=m.recipient;d.deliveryAttempts=m.deliveryAttempt;d.failedAtMilliseconds=now;d.reason="Acknowledgement timeout: delivery attempt limit reached.";
   deadLetterQueue.push_back({m,d});recordAudit(m,DeliveryAuditEvent::DeadLettered,now,d.reason);pendingPayloadCharacters-=static_cast<std::size_t>(m.payload.length());
-  const auto si=memberIndex(m.sender);if(si>=0)--pendingBySender[static_cast<std::size_t>(si)];it=inFlight.erase(it);++processed;
+  const auto si=memberIndex(m.sender);if(si>=0)--pendingBySender[static_cast<std::size_t>(si)];it=inFlight.erase(it);++revision;++processed;
  }return processed;
 }
 std::size_t OfficeMessageBus::inFlightCount()const{const std::lock_guard<std::mutex> lock(mutex);return inFlight.size();}
 std::size_t OfficeMessageBus::pendingCount()const{const std::lock_guard<std::mutex> lock(mutex);return queue.size()+inFlight.size();}
+std::uint64_t OfficeMessageBus::stateRevision()const{const std::lock_guard<std::mutex> lock(mutex);return revision;}
 std::vector<OfficeDeadLetter> OfficeMessageBus::deadLetters()const{const std::lock_guard<std::mutex> lock(mutex);std::vector<OfficeDeadLetter> out;out.reserve(deadLetterQueue.size());for(const auto& x:deadLetterQueue)out.push_back(x.summary);return out;}
 std::vector<DeliveryAuditRecord> OfficeMessageBus::deliveryAuditHistory()const{const std::lock_guard<std::mutex> lock(mutex);return {auditHistory.begin(),auditHistory.end()};}
 juce::var OfficeMessageBus::createPersistenceSnapshot()const {
@@ -144,7 +145,7 @@ bool OfficeMessageBus::restorePersistenceSnapshot(const juce::var& v) {
   record.event=static_cast<DeliveryAuditEvent>(event);record.deliveryAttempt=static_cast<unsigned int>(attempt);newAudit.push_back(std::move(record));
  }
  const std::lock_guard<std::mutex> lock(mutex);queue=std::move(newQueue);inFlight=std::move(newFlight);deadLetterQueue=std::move(newDead);auditHistory=std::move(newAudit);
- pendingBySender=senders;pendingPayloadCharacters=payloadTotal;return true;
+ pendingBySender=senders;pendingPayloadCharacters=payloadTotal;++revision;return true;
 }
-void OfficeMessageBus::clear(){const std::lock_guard<std::mutex> lock(mutex);queue.clear();inFlight.clear();deadLetterQueue.clear();auditHistory.clear();pendingPayloadCharacters=0;pendingBySender.fill(0);}
+void OfficeMessageBus::clear(){const std::lock_guard<std::mutex> lock(mutex);queue.clear();inFlight.clear();deadLetterQueue.clear();auditHistory.clear();pendingPayloadCharacters=0;pendingBySender.fill(0);++revision;}
 }

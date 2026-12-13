@@ -18,6 +18,7 @@ public:
  juce::var createTransportSnapshot()const;
  bool restoreTransportSnapshot(const juce::var&);
  std::size_t pendingMessageCount()const;
+ std::uint64_t transportRevision()const;
  void clearMessages();
 private: OfficeDirectory officeDirectory; OfficeMessageBus messageBus;
 };
