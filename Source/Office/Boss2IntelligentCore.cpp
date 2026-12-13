@@ -723,7 +723,9 @@ int Boss2IntelligentCore::collectReports()
     while (office.tryReceive(MemberId::Boss2IntelligentCore, message)) {
         auto it = std::find_if(officeTasks.begin(), officeTasks.end(),
             [&message](const OfficeTask& task) { return task.taskId == message.correlationId; });
-        // Correlation IDs identify the task, not the assignment. Always bind inbound work\n        // to the current assignee so messages queued by a previous worker are stale.\n        if (it == officeTasks.end() || message.sender != it->assignee
+        // Correlation IDs identify the task, not the assignment. Always bind inbound work
+        // to the current assignee so messages queued by a previous worker are stale.
+        if (it == officeTasks.end() || message.sender != it->assignee
             || it->status == TaskStatus::Failed || it->status == TaskStatus::Cancelled
             || it->status == TaskStatus::Approved || it->status == TaskStatus::Blocked) continue;
         if (message.kind == MessageKind::StatusUpdate) {
