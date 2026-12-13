@@ -65,6 +65,56 @@ public:
             expectEquals((int) dedupeBus.pendingCount(), 1);
         }
 
+        beginTest("Office message bus applies priority while preserving FIFO within a priority");
+        {
+            OfficeMessageBus priorityBus;
+            const auto low = OfficeMessage::create(MemberId::Boss1Composer,
+                MemberId::Boss2IntelligentCore, MessageKind::StatusUpdate,
+                "Low priority", "status", "priority-task");
+            const auto firstReport = OfficeMessage::create(MemberId::Boss3Research,
+                MemberId::Boss2IntelligentCore, MessageKind::Report,
+                "First report", "report one", "priority-task");
+            const auto secondReport = OfficeMessage::create(MemberId::ChamberAssistant,
+                MemberId::Boss2IntelligentCore, MessageKind::Report,
+                "Second report", "report two", "priority-task");
+            expect(priorityBus.post(low));
+            expect(priorityBus.post(firstReport));
+            expect(priorityBus.post(secondReport));
+            OfficeMessage received;
+            expect(priorityBus.tryReceive(MemberId::Boss2IntelligentCore, received));
+            expectEquals(received.messageId, firstReport.messageId);
+            expect(priorityBus.tryReceive(MemberId::Boss2IntelligentCore, received));
+            expectEquals(received.messageId, secondReport.messageId);
+            expect(priorityBus.tryReceive(MemberId::Boss2IntelligentCore, received));
+            expectEquals(received.messageId, low.messageId);
+        }
+
+        beginTest("One sender cannot monopolize the shared office queue");
+        {
+            OfficeMessageBus fairBus;
+            for (std::size_t i = 0; i < OfficeMessageBus::maxPendingMessagesPerSender; ++i)
+            {
+                const auto message = OfficeMessage::create(MemberId::Boss1Composer,
+                    MemberId::Boss2IntelligentCore, MessageKind::StatusUpdate,
+                    "Sender quota", "composer payload", "fairness-task");
+                expect(fairBus.post(message));
+            }
+            const auto excess = OfficeMessage::create(MemberId::Boss1Composer,
+                MemberId::Boss2IntelligentCore, MessageKind::StatusUpdate,
+                "Sender quota overflow", "must wait", "fairness-task");
+            expect(!fairBus.post(excess));
+
+            const auto otherSender = OfficeMessage::create(MemberId::Boss3Research,
+                MemberId::Boss2IntelligentCore, MessageKind::Report,
+                "Other sender", "R&D report", "fairness-task");
+            expect(fairBus.post(otherSender));
+            expectEquals((int) fairBus.pendingCount(),
+                         static_cast<int>(OfficeMessageBus::maxPendingMessagesPerSender + 1));
+            OfficeMessage received;
+            expect(fairBus.tryReceive(MemberId::Boss2IntelligentCore, received));
+            expectEquals(received.messageId, otherSender.messageId);
+        }
+
         beginTest("Office message bus rejects overflow without dropping queued work");
         {
             OfficeMessageBus boundedBus;
