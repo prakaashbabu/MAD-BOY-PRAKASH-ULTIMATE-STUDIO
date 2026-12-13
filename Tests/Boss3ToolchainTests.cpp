@@ -76,6 +76,9 @@ public:
         expect(inputManager.reassembleStagedInput(largeStaged.inputId, largeReassembled, stagingError), stagingError);
         expectEquals(juce::SHA256(largeReassembled).toHexString(), largeStaged.sha256);
         expectEquals(largeReassembled.getSize(), largeSource.getSize());
+        const auto recovery = juce::JSON::parse(inputManager.inspectStagingRecovery());
+        expectEquals(static_cast<int>(recovery.getProperty("completeCount", 0)), 2,
+            "Reassembled outputs must not be mistaken for unexpected files in staging folders.");
         expect(stagingRoot.deleteRecursively());
 
         beginTest("Research protocol does not claim evidence before a source is attached");
