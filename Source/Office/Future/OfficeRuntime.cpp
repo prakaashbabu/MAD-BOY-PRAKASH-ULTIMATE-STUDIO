@@ -173,9 +173,11 @@ bool OfficeRuntime::restoreOfficeSnapshot() {
  }
 
  // Validate the complete decision stream before replay. A duplicate, reversed,
- // or missing post-snapshot sequence means the journal cannot prove a complete
- // recovery; never silently accept a valid-looking suffix.
+ // or missing sequence means the journal cannot prove a complete recovery.
+ // Keep the journal's decision payloads so the snapshot prefix can be compared
+ // field-by-field, not merely by sequence number.
  const auto journalEvents = store.loadEvents();
+ juce::Array<juce::var> journalDecisions;
  juce::int64 previousJournalSequence = 0;
  juce::int64 latestJournalSequence = 0;
  for (const auto& event : journalEvents) {
@@ -192,9 +194,33 @@ bool OfficeRuntime::restoreOfficeSnapshot() {
   if (sequence != previousJournalSequence + 1) return failRestore("the journal decision sequence is missing, duplicated, reversed or invalid");
   previousJournalSequence = sequence;
   latestJournalSequence = sequence;
+  journalDecisions.add(decisionValue);
  }
  if (snapshotDecisionSequence > latestJournalSequence)
   return failRestore("the saved snapshot is ahead of the audit journal or its decision history is missing");
+
+ // The persisted snapshot is a complete decision-history checkpoint. Require
+ // a contiguous prefix and exact agreement with the append-only journal.
+ if (static_cast<juce::int64>(savedDecisions.getArray()->size()) != snapshotDecisionSequence)
+  return failRestore("the snapshot decision history is incomplete");
+ for (int i = 0; i < savedDecisions.getArray()->size(); ++i) {
+  const auto& saved = savedDecisions.getArray()->getReference(i);
+  const auto sequence = static_cast<juce::int64>(saved.getProperty("sequence", 0));
+  if (sequence != static_cast<juce::int64>(i + 1))
+   return failRestore("the snapshot decision history contains a missing sequence");
+  if (i >= journalDecisions.size())
+   return failRestore("the journal is missing a decision stored in the snapshot");
+  const auto& journal = journalDecisions.getReference(i);
+  const bool sameDecision =
+      saved.getProperty("sequence", 0) == journal.getProperty("sequence", 0)
+      && saved.getProperty("timestamp", {}).toString() == journal.getProperty("timestamp", {}).toString()
+      && saved.getProperty("taskId", {}).toString() == journal.getProperty("taskId", {}).toString()
+      && static_cast<int>(saved.getProperty("actor", -1)) == static_cast<int>(journal.getProperty("actor", -1))
+      && static_cast<int>(saved.getProperty("event", -1)) == static_cast<int>(journal.getProperty("event", -1))
+      && saved.getProperty("note", {}).toString() == journal.getProperty("note", {}).toString();
+  if (!sameDecision)
+   return failRestore("the snapshot and journal disagree about a stored decision");
+ }
 
  // Replay complete task transitions written after/between snapshots. Each
  // transition carries its decision and resulting task state in one JSONL row.
