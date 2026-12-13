@@ -145,13 +145,23 @@ public:
         expectEquals(evidenceBoss.collectReports(), 1);
         std::cerr << "[BOSS2 CHECKPOINT] recovery test: after first report collection" << std::endl;
         std::cerr << "[BOSS2 CHECKPOINT] recovery test: before generic approval rejection" << std::endl;
+        bool genericApprovalRequestedReviewerIdentity = false;
+        evidenceBoss.setReviewerIdentityProvider([&genericApprovalRequestedReviewerIdentity]
+        {
+            genericApprovalRequestedReviewerIdentity = true;
+            return juce::String("trusted-test-reviewer");
+        });
         const auto genericApprovalAccepted = evidenceBoss.reviewTask(evidenceTask, true, "Generic approval must be blocked.");
+        evidenceBoss.setReviewerIdentityProvider([] { return juce::String("trusted-test-reviewer"); });
         std::cerr << "[BOSS2 CHECKPOINT] recovery test: after generic approval rejection" << std::endl;
         expect(!genericApprovalAccepted);
+        expect(!genericApprovalRequestedReviewerIdentity);
         std::cerr << "[BOSS2 CHECKPOINT] recovery test: before task status lookup" << std::endl;
         const auto* pendingEvidenceTask = evidenceBoss.findTask(evidenceTask);
+        const bool pendingEvidenceTaskAwaitingReview = pendingEvidenceTask != nullptr
+            && pendingEvidenceTask->status == TaskStatus::AwaitingReview;
         std::cerr << "[BOSS2 CHECKPOINT] recovery test: after task status lookup" << std::endl;
-        expect(pendingEvidenceTask != nullptr && pendingEvidenceTask->status == TaskStatus::AwaitingReview);
+        expect(pendingEvidenceTaskAwaitingReview);
             auto reportRoot = new juce::DynamicObject();
             reportRoot->setProperty("schemaVersion", 1);
             auto* claimObject = new juce::DynamicObject();
