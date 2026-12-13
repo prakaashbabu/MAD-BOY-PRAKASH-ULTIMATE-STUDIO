@@ -433,6 +433,36 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
             juce::File(fields[1].trim()), packageInfo, report);
         if (executed) report << "\nPackage metadata inspected only. No weights were loaded, downloaded or executed.";
     }
+    else if (fields.size() >= 3 && fields[0].equalsIgnoreCase("REVIEW_STAGED_TEXT"))
+    {
+        operation = "Staged text and music-theory review";
+        Boss3InputDescriptor descriptor;
+        if (inputManager.loadStagedDescriptor(fields[1].trim(), descriptor, report))
+        {
+            if (descriptor.kind != Boss3InputKind::Text)
+                report = "REVIEW_STAGED_TEXT accepts only staged UTF-8 text files. Extract PDF/DOCUMENT/OCR/TRANSCRIBE sources to text first.";
+            else if (descriptor.byteSize <= 0 || descriptor.byteSize > 16 * 1024 * 1024)
+                report = "Staged text exceeds the 16 MiB document-learning review limit.";
+            else
+            {
+                juce::File reassembledText;
+                if (inputManager.reassembleStagedInput(descriptor.inputId, reassembledText, report))
+                {
+                    const auto extractedText = reassembledText.loadFileAsString();
+                    Boss3DocumentLearningResult result;
+                    executed = Boss3DocumentLearningIntelligence::review(
+                        extractedText, descriptor.sourceName, result, report);
+                    if (executed && !Boss3DocumentLearningIntelligence::writeReport(
+                            result, juce::File(fields[2].trim()), report))
+                        executed = false;
+                    if (executed)
+                        report << "\\nOriginal source SHA-256: " << descriptor.sha256
+                               << "\\nStructured evidence report: " << juce::File(fields[2].trim()).getFullPathName()
+                               << "\\nBoundary: glossary matches and script counts only; no semantic conclusion or automatic approval.";
+                }
+            }
+        }
+    }
     else if (fields.size() >= 3 && fields[0].equalsIgnoreCase("DOCUMENT_MUSIC_THEORY_REVIEW"))
     {
         operation = "Document and music-theory evidence review";

@@ -1,5 +1,6 @@
 #include <JuceHeader.h>
 #include "../Source/Office/Future/Boss3ResearchEngine.h"
+#include "../Source/Office/Future/Boss3DocumentLearningIntelligence.h"
 
 class Boss3ToolchainTests final : public juce::UnitTest
 {
@@ -76,6 +77,23 @@ public:
         expect(inputManager.reassembleStagedInput(largeStaged.inputId, largeReassembled, stagingError), stagingError);
         expectEquals(juce::SHA256(largeReassembled).toHexString(), largeStaged.sha256);
         expectEquals(largeReassembled.getSize(), largeSource.getSize());
+
+        beginTest("Staged UTF-8 text feeds the bounded music-theory learning index");
+        const auto theorySource = stagingRoot.getChildFile("odia-theory.txt");
+        expect(theorySource.replaceWithText("ଏହି ପାଠରେ ରାଗ, ତାଳ ଓ ଆଲାପ ବିଷୟରେ ଆଲୋଚନା ଅଛି।\\n"));
+        Boss3InputDescriptor theoryStaged;
+        expect(inputManager.stage(theorySource, theoryStaged, stagingError), stagingError);
+        juce::File theoryReassembled;
+        expect(inputManager.reassembleStagedInput(theoryStaged.inputId, theoryReassembled, stagingError), stagingError);
+        Boss3DocumentLearningResult theoryResult;
+        juce::String theoryReport;
+        expect(Boss3DocumentLearningIntelligence::review(
+            theoryReassembled.loadFileAsString(), theoryStaged.sourceName, theoryResult, theoryReport), theoryReport);
+        expect(theoryResult.totalMatches >= 3);
+        expect(theoryResult.sourceSha256.isNotEmpty());
+        const auto theoryJson = stagingRoot.getChildFile("theory-review.json");
+        expect(Boss3DocumentLearningIntelligence::writeReport(theoryResult, theoryJson, theoryReport), theoryReport);
+        expect(theoryJson.existsAsFile());
         const auto oversizedManifestFolder = stagingRoot.getChildFile("0123456789abcdef0123456789abcdef_oversized");
         expect(oversizedManifestFolder.createDirectory().wasOk());
         const auto oversizedManifest = oversizedManifestFolder.getChildFile("input-manifest.json");
@@ -85,10 +103,12 @@ public:
         auto* recoveryObject = recovery.getDynamicObject();
         expect(recoveryObject != nullptr);
         if (recoveryObject != nullptr)
+        {
             expectEquals(static_cast<int>(recoveryObject->getProperty("completeCount")), 2,
                 "Reassembled outputs must not be mistaken for unexpected files in staging folders.");
             expectEquals(static_cast<int>(recoveryObject->getProperty("invalidCount")), 1,
                 "Oversized manifests must be classified invalid without being loaded into memory.");
+        }
         expect(stagingRoot.deleteRecursively());
 
         beginTest("Research protocol does not claim evidence before a source is attached");
