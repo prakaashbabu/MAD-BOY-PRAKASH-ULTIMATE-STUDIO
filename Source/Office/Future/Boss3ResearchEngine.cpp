@@ -117,6 +117,8 @@ bool extractStagedDocumentText(const juce::File& source, const juce::File& desti
                               "-o", destination.getFullPathName() };
     const bool started = process.start(arguments);
     const bool finished = started && process.waitForProcessToFinish(120000);
+    if (started && !finished)
+        process.kill();
     if (!finished || process.getExitCode() != 0 || !destination.existsAsFile()
         || destination.getSize() <= 0 || destination.getSize() > 16 * 1024 * 1024)
     {

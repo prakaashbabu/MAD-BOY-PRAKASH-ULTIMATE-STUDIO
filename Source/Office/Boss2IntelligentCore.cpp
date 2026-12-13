@@ -647,6 +647,7 @@ juce::String Boss2IntelligentCore::delegateTask(MemberId assignee, const juce::S
         // corrupting the machine-readable command payload.
         const bool localCommand = instructions.startsWithIgnoreCase("BOSS3_STATUS")
             || instructions.startsWithIgnoreCase("STAGE_INPUT|")
+            || instructions.startsWithIgnoreCase("EXTRACT_STAGED_DOCUMENT|")
             || instructions.startsWithIgnoreCase("REVIEW_STAGED_TEXT|")
             || instructions.startsWithIgnoreCase("VERIFY_STAGED_INPUT|")
             || instructions.startsWithIgnoreCase("REASSEMBLE_STAGED_INPUT|")
