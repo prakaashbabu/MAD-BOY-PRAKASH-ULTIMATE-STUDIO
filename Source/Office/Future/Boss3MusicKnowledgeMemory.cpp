@@ -2,7 +2,6 @@
 #include <juce_cryptography/juce_cryptography.h>
 #include <cmath>
 #include <memory>
-#include <limits>
 namespace mbp::office {
 namespace {
 juce::var encode(const Boss3KnowledgeFact& f,const juce::String& eventType) {
@@ -25,7 +24,8 @@ Boss3KnowledgeFact decode(const juce::var& v) {
 juce::String Boss3KnowledgeMemoryStatus::summary() const {
  return "Knowledge events: "+juce::String(events)+"; active facts: "+juce::String(activeFacts)
  +"; duplicate source fingerprints: "+juce::String(duplicateSources)+"; superseded facts: "
- +juce::String(supersededFacts)+"; rejected import rows: "+juce::String(rejectedImports)+".";
+ +juce::String(supersededFacts)+"; rejected import rows: "+juce::String(rejectedImports)
+ + (storageWarning.isNotEmpty() ? "; storage warning: "+storageWarning : juce::String()) + ".";
 }
 Boss3MusicKnowledgeMemory::Boss3MusicKnowledgeMemory(juce::File directory)
  :root(std::move(directory)),eventLog(root.getChildFile("music-knowledge.jsonl")){}
@@ -128,9 +128,9 @@ Boss3KnowledgeMemoryStatus Boss3MusicKnowledgeMemory::status() const {
  s.supersededFacts=juce::jmax(0,factEvents-s.activeFacts);return s;
 }
 bool Boss3MusicKnowledgeMemory::approveFact(const juce::String& factId,
- const juce::ScopedLock lock(memoryLock);
  const juce::String& approverId,const juce::String& reviewNote,
  const juce::String& approvalTaskId,juce::String& report) {
+ const juce::ScopedLock lock(memoryLock);
  if(!isReady(report)||factId.trim().isEmpty()||approverId.trim().isEmpty()||reviewNote.trim().isEmpty()
     ||approvalTaskId.trim().isEmpty()) {
   report="A valid fact ID, BOSS-2 approver ID, review note and originating approved research task ID are required.";return false;

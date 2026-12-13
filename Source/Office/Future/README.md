@@ -22,3 +22,10 @@ BOSS-2 owns Boss2MusicRuleEngine and exposes preset construction, melody evaluat
 - BOSS-3 processing uses a bounded shared CPU pool; each memory-heavy job is capped at half the configured worker count. `STAGE_INPUT|<absolute-file-path>` stages a supported file and returns its input ID. `REASSEMBLE_STAGED_INPUT|<input-id>` reconstructs the original file from overlapped segments and verifies the original source SHA-256. `VERIFY_STAGED_INPUT|<input-id>` schedules manifest-pinned SHA-256 verification for staged segments; `RESUME_STAGED_VERIFY|<input-id>` resumes that integrity job from its checkpoint after a restart, and `PROCESS_STATUS|<job-id>` reports progress. This verifies staging integrity; it is not a substitute for document extraction, audio transcription or AI inference.
 - The journal is an audit trail; recovery uses the latest validated snapshot, not journal replay.
 - Call OfficeRuntime::tick() and filesystem methods only from a controlled non-audio thread. Never use them in processBlock().
+
+
+## Persistent BOSS-3 music knowledge memory
+- The append-only `music-knowledge.jsonl` event log is guarded by a recursive JUCE critical section so fact writes, BOSS-2 approvals, snapshot imports/exports and searches cannot race within one service instance.
+- Recovery reads are bounded to 64 MiB total, 100,000 valid events and 256 KiB per event row. Oversized or malformed rows are skipped with a visible storage warning; a log above 64 MiB blocks writes rather than silently truncating or replacing knowledge.
+- Snapshot import/export retains append-only fact and approval events. A stored fact is still research-only until an explicit BOSS-2 approval event is present.
+- These limits are defensive local-storage bounds, not a knowledge-quality or semantic-understanding guarantee.

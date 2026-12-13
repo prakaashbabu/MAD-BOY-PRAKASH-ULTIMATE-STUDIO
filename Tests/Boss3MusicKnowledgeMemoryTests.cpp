@@ -59,13 +59,7 @@ public:
 
         beginTest("Oversized event rows are skipped and surfaced as a storage warning");
         const auto log = restoredRoot.getChildFile("music-knowledge.jsonl");
-        juce::MemoryBlock oversizedLine(256 * 1024 + 1, 0x41);
-        {
-            juce::FileOutputStream stream(log);
-            expect(stream.openedOk());
-            expect(stream.write(oversizedLine.getData(), oversizedLine.getSize()));
-            expect(stream.writeText("\n", false, false, "\n"));
-        }
+        expect(log.replaceWithText(juce::String::repeatedString("A", 256 * 1024 + 1) + "\n"));
         const auto status = restored.status();
         expect(status.storageWarning.contains("oversized event line"));
         expectEquals(status.activeFacts, 0);
