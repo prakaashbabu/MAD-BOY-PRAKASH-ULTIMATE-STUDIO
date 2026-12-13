@@ -1021,6 +1021,25 @@ bool Boss2IntelligentCore::attachDecisionPersistence(OfficePersistenceStore& sto
         for (const auto& id : currentPath) acyclicTasks.insert(id);
     }
 
+    // Report metadata is derived from the stored report envelope; do not trust
+    // independently editable snapshot flags.
+    for (const auto& task : restoredTasks)
+    {
+        if (task.reportSchemaVersion == 0)
+        {
+            if (task.reportComponent.isNotEmpty() || task.reportSucceeded) return false;
+            continue;
+        }
+        const auto parsedReport = juce::JSON::parse(task.latestReport);
+        const auto* envelope = parsedReport.getDynamicObject();
+        if (envelope == nullptr
+            || propertyOr(*envelope, "component", {}).toString() != task.reportComponent
+            || static_cast<int>(propertyOr(*envelope, "schemaVersion", 0)) != task.reportSchemaVersion
+            || static_cast<bool>(propertyOr(*envelope, "success", false)) != task.reportSucceeded
+            || static_cast<bool>(propertyOr(*envelope, "reviewRequired", true)) != task.reportRequiresReview)
+            return false;
+    }
+
     std::uint64_t previousSequence = 0;
     for (const auto& item : events)
     {
@@ -1043,6 +1062,7 @@ bool Boss2IntelligentCore::attachDecisionPersistence(OfficePersistenceStore& sto
             return false;
         record.actor = static_cast<MemberId>(actor);
         record.event = static_cast<DecisionEventType>(event);
+        if (record.taskId.isNotEmpty() && ids.find(record.taskId) == ids.end()) return false;
         previousSequence = record.sequence;
         restored.push_back(std::move(record));
     }
