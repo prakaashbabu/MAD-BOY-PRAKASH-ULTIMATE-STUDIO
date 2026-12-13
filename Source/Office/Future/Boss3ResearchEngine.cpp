@@ -237,7 +237,7 @@ bool extractStagedDocumentText(const juce::File& source, const juce::File& desti
         + " extracted " + juce::String(destination.getSize()) + " bytes of UTF-8 text.";
     return true;
 }
-}}
+}
 
 juce::String ResearchToolchainStatus::summary() const
 {
