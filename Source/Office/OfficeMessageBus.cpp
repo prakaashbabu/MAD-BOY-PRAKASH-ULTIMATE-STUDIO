@@ -64,7 +64,7 @@ bool OfficeMessageBus::post(const OfficeMessage& m) {
  const auto duplicate=[&m](const OfficeMessage& x){return x.messageId==m.messageId;};
  if(std::any_of(queue.begin(),queue.end(),duplicate)||std::any_of(inFlight.begin(),inFlight.end(),[&m](const InFlightDelivery& x){return x.message.messageId==m.messageId;})
   ||std::any_of(deadLetterQueue.begin(),deadLetterQueue.end(),[&m](const DeadLetterEntry& x){return x.message.messageId==m.messageId;}))return false;
- queue.push_back(m);pendingPayloadCharacters+=size;++pendingBySender[static_cast<std::size_t>(si)];
+ queue.push_back(m);pendingPayloadCharacters+=size;++pendingBySender[static_cast<std::size_t>(si)];++revision;
  recordAudit(m,DeliveryAuditEvent::Posted,juce::Time::getCurrentTime().toMilliseconds(),"Message accepted into queue.");return true;
 }
 bool OfficeMessageBus::tryReceive(MemberId r,OfficeMessage& m) {

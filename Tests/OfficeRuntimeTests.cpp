@@ -129,6 +129,17 @@ public:
                 expectEquals(replayTask->latestStatusUpdate, juce::String("first payload"));
             }
         }
+        beginTest("Posting a message advances the transport persistence revision");
+        {
+            OfficeMessageBus revisionBus;
+            const auto beforePost = revisionBus.stateRevision();
+            const auto revisionMessage = OfficeMessage::create(MemberId::Boss1Composer,
+                MemberId::Boss2IntelligentCore, MessageKind::Report,
+                "Revision tracking", "Posting must trigger autosave.", "revision-task");
+            expect(revisionBus.post(revisionMessage));
+            expect(revisionBus.stateRevision() > beforePost);
+        }
+
         beginTest("Office message bus rejects duplicate queued message IDs");
         {
             OfficeMessageBus dedupeBus;
