@@ -1,4 +1,5 @@
 #include <JuceHeader.h>
+#include <iostream>
 #include "../Source/Office/Future/Boss3MusicKnowledgeMemory.h"
 
 class Boss3MusicKnowledgeMemoryTests final : public juce::UnitTest
@@ -8,13 +9,18 @@ public:
 
     void runTest() override
     {
+        std::cout << "[KNOWLEDGE MEMORY CHECKPOINT] runTest entered" << std::endl;
         using namespace mbp::office;
         const auto root = juce::File::getSpecialLocation(juce::File::tempDirectory)
             .getChildFile("MBP_KnowledgeMemory_" + juce::Uuid().toString().removeCharacters("{}-"));
         expect(root.createDirectory().wasOk());
+        std::cout << "[KNOWLEDGE MEMORY CHECKPOINT] temp root created" << std::endl;
         Boss3MusicKnowledgeMemory memory(root);
+        std::cout << "[KNOWLEDGE MEMORY CHECKPOINT] memory constructed" << std::endl;
         juce::String report;
+        std::cout << "[KNOWLEDGE MEMORY CHECKPOINT] calling isReady" << std::endl;
         expect(memory.isReady(report), report);
+        std::cout << "[KNOWLEDGE MEMORY CHECKPOINT] isReady returned" << std::endl;
 
         beginTest("Facts persist, duplicate source facts are rejected, and approvals remain explicit");
         Boss3KnowledgeFact fact;
@@ -46,7 +52,9 @@ public:
         juce::Array<juce::var> claims; claims.add(juce::var(claim));
         evidenceRoot->setProperty("claims", claims);
         expect(evidenceFile.replaceWithText(juce::JSON::toString(juce::var(evidenceRoot), true)));
+        std::cout << "[KNOWLEDGE MEMORY CHECKPOINT] calling addFactFromEvidence" << std::endl;
         expect(memory.addFactFromEvidence(fact, evidenceFile, "claim-raga-1", report), report);
+        std::cout << "[KNOWLEDGE MEMORY CHECKPOINT] addFactFromEvidence returned" << std::endl;
                 Boss3KnowledgeFact noEvidence = fact;
         noEvidence.factId = "missing-evidence-link";
         noEvidence.evidenceScore = 0.9;
@@ -129,7 +137,9 @@ public:
         if (forgedFacts.size() == 1) expect(!forgedFacts[0].boss2Approved);
         expect(!forgedMemory.approveFact("forged-fact", "BOSS-2", "Forged snapshot test.", "task-forged", forgedFile, report));
 
+        std::cout << "[KNOWLEDGE MEMORY CHECKPOINT] cleaning up root" << std::endl;
         expect(root.deleteRecursively());
+        std::cout << "[KNOWLEDGE MEMORY CHECKPOINT] suite finished" << std::endl;
     }
 };
 
