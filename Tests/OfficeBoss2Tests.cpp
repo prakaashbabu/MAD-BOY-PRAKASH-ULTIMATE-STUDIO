@@ -17,6 +17,14 @@ public:
 
     void runEvidenceApprovalTests()
     {
+        runEvidenceLedgerCorruptionTests();
+        runEvidenceApprovalAndRecoveryTests();
+    }
+
+    void runEvidenceLedgerCorruptionTests()
+    {
+        using namespace mbp::office;
+
         using namespace mbp::office;
             std::cerr << "[BOSS2 CHECKPOINT] entering: BOSS-2 approval is linked to verified and accepted research evidence" << std::endl;
             beginTest("BOSS-2 approval is linked to verified and accepted research evidence");
@@ -109,6 +117,42 @@ public:
             expect(!corruptLedgerFile.loadFileAsString().contains("Must not append"));
             std::cerr << "[BOSS2 CHECKPOINT] malformed/truncated JSONL test complete" << std::endl;
     
+
+        evidenceRoot.deleteRecursively();
+    }
+
+    void runEvidenceApprovalAndRecoveryTests()
+    {
+        using namespace mbp::office;
+        auto evidenceRoot = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                                .getChildFile("MBP_Boss2EvidenceApprovalRecoveryTest");
+        evidenceRoot.deleteRecursively();
+        expect(evidenceRoot.createDirectory().wasOk());
+        auto evidenceSource = evidenceRoot.getChildFile("research.txt");
+        expect(evidenceSource.replaceWithText("Source-backed research finding."));
+        ResearchEvidenceLedger approvalLedger(evidenceRoot.getChildFile("ledger.jsonl"));
+        ResearchEvidenceRecord approvalEvidence;
+        expect(approvalLedger.recordSource(evidenceSource, "text", "UTF-8",
+            "Source-backed research finding.", "Requires domain expert validation.", &approvalEvidence));
+        auto sourceTwo = evidenceRoot.getChildFile("research-second.txt");
+        expect(sourceTwo.replaceWithText("A separately authored second research source."));
+        ResearchEvidenceRecord secondEvidence;
+        expect(approvalLedger.recordSource(sourceTwo, "text", "independent manual review",
+            "Second source content.", "Independence requires human review.", &secondEvidence));
+        OfficeCore evidenceOffice;
+        Boss2IntelligentCore evidenceBoss(evidenceOffice);
+        evidenceBoss.setReviewerIdentityProvider([] { return juce::String("trusted-test-reviewer"); });
+        evidenceBoss.setResearchEvidenceLedger(&approvalLedger);
+        const auto evidenceTask = evidenceBoss.delegateTask(MemberId::Boss3Research,
+            "Review sourced research", "Return a report tied to source evidence.");
+        expect(evidenceTask.isNotEmpty());
+        OfficeMessage evidenceCommand;
+        expect(evidenceOffice.tryReceive(MemberId::Boss3Research, evidenceCommand));
+        expect(evidenceOffice.send(MemberId::Boss3Research, MemberId::Boss2IntelligentCore,
+            MessageKind::Report, "Research report", "Finding with source reference.", evidenceTask));
+        expectEquals(evidenceBoss.collectReports(), 1);
+        expect(!evidenceBoss.reviewTask(evidenceTask, true, "Generic approval must be blocked."));
+        expect(evidenceBoss.findTask(evidenceTask)->status == TaskStatus::AwaitingReview);
             auto reportRoot = new juce::DynamicObject();
             reportRoot->setProperty("schemaVersion", 1);
             auto* claimObject = new juce::DynamicObject();
