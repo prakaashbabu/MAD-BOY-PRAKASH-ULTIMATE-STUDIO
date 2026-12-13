@@ -26,6 +26,7 @@ public:
     bool restoreOfficeSnapshot();
     bool startupRestoreSucceeded() const noexcept { return startupRestoreOk; }
     bool isPersistenceReady() const;
+    juce::String persistenceHealthMessage() const;
 private:
     OfficeCore office;
     MusicVidyaKnowledgeBase knowledge;

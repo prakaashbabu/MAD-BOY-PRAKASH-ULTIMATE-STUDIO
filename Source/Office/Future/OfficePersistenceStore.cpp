@@ -38,30 +38,70 @@ bool OfficePersistenceStore::isReady() const {
  const auto parent = storageFile.getParentDirectory();
  return parent.exists() ? parent.isDirectory() : parent.createDirectory().wasOk();
 }
+void OfficePersistenceStore::recordWriteError(const juce::String& message)
+{
+ lastWriteError = message;
+}
+bool OfficePersistenceStore::isHealthy() const
+{
+ return isReady() && lastWriteError.isEmpty() && !hasCorruptEvents();
+}
+juce::String OfficePersistenceStore::healthMessage() const
+{
+ if (!lastWriteError.isEmpty()) return "PERSISTENCE ERROR: " + lastWriteError;
+ if (!isReady()) return "PERSISTENCE UNAVAILABLE: storage folder is not ready";
+ if (hasCorruptEvents()) return "PERSISTENCE ERROR: audit journal contains invalid data";
+ return "PERSISTENCE HEALTHY";
+}
 bool OfficePersistenceStore::appendEvent(const juce::var& event) {
- if (!isReady() || hasCorruptEvents() || event.isVoid() || event.isUndefined()) return false;
+ if (!isReady()) { recordWriteError("storage folder is unavailable"); return false; }
+ if (hasCorruptEvents()) { recordWriteError("audit journal is corrupt; append blocked"); return false; }
+ if (event.isVoid() || event.isUndefined() || !event.isObject()) {
+  recordWriteError("refused an empty or non-object audit event"); return false;
+ }
  std::unique_ptr<juce::FileOutputStream> stream(storageFile.createOutputStream());
- if (stream == nullptr || !stream->openedOk()) return false;
+ if (stream == nullptr || !stream->openedOk()) {
+  recordWriteError("could not open audit journal for writing"); return false;
+ }
  // Explicitly seek to EOF: the journal must never overwrite earlier events.
- if (!stream->setPosition(storageFile.getSize())) return false;
- const auto line = juce::JSON::toString(event, true) + "\n";
- if (!stream->writeText(line, false, false, "\n")) return false;
+ if (!stream->setPosition(storageFile.getSize())) {
+  recordWriteError("could not seek to the end of the audit journal"); return false;
+ }
+ const auto line = juce::JSON::toString(event, true) + "\\n";
+ if (!stream->writeText(line, false, false, "\\n")) {
+  recordWriteError("audit journal write failed"); return false;
+ }
  stream->flush();
- return stream->getStatus().wasOk();
+ if (!stream->getStatus().wasOk()) {
+  recordWriteError("audit journal flush failed"); return false;
+ }
+ return true;
 }
 bool OfficePersistenceStore::saveSnapshot(const juce::var& snapshot) {
- if (!isReady() || hasCorruptEvents() || snapshot.isVoid() || snapshot.isUndefined()) return false;
+ if (!isReady()) { recordWriteError("storage folder is unavailable"); return false; }
+ if (hasCorruptEvents()) { recordWriteError("audit journal is corrupt; snapshot save blocked"); return false; }
+ if (snapshot.isVoid() || snapshot.isUndefined() || !snapshot.isObject()) {
+  recordWriteError("refused an empty or non-object snapshot"); return false;
+ }
  // Keep the last known-good snapshot before replacing the current one.
  if (snapshotFile.existsAsFile()) {
   backupFile.deleteFile();
-  if (!snapshotFile.copyFileTo(backupFile)) return false;
+  if (!snapshotFile.copyFileTo(backupFile)) {
+   recordWriteError("could not preserve the previous snapshot backup"); return false;
+  }
  }
  const auto written = snapshotFile.replaceWithText(juce::JSON::toString(snapshot, true));
- if (!written && backupFile.existsAsFile()) {
-  snapshotFile.deleteFile();
-  backupFile.copyFileTo(snapshotFile);
+ if (!written) {
+  if (backupFile.existsAsFile()) {
+   snapshotFile.deleteFile();
+   if (!backupFile.copyFileTo(snapshotFile))
+    recordWriteError("snapshot write and backup restoration both failed");
+   else
+    recordWriteError("snapshot write failed; previous snapshot restored");
+  } else recordWriteError("snapshot write failed");
+  return false;
  }
- return written;
+ return true;
 }
 juce::var OfficePersistenceStore::loadSnapshot() const {
  auto parseFile = [](const juce::File& file) -> juce::var {

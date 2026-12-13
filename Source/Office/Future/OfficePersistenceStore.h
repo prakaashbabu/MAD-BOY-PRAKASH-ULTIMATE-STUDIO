@@ -16,11 +16,15 @@ public:
     juce::Array<juce::var> loadEvents() const;
     // True only when every non-empty journal line is valid JSON object data.
     bool hasCorruptEvents() const;
+    bool isHealthy() const;
+    juce::String healthMessage() const;
     const juce::File& file() const noexcept { return storageFile; }
 
 private:
     juce::File storageFile;
     juce::File snapshotFile;
     juce::File backupFile;
+    juce::String lastWriteError;
+    void recordWriteError(const juce::String& message);
 };
 }

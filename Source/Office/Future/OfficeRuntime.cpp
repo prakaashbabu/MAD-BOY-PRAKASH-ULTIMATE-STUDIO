@@ -127,7 +127,7 @@ bool OfficeRuntime::saveOfficeSnapshot() {
   event->setProperty("timestamp", juce::Time::getCurrentTime().toISO8601(true));
   event->setProperty("taskCount", static_cast<int>(intelligentCore.taskCount()));
   event->setProperty("decisionCount", static_cast<juce::int64>(intelligentCore.decisionCount()));
-  store.appendEvent(juce::var(event));
+  if (!store.appendEvent(juce::var(event))) return false;
  }
  return saved;
 }
@@ -235,5 +235,6 @@ bool OfficeRuntime::restoreOfficeSnapshot() {
  intelligentCore.resumeOutstandingTasks();
  return true;
 }
-bool OfficeRuntime::isPersistenceReady() const { return store.isReady(); }
+bool OfficeRuntime::isPersistenceReady() const { return store.isHealthy(); }
+juce::String OfficeRuntime::persistenceHealthMessage() const { return store.healthMessage(); }
 }

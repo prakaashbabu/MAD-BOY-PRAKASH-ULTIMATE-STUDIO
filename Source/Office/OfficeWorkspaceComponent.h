@@ -17,6 +17,7 @@ private:
     void refreshTasks();
     void refreshSelectedTask();
     void refreshLearning();
+    void refreshPersistenceHealth();
     void processNextResearchItem();
     static juce::String statusName(TaskStatus status);
 
@@ -26,7 +27,7 @@ private:
     juce::TextButton delegateButton { "SEND TO BOSS-2" }, refreshButton { "REFRESH" },
         statusButton { "ASK STATUS" }, approveButton { "APPROVE" }, reviseButton { "RETURN FOR REVISION" },
         approveEvidenceButton { "VERIFY + APPROVE EVIDENCE" };
-    juce::Label statusLabel;
+    juce::Label statusLabel, persistenceHealthLabel;
     juce::ComboBox learningCategory;
     juce::TextButton addMaterialButton { "ADD MATERIAL" }, researchToggleButton { "RESEARCH OFF" }, processResearchButton { "PROCESS NEXT" };
     juce::Label learningStatusLabel;

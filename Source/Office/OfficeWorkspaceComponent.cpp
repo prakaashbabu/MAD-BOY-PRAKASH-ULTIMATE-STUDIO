@@ -87,6 +87,11 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
                         juce::dontSendNotification);
     addAndMakeVisible(statusLabel);
 
+    persistenceHealthLabel.setJustificationType(juce::Justification::centredLeft);
+    persistenceHealthLabel.setTooltip("Live local audit journal and snapshot write health.");
+    addAndMakeVisible(persistenceHealthLabel);
+    refreshPersistenceHealth();
+
     const auto learningCategories = officeRuntime.learningSystem().categories();
     for (int i = 0; i < learningCategories.size(); ++i)
         learningCategory.addItem(learningCategories.getReference(i).label, i + 1);
@@ -428,6 +433,16 @@ void OfficeWorkspaceComponent::timerCallback()
         }
     }
     refreshTasks();
+    refreshPersistenceHealth();
+}
+
+void OfficeWorkspaceComponent::refreshPersistenceHealth()
+{
+    const auto message = officeRuntime.persistenceHealthMessage();
+    const bool healthy = officeRuntime.isPersistenceReady();
+    persistenceHealthLabel.setColour(juce::Label::textColourId,
+        healthy ? Theme::sky : juce::Colour(0xffe08a72));
+    persistenceHealthLabel.setText(message, juce::dontSendNotification);
 }
 
 void OfficeWorkspaceComponent::paint(juce::Graphics& g)
@@ -447,8 +462,9 @@ void OfficeWorkspaceComponent::resized()
 {
     auto area = getLocalBounds().reduced(14);
     area.removeFromTop(30);
-    statusLabel.setBounds(area.removeFromTop(26));
-    area.removeFromTop(6);
+    statusLabel.setBounds(area.removeFromTop(24));
+    persistenceHealthLabel.setBounds(area.removeFromTop(20));
+    area.removeFromTop(4);
     auto assignment = area.removeFromTop(34);
     assigneeChoice.setBounds(assignment.removeFromLeft(210));
     assignment.removeFromLeft(8);
