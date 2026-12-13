@@ -78,6 +78,19 @@ public:
         expectEquals(plan.loadFileAsString(), juce::String("Odia folk composition plan"));
         expectEquals(plan.loadFileAsString(), juce::String("Odia folk composition plan"));
 
+        beginTest("Assistant creates collision-safe auto-named files");
+        const auto firstAuto = execute("BOSS-2|CREATE_AUTO:notes|research-plan|md|first research note");
+        const auto secondAuto = execute("BOSS-2|CREATE_AUTO:notes|research-plan|md|second research note");
+        expect(firstAuto.contains("Created: BOSS-2/notes/research-plan_"));
+        expect(secondAuto.contains("Created: BOSS-2/notes/research-plan_"));
+        expect(firstAuto != secondAuto, "Repeated requests must never overwrite an existing auto-named file");
+        const auto autoFolder = root.getChildFile("BOSS-2/notes");
+        juce::Array<juce::File> autoFiles;
+        autoFolder.findChildFiles(autoFiles, juce::File::findFiles, false);
+        expectEquals(autoFiles.size(), 2);
+        expect(execute("CREATE_AUTO:../outside|bad|txt|unsafe").contains("Rejected"));
+        expect(execute("CREATE_AUTO:notes|bad|exe|unsafe").contains("Rejected"));
+
         beginTest("Assistant reads the created file and refuses overwrite");
         std::cerr << "[CHAMBER TEST] begin read/overwrite case" << std::endl;
         expect(execute("READ:boss1/plan.txt").contains("Odia folk composition plan"));

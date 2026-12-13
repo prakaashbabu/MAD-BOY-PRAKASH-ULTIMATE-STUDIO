@@ -130,6 +130,56 @@ juce::String ChamberAssistantService::createTextFile(const juce::String& relativ
     return "Created: " + file.getRelativePathFrom(rootDirectory);
 }
 
+juce::String ChamberAssistantService::createAutoNamedTextFile(const juce::String& relativeFolder,
+    const juce::String& requestedBaseName, const juce::String& requestedExtension,
+    const juce::String& contents) const
+{
+    juce::File folder = rootDirectory;
+    if (relativeFolder.isNotEmpty() && !resolveSafePath(relativeFolder, folder))
+        return "Rejected: auto-name folder is outside the permitted Office folder.";
+    if (!folder.createDirectory().wasOk() || !folder.isDirectory())
+        return "Failed: could not create the requested auto-name folder.";
+
+    auto extension = requestedExtension.trim().toLowerCase();
+    if (extension.startsWithChar('.'))
+        extension = extension.substring(1);
+    const juce::StringArray allowedExtensions { "txt", "md", "csv", "json", "xml", "yaml", "yml", "log", "ini" };
+    if (!allowedExtensions.contains(extension))
+        return "Rejected: CREATE_AUTO supports only known text-file extensions.";
+    if (contents.getNumBytesAsUTF8() > 1024 * 1024)
+        return "Rejected: CREATE_AUTO content is limited to 1 MiB.";
+
+    auto stem = requestedBaseName.trim().retainCharacters(
+        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_");
+    while (stem.startsWithChar('-') || stem.startsWithChar('_'))
+        stem = stem.substring(1);
+    if (stem.isEmpty())
+        stem = "office-note";
+    stem = stem.substring(0, juce::jmin(48, stem.length()));
+
+    const auto timestamp = juce::Time::getCurrentTime().formatted("%Y%m%d_%H%M%S");
+    // Exclusive creation plus a numeric suffix prevents overwrites even when
+    // several workers request the same name during the same second.
+    for (int suffix = 1; suffix <= 999; ++suffix)
+    {
+        const auto fileName = stem + "_" + timestamp + "_" + juce::String(suffix).paddedLeft('0', 3)
+                            + "." + extension;
+        const auto relativePath = relativeFolder.isEmpty() ? fileName : relativeFolder + "/" + fileName;
+        juce::File file;
+        if (!resolveSafePath(relativePath, file))
+            return "Rejected: generated file path is outside the permitted Office folder.";
+        if (!file.create().wasOk())
+            continue;
+        if (!file.replaceWithText(contents))
+        {
+            file.deleteFile();
+            return "Failed: auto-named file write did not complete.";
+        }
+        return "Created: " + file.getRelativePathFrom(rootDirectory);
+    }
+    return "Failed: could not reserve a unique auto-generated filename.";
+}
+
 juce::String ChamberAssistantService::createFolder(const juce::String& relativePath) const
 {
     juce::File folder;
@@ -175,6 +225,18 @@ juce::String ChamberAssistantService::handleCommand(const OfficeMessage& command
                 request = "READ:" + scope + "/" + scopedRequest.substring(5).trim();
             else if (scopedRequest.startsWith("MKDIR:"))
                 request = "MKDIR:" + scope + "/" + scopedRequest.substring(6).trim();
+            else if (scopedRequest.startsWith("CREATE_AUTO:"))
+            {
+                const auto first = scopedRequest.indexOfChar('|');
+                const auto second = first < 0 ? -1 : scopedRequest.indexOfChar('|', first + 1);
+                const auto third = second < 0 ? -1 : scopedRequest.indexOfChar('|', second + 1);
+                if (first < 0 || second < 0 || third < 0)
+                    return "Rejected: scoped CREATE_AUTO syntax is AREA|CREATE_AUTO:<folder>|<base>|<extension>|<content>.";
+                request = "CREATE_AUTO:" + scope + "/" + scopedRequest.substring(12, first).trim()
+                    + "|" + scopedRequest.substring(first + 1, second)
+                    + "|" + scopedRequest.substring(second + 1, third)
+                    + "|" + scopedRequest.substring(third + 1);
+            }
             else if (scopedRequest.startsWith("CREATE:"))
             {
                 const auto separator = scopedRequest.indexOfChar('|');
@@ -196,6 +258,18 @@ juce::String ChamberAssistantService::handleCommand(const OfficeMessage& command
         return readTextFile(request.substring(5).trim());
     if (request.startsWith("MKDIR:"))
         return createFolder(request.substring(6).trim());
+    if (request.startsWith("CREATE_AUTO:"))
+    {
+        const autoName = request.substring(11);
+        const first = autoName.indexOfChar('|');
+        const second = first < 0 ? -1 : autoName.indexOfChar('|', first + 1);
+        const third = second < 0 ? -1 : autoName.indexOfChar('|', second + 1);
+        if (first < 0 || second < 0 || third < 0)
+            return "Rejected: CREATE_AUTO syntax is CREATE_AUTO:<relative-folder>|<base-name>|<extension>|<content>.";
+        return createAutoNamedTextFile(autoName.substring(0, first).trim(),
+            autoName.substring(first + 1, second), autoName.substring(second + 1, third),
+            autoName.substring(third + 1));
+    }
     if (request.startsWith("CREATE:"))
     {
         const auto separator = request.indexOfChar('|');
@@ -224,9 +298,10 @@ juce::String ChamberAssistantService::handleCommand(const OfficeMessage& command
     }
     return "Supported requests: LIST, LIST:<relative-folder>, READ:<relative-text-file>, "
            "MKDIR:<relative-folder>, CREATE:<relative-text-file>|<content>, "
+           "CREATE_AUTO:<folder>|<base-name>|<extension>|<content>, "
            "BACKUP:<absolute-backup-directory>, RESTORE:<absolute-backup-directory>|<empty-destination>. "
            "Scoped syntax: BOSS-1|LIST, BOSS-2|READ:<file>, BOSS-3|CREATE:<file>|<content>, "
-           "SHARED|MKDIR:<folder>, BOSS-1|HISTORY. Each area records requests in History/assistant-history.log. "
+           "SHARED|MKDIR:<folder>, BOSS-1|CREATE_AUTO:<folder>|<base>|<extension>|<content>, BOSS-1|HISTORY. Each area records requests in History/assistant-history.log. "
            "Existing files are never overwritten.";
 }
 }

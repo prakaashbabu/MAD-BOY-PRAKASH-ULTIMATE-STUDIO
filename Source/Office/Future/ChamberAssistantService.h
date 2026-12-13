@@ -20,6 +20,8 @@ private:
     juce::String listFiles(const juce::String& relativePath) const;
     juce::String readTextFile(const juce::String& relativePath) const;
     juce::String createTextFile(const juce::String& relativePath, const juce::String& contents) const;
+    juce::String createAutoNamedTextFile(const juce::String& relativeFolder, const juce::String& baseName,
+                                         const juce::String& extension, const juce::String& contents) const;
     juce::String createFolder(const juce::String& relativePath) const;
     juce::File rootDirectory;
     bool workspaceInitialized = false;
