@@ -112,6 +112,38 @@ public:
         fact.method = "reviewed-profile";
 
         fact.evidenceScore = 0.91;
+
+        // Build the pinned, review-eligible evidence report required by the
+        // knowledge-memory acceptance and BOSS-2 approval gates.
+        auto* evidenceRoot = new juce::DynamicObject();
+        evidenceRoot->setProperty("schemaVersion", 1);
+        evidenceRoot->setProperty("automaticApproval", false);
+        auto* evidenceClaim = new juce::DynamicObject();
+        evidenceClaim->setProperty("claimId", "claim-tala-1");
+        evidenceClaim->setProperty("tier", "ACCEPTANCE_ELIGIBLE_FOR_BOSS2_REVIEW");
+        evidenceClaim->setProperty("confidence", 0.91);
+        evidenceClaim->setProperty("conflictDetected", false);
+        evidenceClaim->setProperty("independentSourceCount", 2);
+        juce::Array<juce::var> evidenceIds;
+        evidenceIds.add("source-a");
+        evidenceIds.add("source-b");
+        evidenceClaim->setProperty("evidenceIds", evidenceIds);
+        evidenceClaim->setProperty("independentEvidenceIds", evidenceIds);
+        juce::Array<juce::var> claims;
+        claims.add(juce::var(evidenceClaim));
+        evidenceRoot->setProperty("claims", claims);
+        const auto evidenceReport = root.getChildFile("evidence-report.json");
+        check(evidenceReport.replaceWithText(juce::JSON::toString(juce::var(evidenceRoot), true)),
+              "Evidence report fixture should be written.");
+        check(Boss3MusicKnowledgeMemory::fingerprintFile(evidenceReport, fact.evidenceReportHash, report),
+              "Evidence report fingerprint should be calculated.");
+        fact.evidenceClaimId = "claim-tala-1";
+        fact.evidenceTier = "ACCEPTANCE_ELIGIBLE_FOR_BOSS2_REVIEW";
+        fact.evidenceIds.add("source-a");
+        fact.evidenceIds.add("source-b");
+        fact.independentEvidenceIds.add("source-a");
+        fact.independentEvidenceIds.add("source-b");
+
         checkpoint("call addFact");
         const auto added = memory.addFact(fact, report);
         checkpoint("addFact returned");
@@ -146,16 +178,16 @@ public:
         }
 
         checkpoint("reject incomplete and missing approvals");
-        check(!memory.approveFact(fact.factId, {}, "note", "research-task-1", report),
+        check(!memory.approveFact(fact.factId, {}, "note", "research-task-1", evidenceReport, report),
               "Approval without reviewer identity must be rejected.");
-        check(!memory.approveFact(fact.factId, "BOSS-2-reviewer", "note", {}, report),
+        check(!memory.approveFact(fact.factId, "BOSS-2-reviewer", "note", {}, evidenceReport, report),
               "Approval without originating research task must be rejected.");
-        check(!memory.approveFact("missing-fact", "BOSS-2-reviewer", "note", "research-task-1", report),
+        check(!memory.approveFact("missing-fact", "BOSS-2-reviewer", "note", "research-task-1", evidenceReport, report),
               "Approval for a missing fact must be rejected.");
 
         checkpoint("append valid approval");
         check(memory.approveFact(fact.factId, "BOSS-2-reviewer",
-                                  "Source and method reviewed.", "research-task-1", report),
+                                  "Source and method reviewed.", "research-task-1", evidenceReport, report),
               "Valid BOSS-2 approval should be appended.");
 
         checkpoint("verify approved fact");
@@ -172,7 +204,7 @@ public:
 
         checkpoint("reject duplicate reviewer approval");
         check(!memory.approveFact(fact.factId, "BOSS-2-reviewer",
-                                  "A second approval must not overwrite provenance.", "research-task-2", report),
+                                  "A second approval must not overwrite provenance.", "research-task-2", evidenceReport, report),
               "A duplicate approval by the same reviewer must be rejected.");
 
         checkpoint("export snapshot");
