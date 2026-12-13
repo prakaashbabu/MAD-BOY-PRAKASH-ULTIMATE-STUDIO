@@ -573,7 +573,10 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
         for (const auto& fact : facts)
             report << "\n[" << (fact.boss2Approved ? "BOSS-2 APPROVED" : "RESEARCH ONLY")
                    << "] " << fact.topic << " v" << juce::String(fact.version)
-                   << " — " << fact.content.substring(0, 500);
+                   << " — " << fact.content.substring(0, 500)
+                   << "\nEvidence report SHA-256: " << fact.evidenceReportHash
+                   << "; claim: " << fact.evidenceClaimId << "; tier: " << fact.evidenceTier
+                   << "; independent evidence IDs: " << fact.independentEvidenceIds.joinIntoString(", ");
         executed = true;
     }
     else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("KNOWLEDGE_EXPORT"))

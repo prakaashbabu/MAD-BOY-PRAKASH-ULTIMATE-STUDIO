@@ -39,3 +39,6 @@ BOSS-3 knowledge intake and snapshot import treat all fact-level approval flags 
 - Knowledge facts can only be appended through `addFactFromEvidence` / `KNOWLEDGE_ADD_FROM_EVIDENCE|fact.json|evidence-report.json|claim-id`.
 - The selected report claim must be marked acceptance-eligible, have a score >=0.85, no conflict, at least two independent sources, and matching evidence-ID arrays. The report file's SHA-256, claim ID, tier, and evidence IDs are stored on the fact event and survive snapshots.
 - The legacy direct `KNOWLEDGE_ADD` command is intentionally blocked. Evidence eligibility is only a deterministic structural gate; it does not prove that the supplied source flags are truthful or cryptographically independent. BOSS-2 must still review the source material before approval.
+
+
+BOSS-2 approval also rechecks that the target fact still carries the required evidence-report fingerprint, selected claim ID, eligible tier, and at least two independent evidence IDs. Snapshot import rejects facts without these provenance fields. Knowledge search exposes the report fingerprint and evidence IDs for human review.

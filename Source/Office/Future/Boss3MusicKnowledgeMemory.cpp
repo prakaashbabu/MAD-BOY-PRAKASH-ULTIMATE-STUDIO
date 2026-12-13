@@ -184,7 +184,14 @@ bool Boss3MusicKnowledgeMemory::approveFact(const juce::String& factId,
     ||approvalTaskId.trim().isEmpty()) {
   report="A valid fact ID, BOSS-2 approver ID, review note and originating approved research task ID are required.";return false;
  }
- bool found=false;for(const auto& f:search({},10000))if(f.factId==factId){found=true;break;}
+ bool found=false;for(const auto& f:search({},10000))if(f.factId==factId){
+  if(f.evidenceReportHash.length()!=64||f.evidenceClaimId.trim().isEmpty()
+     ||f.evidenceTier!="ACCEPTANCE_ELIGIBLE_FOR_BOSS2_REVIEW"
+     ||f.evidenceIds.size()<2||f.independentEvidenceIds.size()<2){
+   report="Fact has no complete evidence-report provenance; BOSS-2 approval is blocked.";return false;
+  }
+  found=true;break;
+ }
  if(!found){report="Knowledge fact ID was not found; approval event was not appended.";return false;}
  for(const auto& row:loadEvents())
   if(row.getProperty("eventType",{}).toString()=="approval"
@@ -252,7 +259,10 @@ bool Boss3MusicKnowledgeMemory::importSnapshot(const juce::File& source,juce::St
   } else if(eventType=="fact") {
    auto f=decode(row);
    if(f.factId.isEmpty()||f.topic.isEmpty()||f.content.isEmpty()||f.sourceHash.length()!=64||f.method.isEmpty()
-    ||!std::isfinite(f.evidenceScore)||f.evidenceScore<0||f.evidenceScore>1){++rejected;continue;}
+    ||!std::isfinite(f.evidenceScore)||f.evidenceScore<0||f.evidenceScore>1
+    ||f.evidenceReportHash.length()!=64||f.evidenceClaimId.trim().isEmpty()
+    ||f.evidenceTier!="ACCEPTANCE_ELIGIBLE_FOR_BOSS2_REVIEW"
+    ||f.evidenceIds.size()<2||f.independentEvidenceIds.size()<2){++rejected;continue;}
    eventKey=f.factId+"#"+juce::String(f.version);
    if(f.boss2Approved&&f.approvedBy.trim().isEmpty()){++rejected;continue;}
    knownFactIds.addIfNotAlreadyThere(f.factId);

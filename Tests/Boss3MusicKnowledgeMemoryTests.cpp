@@ -69,6 +69,10 @@ public:
             expectEquals(found[0].approvalTaskId, juce::String("task-17"));
         }
         expect(!memory.approveFact(fact.factId, "BOSS-2", "Duplicate review.", "task-18", report));
+        Boss3KnowledgeFact unlinked = fact; unlinked.factId = "unlinked-fact";
+        unlinked.evidenceReportHash.clear(); unlinked.evidenceClaimId.clear(); unlinked.evidenceIds.clear(); unlinked.independentEvidenceIds.clear();
+        expect(!memory.addFact(unlinked, report));
+        expect(!memory.approveFact("unlinked-fact", "BOSS-2", "No provenance.", "task-19", report));
 
         beginTest("Snapshot export and import preserve append-only facts and approval metadata");
         const auto snapshot = root.getChildFile("knowledge.snapshot.json");
