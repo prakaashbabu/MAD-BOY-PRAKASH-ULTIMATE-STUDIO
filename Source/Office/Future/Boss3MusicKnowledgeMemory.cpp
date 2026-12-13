@@ -132,7 +132,7 @@ bool Boss3MusicKnowledgeMemory::addFactFromEvidence(const Boss3KnowledgeFact& in
  for(const auto& id:*evidence)if(id.toString().trim().isNotEmpty())evidenceIds.addIfNotAlreadyThere(id.toString());
  for(const auto& id:*independent)if(id.toString().trim().isNotEmpty()&&evidenceIds.contains(id.toString()))independentIds.addIfNotAlreadyThere(id.toString());
  if(evidenceIds.size()<2||independentIds.size()<2){report="Independent evidence IDs do not match the claim evidence set.";return false;}
- Boss3KnowledgeFact fact=input;fact.evidenceClaimId=claimId.trim();fact.evidenceTier=tier;
+ Boss3KnowledgeFact fact=input;fact.evidenceScore=confidence;fact.evidenceClaimId=claimId.trim();fact.evidenceTier=tier;
  fact.evidenceIds=evidenceIds;fact.independentEvidenceIds=independentIds;
  if(!fingerprintFile(evidenceReport,fact.evidenceReportHash,report))return false;
  return addFact(fact,report);
