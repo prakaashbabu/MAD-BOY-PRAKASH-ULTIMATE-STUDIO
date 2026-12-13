@@ -152,7 +152,8 @@ public:
         const auto* pendingEvidenceTask = evidenceBoss.findTask(evidenceTask);
         std::cerr << "[BOSS2 CHECKPOINT] recovery test: after task status lookup" << std::endl;
         expect(pendingEvidenceTask != nullptr && pendingEvidenceTask->status == TaskStatus::AwaitingReview);
-            auto reportRoot = new juce::DynamicObject();
+            auto reportRootValue = juce::var(new juce::DynamicObject());
+            auto* reportRoot = reportRootValue.getDynamicObject();
             reportRoot->setProperty("schemaVersion", 1);
             auto* claimObject = new juce::DynamicObject();
             claimObject->setProperty("claimId", "claim-accepted");
@@ -179,18 +180,19 @@ public:
             provenanceGroups.add("publisher:regional-archive-A"); provenanceGroups.add("publisher:university-library-B");
             expect(evidenceBoss.reviewEvidenceSourceIndependence(provenanceIds, provenanceGroups,
                 "Reviewed the original publications and confirmed separate originating publishers."));
-            const auto validationJson = juce::JSON::toString(juce::var(reportRoot));
+            const auto validationJson = juce::JSON::toString(reportRootValue);
             const auto reportTask = evidenceBoss.delegateTask(MemberId::Boss3Research,
                 "Validator-backed review", "Return a schema-v1 PRO VIDYA report.");
             OfficeMessage reportCommand;
             expect(evidenceOffice.tryReceive(MemberId::Boss3Research, reportCommand));
-            auto* envelope = new juce::DynamicObject();
+            auto envelopeValue = juce::var(new juce::DynamicObject());
+            auto* envelope = envelopeValue.getDynamicObject();
             envelope->setProperty("schemaVersion", 1);
             envelope->setProperty("component", "BOSS-3/PRO VIDYA");
             envelope->setProperty("success", true);
             envelope->setProperty("reviewRequired", true);
             expect(evidenceOffice.send(MemberId::Boss3Research, MemberId::Boss2IntelligentCore,
-                MessageKind::Report, "Validator-backed report", juce::JSON::toString(juce::var(envelope)), reportTask));
+                MessageKind::Report, "Validator-backed report", juce::JSON::toString(envelopeValue), reportTask));
             expectEquals(evidenceBoss.collectReports(), 1);
             expect(evidenceBoss.reviewTaskWithEvidenceReport(reportTask, validationJson,
                 "claim-accepted", "Reviewed two distinct source files and accepted the supported claim."));
@@ -336,7 +338,7 @@ public:
             OfficeMessage duplicateCommand;
             expect(evidenceOffice.tryReceive(MemberId::Boss3Research, duplicateCommand));
             expect(evidenceOffice.send(MemberId::Boss3Research, MemberId::Boss2IntelligentCore,
-                MessageKind::Report, "Duplicate-source report", juce::JSON::toString(juce::var(envelope)), duplicateTask));
+                MessageKind::Report, "Duplicate-source report", juce::JSON::toString(envelopeValue), duplicateTask));
             expectEquals(evidenceBoss.collectReports(), 1);
             auto* duplicateClaim = new juce::DynamicObject();
             duplicateClaim->setProperty("claimId", "duplicate-claim");
@@ -354,7 +356,7 @@ public:
             duplicateClaims.add(juce::var(duplicateClaim));
             reportRoot->setProperty("claims", duplicateClaims);
             expect(!evidenceBoss.reviewTaskWithEvidenceReport(duplicateTask,
-                juce::JSON::toString(juce::var(reportRoot)), "duplicate-claim",
+                juce::JSON::toString(reportRootValue), "duplicate-claim",
                 "Duplicate source IDs must not count as independent evidence."));
             expect(evidenceBoss.findTask(duplicateTask)->status == TaskStatus::AwaitingReview);
     
@@ -382,10 +384,10 @@ public:
             OfficeMessage mismatchCommand;
             expect(evidenceOffice.tryReceive(MemberId::Boss3Research, mismatchCommand));
             expect(evidenceOffice.send(MemberId::Boss3Research, MemberId::Boss2IntelligentCore,
-                MessageKind::Report, "Mismatched report", juce::JSON::toString(juce::var(envelope)), mismatchTask));
+                MessageKind::Report, "Mismatched report", juce::JSON::toString(envelopeValue), mismatchTask));
             expectEquals(evidenceBoss.collectReports(), 1);
             expect(!evidenceBoss.reviewTaskWithEvidenceReport(mismatchTask,
-                juce::JSON::toString(juce::var(reportRoot)), "mismatched-counts",
+                juce::JSON::toString(reportRootValue), "mismatched-counts",
                 "Inconsistent validator counts must be rejected."));
             expect(evidenceBoss.findTask(mismatchTask)->status == TaskStatus::AwaitingReview);
     
