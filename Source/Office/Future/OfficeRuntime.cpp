@@ -272,7 +272,10 @@ bool OfficeRuntime::restoreOfficeSnapshot() {
   const auto taskValue = event.getProperty("task", {});
   if (!taskValue.isObject()) return failRestore("a task-transition journal record has no valid task payload");
   const auto taskId = taskValue.getProperty("taskId", {}).toString();
+  const auto decisionTaskId = decisionValue.getProperty("taskId", {}).toString();
   if (taskId.isEmpty() || taskId.length() > 128) return failRestore("a recovered task has an invalid identifier");
+  if (decisionTaskId.isEmpty() || decisionTaskId != taskId)
+   return failRestore("a task-transition decision and its task payload have different task identifiers");
   if (tasks.size() >= 10000 && std::none_of(tasks.begin(), tasks.end(),
       [&taskId](const juce::var& saved) {
           return saved.getProperty("taskId", {}).toString() == taskId;

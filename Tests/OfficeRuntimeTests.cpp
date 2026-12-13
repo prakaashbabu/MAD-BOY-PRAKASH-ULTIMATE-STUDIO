@@ -581,6 +581,36 @@ public:
         }
         expect(recoveryRoot.deleteRecursively());
 
+        beginTest("Recovery rejects mismatched task-transition decision and payload IDs");
+        {
+            const auto mismatchRoot = root.getChildFile("transition-task-id-mismatch");
+            mismatchRoot.createDirectory();
+            const auto mismatchAssistant = mismatchRoot.getChildFile("assistant");
+            mismatchAssistant.createDirectory();
+            const auto mismatchJournal = mismatchRoot.getChildFile("mismatch-events.jsonl");
+            auto* decision = new juce::DynamicObject();
+            decision->setProperty("recordType", "office-decision");
+            decision->setProperty("sequence", static_cast<juce::int64>(1));
+            decision->setProperty("timestamp", "2026-12-13T00:00:00Z");
+            decision->setProperty("taskId", "decision-task");
+            decision->setProperty("actor", static_cast<int>(MemberId::Boss2IntelligentCore));
+            decision->setProperty("event", static_cast<int>(DecisionEventType::TaskDelegated));
+            decision->setProperty("note", "Mismatched transition fixture.");
+            auto* task = new juce::DynamicObject();
+            task->setProperty("taskId", "payload-task");
+            auto* transition = new juce::DynamicObject();
+            transition->setProperty("recordType", "office-task-transition");
+            transition->setProperty("decision", juce::var(decision));
+            transition->setProperty("task", juce::var(task));
+            const auto journalText = juce::JSON::toString(juce::var(transition), true) + "\n";
+            expect(mismatchJournal.replaceWithText(journalText));
+            OfficeRuntime mismatchRuntime(mismatchAssistant, mismatchJournal);
+            expect(!mismatchRuntime.startupRestoreSucceeded());
+            expect(mismatchRuntime.startupRecoveryMessage().contains("different task identifiers"));
+            expectEquals(mismatchJournal.loadFileAsString(), journalText);
+            expect(mismatchRoot.deleteRecursively());
+        }
+
         beginTest("Corrupt Office journal fails closed without modifying source");
         const auto corruptRoot = root.getChildFile("corrupt-journal");
         corruptRoot.createDirectory();

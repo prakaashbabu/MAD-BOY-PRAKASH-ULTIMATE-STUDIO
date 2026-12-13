@@ -1020,6 +1020,14 @@ bool Boss2IntelligentCore::attachDecisionPersistence(OfficePersistenceStore& sto
         else
             continue;
         if (!decisionValue.isObject()) return false;
+        if (type == "office-task-transition")
+        {
+            const auto taskValue = propertyOr(item, "task", {});
+            const auto decisionTaskId = propertyOr(decisionValue, "taskId", {}).toString();
+            const auto payloadTaskId = propertyOr(taskValue, "taskId", {}).toString();
+            if (!taskValue.isObject() || decisionTaskId.isEmpty()
+                || decisionTaskId != payloadTaskId) return false;
+        }
         OfficeDecisionRecord record;
         record.sequence = static_cast<std::uint64_t>(static_cast<juce::int64>(
             propertyOr(decisionValue, "sequence", 0)));
