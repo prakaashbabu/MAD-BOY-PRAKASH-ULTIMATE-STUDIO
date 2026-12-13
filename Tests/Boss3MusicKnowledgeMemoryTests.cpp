@@ -11,9 +11,19 @@ public:
     {
         std::cout << "[KNOWLEDGE MEMORY CHECKPOINT] runTest entered" << std::endl;
         using namespace mbp::office;
-        const auto root = juce::File::getSpecialLocation(juce::File::tempDirectory)
-            .getChildFile("MBP_KnowledgeMemory_" + juce::Uuid().toString().removeCharacters("{}-"));
-        expect(root.createDirectory().wasOk());
+        // Keep path construction in separate statements: chained operations on
+        // temporary JUCE String/Uuid objects obscured the Windows runner crash.
+        const juce::File tempDirectory =
+            juce::File::getSpecialLocation(juce::File::tempDirectory);
+        std::cout << "[KNOWLEDGE MEMORY CHECKPOINT] temp directory resolved" << std::endl;
+        const juce::int64 uniqueTicks = juce::Time::getHighResolutionTicks();
+        const juce::String uniqueSuffix(uniqueTicks);
+        const juce::File root =
+            tempDirectory.getChildFile("MBP_KnowledgeMemory_" + uniqueSuffix);
+        std::cout << "[KNOWLEDGE MEMORY CHECKPOINT] isolated root path constructed" << std::endl;
+        const auto createRootResult = root.createDirectory();
+        expect(createRootResult.wasOk(), createRootResult.getErrorMessage());
+        std::cout << "[KNOWLEDGE MEMORY CHECKPOINT] temp root created" << std::endl;
         std::cout << "[KNOWLEDGE MEMORY CHECKPOINT] temp root created" << std::endl;
         Boss3MusicKnowledgeMemory memory(root);
         std::cout << "[KNOWLEDGE MEMORY CHECKPOINT] memory constructed" << std::endl;
