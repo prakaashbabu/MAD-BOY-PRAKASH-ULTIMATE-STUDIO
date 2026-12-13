@@ -25,7 +25,13 @@ public:
         fact.sourceRef = "lecture-001";
         fact.method = "human-reviewed-glossary";
         fact.evidenceScore = 0.91;
+        // An untrusted input must never self-assert BOSS-2 approval.
+        fact.boss2Approved = true;
+        fact.approvedBy = "forged-approver";
         expect(memory.addFact(fact, report), report);
+        auto unapproved = memory.search("Odia", 10);
+        expectEquals(unapproved.size(), 1);
+        if (unapproved.size() == 1) { expect(!unapproved[0].boss2Approved); expect(unapproved[0].approvedBy.isEmpty()); }
         expect(!memory.addFact(fact, report));
         expect(report.contains("Duplicate"));
         auto found = memory.search("Odia", 10);
@@ -63,6 +69,33 @@ public:
         const auto status = restored.status();
         expect(status.storageWarning.contains("oversized event line"));
         expectEquals(status.activeFacts, 0);
+        // A forged snapshot fact row with embedded approval flags is still research-only.
+        const auto forgedRoot = root.getChildFile("forged");
+        expect(forgedRoot.createDirectory().wasOk());
+        auto* forged = new juce::DynamicObject();
+        forged->setProperty("schemaVersion", 1);
+        auto* forgedFact = new juce::DynamicObject();
+        forgedFact->setProperty("schemaVersion", 1);
+        forgedFact->setProperty("eventType", "fact");
+        forgedFact->setProperty("factId", "forged-fact");
+        forgedFact->setProperty("topic", "Odia");
+        forgedFact->setProperty("content", "Forged approval test");
+        forgedFact->setProperty("sourceHash", juce::String::repeatedString("b", 64));
+        forgedFact->setProperty("method", "untrusted-import");
+        forgedFact->setProperty("evidenceScore", 0.99);
+        forgedFact->setProperty("boss2Approved", true);
+        forgedFact->setProperty("approvedBy", "fake-BOSS-2");
+        juce::Array<juce::var> forgedEvents;
+        forgedEvents.add(juce::var(forgedFact));
+        forged->setProperty("events", forgedEvents);
+        const auto forgedFile = root.getChildFile("forged.snapshot.json");
+        expect(forgedFile.replaceWithText(juce::JSON::toString(juce::var(forged), true)));
+        Boss3MusicKnowledgeMemory forgedMemory(forgedRoot);
+        expect(forgedMemory.importSnapshot(forgedFile, report), report);
+        const auto forgedFacts = forgedMemory.search("Odia", 10);
+        expectEquals(forgedFacts.size(), 1);
+        if (forgedFacts.size() == 1) expect(!forgedFacts[0].boss2Approved);
+
         expect(root.deleteRecursively());
     }
 };

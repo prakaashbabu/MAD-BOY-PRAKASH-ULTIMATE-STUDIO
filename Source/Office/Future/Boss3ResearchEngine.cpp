@@ -527,8 +527,9 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
                 fact.sourceRef = object->getProperty("sourceRef").toString();
                 fact.method = object->getProperty("method").toString();
                 fact.evidenceScore = (double)object->getProperty("evidenceScore");
-                fact.boss2Approved = (bool)object->getProperty("boss2Approved");
-                fact.approvedBy = object->getProperty("approvedBy").toString();
+                // Approval metadata is never accepted from a BOSS-3 research input file.
+                fact.boss2Approved = false;
+                fact.approvedBy.clear();
                 executed = knowledgeMemory.addFact(fact, report);
             }
             else report = "Knowledge fact JSON must be an object.";

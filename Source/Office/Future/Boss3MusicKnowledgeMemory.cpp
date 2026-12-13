@@ -18,7 +18,7 @@ Boss3KnowledgeFact decode(const juce::var& v) {
  f.sourceRef=v.getProperty("sourceRef",{}).toString();f.method=v.getProperty("method",{}).toString();
  f.capturedAt=v.getProperty("capturedAt",{}).toString();f.approvedBy=v.getProperty("approvedBy",{}).toString();
  f.version=(int)v.getProperty("version",1);f.evidenceScore=(double)v.getProperty("evidenceScore",0.0);
- f.boss2Approved=(bool)v.getProperty("boss2Approved",false);return f;
+ f.boss2Approved=false;f.approvedBy.clear();f.approvalTaskId.clear();f.approvalNote.clear();return f;
 }
 }
 juce::String Boss3KnowledgeMemoryStatus::summary() const {
@@ -73,7 +73,8 @@ bool Boss3MusicKnowledgeMemory::addFact(const Boss3KnowledgeFact& input,juce::St
   report="Fact requires topic, content, 64-character source SHA-256, method and evidence score in [0,1].";return false;
  }
  auto facts=search(input.topic,10000);int version=1;
- Boss3KnowledgeFact f=input;f.factId=f.factId.trim().isEmpty()?juce::Uuid().toString():f.factId;
+ Boss3KnowledgeFact f=input;f.boss2Approved=false;f.approvedBy.clear();f.approvalTaskId.clear();f.approvalNote.clear();
+ f.factId=f.factId.trim().isEmpty()?juce::Uuid().toString():f.factId;
  for(const auto& old:facts) {
   if(old.sourceHash.equalsIgnoreCase(input.sourceHash)&&old.content==input.content) {
    report="Duplicate fact detected: identical topic/content/source fingerprint already exists; no new event appended.";return false;
@@ -203,7 +204,7 @@ bool Boss3MusicKnowledgeMemory::importSnapshot(const juce::File& source,juce::St
    const auto note=row.getProperty("reviewNote",{}).toString().trim();
    if(factId.isEmpty()||approver.isEmpty()||taskId.isEmpty()||note.isEmpty()
       ||!knownFactIds.contains(factId)){++rejected;continue;}
-   eventKey=factId+"#approval#"+approver+"#"+taskId;
+   eventKey=factId+"#approval#"+approver;
   } else if(eventType=="fact") {
    auto f=decode(row);
    if(f.factId.isEmpty()||f.topic.isEmpty()||f.content.isEmpty()||f.sourceHash.length()!=64||f.method.isEmpty()
@@ -213,8 +214,10 @@ bool Boss3MusicKnowledgeMemory::importSnapshot(const juce::File& source,juce::St
    knownFactIds.addIfNotAlreadyThere(f.factId);
   } else {++rejected;continue;}
   if(existingIds.contains(eventKey)){continue;}
+  juce::var safeEvent=row;
+  if(eventType=="fact"){auto safeFact=decode(row);safeFact.boss2Approved=false;safeFact.approvedBy.clear();safeEvent=encode(safeFact,"fact");}
   std::unique_ptr<juce::FileOutputStream> out(eventLog.createOutputStream());
-  if(!out||!out->openedOk()||!out->setPosition(eventLog.getSize())||!out->writeText(juce::JSON::toString(row,true)+"\n",false,false,"\n")){report="Import stopped after "+juce::String(imported)+" events; append failed.";return false;}
+  if(!out||!out->openedOk()||!out->setPosition(eventLog.getSize())||!out->writeText(juce::JSON::toString(safeEvent,true)+"\n",false,false,"\n")){report="Import stopped after "+juce::String(imported)+" events; append failed.";return false;}
   out->flush();if(!out->getStatus().wasOk()){report="Import flush failed.";return false;}
   existingIds.add(eventKey);++imported;
  }

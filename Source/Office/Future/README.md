@@ -29,3 +29,7 @@ BOSS-2 owns Boss2MusicRuleEngine and exposes preset construction, melody evaluat
 - Recovery reads are bounded to 64 MiB total, 100,000 valid events and 256 KiB per event row. Oversized or malformed rows are skipped with a visible storage warning; a log above 64 MiB blocks writes rather than silently truncating or replacing knowledge.
 - Snapshot import/export retains append-only fact and approval events. A stored fact is still research-only until an explicit BOSS-2 approval event is present.
 - These limits are defensive local-storage bounds, not a knowledge-quality or semantic-understanding guarantee.
+
+
+### Approval trust boundary
+BOSS-3 knowledge intake and snapshot import treat all fact-level approval flags as untrusted data. A fact is always stored as research-only; only a separate append-only approval event created through the explicit BOSS-2 approval command can promote it. Snapshot imports cannot forge approval by embedding `boss2Approved` or `approvedBy` in a fact row, and duplicate approvals from the same reviewer are rejected even if an imported task ID differs.
