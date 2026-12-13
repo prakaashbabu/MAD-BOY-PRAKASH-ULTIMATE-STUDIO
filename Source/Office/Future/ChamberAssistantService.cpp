@@ -318,7 +318,8 @@ juce::String ChamberAssistantService::handleCommand(const OfficeMessage& command
                                                         record.extension, record.contents);
             if (!result.startsWith("Created:"))
                 return "Batch partially completed: " + juce::String(created)
-                    + " files created before failure.\n" + result;
+                    + " files created before failure.\n" + output
+                    + (output.isNotEmpty() ? "\n" : "") + result;
             ++created;
             if (output.isNotEmpty())
                 output << "\n";
