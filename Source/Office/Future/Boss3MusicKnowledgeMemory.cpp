@@ -33,6 +33,9 @@ bool Boss3MusicKnowledgeMemory::isReady(juce::String& report) const {
  const juce::ScopedLock lock(memoryLock);
  if(root==juce::File()||(!root.isDirectory()&&!root.createDirectory().wasOk())){report="Knowledge memory directory is unavailable.";return false;}
  if(eventLog.existsAsFile()&&eventLog.getSize()>maximumLogBytes){report="Knowledge event log exceeds the 64 MiB safety limit; archive/export it before further writes.";return false;}
+ juce::String eventWarning;
+ loadEvents(&eventWarning);
+ if(eventWarning.contains("100,000-event safety limit")){report="Knowledge event log reached the 100,000-event safety limit; archive/export it before further writes.";return false;}
  report="BOSS-3 append-only knowledge memory is ready.";return true;
 }
 juce::Array<juce::var> Boss3MusicKnowledgeMemory::loadEvents(juce::String* warning) const {
@@ -161,7 +164,9 @@ bool Boss3MusicKnowledgeMemory::exportSnapshot(const juce::File& destination,juc
  if(destination==juce::File()||destination.isDirectory()){report="Valid export file path required.";return false;}
  auto* rootObject=new juce::DynamicObject();rootObject->setProperty("schemaVersion",1);
  rootObject->setProperty("exportedAt",juce::Time::getCurrentTime().toISO8601(true));
- juce::Array<juce::var> events;for(const auto& e:loadEvents())events.add(e);
+ juce::String warning;
+ juce::Array<juce::var> events;for(const auto& e:loadEvents(&warning))events.add(e);
+ if(warning.isNotEmpty()){report="Snapshot export refused because the event log is incomplete: "+warning;return false;}
  rootObject->setProperty("events",events);
  if(!destination.getParentDirectory().createDirectory().wasOk()&&!destination.getParentDirectory().isDirectory()){report="Could not create export directory.";return false;}
  if(!destination.replaceWithText(juce::JSON::toString(juce::var(rootObject),true))){report="Knowledge export write failed.";return false;}
