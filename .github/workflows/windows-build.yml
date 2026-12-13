@@ -1,13 +1,6 @@
 name: Windows Build
 on:
-  push:
-    branches:
-      - main
-      - work/pro-vidya-foundation
-  pull_request:
-    branches:
-      - main
-    types: [opened, synchronize, reopened]
+  # Manual-only: commits and pull-request updates must never start Actions automatically.
   workflow_dispatch:
     inputs:
       enable_final_package:
