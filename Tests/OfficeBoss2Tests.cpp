@@ -756,6 +756,21 @@ public:
                 "BOSS-2 must not append free-form context to a machine-readable BOSS-3 command.");
         }
 
+        const juce::StringArray composerCommands {
+            "MIDI|D|major|105|4/4|C:/Music/draft.mid",
+            "LYRICS|D|major|105|4/4|Sambalpuri folk|Sambalpuri|ମୋର ଗାଁ|C:/Music/lyrics.mid"
+        };
+        for (const auto& payload : composerCommands)
+        {
+            const auto taskId = commandBoss.delegateTask(MemberId::Boss1Composer,
+                "BOSS-1 MIDI render command", payload);
+            expect(taskId.isNotEmpty());
+            OfficeMessage forwarded;
+            expect(commandOffice.tryReceive(MemberId::Boss1Composer, forwarded));
+            expectEquals(forwarded.payload, payload,
+                "BOSS-2 must not append planning context to a machine-readable BOSS-1 MIDI command.");
+        }
+
         std::cerr << "[BOSS2 CHECKPOINT] entering: Composer routing rejects unapproved BOSS-3 findings" << std::endl;
         beginTest("Composer routing rejects unapproved BOSS-3 findings");
         OfficeCore pendingOffice; Boss2IntelligentCore pendingBoss(pendingOffice);
