@@ -2,6 +2,7 @@
 #include <juce_cryptography/juce_cryptography.h>
 #include <cmath>
 #include <memory>
+#include <limits>
 namespace mbp::office {
 namespace {
 juce::var encode(const Boss3KnowledgeFact& f,const juce::String& eventType) {
@@ -29,25 +30,40 @@ juce::String Boss3KnowledgeMemoryStatus::summary() const {
 Boss3MusicKnowledgeMemory::Boss3MusicKnowledgeMemory(juce::File directory)
  :root(std::move(directory)),eventLog(root.getChildFile("music-knowledge.jsonl")){}
 bool Boss3MusicKnowledgeMemory::isReady(juce::String& report) const {
+ const juce::ScopedLock lock(memoryLock);
  if(root==juce::File()||(!root.isDirectory()&&!root.createDirectory().wasOk())){report="Knowledge memory directory is unavailable.";return false;}
+ if(eventLog.existsAsFile()&&eventLog.getSize()>maximumLogBytes){report="Knowledge event log exceeds the 64 MiB safety limit; archive/export it before further writes.";return false;}
  report="BOSS-3 append-only knowledge memory is ready.";return true;
 }
 juce::Array<juce::var> Boss3MusicKnowledgeMemory::loadEvents(juce::String* warning) const {
  
- juce::Array<juce::var> rows;if(!eventLog.existsAsFile())return rows;
- const auto fileText=eventLog.loadFileAsString();
- 
- juce::StringArray lines;lines.addLines(fileText);
- 
- for(int i=0;i<lines.size();++i){const auto& line=lines[i];if(line.trim().isEmpty())continue;
-  juce::var v;const auto parsed=juce::JSON::parse(line,v);
-  if(parsed.wasOk()&&v.isObject()&&(int)v.getProperty("schemaVersion",0)==1)rows.add(v);
-  else if(warning!=nullptr)*warning+="Skipped malformed event line "+juce::String(i+1)+". ";
+ juce::Array<juce::var> rows;
+ if(!eventLog.existsAsFile())return rows;
+ if(eventLog.getSize()>maximumLogBytes){
+  if(warning!=nullptr)*warning="Knowledge event log exceeds the 64 MiB safety limit; reads and writes are blocked.";
+  return rows;
  }
- 
+ const auto fileText=eventLog.loadFileAsString();
+ juce::StringArray lines;lines.addLines(fileText);
+ for(int i=0;i<lines.size();++i){
+  const auto& line=lines[i];if(line.trim().isEmpty())continue;
+  if(line.getNumBytesAsUTF8()>maximumEventLineBytes){
+   if(warning!=nullptr)*warning+="Skipped oversized event line "+juce::String(i+1)+". ";
+   continue;
+  }
+  juce::var v;const auto parsed=juce::JSON::parse(line,v);
+  if(parsed.wasOk()&&v.isObject()&&(int)v.getProperty("schemaVersion",0)==1){
+   rows.add(v);
+   if(rows.size()>=maximumEventRows){
+    if(warning!=nullptr)*warning+="Stopped at the 100,000-event safety limit. ";
+    break;
+   }
+  } else if(warning!=nullptr)*warning+="Skipped malformed event line "+juce::String(i+1)+". ";
+ }
  return rows;
 }
 bool Boss3MusicKnowledgeMemory::addFact(const Boss3KnowledgeFact& input,juce::String& report) {
+ const juce::ScopedLock lock(memoryLock);
  if(!isReady(report))return false;
  if(input.topic.trim().isEmpty()||input.content.trim().isEmpty()||input.sourceHash.trim().length()!=64
     ||input.method.trim().isEmpty()||!std::isfinite(input.evidenceScore)||input.evidenceScore<0.0||input.evidenceScore>1.0) {
@@ -73,6 +89,7 @@ bool Boss3MusicKnowledgeMemory::addFact(const Boss3KnowledgeFact& input,juce::St
  return true;
 }
 juce::Array<Boss3KnowledgeFact> Boss3MusicKnowledgeMemory::search(const juce::String& topic,int maximum) const {
+ const juce::ScopedLock lock(memoryLock);
  
  juce::Array<Boss3KnowledgeFact> result;const auto rows=loadEvents();
  
@@ -103,12 +120,15 @@ juce::Array<Boss3KnowledgeFact> Boss3MusicKnowledgeMemory::search(const juce::St
  return active;
 }
 Boss3KnowledgeMemoryStatus Boss3MusicKnowledgeMemory::status() const {
- Boss3KnowledgeMemoryStatus s;juce::String warning;const auto rows=loadEvents(&warning);s.events=rows.size();
+ const juce::ScopedLock lock(memoryLock);
+ Boss3KnowledgeMemoryStatus s;juce::String warning;const auto rows=loadEvents(&warning);s.events=rows.size();s.storageWarning=warning;
+ int factEvents=0;for(const auto& row:rows)if(row.getProperty("eventType",{}).toString()=="fact")++factEvents;
  juce::StringArray hashes;const auto all=search({},10000);s.activeFacts=all.size();
  for(const auto& f:all){if(hashes.contains(f.sourceHash))++s.duplicateSources;else hashes.add(f.sourceHash);}
- s.supersededFacts=juce::jmax(0,s.events-s.activeFacts);return s;
+ s.supersededFacts=juce::jmax(0,factEvents-s.activeFacts);return s;
 }
 bool Boss3MusicKnowledgeMemory::approveFact(const juce::String& factId,
+ const juce::ScopedLock lock(memoryLock);
  const juce::String& approverId,const juce::String& reviewNote,
  const juce::String& approvalTaskId,juce::String& report) {
  if(!isReady(report)||factId.trim().isEmpty()||approverId.trim().isEmpty()||reviewNote.trim().isEmpty()
@@ -137,6 +157,7 @@ bool Boss3MusicKnowledgeMemory::approveFact(const juce::String& factId,
  report="BOSS-2 approval event stored for fact "+factId+" by "+approverId+".";return true;
 }
 bool Boss3MusicKnowledgeMemory::exportSnapshot(const juce::File& destination,juce::String& report) const {
+ const juce::ScopedLock lock(memoryLock);
  if(destination==juce::File()||destination.isDirectory()){report="Valid export file path required.";return false;}
  auto* rootObject=new juce::DynamicObject();rootObject->setProperty("schemaVersion",1);
  rootObject->setProperty("exportedAt",juce::Time::getCurrentTime().toISO8601(true));
@@ -147,6 +168,7 @@ bool Boss3MusicKnowledgeMemory::exportSnapshot(const juce::File& destination,juc
  report="Exported "+juce::String(events.size())+" append-only knowledge events.";return true;
 }
 bool Boss3MusicKnowledgeMemory::importSnapshot(const juce::File& source,juce::String& report) {
+ const juce::ScopedLock lock(memoryLock);
  if(!isReady(report)||!source.existsAsFile()||source.getSize()<=0||source.getSize()>32*1024*1024){report="Import file must exist and be <=32 MiB.";return false;}
  const auto parsed=juce::JSON::parse(source.loadFileAsString());auto* obj=parsed.getDynamicObject();
  if(obj==nullptr||(int)obj->getProperty("schemaVersion")!=1){report="Unsupported knowledge snapshot schema.";return false;}
