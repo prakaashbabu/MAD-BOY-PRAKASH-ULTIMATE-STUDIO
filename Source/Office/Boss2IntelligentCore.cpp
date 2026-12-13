@@ -150,16 +150,21 @@ bool Boss2IntelligentCore::reviewTaskWithEvidenceReport(const juce::String& task
     if (claims == nullptr || claims->isEmpty() || claims->size() > 500)
         return false;
 
-    const juce::var* selected = nullptr;
+    // Keep an owning copy of the selected claim. Do not retain a pointer into
+    // JUCE Array storage beyond the iteration that discovers the matching item.
+    juce::var selectedClaim;
+    bool selectedClaimFound = false;
     for (const auto& item : *claims) {
-        auto* object = item.getDynamicObject();
-        if (object != nullptr && object->getProperty("claimId").toString() == claimId) {
-            if (selected != nullptr) return false;
-            selected = &item;
+        const auto* candidate = item.getDynamicObject();
+        if (candidate != nullptr && candidate->getProperty("claimId").toString() == claimId) {
+            if (selectedClaimFound) return false;
+            selectedClaim = item;
+            selectedClaimFound = true;
         }
     }
-    if (selected == nullptr) return false;
-    auto* object = selected->getDynamicObject();
+    if (!selectedClaimFound) return false;
+    auto* object = selectedClaim.getDynamicObject();
+    if (object == nullptr) return false;
     EvidenceClaimInput claim;
     claim.claimId = object->getProperty("claimId").toString();
     claim.taskType = object->getProperty("taskType").toString();
