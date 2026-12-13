@@ -22,9 +22,14 @@ public:
             tempDirectory.getChildFile("MBP_KnowledgeMemory_" + uniqueSuffix);
         std::cout << "[KNOWLEDGE MEMORY CHECKPOINT] isolated root path constructed" << std::endl;
         const auto createRootResult = root.createDirectory();
-        expect(createRootResult.wasOk(), createRootResult.getErrorMessage());
-        std::cout << "[KNOWLEDGE MEMORY CHECKPOINT] temp root created" << std::endl;
-        std::cout << "[KNOWLEDGE MEMORY CHECKPOINT] temp root created" << std::endl;
+        std::cout << "[KNOWLEDGE MEMORY CHECKPOINT] createDirectory returned" << std::endl;
+        const bool rootCreated = createRootResult.wasOk();
+        if (!rootCreated)
+            expect(false, "Could not create isolated knowledge-memory test root: "
+                          + createRootResult.getErrorMessage());
+        else
+            expect(true, "Isolated knowledge-memory test root created");
+        std::cout << "[KNOWLEDGE MEMORY CHECKPOINT] temp root creation validated" << std::endl;
         Boss3MusicKnowledgeMemory memory(root);
         std::cout << "[KNOWLEDGE MEMORY CHECKPOINT] memory constructed" << std::endl;
         juce::String report;
