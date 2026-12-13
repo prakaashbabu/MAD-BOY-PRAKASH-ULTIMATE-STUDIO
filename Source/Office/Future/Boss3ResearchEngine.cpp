@@ -540,7 +540,7 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
     else if (fields.size() >= 4 && fields[0].equalsIgnoreCase("KNOWLEDGE_ADD_FROM_EVIDENCE"))
     {
         operation = "Evidence-linked music knowledge append";
-        const factFile = juce::File(fields[1].trim());
+        const juce::File factFile(fields[1].trim());
         if (factFile.existsAsFile() && factFile.getSize() > 0 && factFile.getSize() <= 1024 * 1024)
         {
             const auto parsed = juce::JSON::parse(factFile.loadFileAsString());
