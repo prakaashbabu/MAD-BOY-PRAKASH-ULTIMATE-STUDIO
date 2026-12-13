@@ -71,11 +71,11 @@ juce::File defaultBoss3Root()
         .getChildFile("Office").getChildFile("BOSS-3");
 }
 
-bool executableOnPath(const juce::StringArray& names)
+juce::File findExecutableOnPath(const juce::StringArray& names)
 {
     const auto* rawPath = std::getenv("PATH");
     if (rawPath == nullptr || *rawPath == 0)
-        return false;
+        return {};
 #if JUCE_WINDOWS
     constexpr auto separator = ";";
 #else
@@ -85,9 +85,17 @@ bool executableOnPath(const juce::StringArray& names)
     folders.addTokens(juce::String(rawPath), separator, {});
     for (const auto& folder : folders)
         for (const auto& name : names)
-            if (juce::File(folder).getChildFile(name).existsAsFile())
-                return true;
-    return false;
+        {
+            const auto candidate = juce::File(folder).getChildFile(name);
+            if (candidate.existsAsFile())
+                return candidate;
+        }
+    return {};
+}
+
+bool executableOnPath(const juce::StringArray& names)
+{
+    return findExecutableOnPath(names).existsAsFile();
 }
 
 bool runStagedImageOcr(const juce::File& source, const juce::File& output, const juce::String& language, juce::String& report)
@@ -96,13 +104,18 @@ bool runStagedImageOcr(const juce::File& source, const juce::File& output, const
     { report = "Reassembled image is missing or outside the 400 MB intake limit."; return false; }
     if (output.existsAsFile()) { report = "Refusing to overwrite an existing OCR text file."; return false; }
 #if JUCE_WINDOWS
-    const juce::String tool = "tesseract.exe";
+    const auto tool = findExecutableOnPath({ "tesseract.exe" });
 #else
-    const juce::String tool = "tesseract";
+    const auto tool = findExecutableOnPath({ "tesseract" });
 #endif
+    if (!tool.existsAsFile()) { report = "Tesseract OCR is unavailable on PATH."; return false; }
+    if (language.trim().isEmpty() || language.length() > 64
+        || language.containsAnyOf(" \\t\\r\\n/\\\\|")
+        || language.startsWithChar('-'))
+    { report = "OCR language must be a short Tesseract language code or code list (for example eng+hin)."; return false; }
     const auto outputBase = output.getFullPathName().upToLastOccurrenceOf(".txt", false, false);
     juce::ChildProcess process;
-    const bool started = process.start({ tool, source.getFullPathName(), outputBase, "-l", language.trim() });
+    const bool started = process.start({ tool.getFullPathName(), source.getFullPathName(), outputBase, "-l", language.trim() });
     const bool finished = started && process.waitForProcessToFinish(120000);
     if (started && !finished) process.kill();
     if (!finished || process.getExitCode() != 0 || !output.existsAsFile()
@@ -128,13 +141,14 @@ bool runStagedAudioTranscription(const juce::File& source, const juce::File& mod
     { report = "A valid local whisper.cpp model file is required; no transcription was attempted."; return false; }
     if (output.existsAsFile()) { report = "Refusing to overwrite an existing transcript file."; return false; }
 #if JUCE_WINDOWS
-    const juce::String tool = "whisper-cli.exe";
+    const auto tool = findExecutableOnPath({ "whisper-cli.exe", "whisper-cpp.exe", "main.exe" });
 #else
-    const juce::String tool = "whisper-cli";
+    const auto tool = findExecutableOnPath({ "whisper-cli", "whisper-cpp", "main" });
 #endif
+    if (!tool.existsAsFile()) { report = "No supported whisper.cpp CLI executable was found on PATH."; return false; }
     const auto outputBase = output.getFullPathName().upToLastOccurrenceOf(".txt", false, false);
     juce::ChildProcess process;
-    const bool started = process.start({ tool, "-m", model.getFullPathName(), "-f",
+    const bool started = process.start({ tool.getFullPathName(), "-m", model.getFullPathName(), "-f",
                                          source.getFullPathName(), "-otxt", "-of", outputBase });
     const bool finished = started && process.waitForProcessToFinish(600000);
     if (started && !finished) process.kill();
