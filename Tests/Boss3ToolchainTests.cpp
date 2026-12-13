@@ -80,7 +80,7 @@ public:
 
         beginTest("Staged UTF-8 text feeds the bounded music-theory learning index");
         const auto theorySource = stagingRoot.getChildFile("odia-theory.txt");
-        expect(theorySource.replaceWithText("ଏହି ପାଠରେ ରାଗ, ତାଳ ଓ ଆଲାପ ବିଷୟରେ ଆଲୋଚନା ଅଛି।\\n"));
+        expect(theorySource.replaceWithText("ଏହି ପାଠରେ ରାଗ, ତାଳ ଓ ଆଲାପ ବିଷୟରେ ଆଲୋଚନା ଅଛି।\n"));
         Boss3InputDescriptor theoryStaged;
         expect(inputManager.stage(theorySource, theoryStaged, stagingError), stagingError);
         juce::File theoryReassembled;
@@ -104,7 +104,7 @@ public:
         expect(recoveryObject != nullptr);
         if (recoveryObject != nullptr)
         {
-            expectEquals(static_cast<int>(recoveryObject->getProperty("completeCount")), 2,
+            expectEquals(static_cast<int>(recoveryObject->getProperty("completeCount")), 3,
                 "Reassembled outputs must not be mistaken for unexpected files in staging folders.");
             expectEquals(static_cast<int>(recoveryObject->getProperty("invalidCount")), 1,
                 "Oversized manifests must be classified invalid without being loaded into memory.");

@@ -456,9 +456,9 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
                             result, juce::File(fields[2].trim()), report))
                         executed = false;
                     if (executed)
-                        report << "\\nOriginal source SHA-256: " << descriptor.sha256
-                               << "\\nStructured evidence report: " << juce::File(fields[2].trim()).getFullPathName()
-                               << "\\nBoundary: glossary matches and script counts only; no semantic conclusion or automatic approval.";
+                        report << "\nOriginal source SHA-256: " << descriptor.sha256
+                               << "\nStructured evidence report: " << juce::File(fields[2].trim()).getFullPathName()
+                               << "\nBoundary: glossary matches and script counts only; no semantic conclusion or automatic approval.";
                 }
             }
         }
