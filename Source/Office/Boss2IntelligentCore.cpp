@@ -637,11 +637,34 @@ juce::String Boss2IntelligentCore::delegateTask(MemberId assignee, const juce::S
                            << juce::JSON::toString(musicRules.exportRuleCatalog(), true)
                            << "\nMUSIC VIDYA SHARED CONTEXT:\n" << musicKnowledgeContext(instructions);
     } else if (assignee == MemberId::Boss3Research) {
-        const bool localCommand = instructions.startsWithIgnoreCase("PDF|")
+        // Commands implemented by BOSS-3 must pass through unchanged. Prefix
+        // recognition also prevents BOSS-2's free-form research context from
+        // corrupting the machine-readable command payload.
+        const bool localCommand = instructions.startsWithIgnoreCase("BOSS3_STATUS")
+            || instructions.startsWithIgnoreCase("STAGE_INPUT|")
+            || instructions.startsWithIgnoreCase("VERIFY_STAGED_INPUT|")
+            || instructions.startsWithIgnoreCase("RESUME_STAGED_VERIFY|")
+            || instructions.startsWithIgnoreCase("PROCESS_STATUS|")
+            || instructions.startsWithIgnoreCase("ANALYSE_AUDIO|")
+            || instructions.startsWithIgnoreCase("ADVANCED_AUDIO_ANALYSIS|")
+            || instructions.startsWithIgnoreCase("REGIONAL_MUSIC_ANALYSIS|")
+            || instructions.startsWithIgnoreCase("REGIONAL_TEXT_REVIEW|")
+            || instructions.startsWithIgnoreCase("INDIAN_CLASSICAL_ANALYSIS|")
+            || instructions.startsWithIgnoreCase("AUDIO_TO_MIDI|")
+            || instructions.startsWithIgnoreCase("EVIDENCE_VALIDATE|")
+            || instructions.startsWithIgnoreCase("KNOWLEDGE_ADD|")
+            || instructions.startsWithIgnoreCase("KNOWLEDGE_APPROVE|")
+            || instructions.startsWithIgnoreCase("KNOWLEDGE_SEARCH|")
+            || instructions.startsWithIgnoreCase("KNOWLEDGE_EXPORT|")
+            || instructions.startsWithIgnoreCase("KNOWLEDGE_IMPORT|")
+            || instructions.startsWithIgnoreCase("KNOWLEDGE_STATUS")
+            || instructions.startsWithIgnoreCase("MODEL_MANAGER_STATUS")
+            || instructions.startsWithIgnoreCase("MODEL_PACKAGE_INSPECT|")
+            || instructions.startsWithIgnoreCase("DOCUMENT_MUSIC_THEORY_REVIEW|")
+            || instructions.startsWithIgnoreCase("PDF|")
             || instructions.startsWithIgnoreCase("TEXT|")
             || instructions.startsWithIgnoreCase("OCR|")
             || instructions.startsWithIgnoreCase("TRANSCRIBE|")
-            || instructions.startsWithIgnoreCase("ANALYSE_AUDIO|")
             || instructions.startsWithIgnoreCase("MIDI|")
             || instructions.startsWithIgnoreCase("DOCUMENT|");
         if (!localCommand)
