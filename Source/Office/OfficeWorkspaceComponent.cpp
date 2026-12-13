@@ -87,6 +87,13 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
                         juce::dontSendNotification);
     addAndMakeVisible(statusLabel);
 
+    startupRecoveryLabel.setColour(juce::Label::textColourId, juce::Colour(0xffe08a72));
+    startupRecoveryLabel.setJustificationType(juce::Justification::topLeft);
+    startupRecoveryLabel.setText(officeRuntime.startupRecoveryMessage(), juce::dontSendNotification);
+    startupRecoveryLabel.setVisible(officeRuntime.startupRecoveryMessage().isNotEmpty());
+    startupRecoveryLabel.setTooltip("Recovery is blocked to protect existing Office history. Preserve the complete BOSS-2/History folder before manual intervention.");
+    addAndMakeVisible(startupRecoveryLabel);
+
     persistenceHealthLabel.setJustificationType(juce::Justification::centredLeft);
     persistenceHealthLabel.setTooltip("Live local audit journal and snapshot write health.");
     addAndMakeVisible(persistenceHealthLabel);
@@ -463,6 +470,8 @@ void OfficeWorkspaceComponent::resized()
     auto area = getLocalBounds().reduced(14);
     area.removeFromTop(30);
     statusLabel.setBounds(area.removeFromTop(24));
+    if (startupRecoveryLabel.isVisible()) startupRecoveryLabel.setBounds(area.removeFromTop(54));
+    else startupRecoveryLabel.setBounds(0, 0, 0, 0);
     persistenceHealthLabel.setBounds(area.removeFromTop(20));
     area.removeFromTop(4);
     auto assignment = area.removeFromTop(34);

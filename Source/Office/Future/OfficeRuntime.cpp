@@ -132,13 +132,19 @@ bool OfficeRuntime::saveOfficeSnapshot() {
  return saved;
 }
 bool OfficeRuntime::restoreOfficeSnapshot() {
- if (!store.isReady()) return false;
+ startupRestoreMessage.clear();
+ const auto failRestore = [this](const juce::String& reason) {
+  startupRestoreMessage = "BOSS-2 startup recovery blocked: " + reason
+      + ". Safety: stop new Office writes; do not reset or delete anything. Back up the complete BOSS-2/History folder, preserving the current snapshot, backup snapshot and journal before manual recovery.";
+  return false;
+ };
+ if (!store.isReady()) return failRestore("the persistence storage folder is unavailable");
  // A damaged journal may contain a lost approval/status transition. Do not
  // restore a potentially stale snapshot and silently continue as healthy.
- if (store.hasCorruptEvents()) return false;
+ if (store.hasCorruptEvents()) return failRestore("the audit journal contains invalid or truncated data");
  auto snapshot = store.loadSnapshot();
  if (snapshot.isVoid() && store.recoveryMessage().isNotEmpty())
-  return false; // Existing snapshot files were damaged; never disguise this as first launch.
+  return failRestore(store.recoveryMessage()); // Never disguise damaged snapshots as a first launch.
  if (snapshot.isVoid()) {
   auto* empty = new juce::DynamicObject();
   empty->setProperty("schemaVersion", 1);
@@ -153,13 +159,13 @@ bool OfficeRuntime::restoreOfficeSnapshot() {
  const auto savedDecisions = snapshot.getProperty("decisions", {});
  if (!savedTasks.isArray() || !savedDecisions.isArray()
      || savedTasks.getArray()->size() > 10000
-     || savedDecisions.getArray()->size() > 100000) return false;
+     || savedDecisions.getArray()->size() > 100000) return failRestore("the snapshot structure is invalid or exceeds safe recovery limits");
  for (const auto& item : *savedTasks.getArray()) tasks.add(item);
  juce::int64 snapshotDecisionSequence = 0;
  for (const auto& item : *savedDecisions.getArray()) {
   const auto sequence = static_cast<juce::int64>(item.getProperty("sequence", 0));
   if (!item.isObject() || sequence <= snapshotDecisionSequence
-      || sequence <= 0) return false;
+      || sequence <= 0) return failRestore("the snapshot decision sequence is invalid or out of order");
   snapshotDecisionSequence = sequence;
   decisions.add(item);
  }
@@ -179,14 +185,14 @@ bool OfficeRuntime::restoreOfficeSnapshot() {
    decisionValue = event;
   else
    continue;
-  if (!decisionValue.isObject()) return false;
+  if (!decisionValue.isObject()) return failRestore("the journal contains a malformed decision record");
   const auto sequence = static_cast<juce::int64>(decisionValue.getProperty("sequence", 0));
-  if (sequence <= previousJournalSequence || sequence <= 0) return false;
+  if (sequence <= previousJournalSequence || sequence <= 0) return failRestore("the journal decision sequence is duplicated, reversed or invalid");
   previousJournalSequence = sequence;
   latestJournalSequence = sequence;
  }
  if (latestJournalSequence > 0 && snapshotDecisionSequence > latestJournalSequence)
-  return false;
+  return failRestore("the saved snapshot is ahead of the audit journal");
 
  // Replay complete task transitions written after/between snapshots. Each
  // transition carries its decision and resulting task state in one JSONL row.
@@ -198,28 +204,28 @@ bool OfficeRuntime::restoreOfficeSnapshot() {
    continue;
   const auto decisionValue = hasTaskTransition
       ? event.getProperty("decision", {}) : event;
-  if (!decisionValue.isObject()) return false;
+  if (!decisionValue.isObject()) return failRestore("snapshot or journal validation failed; saved state was not restored");
   const auto sequence = static_cast<juce::int64>(decisionValue.getProperty("sequence", 0));
   if (sequence <= snapshotDecisionSequence) continue;
-  if (sequence != expectedReplaySequence) return false;
+  if (sequence != expectedReplaySequence) return failRestore("the audit journal has a missing decision sequence; replay would be incomplete");
   ++expectedReplaySequence;
 
   // Standalone decisions have no task payload but still occupy a sequence.
   if (!hasTaskTransition) {
-   if (decisions.size() >= 100000) return false;
+   if (decisions.size() >= 100000) return failRestore("the recovered decision history exceeds the safe limit");
    decisions.add(decisionValue);
    continue;
   }
 
   const auto taskValue = event.getProperty("task", {});
-  if (!taskValue.isObject()) return false;
+  if (!taskValue.isObject()) return failRestore("a task-transition journal record has no valid task payload");
   const auto taskId = taskValue.getProperty("taskId", {}).toString();
-  if (taskId.isEmpty() || taskId.length() > 128) return false;
+  if (taskId.isEmpty() || taskId.length() > 128) return failRestore("a recovered task has an invalid identifier");
   if (tasks.size() >= 10000 && std::none_of(tasks.begin(), tasks.end(),
       [&taskId](const juce::var& saved) {
           return saved.getProperty("taskId", {}).toString() == taskId;
-      })) return false;
-  if (decisions.size() >= 100000) return false;
+      })) return failRestore("the recovered task history exceeds the safe limit");
+  if (decisions.size() >= 100000) return failRestore("snapshot or journal validation failed; saved state was not restored");
   int existingTask = -1;
   for (int i = 0; i < tasks.size(); ++i)
    if (tasks.getReference(i).getProperty("taskId", {}).toString() == taskId)
@@ -230,10 +236,10 @@ bool OfficeRuntime::restoreOfficeSnapshot() {
  }
  if (latestJournalSequence > snapshotDecisionSequence
      && expectedReplaySequence != latestJournalSequence + 1)
-  return false;
+  return failRestore("the journal ends with an incomplete decision sequence");
  merged->setProperty("tasks", tasks);
  merged->setProperty("decisions", decisions);
- if (!intelligentCore.restoreFromSnapshot(juce::var(merged))) return false;
+ if (!intelligentCore.restoreFromSnapshot(juce::var(merged))) return failRestore("BOSS-2 rejected the recovered snapshot contents");
  intelligentCore.resumeOutstandingTasks();
  return true;
 }
