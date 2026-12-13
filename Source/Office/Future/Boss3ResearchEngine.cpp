@@ -89,7 +89,57 @@ bool executableOnPath(const juce::StringArray& names)
                 return true;
     return false;
 }
+
+bool extractStagedDocumentText(const juce::File& source, const juce::File& destination,
+                               bool isPdf, juce::String& report)
+{
+    if (!source.existsAsFile() || source.getSize() <= 0
+        || source.getSize() > Boss3InputManager::maximumInputBytes)
+    {
+        report = "Reassembled document is missing or outside the 400 MB intake limit.";
+        return false;
+    }
+    if (destination.exists())
+    {
+        report = "Refusing to overwrite an existing extracted-text file.";
+        return false;
+    }
+#if JUCE_WINDOWS
+    const juce::String tool = isPdf ? "pdftotext.exe" : "pandoc.exe";
+#else
+    const juce::String tool = isPdf ? "pdftotext" : "pandoc";
+#endif
+    juce::ChildProcess process;
+    const juce::StringArray arguments = isPdf
+        ? juce::StringArray { tool, "-enc", "UTF-8", "-nopgbrk",
+                              source.getFullPathName(), destination.getFullPathName() }
+        : juce::StringArray { tool, source.getFullPathName(), "-t", "plain",
+                              "-o", destination.getFullPathName() };
+    const bool started = process.start(arguments);
+    const bool finished = started && process.waitForProcessToFinish(120000);
+    if (!finished || process.getExitCode() != 0 || !destination.existsAsFile()
+        || destination.getSize() <= 0 || destination.getSize() > 16 * 1024 * 1024)
+    {
+        if (destination.existsAsFile())
+            destination.deleteFile();
+        report = !started
+            ? "Could not start the required local extractor. Install Poppler (PDF) or Pandoc (DOCX)."
+            : (!finished ? "Local document extraction exceeded the 120-second time limit."
+                         : "Extractor failed or produced empty text / output above the 16 MiB review limit.");
+        return false;
+    }
+    const auto text = destination.loadFileAsString();
+    if (text.trim().isEmpty())
+    {
+        destination.deleteFile();
+        report = "Extractor output is not readable non-empty UTF-8 text.";
+        return false;
+    }
+    report = juce::String(isPdf ? "Poppler pdftotext" : "Pandoc")
+        + " extracted " + juce::String(destination.getSize()) + " bytes of UTF-8 text.";
+    return true;
 }
+}}
 
 juce::String ResearchToolchainStatus::summary() const
 {
@@ -433,6 +483,46 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
             juce::File(fields[1].trim()), packageInfo, report);
         if (executed) report << "\nPackage metadata inspected only. No weights were loaded, downloaded or executed.";
     }
+    else if (fields.size() >= 3 && fields[0].equalsIgnoreCase("EXTRACT_STAGED_DOCUMENT"))
+    {
+        operation = "Staged PDF/DOCX extraction and music-theory review";
+        Boss3InputDescriptor descriptor;
+        if (inputManager.loadStagedDescriptor(fields[1].trim(), descriptor, report))
+        {
+            const bool isPdf = descriptor.kind == Boss3InputKind::Pdf;
+            const bool isDocx = descriptor.kind == Boss3InputKind::Document
+                && descriptor.extension == "docx";
+            if (!isPdf && !isDocx)
+                report = "EXTRACT_STAGED_DOCUMENT accepts staged PDF and DOCX files only. Use the dedicated OCR/transcription command for images/audio.";
+            else
+            {
+                juce::File reassembledSource;
+                if (inputManager.reassembleStagedInput(descriptor.inputId, reassembledSource, report))
+                {
+                    const auto extractedFile = reassembledSource.getSiblingFile(
+                        reassembledSource.getFileNameWithoutExtension() + ".extracted.txt");
+                    juce::String extractionReport;
+                    if (extractStagedDocumentText(reassembledSource, extractedFile, isPdf, extractionReport))
+                    {
+                        Boss3DocumentLearningResult result;
+                        const auto extractedText = extractedFile.loadFileAsString();
+                        executed = Boss3DocumentLearningIntelligence::review(
+                            extractedText, descriptor.sourceName, result, report);
+                        if (executed && !Boss3DocumentLearningIntelligence::writeReport(
+                                result, juce::File(fields[2].trim()), report))
+                            executed = false;
+                        if (executed)
+                            report << "\n" << extractionReport
+                                   << "\nVerified original source SHA-256: " << descriptor.sha256
+                                   << "\nExtracted text: " << extractedFile.getFullPathName()
+                                   << "\nStructured review: " << juce::File(fields[2].trim()).getFullPathName()
+                                   << "\nBoundary: multilingual glossary and script-count evidence only; no semantic conclusion or automatic approval.";
+                    }
+                    else report = extractionReport;
+                }
+            }
+        }
+    }
     else if (fields.size() >= 3 && fields[0].equalsIgnoreCase("REVIEW_STAGED_TEXT"))
     {
         operation = "Staged text and music-theory review";
@@ -588,7 +678,7 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
         result << "MUSIC VIDYA: unavailable; curriculum review not performed.\n";
     result << "Verification rule: label each statement VERIFIED, INFERENCE or OPEN; "
            << "never treat a plan as a finding.\n"
-           << "Core command: BOSS3_STATUS. Ingestion commands: STAGE_INPUT|source-file, PDF|input.pdf|output.txt, OCR|image|output.txt, "
+           << "Core command: BOSS3_STATUS. Ingestion commands: STAGE_INPUT|source-file, EXTRACT_STAGED_DOCUMENT|input-id|report.json, PDF|input.pdf|output.txt, OCR|image|output.txt, "
            << "TRANSCRIBE|audio|whisper-model|output.txt and ANALYSE_AUDIO|audio-file. "
            << "These execute configured local tools on explicit requests; Poppler, Tesseract, whisper-cli "
            << "and a compatible Whisper model must be installed.\n"
