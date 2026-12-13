@@ -34,7 +34,7 @@ public:
         std::cerr << "[BOSS2 CHECKPOINT] entering: Evidence Ledger fails closed on malformed or truncated JSONL" << std::endl;
         beginTest("Evidence Ledger fails closed on malformed or truncated JSONL");
         std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: before writing truncated JSONL" << std::endl;
-        expect(corruptLedgerFile.replaceWithText("{\\"recordType\\":\\"research-evidence\\",\\"evidenceId\\":"));
+        expect(corruptLedgerFile.replaceWithText("{\"recordType\":\"research-evidence\",\"evidenceId\":"));
         std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: after writing truncated JSONL" << std::endl;
         ResearchEvidenceLedger corruptLedger(corruptLedgerFile);
         std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: before isReady" << std::endl;
