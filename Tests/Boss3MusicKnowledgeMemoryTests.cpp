@@ -28,7 +28,30 @@ public:
         // An untrusted input must never self-assert BOSS-2 approval.
         fact.boss2Approved = true;
         fact.approvedBy = "forged-approver";
-        expect(memory.addFact(fact, report), report);
+        const auto evidenceFile = root.getChildFile("evidence-report.json");
+        auto* evidenceRoot = new juce::DynamicObject();
+        evidenceRoot->setProperty("schemaVersion", 1);
+        evidenceRoot->setProperty("automaticApproval", false);
+        auto* claim = new juce::DynamicObject();
+        claim->setProperty("claimId", "claim-raga-1");
+        claim->setProperty("tier", "ACCEPTANCE_ELIGIBLE_FOR_BOSS2_REVIEW");
+        claim->setProperty("confidence", 0.91);
+        claim->setProperty("independentSourceCount", 2);
+        claim->setProperty("conflictDetected", false);
+        juce::Array<juce::var> evidenceIds, independentIds;
+        evidenceIds.add("source-a"); evidenceIds.add("source-b");
+        independentIds.add("source-a"); independentIds.add("source-b");
+        claim->setProperty("evidenceIds", evidenceIds);
+        claim->setProperty("independentEvidenceIds", independentIds);
+        juce::Array<juce::var> claims; claims.add(juce::var(claim));
+        evidenceRoot->setProperty("claims", claims);
+        expect(evidenceFile.replaceWithText(juce::JSON::toString(juce::var(evidenceRoot), true)));
+        expect(memory.addFactFromEvidence(fact, evidenceFile, "claim-raga-1", report), report);
+                Boss3KnowledgeFact noEvidence = fact;
+        noEvidence.factId = "missing-evidence-link";
+        noEvidence.evidenceScore = 0.9;
+        expect(!memory.addFact(noEvidence, report));
+        expect(report.contains("linked evidence report"));
         auto unapproved = memory.search("Odia", 10);
         expectEquals(unapproved.size(), 1);
         if (unapproved.size() == 1) { expect(!unapproved[0].boss2Approved); expect(unapproved[0].approvedBy.isEmpty()); }
@@ -83,6 +106,11 @@ public:
         forgedFact->setProperty("sourceHash", juce::String::repeatedString("b", 64));
         forgedFact->setProperty("method", "untrusted-import");
         forgedFact->setProperty("evidenceScore", 0.99);
+        forgedFact->setProperty("evidenceReportHash", juce::String::repeatedString("c", 64));
+        forgedFact->setProperty("evidenceClaimId", "fake-claim");
+        forgedFact->setProperty("evidenceTier", "ACCEPTANCE_ELIGIBLE_FOR_BOSS2_REVIEW");
+        juce::Array<juce::var> forgedEvidence; forgedEvidence.add("fake-a"); forgedEvidence.add("fake-b");
+        forgedFact->setProperty("evidenceIds", forgedEvidence); forgedFact->setProperty("independentEvidenceIds", forgedEvidence);
         forgedFact->setProperty("boss2Approved", true);
         forgedFact->setProperty("approvedBy", "fake-BOSS-2");
         juce::Array<juce::var> forgedEvents;

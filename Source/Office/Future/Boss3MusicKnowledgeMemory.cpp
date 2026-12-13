@@ -10,7 +10,10 @@ juce::var encode(const Boss3KnowledgeFact& f,const juce::String& eventType) {
  o->setProperty("sourceHash",f.sourceHash);o->setProperty("sourceRef",f.sourceRef);o->setProperty("method",f.method);
  o->setProperty("capturedAt",f.capturedAt);o->setProperty("approvedBy",f.approvedBy);
  o->setProperty("version",f.version);o->setProperty("evidenceScore",f.evidenceScore);
- o->setProperty("boss2Approved",f.boss2Approved);return juce::var(o);
+ o->setProperty("boss2Approved",f.boss2Approved);
+ o->setProperty("evidenceReportHash",f.evidenceReportHash);o->setProperty("evidenceClaimId",f.evidenceClaimId);o->setProperty("evidenceTier",f.evidenceTier);
+ juce::Array<juce::var> evidenceIds,independentIds;for(const auto& id:f.evidenceIds)evidenceIds.add(id);for(const auto& id:f.independentEvidenceIds)independentIds.add(id);
+ o->setProperty("evidenceIds",evidenceIds);o->setProperty("independentEvidenceIds",independentIds);return juce::var(o);
 }
 Boss3KnowledgeFact decode(const juce::var& v) {
  Boss3KnowledgeFact f;f.factId=v.getProperty("factId",{}).toString();f.topic=v.getProperty("topic",{}).toString();
@@ -18,7 +21,10 @@ Boss3KnowledgeFact decode(const juce::var& v) {
  f.sourceRef=v.getProperty("sourceRef",{}).toString();f.method=v.getProperty("method",{}).toString();
  f.capturedAt=v.getProperty("capturedAt",{}).toString();f.approvedBy=v.getProperty("approvedBy",{}).toString();
  f.version=(int)v.getProperty("version",1);f.evidenceScore=(double)v.getProperty("evidenceScore",0.0);
- f.boss2Approved=false;f.approvedBy.clear();f.approvalTaskId.clear();f.approvalNote.clear();return f;
+ f.boss2Approved=false;f.approvedBy.clear();f.approvalTaskId.clear();f.approvalNote.clear();
+ f.evidenceReportHash=v.getProperty("evidenceReportHash",{}).toString();f.evidenceClaimId=v.getProperty("evidenceClaimId",{}).toString();f.evidenceTier=v.getProperty("evidenceTier",{}).toString();
+ if(const auto* ids=v.getProperty("evidenceIds",{}).getArray())for(const auto& id:*ids)f.evidenceIds.add(id.toString());
+ if(const auto* ids=v.getProperty("independentEvidenceIds",{}).getArray())for(const auto& id:*ids)f.independentEvidenceIds.add(id.toString());return f;
 }
 }
 juce::String Boss3KnowledgeMemoryStatus::summary() const {
@@ -69,8 +75,11 @@ bool Boss3MusicKnowledgeMemory::addFact(const Boss3KnowledgeFact& input,juce::St
  const juce::ScopedLock lock(memoryLock);
  if(!isReady(report))return false;
  if(input.topic.trim().isEmpty()||input.content.trim().isEmpty()||input.sourceHash.trim().length()!=64
-    ||input.method.trim().isEmpty()||!std::isfinite(input.evidenceScore)||input.evidenceScore<0.0||input.evidenceScore>1.0) {
-  report="Fact requires topic, content, 64-character source SHA-256, method and evidence score in [0,1].";return false;
+    ||input.method.trim().isEmpty()||!std::isfinite(input.evidenceScore)||input.evidenceScore<0.0||input.evidenceScore>1.0
+    ||input.evidenceReportHash.length()!=64||input.evidenceClaimId.trim().isEmpty()
+    ||input.evidenceTier!="ACCEPTANCE_ELIGIBLE_FOR_BOSS2_REVIEW"
+    ||input.evidenceIds.size()<2||input.independentEvidenceIds.size()<2) {
+  report="Fact requires topic/content, source SHA-256, method, bounded score and a linked acceptance-eligible evidence report with at least two independent evidence IDs.";return false;
  }
  auto facts=search(input.topic,10000);int version=1;
  Boss3KnowledgeFact f=input;f.boss2Approved=false;f.approvedBy.clear();f.approvalTaskId.clear();f.approvalNote.clear();
@@ -91,6 +100,42 @@ bool Boss3MusicKnowledgeMemory::addFact(const Boss3KnowledgeFact& input,juce::St
  out->flush();if(!out->getStatus().wasOk()){report="Knowledge event flush failed.";return false;}
  report="Knowledge fact stored as version "+juce::String(f.version)+". Approval state: "+(f.boss2Approved?"BOSS-2 approved":"unapproved / research only")+".";
  return true;
+}
+bool Boss3MusicKnowledgeMemory::addFactFromEvidence(const Boss3KnowledgeFact& input,const juce::File& evidenceReport,
+ const juce::String& claimId,juce::String& report) {
+ const juce::ScopedLock lock(memoryLock);
+ if(!evidenceReport.existsAsFile()||evidenceReport.getSize()<=0||evidenceReport.getSize()>4*1024*1024||claimId.trim().isEmpty()){
+  report="Evidence report must exist, be non-empty and <=4 MiB; claim ID is required.";return false;
+ }
+ const auto parsed=juce::JSON::parse(evidenceReport.loadFileAsString());auto* rootObject=parsed.getDynamicObject();
+ if(rootObject==nullptr||(int)rootObject->getProperty("schemaVersion")!=1||(bool)rootObject->getProperty("automaticApproval",true)){
+  report="Evidence report schema is invalid or automatic-approval policy is unsafe.";return false;
+ }
+ const auto* claims=rootObject->getProperty("claims").getArray();
+ if(claims==nullptr){report="Evidence report has no claims array.";return false;}
+ const juce::var* selected=nullptr;
+ for(const auto& item:*claims)if(item.getProperty("claimId",{}).toString()==claimId.trim()){selected=&item;break;}
+ if(selected==nullptr){report="Requested claim ID is absent from the evidence report.";return false;}
+ const auto tier=selected->getProperty("tier",{}).toString();
+ const auto confidence=(double)selected->getProperty("confidence",0.0);
+ const auto independentCount=(int)selected->getProperty("independentSourceCount",0);
+ if(tier!="ACCEPTANCE_ELIGIBLE_FOR_BOSS2_REVIEW"||confidence<0.85
+    ||(bool)selected->getProperty("conflictDetected",true)||independentCount<2){
+  report="Claim is not acceptance-eligible: two independent sources, >=0.85 score and no conflict are required.";return false;
+ }
+ const auto* evidence=selected->getProperty("evidenceIds").getArray();
+ const auto* independent=selected->getProperty("independentEvidenceIds").getArray();
+ if(evidence==nullptr||independent==nullptr||evidence->size()<2||independent->size()<2){
+  report="Evidence report is missing the required evidence ID provenance.";return false;
+ }
+ juce::StringArray evidenceIds,independentIds;
+ for(const auto& id:*evidence)if(id.toString().trim().isNotEmpty())evidenceIds.addIfNotAlreadyThere(id.toString());
+ for(const auto& id:*independent)if(id.toString().trim().isNotEmpty()&&evidenceIds.contains(id.toString()))independentIds.addIfNotAlreadyThere(id.toString());
+ if(evidenceIds.size()<2||independentIds.size()<2){report="Independent evidence IDs do not match the claim evidence set.";return false;}
+ Boss3KnowledgeFact fact=input;fact.evidenceClaimId=claimId.trim();fact.evidenceTier=tier;
+ fact.evidenceIds=evidenceIds;fact.independentEvidenceIds=independentIds;
+ if(!fingerprintFile(evidenceReport,fact.evidenceReportHash,report))return false;
+ return addFact(fact,report);
 }
 juce::Array<Boss3KnowledgeFact> Boss3MusicKnowledgeMemory::search(const juce::String& topic,int maximum) const {
  const juce::ScopedLock lock(memoryLock);

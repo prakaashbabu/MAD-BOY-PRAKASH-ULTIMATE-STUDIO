@@ -3,6 +3,8 @@
 namespace mbp::office {
 struct Boss3KnowledgeFact {
  juce::String factId, topic, content, sourceHash, sourceRef, method, capturedAt, approvedBy, approvalTaskId, approvalNote;
+ juce::String evidenceReportHash, evidenceClaimId, evidenceTier;
+ juce::StringArray evidenceIds, independentEvidenceIds;
  int version = 1;
  double evidenceScore = 0.0;
  bool boss2Approved = false;
@@ -18,6 +20,8 @@ public:
  explicit Boss3MusicKnowledgeMemory(juce::File rootDirectory);
  bool isReady(juce::String& report) const;
  bool addFact(const Boss3KnowledgeFact& fact, juce::String& report);
+ bool addFactFromEvidence(const Boss3KnowledgeFact& fact, const juce::File& evidenceReport,
+                          const juce::String& claimId, juce::String& report);
  bool approveFact(const juce::String& factId, const juce::String& approverId, const juce::String& reviewNote, const juce::String& approvalTaskId, juce::String& report);
  juce::Array<Boss3KnowledgeFact> search(const juce::String& topic, int maximum = 50) const;
  Boss3KnowledgeMemoryStatus status() const;

@@ -37,3 +37,6 @@ Only completed source/documentation changes count. Builds, tests, benchmarks and
 
 
 **Model installation clarification (2026-12-13):** BOSS-1, BOSS-2, BOSS-3 and Chamber Assistant remain part of one MAD BOY VST/Standalone installation. Only optional large model weights and their compatible inference runtimes are separate PC packages. A model is not advertised as free/usable until its exact code-and-weights license, source, checksum, runtime, hardware requirements and offline redistribution terms are reviewed. No fabricated download URLs or automatic license acceptance are permitted. The current source validates a user-supplied local package but does not yet download, install, or run model inference.
+
+
+Evidence-linked knowledge intake now binds each stored fact to a specific acceptance-eligible claim, evidence report SHA-256 and evidence IDs. The old unlinked KNOWLEDGE_ADD route is blocked; the structural score is not treated as proof of source truth.

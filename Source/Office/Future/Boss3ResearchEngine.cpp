@@ -527,10 +527,34 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
                 fact.sourceRef = object->getProperty("sourceRef").toString();
                 fact.method = object->getProperty("method").toString();
                 fact.evidenceScore = (double)object->getProperty("evidenceScore");
-                // Approval metadata is never accepted from a BOSS-3 research input file.
+                // Direct ingestion is retained only as a blocked legacy command; facts require evidence linkage.
+                report = "Direct KNOWLEDGE_ADD is disabled. Use KNOWLEDGE_ADD_FROM_EVIDENCE|fact.json|evidence-report.json|claim-id.";
                 fact.boss2Approved = false;
                 fact.approvedBy.clear();
-                executed = knowledgeMemory.addFact(fact, report);
+                executed = false;
+            }
+            else report = "Knowledge fact JSON must be an object.";
+        }
+        else report = "Knowledge fact JSON must exist and be <=1 MiB.";
+    }
+    else if (fields.size() >= 4 && fields[0].equalsIgnoreCase("KNOWLEDGE_ADD_FROM_EVIDENCE"))
+    {
+        operation = "Evidence-linked music knowledge append";
+        const factFile = juce::File(fields[1].trim());
+        if (factFile.existsAsFile() && factFile.getSize() > 0 && factFile.getSize() <= 1024 * 1024)
+        {
+            const auto parsed = juce::JSON::parse(factFile.loadFileAsString());
+            auto* object = parsed.getDynamicObject();
+            if (object != nullptr)
+            {
+                Boss3KnowledgeFact fact;
+                fact.topic = object->getProperty("topic").toString();
+                fact.content = object->getProperty("content").toString();
+                fact.sourceHash = object->getProperty("sourceHash").toString();
+                fact.sourceRef = object->getProperty("sourceRef").toString();
+                fact.method = object->getProperty("method").toString();
+                fact.evidenceScore = (double)object->getProperty("evidenceScore");
+                executed = knowledgeMemory.addFactFromEvidence(fact, juce::File(fields[2].trim()), fields[3].trim(), report);
             }
             else report = "Knowledge fact JSON must be an object.";
         }

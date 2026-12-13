@@ -33,3 +33,9 @@ BOSS-2 owns Boss2MusicRuleEngine and exposes preset construction, melody evaluat
 
 ### Approval trust boundary
 BOSS-3 knowledge intake and snapshot import treat all fact-level approval flags as untrusted data. A fact is always stored as research-only; only a separate append-only approval event created through the explicit BOSS-2 approval command can promote it. Snapshot imports cannot forge approval by embedding `boss2Approved` or `approvedBy` in a fact row, and duplicate approvals from the same reviewer are rejected even if an imported task ID differs.
+
+
+### Evidence-linked knowledge intake
+- Knowledge facts can only be appended through `addFactFromEvidence` / `KNOWLEDGE_ADD_FROM_EVIDENCE|fact.json|evidence-report.json|claim-id`.
+- The selected report claim must be marked acceptance-eligible, have a score >=0.85, no conflict, at least two independent sources, and matching evidence-ID arrays. The report file's SHA-256, claim ID, tier, and evidence IDs are stored on the fact event and survive snapshots.
+- The legacy direct `KNOWLEDGE_ADD` command is intentionally blocked. Evidence eligibility is only a deterministic structural gate; it does not prove that the supplied source flags are truthful or cryptographically independent. BOSS-2 must still review the source material before approval.
