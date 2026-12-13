@@ -169,6 +169,8 @@ bool OfficeRuntime::restoreOfficeSnapshot() {
   empty->setProperty("decisions", juce::Array<juce::var>());
   snapshot = juce::var(empty);
  }
+ if (static_cast<int>(snapshot.getProperty("schemaVersion", 0)) != 1)
+  return failRestore("the snapshot schema version is unsupported");
  auto* merged = new juce::DynamicObject();
  merged->setProperty("schemaVersion", 1);
  juce::Array<juce::var> tasks, decisions;
@@ -282,7 +284,17 @@ bool OfficeRuntime::restoreOfficeSnapshot() {
   return failRestore("the journal ends with an incomplete decision sequence");
  merged->setProperty("tasks", tasks);
  merged->setProperty("decisions", decisions);
- const auto transportSnapshot = snapshot.getProperty("transport", {});\n if (!transportSnapshot.isVoid() && !office.restoreTransportSnapshot(transportSnapshot)) return failRestore("the saved message bus state is invalid or exceeds recovery limits");\n if (!intelligentCore.restoreFromSnapshot(juce::var(merged))) return failRestore("BOSS-2 rejected the recovered snapshot contents");
+ const auto transportSnapshot = snapshot.getProperty("transport", {});
+ // Validate transport in an isolated bus before mutating live BOSS-2 state.
+ if (!transportSnapshot.isVoid()) {
+  OfficeMessageBus validationBus;
+  if (!validationBus.restorePersistenceSnapshot(transportSnapshot))
+   return failRestore("the saved message bus state is invalid or exceeds recovery limits");
+ }
+ if (!intelligentCore.restoreFromSnapshot(juce::var(merged)))
+  return failRestore("BOSS-2 rejected the recovered snapshot contents");
+ if (!transportSnapshot.isVoid() && !office.restoreTransportSnapshot(transportSnapshot))
+  return failRestore("the validated message bus snapshot could not be applied");
  intelligentCore.resumeOutstandingTasks();
  lastSavedTransportRevision = office.transportRevision();
  lastSavedDecisionCount = intelligentCore.decisionCount();

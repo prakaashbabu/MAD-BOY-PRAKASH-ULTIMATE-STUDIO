@@ -2,6 +2,13 @@
 #include <memory>
 #include <utility>
 namespace mbp::office {
+namespace {
+bool isSupportedSnapshot(const juce::var& snapshot)
+{
+ return snapshot.isObject()
+     && static_cast<int>(snapshot.getProperty("schemaVersion", 0)) == 1;
+}
+}
 OfficePersistenceStore::OfficePersistenceStore(juce::File file)
  : storageFile(std::move(file)),
    snapshotFile(storageFile.getSiblingFile(storageFile.getFileNameWithoutExtension() + ".snapshot.json")),
@@ -86,14 +93,19 @@ bool OfficePersistenceStore::appendEvent(const juce::var& event) {
 bool OfficePersistenceStore::saveSnapshot(const juce::var& snapshot) {
  if (!isReady()) { recordWriteError("storage folder is unavailable"); return false; }
  if (hasCorruptEvents()) { recordWriteError("audit journal is corrupt; snapshot save blocked"); return false; }
- if (snapshot.isVoid() || snapshot.isUndefined() || !snapshot.isObject()) {
-  recordWriteError("refused an empty or non-object snapshot"); return false;
+ if (snapshot.isVoid() || snapshot.isUndefined() || !isSupportedSnapshot(snapshot)) {
+  recordWriteError("refused an empty snapshot or unsupported snapshot schema version"); return false;
  }
- // Keep the last known-good snapshot before replacing the current one.
+ // Rotate only a valid, supported snapshot; preserve a known-good backup if
+ // the current primary file is corrupt or belongs to a future schema.
  if (snapshotFile.existsAsFile()) {
-  backupFile.deleteFile();
-  if (!snapshotFile.copyFileTo(backupFile)) {
-   recordWriteError("could not preserve the previous snapshot backup"); return false;
+  juce::var previousSnapshot;
+  const auto previousParse = juce::JSON::parse(snapshotFile.loadFileAsString(), previousSnapshot);
+  if (previousParse.wasOk() && isSupportedSnapshot(previousSnapshot)) {
+   backupFile.deleteFile();
+   if (!snapshotFile.copyFileTo(backupFile)) {
+    recordWriteError("could not preserve the previous snapshot backup"); return false;
+   }
   }
  }
  const auto written = snapshotFile.replaceWithText(juce::JSON::toString(snapshot, true));
@@ -115,7 +127,7 @@ juce::var OfficePersistenceStore::loadSnapshot() const {
   if (!file.existsAsFile()) return {};
   juce::var parsed;
   const auto parseResult = juce::JSON::parse(file.loadFileAsString(), parsed);
-  return parseResult.wasOk() && parsed.isObject() ? parsed : juce::var();
+  return parseResult.wasOk() && isSupportedSnapshot(parsed) ? parsed : juce::var();
  };
  const auto current = parseFile(snapshotFile);
  if (!current.isVoid())

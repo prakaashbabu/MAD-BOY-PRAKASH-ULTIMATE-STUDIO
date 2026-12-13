@@ -19,6 +19,26 @@ public:
         assistantRoot.createDirectory();
         assistantRoot.getChildFile("welcome.txt").replaceWithText("Office assistant test file.");
 
+        beginTest("Unsupported snapshot schema is rejected without rewriting recovery files");
+        {
+            const auto versionRoot = root.getChildFile("unsupported-snapshot-version");
+            versionRoot.createDirectory();
+            const auto versionAssistant = versionRoot.getChildFile("assistant");
+            versionAssistant.createDirectory();
+            const auto versionJournal = versionRoot.getChildFile("office.jsonl");
+            const auto versionSnapshot = versionRoot.getChildFile("office.snapshot.json");
+            auto* unsupported = new juce::DynamicObject();
+            unsupported->setProperty("schemaVersion", 99);
+            unsupported->setProperty("tasks", juce::Array<juce::var>());
+            unsupported->setProperty("decisions", juce::Array<juce::var>());
+            const auto originalSnapshotText = juce::JSON::toString(juce::var(unsupported), true);
+            expect(versionSnapshot.replaceWithText(originalSnapshotText));
+            OfficeRuntime versionRuntime(versionAssistant, versionJournal);
+            expect(!versionRuntime.startupRestoreSucceeded());
+            expectEquals(versionSnapshot.loadFileAsString(), originalSnapshotText);
+            expect(versionRoot.deleteRecursively());
+        }
+
         beginTest("Task message timestamp watermark survives snapshot restoration");
         {
             OfficeCore timestampOffice;
