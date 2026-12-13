@@ -643,6 +643,7 @@ juce::String Boss2IntelligentCore::delegateTask(MemberId assignee, const juce::S
         const bool localCommand = instructions.startsWithIgnoreCase("BOSS3_STATUS")
             || instructions.startsWithIgnoreCase("STAGE_INPUT|")
             || instructions.startsWithIgnoreCase("VERIFY_STAGED_INPUT|")
+            || instructions.startsWithIgnoreCase("REASSEMBLE_STAGED_INPUT|")
             || instructions.startsWithIgnoreCase("RESUME_STAGED_VERIFY|")
             || instructions.startsWithIgnoreCase("PROCESS_STATUS|")
             || instructions.startsWithIgnoreCase("ANALYSE_AUDIO|")

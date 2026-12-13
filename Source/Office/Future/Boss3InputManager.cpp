@@ -204,6 +204,67 @@ bool Boss3InputManager::loadStagedDescriptor(const juce::String& rawInputId,
  return true;
 }
 
+bool Boss3InputManager::reassembleStagedInput(const juce::String& inputId,
+    juce::File& outputFile, juce::String& error) const
+{
+ Boss3InputDescriptor descriptor;
+ if (!loadStagedDescriptor(inputId, descriptor, error))
+  return false;
+
+ const auto destination = descriptor.manifestFile.getParentDirectory()
+     .getChildFile("reassembled_" + descriptor.inputId + "." + descriptor.extension);
+ if (!destination.create().wasOk())
+ { error = "Refusing to overwrite an existing reassembled file."; return false; }
+
+ std::unique_ptr<juce::FileOutputStream> output(destination.createOutputStream());
+ if (output == nullptr || !output->openedOk())
+ { destination.deleteFile(); error = "Could not open the reassembled output file."; return false; }
+
+ constexpr int bufferBytes = 256 * 1024;
+ juce::HeapBlock<char> buffer(bufferBytes);
+ for (int index = 0; index < descriptor.segments.size(); ++index)
+ {
+  const auto& segment = descriptor.segments.getReference(index);
+  juce::FileInputStream inputStream(segment.file);
+  const auto skipBytes = index == 0 ? 0 : overlapBytes;
+  if (!inputStream.openedOk() || !inputStream.setPosition(skipBytes))
+  {
+   output.reset();
+   destination.deleteFile();
+   error = "Could not open or seek a staged segment during reassembly.";
+   return false;
+  }
+  juce::int64 remaining = segment.byteCount - skipBytes;
+  while (remaining > 0)
+  {
+   const int request = static_cast<int>(juce::jmin<juce::int64>(remaining, bufferBytes));
+   const int received = inputStream.read(buffer.getData(), request);
+   if (received <= 0 || !output->write(buffer.getData(), static_cast<size_t>(received)))
+   {
+    output->flush();
+    output.reset();
+    destination.deleteFile();
+    error = "A staged segment could not be fully reassembled.";
+    return false;
+   }
+   remaining -= received;
+  }
+ }
+ output->flush();
+ const bool writeOk = output->getStatus().wasOk();
+ output.reset();
+ if (!writeOk || destination.getSize() != descriptor.byteSize
+     || juce::SHA256(destination).toHexString() != descriptor.sha256)
+ {
+  destination.deleteFile();
+  error = "Reassembled file failed its declared size or source SHA-256 check.";
+  return false;
+ }
+ outputFile = destination;
+ error = "Reassembled and SHA-256 verified: " + destination.getFullPathName();
+ return true;
+}
+
 Boss3InputKind Boss3InputManager::classifyExtension(const juce::String& raw) noexcept {
  const auto ext=raw.trimCharactersAtStart(".").toLowerCase();
  if(juce::StringArray{"wav","wave","mp3","flac","aiff","aif","ogg","m4a","aac"}.contains(ext))return Boss3InputKind::Audio;

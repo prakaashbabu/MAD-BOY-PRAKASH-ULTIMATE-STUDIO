@@ -57,6 +57,12 @@ public:
         expectEquals(reloaded.inputId, staged.inputId);
         expectEquals(reloaded.segments.size(), staged.segments.size());
         expectEquals(reloaded.sha256, staged.sha256);
+        juce::File reassembled;
+        expect(inputManager.reassembleStagedInput(staged.inputId, reassembled, stagingError), stagingError);
+        expectEquals(reassembled.loadFileAsString(), source.loadFileAsString());
+        juce::File duplicateOutput;
+        expect(!inputManager.reassembleStagedInput(staged.inputId, duplicateOutput, stagingError),
+               "Reassembly must not overwrite an existing output file.");
         expect(stagingRoot.deleteRecursively());
 
         beginTest("Research protocol does not claim evidence before a source is attached");

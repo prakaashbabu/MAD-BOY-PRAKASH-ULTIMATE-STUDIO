@@ -178,6 +178,14 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
                            : "PRO VIDYA Core initialization FAILED: " + coreInitialisationError;
         executed = coreReady;
     }
+    else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("REASSEMBLE_STAGED_INPUT"))
+    {
+        operation = "Reassemble staged source";
+        juce::File outputFile;
+        executed = inputManager.reassembleStagedInput(fields[1], outputFile, report);
+        if (executed)
+            report = "Staged source reassembled and verified.\nOutput: " + outputFile.getFullPathName();
+    }
     else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("VERIFY_STAGED_INPUT"))
     {
         operation = "Staged input integrity verification";
