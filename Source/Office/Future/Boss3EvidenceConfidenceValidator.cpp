@@ -114,8 +114,11 @@ bool Boss3EvidenceConfidenceValidator::validateFile(const juce::File& input,
    x.sourceType=e->getProperty("sourceType").toString(); x.method=e->getProperty("method").toString();
    x.candidateLabel=e->getProperty("candidateLabel").toString();
    x.confidence=(double)e->getProperty("confidence");
-   x.sourceIntegrityVerified=(bool)e->getProperty("sourceIntegrityVerified");
-   x.independentlyCorroborated=(bool)e->getProperty("independentlyCorroborated");
+   // These flags are assertions supplied by the input file, not verifiable facts.
+   // Until a trusted source resolver exists, external JSON cannot establish integrity
+   // or independent corroboration. Fail closed rather than promote caller claims.
+   x.sourceIntegrityVerified=false;
+   x.independentlyCorroborated=false;
    c.evidence.add(x);
   }
   auto r=evaluate(c);

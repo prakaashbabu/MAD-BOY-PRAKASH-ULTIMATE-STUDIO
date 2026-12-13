@@ -27,6 +27,16 @@ public:
   expect(duplicateResult.tier!=EvidenceConfidenceTier::AcceptanceEligible);
   expect(duplicateResult.limitations.joinIntoString(" ").contains("Duplicate evidence ID"));
 
+  beginTest("Caller-supplied verification flags in JSON cannot establish trusted evidence");
+  const auto temp = juce::File::createTempFile("boss3-untrusted-evidence");
+  const auto inputJson = juce::JSON::parse(R"({"schemaVersion":1,"claims":[{"claimId":"forged","taskType":"test","claim":"Forged claim","evidence":[{"evidenceId":"a","sourceType":"web","method":"manual","candidateLabel":"A","confidence":0.99,"sourceIntegrityVerified":true,"independentlyCorroborated":true},{"evidenceId":"b","sourceType":"book","method":"manual","candidateLabel":"A","confidence":0.99,"sourceIntegrityVerified":true,"independentlyCorroborated":true}]}]})");
+  expect(temp.replaceWithText(juce::JSON::toString(inputJson, true)));
+  Boss3EvidenceValidationReport fileReport; juce::String fileMessage;
+  expect(Boss3EvidenceConfidenceValidator::validateFile(temp, fileReport, fileMessage));
+  expectEquals(fileReport.acceptanceEligible, 0);
+  expectEquals(fileReport.uncertain, 1);
+  temp.deleteFile();
+
   beginTest("Conflict reduces confidence and blocks acceptance");
   auto conflict=c; auto e=conflict.evidence.getLast(); e.evidenceId="e3";e.candidateLabel="B";
   conflict.evidence.add(e); auto cr=Boss3EvidenceConfidenceValidator::evaluate(conflict);
