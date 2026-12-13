@@ -197,6 +197,53 @@ public:
         expectEquals(statusJournal.loadFileAsString(), statusLine);
         expect(statusRoot.deleteRecursively());
 
+        beginTest("Recovery rejects missing, cyclic, and premature task prerequisites");
+        const auto expectRejectedPrerequisites = [&](const juce::String& caseName,
+                                                       const juce::Array<juce::var>& tasks)
+        {
+            const auto caseRoot = root.getChildFile("prerequisite-" + caseName);
+            caseRoot.createDirectory();
+            const auto caseAssistant = caseRoot.getChildFile("assistant");
+            caseAssistant.createDirectory();
+            auto* state = new juce::DynamicObject();
+            state->setProperty("schemaVersion", 1);
+            state->setProperty("tasks", tasks);
+            state->setProperty("decisions", juce::Array<juce::var>());
+            const auto caseSnapshot = caseRoot.getChildFile("prerequisite-events.snapshot.json");
+            const auto caseJournal = caseRoot.getChildFile("prerequisite-events.jsonl");
+            expect(caseSnapshot.replaceWithText(juce::JSON::toString(juce::var(state), true)));
+            caseJournal.deleteFile();
+            OfficeRuntime caseRuntime(caseAssistant, caseJournal);
+            expect(!caseRuntime.startupRestoreSucceeded());
+            expect(caseRoot.deleteRecursively());
+        };
+        const auto makePrerequisiteTask = [](const juce::String& id, const juce::String& prerequisiteId,
+                                             TaskStatus status)
+        {
+            auto* task = new juce::DynamicObject();
+            task->setProperty("taskId", id);
+            task->setProperty("assignee", static_cast<int>(MemberId::Boss1Composer));
+            task->setProperty("title", "Prerequisite validation");
+            task->setProperty("instructions", "Validate dependency graph.");
+            task->setProperty("prerequisiteTaskId", prerequisiteId);
+            task->setProperty("status", static_cast<int>(status));
+            task->setProperty("priority", static_cast<int>(TaskPriority::Normal));
+            return juce::var(task);
+        };
+        juce::Array<juce::var> missingPrerequisiteTasks;
+        missingPrerequisiteTasks.add(makePrerequisiteTask("orphan", "not-present", TaskStatus::Blocked));
+        expectRejectedPrerequisites("missing", missingPrerequisiteTasks);
+
+        juce::Array<juce::var> cyclicPrerequisiteTasks;
+        cyclicPrerequisiteTasks.add(makePrerequisiteTask("cycle-a", "cycle-b", TaskStatus::Blocked));
+        cyclicPrerequisiteTasks.add(makePrerequisiteTask("cycle-b", "cycle-a", TaskStatus::Blocked));
+        expectRejectedPrerequisites("cycle", cyclicPrerequisiteTasks);
+
+        juce::Array<juce::var> prematurePrerequisiteTasks;
+        prematurePrerequisiteTasks.add(makePrerequisiteTask("parent", {}, TaskStatus::Dispatched));
+        prematurePrerequisiteTasks.add(makePrerequisiteTask("child", "parent", TaskStatus::Dispatched));
+        expectRejectedPrerequisites("premature", prematurePrerequisiteTasks);
+
         beginTest("Explicit retry exits read-only mode only after journal is valid");
         expect(corruptJournal.replaceWithText(String()));
         expect(corruptRuntime.retryStartupRecovery());
