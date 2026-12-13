@@ -1102,7 +1102,7 @@ bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
         const int event = static_cast<int>(propertyOr(item, "event", -1));
         if (record.sequence == 0 || record.sequence <= previousSequence
             || actor < 0 || actor > static_cast<int>(MemberId::ChamberAssistant)
-            || event < 0 || event > static_cast<int>(DecisionEventType::EvidenceReviewed)) return false;
+            || event < 0 || event > static_cast<int>(DecisionEventType::EvidenceRecoveryPrepared)) return false;
         record.timestamp = propertyOr(item, "timestamp", {}).toString();
         record.taskId = propertyOr(item, "taskId", {}).toString();
         record.actor = static_cast<MemberId>(actor); record.event = static_cast<DecisionEventType>(event);
