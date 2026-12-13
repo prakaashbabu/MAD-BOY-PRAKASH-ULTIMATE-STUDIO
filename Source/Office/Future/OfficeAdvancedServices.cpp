@@ -332,11 +332,28 @@ bool Boss1MidiComposer::render(const CompositionBrief& brief, const juce::File& 
     }
     Boss2MusicRuleEngine reviewedRules;
     MusicPresetRequest ruleRequest;
+    if (brief.style.containsIgnoreCase("sambalpuri") || brief.style.containsIgnoreCase("kosli"))
+        ruleRequest.style = MusicStyleId::Sambalpuri;
+    else if (brief.style.containsIgnoreCase("odia") || brief.style.containsIgnoreCase("odissi"))
+        ruleRequest.style = MusicStyleId::Odia;
+    else if (brief.style.containsIgnoreCase("classical") || brief.style.containsIgnoreCase("hindustani")
+             || brief.style.containsIgnoreCase("raga") || brief.style.containsIgnoreCase("raag"))
+        ruleRequest.style = MusicStyleId::Hindustani;
+    else if (brief.style.containsIgnoreCase("bhajan") || brief.style.containsIgnoreCase("devotional"))
+        ruleRequest.style = MusicStyleId::Bhajan;
+    else if (brief.style.containsIgnoreCase("ghazal"))
+        ruleRequest.style = MusicStyleId::Ghazal;
     ruleRequest.rootPitchClass = ((root - 60) % 12 + 12) % 12;
     ruleRequest.numerator = brief.meterNumerator;
     ruleRequest.denominator = brief.meterDenominator;
     ruleRequest.targetBpm = brief.tempoBpm;
     auto ruleProfile = reviewedRules.buildPreset(ruleRequest);
+    if (ruleRequest.style == MusicStyleId::Custom)
+    {
+        ruleProfile.bpmMin = 30.0;
+        ruleProfile.bpmMax = 300.0;
+    }
+    ruleProfile.defaultBpm = brief.tempoBpm;
     ruleProfile.scalePitchClasses.clear();
     for (const auto interval : intervals)
         ruleProfile.scalePitchClasses.add(interval);
