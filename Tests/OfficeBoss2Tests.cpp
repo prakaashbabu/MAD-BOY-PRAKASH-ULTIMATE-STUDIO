@@ -727,14 +727,19 @@ public:
         routeBoss.setReviewerIdentityProvider([] { return juce::String("trusted-test-reviewer"); });
         const auto routeResearchId=routeBoss.delegateTask(MemberId::Boss3Research,"Research groove","Review groove evidence.");
         OfficeMessage workerCommand; expect(routeOffice.tryReceive(MemberId::Boss3Research,workerCommand));
-        auto* routeEnvelope=new juce::DynamicObject();
+        // Keep the JUCE var as the owning handle for the DynamicObject while
+        // serializing the report. A temporary var around a raw pointer obscures
+        // the object's lifetime and can make this test allocator-sensitive.
+        juce::var routeEnvelopeValue(new juce::DynamicObject());
+        auto* routeEnvelope = routeEnvelopeValue.getDynamicObject();
         routeEnvelope->setProperty("schemaVersion",1);
         routeEnvelope->setProperty("component","BOSS-3/PRO VIDYA");
         routeEnvelope->setProperty("success",true);
         routeEnvelope->setProperty("reviewRequired",true);
         routeEnvelope->setProperty("reportText","Reviewed groove findings.");
+        const auto routeReportJson = juce::JSON::toString(routeEnvelopeValue, true);
         expect(routeOffice.send(MemberId::Boss3Research,MemberId::Boss2IntelligentCore,
-            MessageKind::Report,"PRO VIDYA report",juce::JSON::toString(juce::var(routeEnvelope),true),routeResearchId));
+            MessageKind::Report,"PRO VIDYA report",routeReportJson,routeResearchId));
         expectEquals(routeBoss.collectReports(),1);
         expectEquals(routeBoss.findTask(routeResearchId)->reportSchemaVersion,1);
         expect(routeBoss.findTask(routeResearchId)->reportRequiresReview);
