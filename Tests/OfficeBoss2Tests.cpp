@@ -84,29 +84,38 @@ public:
             expect(corruptLedgerFile.loadFileAsString().startsWith("{\"recordType\":"));
             expect(!corruptLedgerFile.loadFileAsString().contains("Must not append"));
             std::cerr << "[BOSS2 CHECKPOINT] malformed/truncated JSONL test complete" << std::endl;
-    
-
+        std::cerr << "[BOSS2 CHECKPOINT] corruption test: before temp-directory cleanup" << std::endl;
         evidenceRoot.deleteRecursively();
+        std::cerr << "[BOSS2 CHECKPOINT] corruption test: after temp-directory cleanup" << std::endl;
     }
 
     void runEvidenceApprovalAndRecoveryTests()
     {
         using namespace mbp::office;
+        std::cerr << "[BOSS2 CHECKPOINT] recovery test: entered function" << std::endl;
         auto evidenceRoot = juce::File::getSpecialLocation(juce::File::tempDirectory)
                                 .getChildFile("MBP_Boss2EvidenceApprovalRecoveryTest");
+        std::cerr << "[BOSS2 CHECKPOINT] recovery test: before prior-directory cleanup" << std::endl;
         evidenceRoot.deleteRecursively();
+        std::cerr << "[BOSS2 CHECKPOINT] recovery test: after prior-directory cleanup" << std::endl;
         expect(evidenceRoot.createDirectory().wasOk());
+        std::cerr << "[BOSS2 CHECKPOINT] recovery test: after directory creation" << std::endl;
         auto evidenceSource = evidenceRoot.getChildFile("research.txt");
         expect(evidenceSource.replaceWithText("Source-backed research finding."));
+        std::cerr << "[BOSS2 CHECKPOINT] recovery test: after first source write" << std::endl;
         ResearchEvidenceLedger approvalLedger(evidenceRoot.getChildFile("ledger.jsonl"));
+        std::cerr << "[BOSS2 CHECKPOINT] recovery test: after ledger construction" << std::endl;
         ResearchEvidenceRecord approvalEvidence;
         expect(approvalLedger.recordSource(evidenceSource, "text", "UTF-8",
             "Source-backed research finding.", "Requires domain expert validation.", &approvalEvidence));
+        std::cerr << "[BOSS2 CHECKPOINT] recovery test: after first recordSource" << std::endl;
         auto sourceTwo = evidenceRoot.getChildFile("research-second.txt");
         expect(sourceTwo.replaceWithText("A separately authored second research source."));
+        std::cerr << "[BOSS2 CHECKPOINT] recovery test: after second source write" << std::endl;
         ResearchEvidenceRecord secondEvidence;
         expect(approvalLedger.recordSource(sourceTwo, "text", "independent manual review",
             "Second source content.", "Independence requires human review.", &secondEvidence));
+        std::cerr << "[BOSS2 CHECKPOINT] recovery test: after second recordSource" << std::endl;
         OfficeCore evidenceOffice;
         Boss2IntelligentCore evidenceBoss(evidenceOffice);
         evidenceBoss.setReviewerIdentityProvider([] { return juce::String("trusted-test-reviewer"); });
