@@ -178,21 +178,46 @@ Boss3KnowledgeMemoryStatus Boss3MusicKnowledgeMemory::status() const {
 }
 bool Boss3MusicKnowledgeMemory::approveFact(const juce::String& factId,
  const juce::String& approverId,const juce::String& reviewNote,
- const juce::String& approvalTaskId,juce::String& report) {
+ const juce::String& approvalTaskId,const juce::File& evidenceReport,juce::String& report) {
  const juce::ScopedLock lock(memoryLock);
  if(!isReady(report)||factId.trim().isEmpty()||approverId.trim().isEmpty()||reviewNote.trim().isEmpty()
     ||approvalTaskId.trim().isEmpty()) {
   report="A valid fact ID, BOSS-2 approver ID, review note and originating approved research task ID are required.";return false;
  }
- bool found=false;for(const auto& f:search({},10000))if(f.factId==factId){
-  if(f.evidenceReportHash.length()!=64||f.evidenceClaimId.trim().isEmpty()
-     ||f.evidenceTier!="ACCEPTANCE_ELIGIBLE_FOR_BOSS2_REVIEW"
-     ||f.evidenceIds.size()<2||f.independentEvidenceIds.size()<2){
-   report="Fact has no complete evidence-report provenance; BOSS-2 approval is blocked.";return false;
-  }
-  found=true;break;
- }
+ Boss3KnowledgeFact targetFact;bool found=false;
+ for(const auto& f:search({},10000))if(f.factId==factId){targetFact=f;found=true;break;}
  if(!found){report="Knowledge fact ID was not found; approval event was not appended.";return false;}
+ if(targetFact.evidenceReportHash.length()!=64||targetFact.evidenceClaimId.trim().isEmpty()
+    ||targetFact.evidenceTier!="ACCEPTANCE_ELIGIBLE_FOR_BOSS2_REVIEW"
+    ||targetFact.evidenceIds.size()<2||targetFact.independentEvidenceIds.size()<2){
+  report="Fact has no complete evidence-report provenance; BOSS-2 approval is blocked.";return false;
+ }
+ juce::String reportHash;
+ if(!fingerprintFile(evidenceReport,reportHash,report)||!reportHash.equalsIgnoreCase(targetFact.evidenceReportHash)){
+  report="BOSS-2 approval requires the exact evidence report whose SHA-256 is pinned to this fact.";return false;
+ }
+ const auto evidenceParsed=juce::JSON::parse(evidenceReport.loadFileAsString());
+ auto* evidenceRoot=evidenceParsed.getDynamicObject();
+ if(evidenceRoot==nullptr||(int)evidenceRoot->getProperty("schemaVersion")!=1
+    ||(bool)evidenceRoot->getProperty("automaticApproval",true)){
+  report="Evidence report is invalid or has an unsafe automatic-approval setting.";return false;
+ }
+ const auto* reportClaims=evidenceRoot->getProperty("claims").getArray();
+ const juce::var* selectedClaim=nullptr;
+ if(reportClaims!=nullptr)for(const auto& claim:*reportClaims)
+  if(claim.getProperty("claimId",{}).toString()==targetFact.evidenceClaimId){selectedClaim=&claim;break;}
+ if(selectedClaim==nullptr
+    ||selectedClaim->getProperty("tier",{}).toString()!="ACCEPTANCE_ELIGIBLE_FOR_BOSS2_REVIEW"
+    ||(double)selectedClaim->getProperty("confidence",0.0)<0.85
+    ||(bool)selectedClaim->getProperty("conflictDetected",true)
+    ||(int)selectedClaim->getProperty("independentSourceCount",0)<2){
+  report="Pinned evidence report no longer satisfies the BOSS-2 review eligibility gate.";return false;
+ }
+ const auto* reportIds=selectedClaim->getProperty("evidenceIds").getArray();
+ const auto* reportIndependent=selectedClaim->getProperty("independentEvidenceIds").getArray();
+ if(reportIds==nullptr||reportIndependent==nullptr){report="Pinned evidence report has no evidence ID lists.";return false;}
+ for(const auto& id:targetFact.evidenceIds)if(!reportIds->contains(id)){report="Pinned evidence ID set does not match the fact.";return false;}
+ for(const auto& id:targetFact.independentEvidenceIds)if(!reportIndependent->contains(id)){report="Pinned independent evidence set does not match the fact.";return false;}
  for(const auto& row:loadEvents())
   if(row.getProperty("eventType",{}).toString()=="approval"
      &&row.getProperty("factId",{}).toString()==factId

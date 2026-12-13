@@ -60,7 +60,7 @@ public:
         auto found = memory.search("Odia", 10);
         expectEquals(found.size(), 1);
         expect(!found[0].boss2Approved);
-        expect(memory.approveFact(fact.factId, "BOSS-2", "Reviewed against source notes.", "task-17", report), report);
+        expect(memory.approveFact(fact.factId, "BOSS-2", "Reviewed against source notes.", "task-17", evidenceFile, report), report);
         found = memory.search("Odia", 10);
         expectEquals(found.size(), 1);
         if (found.size() == 1)
@@ -68,7 +68,7 @@ public:
             expect(found[0].boss2Approved);
             expectEquals(found[0].approvalTaskId, juce::String("task-17"));
         }
-        expect(!memory.approveFact(fact.factId, "BOSS-2", "Duplicate review.", "task-18", report));
+        expect(!memory.approveFact(fact.factId, "BOSS-2", "Duplicate review.", "task-18", evidenceFile, report));
         Boss3KnowledgeFact unlinked = fact; unlinked.factId = "unlinked-fact";
         unlinked.evidenceReportHash.clear(); unlinked.evidenceClaimId.clear(); unlinked.evidenceIds.clear(); unlinked.independentEvidenceIds.clear();
         expect(!memory.addFact(unlinked, report));
@@ -127,6 +127,7 @@ public:
         const auto forgedFacts = forgedMemory.search("Odia", 10);
         expectEquals(forgedFacts.size(), 1);
         if (forgedFacts.size() == 1) expect(!forgedFacts[0].boss2Approved);
+        expect(!forgedMemory.approveFact("forged-fact", "BOSS-2", "Forged snapshot test.", "task-forged", forgedFile, report));
 
         expect(root.deleteRecursively());
     }

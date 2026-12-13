@@ -40,3 +40,4 @@ Only completed source/documentation changes count. Builds, tests, benchmarks and
 
 
 Evidence-linked knowledge intake now binds each stored fact to a specific acceptance-eligible claim, evidence report SHA-256 and evidence IDs. The old unlinked KNOWLEDGE_ADD route is blocked; the structural score is not treated as proof of source truth.
+ BOSS-2 approval now requires the exact evidence report file and revalidates its SHA-256, selected claim, eligibility, and evidence-ID lists before appending an approval event.

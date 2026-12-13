@@ -42,3 +42,6 @@ BOSS-3 knowledge intake and snapshot import treat all fact-level approval flags 
 
 
 BOSS-2 approval also rechecks that the target fact still carries the required evidence-report fingerprint, selected claim ID, eligible tier, and at least two independent evidence IDs. Snapshot import rejects facts without these provenance fields. Knowledge search exposes the report fingerprint and evidence IDs for human review.
+
+
+The `KNOWLEDGE_APPROVE` command now requires the original evidence-report file as a sixth field. BOSS-2 approval recomputes its SHA-256 and rechecks the pinned claim, tier, score, conflict flag, and evidence-ID sets against the report. An imported fact with copied or fabricated provenance cannot be approved without the exact report bytes.

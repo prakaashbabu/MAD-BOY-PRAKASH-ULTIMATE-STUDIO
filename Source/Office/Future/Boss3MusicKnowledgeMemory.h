@@ -22,7 +22,7 @@ public:
  bool addFact(const Boss3KnowledgeFact& fact, juce::String& report);
  bool addFactFromEvidence(const Boss3KnowledgeFact& fact, const juce::File& evidenceReport,
                           const juce::String& claimId, juce::String& report);
- bool approveFact(const juce::String& factId, const juce::String& approverId, const juce::String& reviewNote, const juce::String& approvalTaskId, juce::String& report);
+ bool approveFact(const juce::String& factId, const juce::String& approverId, const juce::String& reviewNote, const juce::String& approvalTaskId, const juce::File& evidenceReport, juce::String& report);
  juce::Array<Boss3KnowledgeFact> search(const juce::String& topic, int maximum = 50) const;
  Boss3KnowledgeMemoryStatus status() const;
  bool exportSnapshot(const juce::File& destination, juce::String& report) const;
