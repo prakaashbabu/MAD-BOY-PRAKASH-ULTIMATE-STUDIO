@@ -63,6 +63,19 @@ public:
         juce::File duplicateOutput;
         expect(!inputManager.reassembleStagedInput(staged.inputId, duplicateOutput, stagingError),
                "Reassembly must not overwrite an existing output file.");
+        const auto largeSource = stagingRoot.getChildFile("large-lecture.txt");
+        juce::MemoryBlock largeBytes(static_cast<size_t>(Boss3InputManager::segmentBytes + 257));
+        auto* rawBytes = static_cast<juce::uint8*>(largeBytes.getData());
+        for (size_t i = 0; i < largeBytes.getSize(); ++i)
+            rawBytes[i] = static_cast<juce::uint8>((i * 37u + 11u) % 251u);
+        expect(largeSource.replaceWithData(largeBytes.getData(), largeBytes.getSize()));
+        Boss3InputDescriptor largeStaged;
+        expect(inputManager.stage(largeSource, largeStaged, stagingError), stagingError);
+        expectEquals(largeStaged.segments.size(), 2);
+        juce::File largeReassembled;
+        expect(inputManager.reassembleStagedInput(largeStaged.inputId, largeReassembled, stagingError), stagingError);
+        expectEquals(juce::SHA256(largeReassembled).toHexString(), largeStaged.sha256);
+        expectEquals(largeReassembled.getSize(), largeSource.getSize());
         expect(stagingRoot.deleteRecursively());
 
         beginTest("Research protocol does not claim evidence before a source is attached");

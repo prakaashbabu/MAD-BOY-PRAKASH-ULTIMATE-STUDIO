@@ -737,6 +737,7 @@ public:
         const juce::StringArray serviceCommands {
             "STAGE_INPUT|C:/Music/lecture.wav",
             "VERIFY_STAGED_INPUT|0123456789abcdef0123456789abcdef",
+            "REASSEMBLE_STAGED_INPUT|0123456789abcdef0123456789abcdef",
             "RESUME_STAGED_VERIFY|0123456789abcdef0123456789abcdef",
             "PROCESS_STATUS|verify-0123456789abcdef0123456789abcdef",
             "BOSS3_STATUS",
