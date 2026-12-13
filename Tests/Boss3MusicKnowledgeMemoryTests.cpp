@@ -30,7 +30,7 @@ public:
         const auto finish = [this, &failures]()
         {
             if (failures > 0)
-                check(false, juce::String(failures) + " persistent knowledge-memory checks failed.");
+                expect(false, juce::String(failures) + " persistent knowledge-memory checks failed.");
         };
 
         std::error_code tempPathError;
