@@ -1,5 +1,6 @@
 #include "OfficeMessageBus.h"
 #include <algorithm>
+#include <utility>
 
 namespace mbp::office
 {
@@ -24,15 +25,26 @@ OfficeMessage OfficeMessage::create(MemberId sender,
 
 bool OfficeMessageBus::post(const OfficeMessage& message)
 {
-    if (message.messageId.isEmpty() || message.subject.isEmpty()
-        || message.payload.isEmpty() || message.createdAtMilliseconds <= 0)
+    if (message.messageId.isEmpty() || message.messageId.length() > 128
+        || message.correlationId.length() > 128
+        || message.subject.isEmpty() || message.subject.length() > 512
+        || message.payload.isEmpty()
+        || message.payload.length() > maxMessagePayloadCharacters
+        || message.createdAtMilliseconds <= 0)
         return false;
 
+    const auto payloadCharacters = static_cast<std::size_t>(message.payload.length());
     const std::lock_guard<std::mutex> lock(mutex);
+    if (queue.size() >= maxPendingMessages
+        || payloadCharacters > maxPendingPayloadCharacters - pendingPayloadCharacters)
+        return false;
+
     if (std::any_of(queue.begin(), queue.end(), [&message](const OfficeMessage& queued) {
             return queued.messageId == message.messageId;
         })) return false;
+
     queue.push_back(message);
+    pendingPayloadCharacters += payloadCharacters;
     return true;
 }
 
@@ -43,6 +55,7 @@ bool OfficeMessageBus::tryReceive(MemberId recipient, OfficeMessage& message)
     {
         if (it->recipient == recipient)
         {
+            pendingPayloadCharacters -= static_cast<std::size_t>(it->payload.length());
             message = std::move(*it);
             queue.erase(it);
             return true;
@@ -61,5 +74,6 @@ void OfficeMessageBus::clear()
 {
     const std::lock_guard<std::mutex> lock(mutex);
     queue.clear();
+    pendingPayloadCharacters = 0;
 }
 }

@@ -65,6 +65,53 @@ public:
             expectEquals((int) dedupeBus.pendingCount(), 1);
         }
 
+        beginTest("Office message bus rejects overflow without dropping queued work");
+        {
+            OfficeMessageBus boundedBus;
+            juce::String firstMessageId;
+            for (std::size_t i = 0; i < OfficeMessageBus::maxPendingMessages; ++i)
+            {
+                auto message = OfficeMessage::create(MemberId::Boss1Composer,
+                    MemberId::Boss2IntelligentCore, MessageKind::StatusUpdate,
+                    "Bounded queue item", "small payload", "bounded-task");
+                if (i == 0)
+                    firstMessageId = message.messageId;
+                expect(boundedBus.post(message));
+            }
+
+            const auto overflowMessage = OfficeMessage::create(MemberId::Boss1Composer,
+                MemberId::Boss2IntelligentCore, MessageKind::StatusUpdate,
+                "Overflow item", "must be rejected", "bounded-task");
+            expect(!boundedBus.post(overflowMessage));
+            expectEquals((int) boundedBus.pendingCount(),
+                         static_cast<int>(OfficeMessageBus::maxPendingMessages));
+
+            OfficeMessage oldest;
+            expect(boundedBus.tryReceive(MemberId::Boss2IntelligentCore, oldest));
+            expectEquals(oldest.messageId, firstMessageId);
+            expectEquals((int) boundedBus.pendingCount(),
+                         static_cast<int>(OfficeMessageBus::maxPendingMessages - 1));
+        }
+
+        beginTest("Office message bus rejects oversized payloads and resets budget on clear");
+        {
+            OfficeMessageBus budgetBus;
+            auto oversized = OfficeMessage::create(MemberId::Boss1Composer,
+                MemberId::Boss2IntelligentCore, MessageKind::StatusUpdate,
+                "Oversized payload", juce::String(OfficeMessageBus::maxMessagePayloadCharacters + 1, 'x'),
+                "budget-task");
+            expect(!budgetBus.post(oversized));
+            expectEquals((int) budgetBus.pendingCount(), 0);
+
+            const auto accepted = OfficeMessage::create(MemberId::Boss1Composer,
+                MemberId::Boss2IntelligentCore, MessageKind::StatusUpdate,
+                "Budget reset", "accepted payload", "budget-task");
+            expect(budgetBus.post(accepted));
+            budgetBus.clear();
+            expectEquals((int) budgetBus.pendingCount(), 0);
+            expect(budgetBus.post(accepted));
+        }
+
         beginTest("Reports close the task inbox to duplicate and late messages");\n        {\n            OfficeCore orderingOffice;\n            Boss2IntelligentCore orderingBoss2(orderingOffice);\n            const auto orderingTaskId = orderingBoss2.delegateTask(\n                MemberId::Boss1Composer, "Message ordering check", "Return one final report.");\n            expect(orderingTaskId.isNotEmpty());\n            expect(orderingOffice.send(MemberId::Boss1Composer, MemberId::Boss2IntelligentCore,\n                MessageKind::Report, "First report", "authoritative first report", orderingTaskId));\n            expect(orderingOffice.send(MemberId::Boss1Composer, MemberId::Boss2IntelligentCore,\n                MessageKind::Report, "Duplicate late report", "must not overwrite", orderingTaskId));\n            expect(orderingOffice.send(MemberId::Boss1Composer, MemberId::Boss2IntelligentCore,\n                MessageKind::StatusUpdate, "Late status update", "must not mutate reviewed task", orderingTaskId));\n            expectEquals(orderingBoss2.collectReports(), 1);\n            const auto* orderedTask = orderingBoss2.findTask(orderingTaskId);\n            expect(orderedTask != nullptr);\n            if (orderedTask != nullptr) {\n                expect(orderedTask->status == TaskStatus::AwaitingReview);\n                expectEquals(orderedTask->latestReport, juce::String("authoritative first report"));\n                expect(orderedTask->latestStatusUpdate.isEmpty());\n            }\n        }\n        beginTest("Reassigned tasks reject reports and status updates from the former worker");
         {
             OfficeCore staleOffice;

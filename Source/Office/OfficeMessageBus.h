@@ -1,6 +1,7 @@
 #pragma once
 
 #include "OfficeMember.h"
+#include <cstddef>
 #include <deque>
 #include <mutex>
 
@@ -28,6 +29,10 @@ struct OfficeMessage
 class OfficeMessageBus
 {
 public:
+    static constexpr std::size_t maxPendingMessages = 1024;
+    static constexpr std::size_t maxPendingPayloadCharacters = 4u * 1024u * 1024u;
+    static constexpr int maxMessagePayloadCharacters = 256 * 1024;
+
     bool post(const OfficeMessage& message);
     bool tryReceive(MemberId recipient, OfficeMessage& message);
     std::size_t pendingCount() const;
@@ -36,5 +41,6 @@ public:
 private:
     mutable std::mutex mutex;
     std::deque<OfficeMessage> queue;
+    std::size_t pendingPayloadCharacters = 0;
 };
 }
