@@ -3,6 +3,7 @@
 #include "OfficeCore.h"
 #include "Future/Boss2MusicRuleEngine.h"
 #include "Future/ResearchEvidenceLedger.h"
+#include "Future/OfficePersistenceStore.h"
 #include <vector>
 #include <functional>
 
@@ -103,6 +104,10 @@ public:
     const OfficeDecisionRecord* findDecision(std::uint64_t sequence) const noexcept;
     bool restoreFromSnapshot(const juce::var& snapshot);
     void setDecisionObserver(std::function<void(const OfficeDecisionRecord&)> observer);
+    // Attaches the local append-only journal. Existing records are replayed only
+    // when the in-memory decision log is empty; corrupt journals fail closed.
+    bool attachDecisionPersistence(OfficePersistenceStore& store);
+    bool isDecisionPersistenceHealthy() const noexcept { return persistenceHealthy; }
     std::size_t decisionCount() const noexcept { return decisions.size(); }
 private:
     bool dispatchTask(OfficeTask& task);
@@ -114,6 +119,8 @@ private:
     OfficeCore& office;
     const MusicVidyaKnowledgeBase* knowledgeBase = nullptr;
     ResearchEvidenceLedger* evidenceLedger = nullptr;
+    OfficePersistenceStore* persistenceStore = nullptr;
+    bool persistenceHealthy = true;
     Boss2MusicRuleEngine musicRules;
     std::vector<OfficeTask> officeTasks;
     std::vector<OfficeDecisionRecord> decisions;

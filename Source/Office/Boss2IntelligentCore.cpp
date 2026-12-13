@@ -568,6 +568,20 @@ void Boss2IntelligentCore::recordDecision(const juce::String& taskId, DecisionEv
     record.taskId = taskId; record.event = event; record.note = note;
     decisions.push_back(std::move(record));
 
+    if (persistenceStore != nullptr && persistenceHealthy)
+    {
+        const auto& durable = decisions.back();
+        auto* event = new juce::DynamicObject();
+        event->setProperty("recordType", "boss2-decision");
+        event->setProperty("sequence", static_cast<juce::int64>(durable.sequence));
+        event->setProperty("timestamp", durable.timestamp);
+        event->setProperty("taskId", durable.taskId);
+        event->setProperty("actor", static_cast<int>(durable.actor));
+        event->setProperty("event", static_cast<int>(durable.event));
+        event->setProperty("note", durable.note);
+        persistenceHealthy = persistenceStore->appendEvent(juce::var(event));
+    }
+
     // Never expose a reference into the decisions vector to user code. An
     // observer may synchronously record another decision, causing vector
     // reallocation and invalidating decisions.back() while the callback runs.
@@ -961,6 +975,46 @@ void Boss2IntelligentCore::setDecisionObserver(std::function<void(const OfficeDe
 {
     decisionObserver = std::move(observer);
 }
+bool Boss2IntelligentCore::attachDecisionPersistence(OfficePersistenceStore& store)
+{
+    if (persistenceStore != nullptr || !decisions.empty() || !store.isReady()
+        || store.hasCorruptEvents()) return false;
+
+    const auto events = store.loadEvents();
+    std::vector<OfficeDecisionRecord> restored;
+    std::uint64_t previousSequence = 0;
+    for (const auto& item : events)
+    {
+        if (propertyOr(item, "recordType", {}).toString() != "boss2-decision")
+            continue;
+        OfficeDecisionRecord record;
+        record.sequence = static_cast<std::uint64_t>(static_cast<juce::int64>(
+            propertyOr(item, "sequence", 0)));
+        const int actor = static_cast<int>(propertyOr(item, "actor",
+            static_cast<int>(MemberId::Boss2IntelligentCore)));
+        const int event = static_cast<int>(propertyOr(item, "event", -1));
+        record.timestamp = propertyOr(item, "timestamp", {}).toString();
+        record.taskId = propertyOr(item, "taskId", {}).toString();
+        record.note = propertyOr(item, "note", {}).toString();
+        if (record.sequence == 0 || record.sequence <= previousSequence
+            || actor != static_cast<int>(MemberId::Boss2IntelligentCore)
+            || event < 0 || event > static_cast<int>(DecisionEventType::EvidenceReviewed)
+            || record.timestamp.isEmpty() || record.timestamp.length() > 64
+            || record.taskId.length() > 128 || record.note.length() > 8192)
+            return false;
+        record.actor = static_cast<MemberId>(actor);
+        record.event = static_cast<DecisionEventType>(event);
+        previousSequence = record.sequence;
+        restored.push_back(std::move(record));
+    }
+
+    decisions = std::move(restored);
+    nextDecisionSequence = decisions.empty() ? 1 : decisions.back().sequence + 1;
+    persistenceStore = &store;
+    persistenceHealthy = true;
+    return true;
+}
+
 bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
 {
     if (!snapshot.isObject() || static_cast<int>(propertyOr(snapshot, "schemaVersion", 0)) != 1) return false;
