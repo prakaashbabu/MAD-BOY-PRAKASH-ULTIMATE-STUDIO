@@ -1,5 +1,6 @@
 #include <JuceHeader.h>
 #include <iostream>
+#include <memory>
 #include "../Source/Office/Boss2IntelligentCore.h"
 
 static juce::var boss2TestProperty(const juce::var& value, const juce::Identifier& key,
@@ -116,8 +117,16 @@ public:
         expect(approvalLedger.recordSource(sourceTwo, "text", "independent manual review",
             "Second source content.", "Independence requires human review.", &secondEvidence));
         std::cerr << "[BOSS2 CHECKPOINT] recovery test: after second recordSource" << std::endl;
-        OfficeCore evidenceOffice;
-        Boss2IntelligentCore evidenceBoss(evidenceOffice);
+        // Keep the Office runtime objects off this already large test stack frame.
+        // The recovery scenario has many local JUCE values; constructing OfficeCore
+        // inline here exhausted/corrupted the Windows test thread stack in CI.
+        std::cerr << "[BOSS2 CHECKPOINT] recovery test: before heap OfficeCore construction" << std::endl;
+        auto evidenceOfficeStorage = std::make_unique<OfficeCore>();
+        auto& evidenceOffice = *evidenceOfficeStorage;
+        std::cerr << "[BOSS2 CHECKPOINT] recovery test: after heap OfficeCore construction" << std::endl;
+        auto evidenceBossStorage = std::make_unique<Boss2IntelligentCore>(evidenceOffice);
+        auto& evidenceBoss = *evidenceBossStorage;
+        std::cerr << "[BOSS2 CHECKPOINT] recovery test: after heap BOSS-2 construction" << std::endl;
         evidenceBoss.setReviewerIdentityProvider([] { return juce::String("trusted-test-reviewer"); });
         evidenceBoss.setResearchEvidenceLedger(&approvalLedger);
         const auto evidenceTask = evidenceBoss.delegateTask(MemberId::Boss3Research,
