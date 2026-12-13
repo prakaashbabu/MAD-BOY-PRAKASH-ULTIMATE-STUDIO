@@ -52,25 +52,31 @@ bool OfficePersistenceStore::hasCorruptEvents() const {
  if (contents.isEmpty()) return storageFile.getSize() > 0;
  juce::StringArray lines;
  lines.addLines(contents);
- for (const auto& line : lines) {
-  if (line.trim().isEmpty()) continue;
+ int lastNonEmpty = -1;
+ for (int i = 0; i < lines.size(); ++i)
+  if (lines[i].trim().isNotEmpty()) lastNonEmpty = i;
+ for (int i = 0; i <= lastNonEmpty; ++i) {
+  if (lines[i].trim().isEmpty()) continue;
   juce::var parsed;
-  if (!juce::JSON::parse(line, parsed).wasOk() || !parsed.isObject())
-   return true;
+  if (!juce::JSON::parse(lines[i], parsed).wasOk() || !parsed.isObject()) {
+   // A torn final append is recoverable; malformed interior records are not.
+   if (i != lastNonEmpty) return true;
+  }
  }
  return false;
 }
 juce::Array<juce::var> OfficePersistenceStore::loadEvents() const {
  juce::Array<juce::var> events;
- // Never replay a valid prefix as if it were the complete decision journal.
+ // Do not replay a valid prefix when corruption occurs before the final record.
  if (hasCorruptEvents() || !storageFile.existsAsFile()) return events;
  juce::StringArray lines;
  lines.addLines(storageFile.loadFileAsString());
  for (const auto& line : lines) {
   if (line.trim().isEmpty()) continue;
   juce::var parsed;
-  if (juce::JSON::parse(line, parsed).wasOk() && parsed.isObject())
-   events.add(parsed);
+  if (!juce::JSON::parse(line, parsed).wasOk() || !parsed.isObject())
+   break; // Ignore only a truncated final record.
+  events.add(parsed);
  }
  return events;
 }
