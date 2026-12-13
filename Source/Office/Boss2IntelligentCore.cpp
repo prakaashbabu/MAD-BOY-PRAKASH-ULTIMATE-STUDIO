@@ -998,7 +998,7 @@ bool Boss2IntelligentCore::attachDecisionPersistence(OfficePersistenceStore& sto
         record.note = propertyOr(item, "note", {}).toString();
         if (record.sequence == 0 || record.sequence <= previousSequence
             || actor != static_cast<int>(MemberId::Boss2IntelligentCore)
-            || event < 0 || event > static_cast<int>(DecisionEventType::EvidenceReviewed)
+            || event < 0 || event > static_cast<int>(DecisionEventType::EvidenceRecoveryPrepared)
             || record.timestamp.isEmpty() || record.timestamp.length() > 64
             || record.taskId.length() > 128 || record.note.length() > 8192)
             return false;

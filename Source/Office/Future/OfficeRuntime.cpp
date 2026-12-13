@@ -1,4 +1,5 @@
 #include "OfficeRuntime.h"
+#include <algorithm>
 namespace mbp::office {
 namespace {
 juce::var makeDecisionEvent(const OfficeDecisionRecord& decision) {
@@ -140,7 +141,9 @@ bool OfficeRuntime::restoreOfficeSnapshot() {
  juce::Array<juce::var> tasks, decisions;
  const auto savedTasks = snapshot.getProperty("tasks", {});
  const auto savedDecisions = snapshot.getProperty("decisions", {});
- if (!savedTasks.isArray() || !savedDecisions.isArray()) return false;
+ if (!savedTasks.isArray() || !savedDecisions.isArray()
+     || savedTasks.getArray()->size() > 10000
+     || savedDecisions.getArray()->size() > 100000) return false;
  for (const auto& item : *savedTasks.getArray()) tasks.add(item);
  juce::int64 snapshotDecisionSequence = 0;
  for (const auto& item : *savedDecisions.getArray()) {
@@ -159,7 +162,12 @@ bool OfficeRuntime::restoreOfficeSnapshot() {
   if (!taskValue.isObject() || !decisionValue.isObject()) continue;
   const auto taskId = taskValue.getProperty("taskId", {}).toString();
   const auto sequence = static_cast<juce::int64>(decisionValue.getProperty("sequence", 0));
-  if (taskId.isEmpty() || sequence <= snapshotDecisionSequence) continue;
+  if (taskId.isEmpty() || taskId.length() > 128 || sequence <= snapshotDecisionSequence) continue;
+  if (tasks.size() >= 10000 && std::none_of(tasks.begin(), tasks.end(),
+      [&taskId](const juce::var& saved) {
+          return saved.getProperty("taskId", {}).toString() == taskId;
+      })) return false;
+  if (decisions.size() >= 100000) return false;
   int existingTask = -1;
   for (int i = 0; i < tasks.size(); ++i)
    if (tasks.getReference(i).getProperty("taskId", {}).toString() == taskId)
