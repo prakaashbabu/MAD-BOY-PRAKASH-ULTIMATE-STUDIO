@@ -127,7 +127,7 @@ bool OfficeRuntime::saveOfficeSnapshot() {
  }
  root->setProperty("schemaVersion", 1);
  root->setProperty("savedAt", juce::Time::getCurrentTime().toISO8601(true));
- root->setProperty("tasks", tasks); root->setProperty("decisions", decisions);
+ root->setProperty("tasks", tasks); root->setProperty("decisions", decisions);\n root->setProperty("transport", office.createTransportSnapshot());
  const bool saved = store.saveSnapshot(juce::var(root));
  if (saved) {
   auto* event = new juce::DynamicObject();
@@ -273,7 +273,7 @@ bool OfficeRuntime::restoreOfficeSnapshot() {
   return failRestore("the journal ends with an incomplete decision sequence");
  merged->setProperty("tasks", tasks);
  merged->setProperty("decisions", decisions);
- if (!intelligentCore.restoreFromSnapshot(juce::var(merged))) return failRestore("BOSS-2 rejected the recovered snapshot contents");
+ const auto transportSnapshot = snapshot.getProperty("transport", {});\n if (!transportSnapshot.isVoid() && !office.restoreTransportSnapshot(transportSnapshot)) return failRestore("the saved message bus state is invalid or exceeds recovery limits");\n if (!intelligentCore.restoreFromSnapshot(juce::var(merged))) return failRestore("BOSS-2 rejected the recovered snapshot contents");
  intelligentCore.resumeOutstandingTasks();
  return true;
 }

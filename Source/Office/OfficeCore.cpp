@@ -1,37 +1,17 @@
 #include "OfficeCore.h"
-namespace mbp::office
-{
-bool OfficeCore::send(MemberId sender, MemberId recipient, MessageKind kind,
-    const juce::String& subject, const juce::String& payload, const juce::String& correlationId)
-{
-    if (!officeDirectory.canSend(sender, recipient, kind)) return false;
-    auto message = OfficeMessage::create(sender, recipient, kind, subject, payload, correlationId);
-    return send(message);
-}
-bool OfficeCore::send(const OfficeMessage& message)
-{
-    if (!officeDirectory.canSend(message.sender, message.recipient, message.kind)) return false;
-    return messageBus.post(message);
-}
-bool OfficeCore::tryReceive(MemberId recipient, OfficeMessage& message)
-{
-    if (!officeDirectory.contains(recipient)) return false;
-    return messageBus.tryReceive(recipient, message);
-}
-bool OfficeCore::tryReceiveWithAcknowledgement(MemberId recipient, OfficeMessage& message)
-{
-    if (!officeDirectory.contains(recipient)) return false;
-    return messageBus.tryReceiveWithAcknowledgement(recipient, message);
-}
-bool OfficeCore::acknowledgeMessage(const juce::String& messageId) { return messageBus.acknowledge(messageId); }
-bool OfficeCore::retryMessageDelivery(const juce::String& messageId) { return messageBus.retryDelivery(messageId); }
-bool OfficeCore::replayDeadLetterMessage(const juce::String& messageId) { return messageBus.replayDeadLetter(messageId); }
-std::size_t OfficeCore::processDeliveryTimeouts(juce::int64 nowMilliseconds)
-{
-    return messageBus.processDeliveryTimeouts(nowMilliseconds);
-}
-std::vector<OfficeDeadLetter> OfficeCore::deadLetterMessages() const { return messageBus.deadLetters(); }
-std::vector<DeliveryAuditRecord> OfficeCore::deliveryAuditHistory() const { return messageBus.deliveryAuditHistory(); }
-std::size_t OfficeCore::pendingMessageCount() const { return messageBus.pendingCount(); }
-void OfficeCore::clearMessages() { messageBus.clear(); }
+namespace mbp::office {
+bool OfficeCore::send(MemberId s,MemberId r,MessageKind k,const juce::String& subject,const juce::String& payload,const juce::String& correlation){if(!officeDirectory.canSend(s,r,k))return false;return send(OfficeMessage::create(s,r,k,subject,payload,correlation));}
+bool OfficeCore::send(const OfficeMessage& m){return officeDirectory.canSend(m.sender,m.recipient,m.kind)&&messageBus.post(m);}
+bool OfficeCore::tryReceive(MemberId r,OfficeMessage& m){return officeDirectory.contains(r)&&messageBus.tryReceive(r,m);}
+bool OfficeCore::tryReceiveWithAcknowledgement(MemberId r,OfficeMessage& m){return officeDirectory.contains(r)&&messageBus.tryReceiveWithAcknowledgement(r,m);}
+bool OfficeCore::acknowledgeMessage(const juce::String& id){return messageBus.acknowledge(id);}
+bool OfficeCore::retryMessageDelivery(const juce::String& id){return messageBus.retryDelivery(id);}
+bool OfficeCore::replayDeadLetterMessage(const juce::String& id){return messageBus.replayDeadLetter(id);}
+std::size_t OfficeCore::processDeliveryTimeouts(juce::int64 now){return messageBus.processDeliveryTimeouts(now);}
+std::vector<OfficeDeadLetter> OfficeCore::deadLetterMessages()const{return messageBus.deadLetters();}
+std::vector<DeliveryAuditRecord> OfficeCore::deliveryAuditHistory()const{return messageBus.deliveryAuditHistory();}
+juce::var OfficeCore::createTransportSnapshot()const{return messageBus.createPersistenceSnapshot();}
+bool OfficeCore::restoreTransportSnapshot(const juce::var& v){return messageBus.restorePersistenceSnapshot(v);}
+std::size_t OfficeCore::pendingMessageCount()const{return messageBus.pendingCount();}
+void OfficeCore::clearMessages(){messageBus.clear();}
 }

@@ -28,10 +28,7 @@ struct OfficeDeadLetter
     unsigned int deliveryAttempts = 0;
     juce::int64 failedAtMilliseconds = 0;
 };
-enum class DeliveryAuditEvent
-{
-    Posted, Delivered, Acknowledged, RetryScheduled, DeadLettered, ManuallyReplayed
-};
+enum class DeliveryAuditEvent { Posted, Delivered, Acknowledged, RetryScheduled, DeadLettered, ManuallyReplayed };
 struct DeliveryAuditRecord
 {
     juce::String messageId, correlationId, detail;
@@ -61,6 +58,8 @@ public:
     std::size_t pendingCount() const;
     std::vector<OfficeDeadLetter> deadLetters() const;
     std::vector<DeliveryAuditRecord> deliveryAuditHistory() const;
+    juce::var createPersistenceSnapshot() const;
+    bool restorePersistenceSnapshot(const juce::var& snapshot);
     void clear();
 private:
     struct InFlightDelivery { OfficeMessage message; };
