@@ -108,7 +108,7 @@ public:
         laterEvent->setProperty("actor", static_cast<int>(MemberId::Boss2IntelligentCore));
         laterEvent->setProperty("event", static_cast<int>(DecisionEventType::TaskApproved));
         laterEvent->setProperty("note", "Later decision only.");
-        const auto laterLine = juce::JSON::toString(juce::var(laterEvent), true) + "\\n";
+        const auto laterLine = juce::JSON::toString(juce::var(laterEvent), true) + "\n";
         expect(gapJournal.replaceWithText(laterLine));
         OfficeRuntime gapRuntime(gapAssistant, gapJournal);
         expect(!gapRuntime.startupRestoreSucceeded());
