@@ -10,6 +10,9 @@
 #include "Boss3MusicKnowledgeMemory.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <cstdlib>
+#include <juce_cryptography/juce_cryptography.h>
+#include <utility>
+#include <vector>
 
 namespace mbp::office
 {
@@ -40,7 +43,7 @@ Boss3ProcessingJob makeStagedVerificationJob(const Boss3InputDescriptor& descrip
     for (int i = 0; i < descriptor.segments.size(); ++i)
     {
         const auto& segment = descriptor.segments.getReference(i);
-        segments.emplace_back(segment.file, juce::SHA256(segment.file).toHexString());
+        segments.emplace_back(segment.file, segment.sha256);
     }
     job.processSegment = [segments](int index, juce::String& error)
     {

@@ -196,6 +196,7 @@ bool Boss3InputManager::loadStagedDescriptor(const juce::String& rawInputId,
   segment.file = segmentFile;
   segment.sourceOffset = offset;
   segment.byteCount = byteCount;
+  segment.sha256 = expectedHash;
   loaded.segments.add(segment);
  }
  descriptor = std::move(loaded);
@@ -234,6 +235,7 @@ bool Boss3InputManager::stage(const juce::File& source,Boss3InputDescriptor& des
   Boss3InputSegment segment;segment.sourceOffset=offset;segment.byteCount=bytes;
   segment.file=directory.getChildFile("segment_"+juce::String(index+1).paddedLeft('0',4)+".bin");
   if(bytes<=0||!writeSegment(source,segment.file,offset,bytes,error)){directory.deleteRecursively();return false;}
+  segment.sha256=juce::SHA256(segment.file).toHexString();
   staged.segments.add(segment);
  }
  // Re-fingerprint after copying: reject a source that changed during staging.
@@ -246,7 +248,7 @@ bool Boss3InputManager::stage(const juce::File& source,Boss3InputDescriptor& des
  }
  auto* manifest=new juce::DynamicObject();manifest->setProperty("schemaVersion",2);manifest->setProperty("inputId",staged.inputId);manifest->setProperty("sourceName",staged.sourceName);manifest->setProperty("sourcePath",staged.sourcePath);manifest->setProperty("sha256",staged.sha256);manifest->setProperty("extension",staged.extension);manifest->setProperty("kind",kindName(staged.kind));manifest->setProperty("byteSize",staged.byteSize);manifest->setProperty("maximumInputBytes",maximumInputBytes);manifest->setProperty("segmentBytes",segmentBytes);manifest->setProperty("overlapBytes",overlapBytes);manifest->setProperty("createdAt",juce::Time::getCurrentTime().toISO8601(true));
  juce::Array<juce::var> segments;
- for(int i=0;i<staged.segments.size();++i){const auto& segment=staged.segments.getReference(i);auto* item=new juce::DynamicObject();item->setProperty("index",i);item->setProperty("file",segment.file.getFileName());item->setProperty("sourceOffset",segment.sourceOffset);item->setProperty("byteCount",segment.byteCount);item->setProperty("sha256",juce::SHA256(segment.file).toHexString());segments.add(juce::var(item));}
+ for(int i=0;i<staged.segments.size();++i){const auto& segment=staged.segments.getReference(i);auto* item=new juce::DynamicObject();item->setProperty("index",i);item->setProperty("file",segment.file.getFileName());item->setProperty("sourceOffset",segment.sourceOffset);item->setProperty("byteCount",segment.byteCount);item->setProperty("sha256",segment.sha256);segments.add(juce::var(item));}
  manifest->setProperty("segments",segments);staged.manifestFile=directory.getChildFile("input-manifest.json");
  const auto manifestTemp = directory.getChildFile("input-manifest.json.tmp");
  const auto manifestText = juce::JSON::toString(juce::var(manifest),true);

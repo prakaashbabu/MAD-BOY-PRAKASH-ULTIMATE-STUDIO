@@ -2,7 +2,7 @@
 #include <JuceHeader.h>
 namespace mbp::office {
 enum class Boss3InputKind { Audio, Midi, Pdf, Document, Image, Text, Unknown };
-struct Boss3InputSegment { juce::File file; juce::int64 sourceOffset = 0; juce::int64 byteCount = 0; };
+struct Boss3InputSegment { juce::File file; juce::int64 sourceOffset = 0; juce::int64 byteCount = 0; juce::String sha256; };
 struct Boss3InputDescriptor {
  juce::String inputId, sourceName, sourcePath, sha256, extension;
  Boss3InputKind kind = Boss3InputKind::Unknown;
