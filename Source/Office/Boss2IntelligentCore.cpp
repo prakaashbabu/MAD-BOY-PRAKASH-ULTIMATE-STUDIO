@@ -549,7 +549,17 @@ void Boss2IntelligentCore::recordDecision(const juce::String& taskId, DecisionEv
     record.timestamp = juce::Time::getCurrentTime().toISO8601(true);
     record.taskId = taskId; record.event = event; record.note = note;
     decisions.push_back(std::move(record));
-    if (decisionObserver) decisionObserver(decisions.back());
+
+    // Never expose a reference into the decisions vector to user code. An
+    // observer may synchronously record another decision, causing vector
+    // reallocation and invalidating decisions.back() while the callback runs.
+    // Copy both the callback and record before invoking external code.
+    const auto observer = decisionObserver;
+    if (observer)
+    {
+        const auto notification = decisions.back();
+        observer(notification);
+    }
 }
 
 MusicPresetProfile Boss2IntelligentCore::buildMusicPresetFor(const juce::String& brief) const
