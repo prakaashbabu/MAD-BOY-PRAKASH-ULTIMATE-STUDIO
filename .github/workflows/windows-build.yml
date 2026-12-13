@@ -1,6 +1,33 @@
 name: Windows Build
 on:
-  # Manual-only: commits and pull-request updates must never start Actions automatically.
+  # Run CI when code/build files change on the working branches.
+  push:
+    branches:
+      - "work/**"
+    paths:
+      - "Source/**"
+      - "Tests/**"
+      - "CMakeLists.txt"
+      - "cmake/**"
+      - "FLStudio/**"
+      - "PatcherTemplates/**"
+      - "scripts/**"
+      - ".github/workflows/windows-build.yml"
+  # Validate proposed changes before they are merged into main.
+  pull_request:
+    branches:
+      - main
+    types: [opened, synchronize, reopened]
+    paths:
+      - "Source/**"
+      - "Tests/**"
+      - "CMakeLists.txt"
+      - "cmake/**"
+      - "FLStudio/**"
+      - "PatcherTemplates/**"
+      - "scripts/**"
+      - ".github/workflows/windows-build.yml"
+  # Manual dispatch remains available; final packaging defaults OFF.
   workflow_dispatch:
     inputs:
       enable_final_package:
