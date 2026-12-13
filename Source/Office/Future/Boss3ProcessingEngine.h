@@ -39,7 +39,7 @@ public:
     bool submit(const Boss3ProcessingJob& job, juce::String& error);
     bool resume(const Boss3ProcessingJob& job, juce::String& error);
     Boss3ProcessingStatus status(const juce::String& jobId) const;
-    int workerCount() const noexcept { return (int) workers.size(); }
+    int workerCount() const noexcept;
 
 private:
     struct JobState;
@@ -50,6 +50,7 @@ private:
     void workerLoop();
 
     Boss3SpeedController& speed;
+    mutable std::mutex lifecycleMutex;
     mutable std::mutex mutex;
     std::condition_variable wake;
     std::deque<SegmentTask> queue;

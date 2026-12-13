@@ -28,8 +28,15 @@ Boss3ProcessingEngine::~Boss3ProcessingEngine()
     stop();
 }
 
+int Boss3ProcessingEngine::workerCount() const noexcept
+{
+    std::lock_guard<std::mutex> lock(lifecycleMutex);
+    return static_cast<int>(workers.size());
+}
+
 bool Boss3ProcessingEngine::start(juce::String& error)
 {
+    std::lock_guard<std::mutex> lifecycleLock(lifecycleMutex);
     std::unique_lock<std::mutex> lock(mutex);
     if (!workers.empty())
         return !stopping;
@@ -58,6 +65,7 @@ bool Boss3ProcessingEngine::start(juce::String& error)
 
 void Boss3ProcessingEngine::stop()
 {
+    std::lock_guard<std::mutex> lifecycleLock(lifecycleMutex);
     {
         std::lock_guard<std::mutex> lock(mutex);
         stopping = true;
@@ -151,7 +159,7 @@ bool Boss3ProcessingEngine::submit(const Boss3ProcessingJob& job, juce::String& 
         error = "A processing job needs an ID, 1–100000 segments, a checkpoint path and a segment processor.";
         return false;
     }
-    if (workers.empty() && !start(error))
+    if (!start(error))
         return false;
 
     auto state = std::make_shared<JobState>();
