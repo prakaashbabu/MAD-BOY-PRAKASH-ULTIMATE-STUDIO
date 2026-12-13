@@ -185,8 +185,7 @@ bool Boss3MusicKnowledgeMemory::importSnapshot(const juce::File& source,juce::St
   const auto eventType=row.getProperty("eventType",{}).toString();
   if(eventType=="approval")
    existingIds.add(row.getProperty("factId",{}).toString()+"#approval#"
-       +row.getProperty("approvedBy",{}).toString()+"#"
-       +row.getProperty("approvalTaskId",{}).toString());
+       +row.getProperty("approvedBy",{}).toString());
   else if(eventType=="fact") {
    existingIds.add(row.getProperty("factId",{}).toString()+"#"+row.getProperty("version",1).toString());
    knownFactIds.addIfNotAlreadyThere(row.getProperty("factId",{}).toString());
