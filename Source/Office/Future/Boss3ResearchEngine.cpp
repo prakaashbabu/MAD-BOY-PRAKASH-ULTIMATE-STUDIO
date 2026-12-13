@@ -90,6 +90,88 @@ bool executableOnPath(const juce::StringArray& names)
     return false;
 }
 
+bool runStagedImageOcr(const juce::File& source, const juce::File& output, const juce::String& language, juce::String& report)
+{
+    if (!source.existsAsFile() || source.getSize() <= 0 || source.getSize() > Boss3InputManager::maximumInputBytes)
+    { report = "Reassembled image is missing or outside the 400 MB intake limit."; return false; }
+    if (output.existsAsFile()) { report = "Refusing to overwrite an existing OCR text file."; return false; }
+#if JUCE_WINDOWS
+    const juce::String tool = "tesseract.exe";
+#else
+    const juce::String tool = "tesseract";
+#endif
+    const auto outputBase = output.getFullPathName().upToLastOccurrenceOf(".txt", false, false);
+    juce::ChildProcess process;
+    const bool started = process.start({ tool, source.getFullPathName(), outputBase, "-l", language.trim() });
+    const bool finished = started && process.waitForProcessToFinish(120000);
+    if (started && !finished) process.kill();
+    if (!finished || process.getExitCode() != 0 || !output.existsAsFile()
+        || output.getSize() <= 0 || output.getSize() > 16 * 1024 * 1024)
+    {
+        if (output.existsAsFile()) output.deleteFile();
+        report = !started ? "Tesseract OCR is unavailable; install it and the requested language data."
+            : (!finished ? "Image OCR exceeded the 120-second time limit."
+                         : "Tesseract failed or returned empty / oversized text.");
+        return false;
+    }
+    report = "Tesseract OCR extracted " + juce::String(output.getSize())
+        + " bytes using language data: " + language + ".";
+    return true;
+}
+
+bool runStagedAudioTranscription(const juce::File& source, const juce::File& model,
+                                 const juce::File& output, juce::String& report)
+{
+    if (!source.existsAsFile() || source.getSize() <= 0 || source.getSize() > Boss3InputManager::maximumInputBytes)
+    { report = "Reassembled audio is missing or outside the 400 MB intake limit."; return false; }
+    if (!model.existsAsFile() || model.getSize() <= 0)
+    { report = "A valid local whisper.cpp model file is required; no transcription was attempted."; return false; }
+    if (output.existsAsFile()) { report = "Refusing to overwrite an existing transcript file."; return false; }
+#if JUCE_WINDOWS
+    const juce::String tool = "whisper-cli.exe";
+#else
+    const juce::String tool = "whisper-cli";
+#endif
+    const auto outputBase = output.getFullPathName().upToLastOccurrenceOf(".txt", false, false);
+    juce::ChildProcess process;
+    const bool started = process.start({ tool, "-m", model.getFullPathName(), "-f",
+                                         source.getFullPathName(), "-otxt", "-of", outputBase });
+    const bool finished = started && process.waitForProcessToFinish(600000);
+    if (started && !finished) process.kill();
+    if (!finished || process.getExitCode() != 0 || !output.existsAsFile()
+        || output.getSize() <= 0 || output.getSize() > 16 * 1024 * 1024)
+    {
+        if (output.existsAsFile()) output.deleteFile();
+        report = !started ? "whisper.cpp CLI is unavailable; install whisper-cli and a compatible local model."
+            : (!finished ? "Audio transcription exceeded the 10-minute time limit."
+                         : "whisper.cpp failed or returned empty / oversized transcript text.");
+        return false;
+    }
+    report = "whisper.cpp extracted " + juce::String(output.getSize())
+        + " bytes of transcript text using the supplied local model.";
+    return true;
+}
+
+bool writeStagedLearningReview(const juce::File& extractedText, const juce::String& sourceName,
+                               const juce::File& reportFile, juce::String& report)
+{
+    if (!extractedText.existsAsFile() || extractedText.getSize() <= 0
+        || extractedText.getSize() > 16 * 1024 * 1024)
+    { report = "Extracted text must exist and be between 1 byte and 16 MiB."; return false; }
+    if (reportFile.existsAsFile())
+    { report = "Refusing to overwrite an existing structured review report."; return false; }
+    Boss3DocumentLearningResult result;
+    const auto content = extractedText.loadFileAsString();
+    if (content.trim().isEmpty())
+    { report = "Extractor output is not readable non-empty UTF-8 text."; return false; }
+    if (!Boss3DocumentLearningIntelligence::review(content, sourceName, result, report))
+        return false;
+    if (!Boss3DocumentLearningIntelligence::writeReport(result, reportFile, report))
+        return false;
+    report << "\nStructured glossary/script-count report: " << reportFile.getFullPathName();
+    return true;
+}
+
 bool extractStagedDocumentText(const juce::File& source, const juce::File& destination,
                                bool isPdf, juce::String& report)
 {
@@ -525,6 +607,62 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
             }
         }
     }
+    else if (fields.size() >= 4 && fields[0].equalsIgnoreCase("OCR_STAGED_IMAGE"))
+    {
+        operation = "Staged image OCR and music-theory review";
+        Boss3InputDescriptor descriptor;
+        if (inputManager.loadStagedDescriptor(fields[1].trim(), descriptor, report))
+        {
+            if (descriptor.kind != Boss3InputKind::Image)
+                report = "OCR_STAGED_IMAGE accepts staged image inputs only.";
+            else
+            {
+                juce::File source;
+                if (inputManager.reassembleStagedInput(descriptor.inputId, source, report))
+                {
+                    const auto output = source.getSiblingFile(source.getFileNameWithoutExtension() + ".ocr.txt");
+                    juce::String extraction;
+                    if (runStagedImageOcr(source, output, fields[3].trim(), extraction))
+                    {
+                        executed = writeStagedLearningReview(output, descriptor.sourceName,
+                            juce::File(fields[2].trim()), report);
+                        if (executed) report = extraction + "\n" + report
+                            + "\nOriginal source SHA-256 verified: " + descriptor.sha256
+                            + "\nBoundary: OCR and glossary/script counts only; image meaning is not inferred.";
+                    }
+                    else report = extraction;
+                }
+            }
+        }
+    }
+    else if (fields.size() >= 4 && fields[0].equalsIgnoreCase("TRANSCRIBE_STAGED_AUDIO"))
+    {
+        operation = "Staged audio transcription and music-theory review";
+        Boss3InputDescriptor descriptor;
+        if (inputManager.loadStagedDescriptor(fields[1].trim(), descriptor, report))
+        {
+            if (descriptor.kind != Boss3InputKind::Audio)
+                report = "TRANSCRIBE_STAGED_AUDIO accepts staged audio inputs only.";
+            else
+            {
+                juce::File source;
+                if (inputManager.reassembleStagedInput(descriptor.inputId, source, report))
+                {
+                    const auto output = source.getSiblingFile(source.getFileNameWithoutExtension() + ".transcript.txt");
+                    juce::String extraction;
+                    if (runStagedAudioTranscription(source, juce::File(fields[2].trim()), output, extraction))
+                    {
+                        executed = writeStagedLearningReview(output, descriptor.sourceName,
+                            juce::File(fields[3].trim()), report);
+                        if (executed) report = extraction + "\n" + report
+                            + "\nOriginal source SHA-256 verified: " + descriptor.sha256
+                            + "\nBoundary: transcript text and glossary/script counts only; no musical transcription or semantic approval is implied.";
+                    }
+                    else report = extraction;
+                }
+            }
+        }
+    }
     else if (fields.size() >= 3 && fields[0].equalsIgnoreCase("REVIEW_STAGED_TEXT"))
     {
         operation = "Staged text and music-theory review";
@@ -680,7 +818,7 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
         result << "MUSIC VIDYA: unavailable; curriculum review not performed.\n";
     result << "Verification rule: label each statement VERIFIED, INFERENCE or OPEN; "
            << "never treat a plan as a finding.\n"
-           << "Core command: BOSS3_STATUS. Ingestion commands: STAGE_INPUT|source-file, EXTRACT_STAGED_DOCUMENT|input-id|report.json, PDF|input.pdf|output.txt, OCR|image|output.txt, "
+           << "Core command: BOSS3_STATUS. Ingestion commands: STAGE_INPUT|source-file, EXTRACT_STAGED_DOCUMENT|input-id|report.json, OCR_STAGED_IMAGE|input-id|report.json|language, TRANSCRIBE_STAGED_AUDIO|input-id|whisper-model|report.json, PDF|input.pdf|output.txt, OCR|image|output.txt, "
            << "TRANSCRIBE|audio|whisper-model|output.txt and ANALYSE_AUDIO|audio-file. "
            << "These execute configured local tools on explicit requests; Poppler, Tesseract, whisper-cli "
            << "and a compatible Whisper model must be installed.\n"

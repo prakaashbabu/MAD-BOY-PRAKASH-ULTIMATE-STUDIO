@@ -20,6 +20,12 @@ public:
         expect(report.contains("Pandoc document converter"));
         // Availability is machine-specific; absence must be reported, not treated as a test failure.
 
+        beginTest("Staged OCR and transcription commands are distinct from raw file extraction");
+        expect(Boss3InputManager::classifyExtension("png") == Boss3InputKind::Image);
+        expect(Boss3InputManager::classifyExtension("wav") == Boss3InputKind::Audio);
+        expect(report.contains("Tesseract OCR"));
+        expect(report.contains("whisper.cpp CLI"));
+
         beginTest("Pandoc alone qualifies as a document extraction tool");
         ResearchToolchainStatus pandocOnly;
         pandocOnly.pandocDocument = true;
