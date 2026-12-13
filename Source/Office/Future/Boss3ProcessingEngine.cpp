@@ -89,6 +89,11 @@ bool Boss3ProcessingEngine::loadCheckpoint(const Boss3ProcessingJob& job,
     if (!job.checkpointFile.existsAsFile())
         return true;
 
+    if (job.checkpointFile.getSize() <= 0 || job.checkpointFile.getSize() > 2 * 1024 * 1024)
+    {
+        error = "Checkpoint is empty or exceeds the 2 MiB safety limit.";
+        return false;
+    }
     const auto parsed = juce::JSON::parse(job.checkpointFile.loadFileAsString());
     auto* root = parsed.getDynamicObject();
     if (root == nullptr || static_cast<int>(root->getProperty("schemaVersion")) != 1
@@ -100,9 +105,9 @@ bool Boss3ProcessingEngine::loadCheckpoint(const Boss3ProcessingJob& job,
     }
 
     const auto* values = root->getProperty("completedSegments").getArray();
-    if (values == nullptr)
+    if (values == nullptr || values->size() > job.segmentCount)
     {
-        error = "Checkpoint segment list is invalid.";
+        error = "Checkpoint segment list is invalid or contains too many entries.";
         return false;
     }
 
