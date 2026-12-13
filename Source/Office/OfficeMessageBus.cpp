@@ -1,4 +1,5 @@
 #include "OfficeMessageBus.h"
+#include <algorithm>
 
 namespace mbp::office
 {
