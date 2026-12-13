@@ -190,17 +190,29 @@ bool OfficeRuntime::restoreOfficeSnapshot() {
  // transition carries its decision and resulting task state in one JSONL row.
  juce::int64 expectedReplaySequence = snapshotDecisionSequence + 1;
  for (const auto& event : journalEvents) {
-  if (event.getProperty("recordType", {}).toString() != "office-task-transition")
+  const auto type = event.getProperty("recordType", {}).toString();
+  const bool hasTaskTransition = type == "office-task-transition";
+  if (!hasTaskTransition && type != "office-decision" && type != "boss2-decision")
    continue;
-  const auto taskValue = event.getProperty("task", {});
-  const auto decisionValue = event.getProperty("decision", {});
-  if (!taskValue.isObject() || !decisionValue.isObject()) return false;
-  const auto taskId = taskValue.getProperty("taskId", {}).toString();
+  const auto decisionValue = hasTaskTransition
+      ? event.getProperty("decision", {}) : event;
+  if (!decisionValue.isObject()) return false;
   const auto sequence = static_cast<juce::int64>(decisionValue.getProperty("sequence", 0));
   if (sequence <= snapshotDecisionSequence) continue;
-  if (sequence != expectedReplaySequence || taskId.isEmpty() || taskId.length() > 128)
-   return false;
+  if (sequence != expectedReplaySequence) return false;
   ++expectedReplaySequence;
+
+  // Standalone decisions have no task payload but still occupy a sequence.
+  if (!hasTaskTransition) {
+   if (decisions.size() >= 100000) return false;
+   decisions.add(decisionValue);
+   continue;
+  }
+
+  const auto taskValue = event.getProperty("task", {});
+  if (!taskValue.isObject()) return false;
+  const auto taskId = taskValue.getProperty("taskId", {}).toString();
+  if (taskId.isEmpty() || taskId.length() > 128) return false;
   if (tasks.size() >= 10000 && std::none_of(tasks.begin(), tasks.end(),
       [&taskId](const juce::var& saved) {
           return saved.getProperty("taskId", {}).toString() == taskId;
@@ -212,11 +224,7 @@ bool OfficeRuntime::restoreOfficeSnapshot() {
     existingTask = i;
   if (existingTask >= 0) tasks.set(existingTask, taskValue);
   else tasks.add(taskValue);
-  bool decisionExists = false;
-  for (const auto& saved : decisions)
-   if (static_cast<juce::int64>(saved.getProperty("sequence", 0)) == sequence)
-    decisionExists = true;
-  if (!decisionExists) decisions.add(decisionValue);
+  decisions.add(decisionValue);
  }
  if (latestJournalSequence > snapshotDecisionSequence
      && expectedReplaySequence != latestJournalSequence + 1)
