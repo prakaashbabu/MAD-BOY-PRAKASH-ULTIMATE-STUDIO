@@ -1073,6 +1073,47 @@ bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
         previousSequence = record.sequence;
         restoredDecisions.push_back(std::move(record));
     }
+    // Validate task lifecycle state against the last durable lifecycle decision.
+    // Non-lifecycle records (for example evidence and priority events) do not
+    // change task status and are deliberately ignored by this consistency check.
+    for (const auto& task : restoredTasks)
+    {
+        const OfficeDecisionRecord* latestLifecycle = nullptr;
+        for (const auto& decision : restoredDecisions)
+        {
+            if (decision.taskId != task.taskId) continue;
+            switch (decision.event)
+            {
+                case DecisionEventType::TaskBlocked:
+                case DecisionEventType::TaskDispatched:
+                case DecisionEventType::ReportReceived:
+                case DecisionEventType::RevisionRequested:
+                case DecisionEventType::TaskApproved:
+                case DecisionEventType::TaskFailed:
+                case DecisionEventType::TaskRetried:
+                case DecisionEventType::TaskCancelled:
+                    latestLifecycle = &decision;
+                    break;
+                default:
+                    break;
+            }
+        }
+        if (latestLifecycle == nullptr) continue;
+        TaskStatus expectedStatus = task.status;
+        switch (latestLifecycle->event)
+        {
+            case DecisionEventType::TaskBlocked: expectedStatus = TaskStatus::Blocked; break;
+            case DecisionEventType::TaskDispatched:
+            case DecisionEventType::TaskRetried: expectedStatus = TaskStatus::Dispatched; break;
+            case DecisionEventType::ReportReceived: expectedStatus = TaskStatus::AwaitingReview; break;
+            case DecisionEventType::RevisionRequested: expectedStatus = TaskStatus::NeedsRevision; break;
+            case DecisionEventType::TaskApproved: expectedStatus = TaskStatus::Approved; break;
+            case DecisionEventType::TaskFailed: expectedStatus = TaskStatus::Failed; break;
+            case DecisionEventType::TaskCancelled: expectedStatus = TaskStatus::Cancelled; break;
+            default: break;
+        }
+        if (task.status != expectedStatus) return false;
+    }
     officeTasks = std::move(restoredTasks); decisions = std::move(restoredDecisions);
     nextDecisionSequence = decisions.empty() ? 1 : decisions.back().sequence + 1;
     return true;
