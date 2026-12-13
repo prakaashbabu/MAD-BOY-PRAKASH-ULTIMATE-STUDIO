@@ -17,6 +17,6 @@ BOSS-2 owns Boss2MusicRuleEngine and exposes preset construction, melody evaluat
 
 ## Boundaries
 - BOSS-1 and BOSS-3 are deterministic planning/research scaffolds, not generative-AI or automatic web-browsing services.
-- Chamber Assistant remains read-only and restricted to its configured folder.
+- Chamber Assistant is restricted to its configured workspace and rejects absolute/traversal paths. It supports bounded text preview, exclusive text-file creation, folder creation, per-area history, workspace backup/restore, and collision-safe auto-named text files. It is not a general-purpose arbitrary-file editor.
 - The journal is an audit trail; recovery uses the latest validated snapshot, not journal replay.
 - Call OfficeRuntime::tick() and filesystem methods only from a controlled non-audio thread. Never use them in processBlock().
