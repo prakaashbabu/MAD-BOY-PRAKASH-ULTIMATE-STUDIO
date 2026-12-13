@@ -3,7 +3,7 @@
 #include "Future/MusicVidyaKnowledgeBase.h"
 #include "Future/Boss3EvidenceConfidenceValidator.h"
 #include <algorithm>
-#include <unordered_set>
+#include <unordered_set>\n#include <unordered_map>
 #include <utility>
 
 namespace mbp::office
@@ -982,6 +982,45 @@ bool Boss2IntelligentCore::attachDecisionPersistence(OfficePersistenceStore& sto
 
     const auto events = store.loadEvents();
     std::vector<OfficeDecisionRecord> restored;
+    // Validate the restored prerequisite graph before accepting any task state.
+    std::unordered_map<juce::String, std::size_t> taskIndex;
+    taskIndex.reserve(restoredTasks.size());
+    for (std::size_t i = 0; i < restoredTasks.size(); ++i)
+        taskIndex.emplace(restoredTasks[i].taskId, i);
+
+    for (const auto& task : restoredTasks)
+    {
+        if (task.prerequisiteTaskId.isEmpty()) continue;
+        const auto prerequisiteIt = taskIndex.find(task.prerequisiteTaskId);
+        if (prerequisiteIt == taskIndex.end() || task.prerequisiteTaskId == task.taskId)
+            return false;
+        const auto& prerequisite = restoredTasks[prerequisiteIt->second];
+        // A dependent task may only have progressed beyond Blocked after its
+        // prerequisite was approved. A still-Blocked task is valid even if the
+        // prerequisite is already approved (dispatch may previously have failed).
+        if (task.status != TaskStatus::Blocked && prerequisite.status != TaskStatus::Approved)
+            return false;
+    }
+
+    // Each task has at most one prerequisite. Walk each unresolved chain and
+    // reject cycles while memoizing chains already proven acyclic.
+    std::unordered_set<juce::String> acyclicTasks;
+    acyclicTasks.reserve(restoredTasks.size());
+    for (const auto& task : restoredTasks)
+    {
+        std::unordered_set<juce::String> currentPath;
+        const OfficeTask* cursor = &task;
+        while (cursor != nullptr && cursor->prerequisiteTaskId.isNotEmpty()
+               && acyclicTasks.find(cursor->taskId) == acyclicTasks.end())
+        {
+            if (!currentPath.insert(cursor->taskId).second) return false;
+            const auto next = taskIndex.find(cursor->prerequisiteTaskId);
+            if (next == taskIndex.end()) return false;
+            cursor = &restoredTasks[next->second];
+        }
+        for (const auto& id : currentPath) acyclicTasks.insert(id);
+    }
+
     std::uint64_t previousSequence = 0;
     for (const auto& item : events)
     {
