@@ -134,7 +134,8 @@ bool OfficeRuntime::saveOfficeSnapshot() {
  }
  root->setProperty("schemaVersion", 1);
  root->setProperty("savedAt", juce::Time::getCurrentTime().toISO8601(true));
- root->setProperty("tasks", tasks); root->setProperty("decisions", decisions);\n root->setProperty("transport", office.createTransportSnapshot());
+ root->setProperty("tasks", tasks); root->setProperty("decisions", decisions);
+ root->setProperty("transport", office.createTransportSnapshot());
  const bool saved = store.saveSnapshot(juce::var(root));
  if (saved) {
   auto* event = new juce::DynamicObject();

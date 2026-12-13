@@ -19,6 +19,33 @@ public:
         assistantRoot.createDirectory();
         assistantRoot.getChildFile("welcome.txt").replaceWithText("Office assistant test file.");
 
+        beginTest("Snapshot backup remains recoverable when the primary snapshot is unsupported");
+        {
+            const auto backupRoot = root.getChildFile("snapshot-backup-recovery");
+            backupRoot.createDirectory();
+            const auto journalFile = backupRoot.getChildFile("office.jsonl");
+            const auto primaryFile = backupRoot.getChildFile("office.snapshot.json");
+            const auto backupFile = backupRoot.getChildFile("office.snapshot.backup.json");
+            OfficePersistenceStore backupStore(journalFile);
+            auto* first = new juce::DynamicObject();
+            first->setProperty("schemaVersion", 1);
+            first->setProperty("marker", "known-good-one");
+            expect(backupStore.saveSnapshot(juce::var(first)));
+            auto* second = new juce::DynamicObject();
+            second->setProperty("schemaVersion", 1);
+            second->setProperty("marker", "known-good-two");
+            expect(backupStore.saveSnapshot(juce::var(second)));
+            expect(backupFile.existsAsFile());
+            auto* future = new juce::DynamicObject();
+            future->setProperty("schemaVersion", 99);
+            future->setProperty("marker", "future-version");
+            expect(primaryFile.replaceWithText(juce::JSON::toString(juce::var(future), true)));
+            const auto recovered = backupStore.loadSnapshot();
+            expectEquals(recovered.getProperty("marker", {}).toString(), juce::String("known-good-one"));
+            expect(backupFile.existsAsFile());
+            expect(backupRoot.deleteRecursively());
+        }
+
         beginTest("Unsupported snapshot schema is rejected without rewriting recovery files");
         {
             const auto versionRoot = root.getChildFile("unsupported-snapshot-version");
@@ -403,7 +430,29 @@ public:
             expect(budgetBus.post(accepted));
         }
 
-        beginTest("Reports close the task inbox to duplicate and late messages");\n        {\n            OfficeCore orderingOffice;\n            Boss2IntelligentCore orderingBoss2(orderingOffice);\n            const auto orderingTaskId = orderingBoss2.delegateTask(\n                MemberId::Boss1Composer, "Message ordering check", "Return one final report.");\n            expect(orderingTaskId.isNotEmpty());\n            expect(orderingOffice.send(MemberId::Boss1Composer, MemberId::Boss2IntelligentCore,\n                MessageKind::Report, "First report", "authoritative first report", orderingTaskId));\n            expect(orderingOffice.send(MemberId::Boss1Composer, MemberId::Boss2IntelligentCore,\n                MessageKind::Report, "Duplicate late report", "must not overwrite", orderingTaskId));\n            expect(orderingOffice.send(MemberId::Boss1Composer, MemberId::Boss2IntelligentCore,\n                MessageKind::StatusUpdate, "Late status update", "must not mutate reviewed task", orderingTaskId));\n            expectEquals(orderingBoss2.collectReports(), 1);\n            const auto* orderedTask = orderingBoss2.findTask(orderingTaskId);\n            expect(orderedTask != nullptr);\n            if (orderedTask != nullptr) {\n                expect(orderedTask->status == TaskStatus::AwaitingReview);\n                expectEquals(orderedTask->latestReport, juce::String("authoritative first report"));\n                expect(orderedTask->latestStatusUpdate.isEmpty());\n            }\n        }\n        beginTest("Reassigned tasks reject reports and status updates from the former worker");
+        beginTest("Reports close the task inbox to duplicate and late messages");
+        {
+            OfficeCore orderingOffice;
+            Boss2IntelligentCore orderingBoss2(orderingOffice);
+            const auto orderingTaskId = orderingBoss2.delegateTask(
+                MemberId::Boss1Composer, "Message ordering check", "Return one final report.");
+            expect(orderingTaskId.isNotEmpty());
+            expect(orderingOffice.send(MemberId::Boss1Composer, MemberId::Boss2IntelligentCore,
+                MessageKind::Report, "First report", "authoritative first report", orderingTaskId));
+            expect(orderingOffice.send(MemberId::Boss1Composer, MemberId::Boss2IntelligentCore,
+                MessageKind::Report, "Duplicate late report", "must not overwrite", orderingTaskId));
+            expect(orderingOffice.send(MemberId::Boss1Composer, MemberId::Boss2IntelligentCore,
+                MessageKind::StatusUpdate, "Late status update", "must not mutate reviewed task", orderingTaskId));
+            expectEquals(orderingBoss2.collectReports(), 1);
+            const auto* orderedTask = orderingBoss2.findTask(orderingTaskId);
+            expect(orderedTask != nullptr);
+            if (orderedTask != nullptr) {
+                expect(orderedTask->status == TaskStatus::AwaitingReview);
+                expectEquals(orderedTask->latestReport, juce::String("authoritative first report"));
+                expect(orderedTask->latestStatusUpdate.isEmpty());
+            }
+        }
+        beginTest("Reassigned tasks reject reports and status updates from the former worker");
         {
             OfficeCore staleOffice;
             Boss2IntelligentCore staleBoss2(staleOffice);

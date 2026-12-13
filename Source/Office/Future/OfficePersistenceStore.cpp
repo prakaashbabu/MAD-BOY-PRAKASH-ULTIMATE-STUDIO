@@ -102,7 +102,6 @@ bool OfficePersistenceStore::saveSnapshot(const juce::var& snapshot) {
   juce::var previousSnapshot;
   const auto previousParse = juce::JSON::parse(snapshotFile.loadFileAsString(), previousSnapshot);
   if (previousParse.wasOk() && isSupportedSnapshot(previousSnapshot)) {
-   backupFile.deleteFile();
    if (!snapshotFile.copyFileTo(backupFile)) {
     recordWriteError("could not preserve the previous snapshot backup"); return false;
    }
