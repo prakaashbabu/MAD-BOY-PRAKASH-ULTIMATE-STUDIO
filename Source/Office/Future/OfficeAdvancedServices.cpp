@@ -305,6 +305,7 @@ bool Boss1MidiComposer::render(const CompositionBrief& brief, const juce::File& 
     midi.addTrack(conductor);
 
     juce::MidiMessageSequence melody, bass, harmony, percussion;
+    std::vector<MusicNoteEvent> generatedMelodyEvents;
     const double totalBeats = bars * beatsPerBar;
     for (int bar = 0; bar < bars; ++bar)
     {
@@ -315,7 +316,9 @@ bool Boss1MidiComposer::render(const CompositionBrief& brief, const juce::File& 
             const int octave = (bar % 4 == 3 ? 1 : 0);
             const int note = root + intervals[degree] + 12 + octave * 12;
             const double start = base + beat;
-            addNote(melody, note, beat == 0 ? 104 : 88, start, 0.82, 1);
+            const int velocity = beat == 0 ? 104 : 88;
+            addNote(melody, note, velocity, start, 0.82, 1);
+            generatedMelodyEvents.push_back({ note, start, 0.82, velocity });
             if (beat == 0 || beat == beatsPerBar / 2)
             {
                 addNote(bass, root - 12 + intervals[(bar / 2) % intervals.size()], 92, start, 1.6, 2);
@@ -327,6 +330,24 @@ bool Boss1MidiComposer::render(const CompositionBrief& brief, const juce::File& 
             addNote(percussion, drum, beat == 0 ? 108 : 76, start, 0.12, 10);
         }
     }
+    Boss2MusicRuleEngine reviewedRules;
+    MusicPresetRequest ruleRequest;
+    ruleRequest.rootPitchClass = ((root - 60) % 12 + 12) % 12;
+    ruleRequest.numerator = brief.meterNumerator;
+    ruleRequest.denominator = brief.meterDenominator;
+    ruleRequest.targetBpm = brief.tempoBpm;
+    auto ruleProfile = reviewedRules.buildPreset(ruleRequest);
+    ruleProfile.scalePitchClasses.clear();
+    for (const auto interval : intervals)
+        ruleProfile.scalePitchClasses.add(interval);
+    const auto evaluation = reviewedRules.evaluateMelody(generatedMelodyEvents, ruleProfile);
+    if (evaluation.hardViolation)
+    {
+        error = "BOSS-2 music-rule validation rejected the generated MIDI: "
+            + reviewedRules.buildRuleReport(evaluation);
+        return false;
+    }
+
     melody.addEvent(juce::MidiMessage::endOfTrack(), totalBeats * 960.0);
     bass.addEvent(juce::MidiMessage::endOfTrack(), totalBeats * 960.0);
     harmony.addEvent(juce::MidiMessage::endOfTrack(), totalBeats * 960.0);
@@ -344,7 +365,7 @@ bool Boss1MidiComposer::render(const CompositionBrief& brief, const juce::File& 
         return false;
     }
     stream->flush();
-    error = "Rendered " + juce::String(bars) + " bars across conductor, melody, bass, harmony and percussion tracks. This is an editable draft generator, not a substitute for a reviewed regional/classical performance model.";
+    error = "Rendered " + juce::String(bars) + " bars across conductor, melody, bass, harmony and percussion tracks. BOSS-2 generic rule compliance: " + juce::String(evaluation.compliance, 1) + "%. This is an editable draft generator, not a substitute for a reviewed regional/classical performance model.";
     return true;
 }
 

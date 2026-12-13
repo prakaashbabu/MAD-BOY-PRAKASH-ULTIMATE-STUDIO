@@ -69,6 +69,7 @@ public:
         juce::MidiFile parsed;
         expect(parsed.readFrom(midiStream));
         expectEquals(parsed.getNumTracks(), 5);
+        expect(message.contains("BOSS-2 generic rule compliance"));
 
         beginTest("Lyrics-to-MIDI creates separate vocal and accompaniment parts");
         CompositionBrief lyricBrief = brief;
