@@ -144,8 +144,14 @@ public:
             MessageKind::Report, "Research report", "Finding with source reference.", evidenceTask));
         expectEquals(evidenceBoss.collectReports(), 1);
         std::cerr << "[BOSS2 CHECKPOINT] recovery test: after first report collection" << std::endl;
-        expect(!evidenceBoss.reviewTask(evidenceTask, true, "Generic approval must be blocked."));
-        expect(evidenceBoss.findTask(evidenceTask)->status == TaskStatus::AwaitingReview);
+        std::cerr << "[BOSS2 CHECKPOINT] recovery test: before generic approval rejection" << std::endl;
+        const auto genericApprovalAccepted = evidenceBoss.reviewTask(evidenceTask, true, "Generic approval must be blocked.");
+        std::cerr << "[BOSS2 CHECKPOINT] recovery test: after generic approval rejection" << std::endl;
+        expect(!genericApprovalAccepted);
+        std::cerr << "[BOSS2 CHECKPOINT] recovery test: before task status lookup" << std::endl;
+        const auto* pendingEvidenceTask = evidenceBoss.findTask(evidenceTask);
+        std::cerr << "[BOSS2 CHECKPOINT] recovery test: after task status lookup" << std::endl;
+        expect(pendingEvidenceTask != nullptr && pendingEvidenceTask->status == TaskStatus::AwaitingReview);
             auto reportRoot = new juce::DynamicObject();
             reportRoot->setProperty("schemaVersion", 1);
             auto* claimObject = new juce::DynamicObject();
