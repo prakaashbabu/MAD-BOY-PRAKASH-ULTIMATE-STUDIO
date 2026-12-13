@@ -260,7 +260,7 @@ juce::String ChamberAssistantService::handleCommand(const OfficeMessage& command
         return createFolder(request.substring(6).trim());
     if (request.startsWith("CREATE_AUTO:"))
     {
-        const autoName = request.substring(11);
+        const autoName = request.substring(12);
         const first = autoName.indexOfChar('|');
         const second = first < 0 ? -1 : autoName.indexOfChar('|', first + 1);
         const third = second < 0 ? -1 : autoName.indexOfChar('|', second + 1);
