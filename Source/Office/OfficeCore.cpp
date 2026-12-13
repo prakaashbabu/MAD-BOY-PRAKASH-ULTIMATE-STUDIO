@@ -14,6 +14,13 @@ bool OfficeCore::send(MemberId sender,
 
     auto message = OfficeMessage::create(sender, recipient, kind,
                                           subject, payload, correlationId);
+    return send(message);
+}
+
+bool OfficeCore::send(const OfficeMessage& message)
+{
+    if (!officeDirectory.canSend(message.sender, message.recipient, message.kind))
+        return false;
     return messageBus.post(message);
 }
 

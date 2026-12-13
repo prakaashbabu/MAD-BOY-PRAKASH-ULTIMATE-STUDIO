@@ -34,7 +34,38 @@ public:
             if (timestampTask != nullptr)
                 expect(timestampTask->lastAcceptedMessageTimestampMilliseconds > 0);
         }
-        beginTest("Office message bus rejects duplicate queued message IDs");\n        {\n            OfficeMessageBus dedupeBus;\n            const auto duplicateMessage = OfficeMessage::create(MemberId::Boss1Composer,\n                MemberId::Boss2IntelligentCore, MessageKind::StatusUpdate,\n                "Duplicate ID check", "same message identity", "dedupe-task");\n            expect(dedupeBus.post(duplicateMessage));\n            expect(!dedupeBus.post(duplicateMessage));\n            expectEquals((int) dedupeBus.pendingCount(), 1);\n        }\n\n        beginTest("Reports close the task inbox to duplicate and late messages");\n        {\n            OfficeCore orderingOffice;\n            Boss2IntelligentCore orderingBoss2(orderingOffice);\n            const auto orderingTaskId = orderingBoss2.delegateTask(\n                MemberId::Boss1Composer, "Message ordering check", "Return one final report.");\n            expect(orderingTaskId.isNotEmpty());\n            expect(orderingOffice.send(MemberId::Boss1Composer, MemberId::Boss2IntelligentCore,\n                MessageKind::Report, "First report", "authoritative first report", orderingTaskId));\n            expect(orderingOffice.send(MemberId::Boss1Composer, MemberId::Boss2IntelligentCore,\n                MessageKind::Report, "Duplicate late report", "must not overwrite", orderingTaskId));\n            expect(orderingOffice.send(MemberId::Boss1Composer, MemberId::Boss2IntelligentCore,\n                MessageKind::StatusUpdate, "Late status update", "must not mutate reviewed task", orderingTaskId));\n            expectEquals(orderingBoss2.collectReports(), 1);\n            const auto* orderedTask = orderingBoss2.findTask(orderingTaskId);\n            expect(orderedTask != nullptr);\n            if (orderedTask != nullptr) {\n                expect(orderedTask->status == TaskStatus::AwaitingReview);\n                expectEquals(orderedTask->latestReport, juce::String("authoritative first report"));\n                expect(orderedTask->latestStatusUpdate.isEmpty());\n            }\n        }\n        beginTest("Reassigned tasks reject reports and status updates from the former worker");
+        beginTest("BOSS-2 rejects replayed message identity after dequeue");
+        {
+            OfficeCore replayOffice;
+            Boss2IntelligentCore replayBoss2(replayOffice);
+            const auto replayTaskId = replayBoss2.delegateTask(
+                MemberId::Boss1Composer, "Replay identity", "Accept one update.");
+            const auto replayMessage = OfficeMessage::create(MemberId::Boss1Composer,
+                MemberId::Boss2IntelligentCore, MessageKind::StatusUpdate,
+                "First update", "first payload", replayTaskId);
+            expect(replayOffice.send(replayMessage));
+            expectEquals(replayBoss2.collectReports(), 1);
+            expect(replayOffice.send(replayMessage));
+            expectEquals(replayBoss2.collectReports(), 0);
+            const auto* replayTask = replayBoss2.findTask(replayTaskId);
+            expect(replayTask != nullptr);
+            if (replayTask != nullptr) {
+                expectEquals(replayTask->lastAcceptedMessageId, replayMessage.messageId);
+                expectEquals(replayTask->latestStatusUpdate, juce::String("first payload"));
+            }
+        }
+        beginTest("Office message bus rejects duplicate queued message IDs");
+        {
+            OfficeMessageBus dedupeBus;
+            const auto duplicateMessage = OfficeMessage::create(MemberId::Boss1Composer,
+                MemberId::Boss2IntelligentCore, MessageKind::StatusUpdate,
+                "Duplicate ID check", "same message identity", "dedupe-task");
+            expect(dedupeBus.post(duplicateMessage));
+            expect(!dedupeBus.post(duplicateMessage));
+            expectEquals((int) dedupeBus.pendingCount(), 1);
+        }
+
+        beginTest("Reports close the task inbox to duplicate and late messages");\n        {\n            OfficeCore orderingOffice;\n            Boss2IntelligentCore orderingBoss2(orderingOffice);\n            const auto orderingTaskId = orderingBoss2.delegateTask(\n                MemberId::Boss1Composer, "Message ordering check", "Return one final report.");\n            expect(orderingTaskId.isNotEmpty());\n            expect(orderingOffice.send(MemberId::Boss1Composer, MemberId::Boss2IntelligentCore,\n                MessageKind::Report, "First report", "authoritative first report", orderingTaskId));\n            expect(orderingOffice.send(MemberId::Boss1Composer, MemberId::Boss2IntelligentCore,\n                MessageKind::Report, "Duplicate late report", "must not overwrite", orderingTaskId));\n            expect(orderingOffice.send(MemberId::Boss1Composer, MemberId::Boss2IntelligentCore,\n                MessageKind::StatusUpdate, "Late status update", "must not mutate reviewed task", orderingTaskId));\n            expectEquals(orderingBoss2.collectReports(), 1);\n            const auto* orderedTask = orderingBoss2.findTask(orderingTaskId);\n            expect(orderedTask != nullptr);\n            if (orderedTask != nullptr) {\n                expect(orderedTask->status == TaskStatus::AwaitingReview);\n                expectEquals(orderedTask->latestReport, juce::String("authoritative first report"));\n                expect(orderedTask->latestStatusUpdate.isEmpty());\n            }\n        }\n        beginTest("Reassigned tasks reject reports and status updates from the former worker");
         {
             OfficeCore staleOffice;
             Boss2IntelligentCore staleBoss2(staleOffice);

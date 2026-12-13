@@ -35,6 +35,7 @@ struct OfficeTask
     juce::String latestReport;
     juce::String latestStatusUpdate;
     juce::int64 lastAcceptedMessageTimestampMilliseconds = 0;
+    juce::String lastAcceptedMessageId;
     juce::String reviewNote;
     juce::String failureReason;
     int reportSchemaVersion = 0;

@@ -3,7 +3,8 @@
 #include "Future/MusicVidyaKnowledgeBase.h"
 #include "Future/Boss3EvidenceConfidenceValidator.h"
 #include <algorithm>
-#include <unordered_set>\n#include <unordered_map>
+#include <unordered_set>
+#include <unordered_map>
 #include <utility>
 
 namespace mbp::office
@@ -729,11 +730,20 @@ int Boss2IntelligentCore::collectReports()
             || it->status == TaskStatus::Failed || it->status == TaskStatus::Cancelled
             || it->status == TaskStatus::Approved || it->status == TaskStatus::Blocked
             || it->status == TaskStatus::AwaitingReview) continue;
-        if (message.createdAtMilliseconds <= 0
-            || message.createdAtMilliseconds < it->lastAcceptedMessageTimestampMilliseconds) continue;
+        if (message.recipient != MemberId::Boss2IntelligentCore
+            || !office.directory().canSend(message.sender, message.recipient, message.kind)
+            || message.messageId.isEmpty() || message.messageId.length() > 128
+            || message.correlationId.isEmpty() || message.correlationId.length() > 128
+            || message.subject.trim().isEmpty()
+            || (message.kind == MessageKind::StatusUpdate && message.payload.trim().isEmpty())
+            || message.createdAtMilliseconds <= 0
+            || message.createdAtMilliseconds < it->lastAcceptedMessageTimestampMilliseconds
+            || message.messageId == it->lastAcceptedMessageId) continue;
         if (message.kind == MessageKind::StatusUpdate) {
             it->latestStatusUpdate = message.payload;
             it->lastAcceptedMessageTimestampMilliseconds = message.createdAtMilliseconds;
+        it->lastAcceptedMessageId = message.messageId;
+            it->lastAcceptedMessageId = message.messageId;
             recordDecision(it->taskId, DecisionEventType::StatusUpdated, message.subject + " | " + message.payload);
             ++matchedReports; continue;
         }
@@ -1134,6 +1144,8 @@ bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
         task.latestStatusUpdate = propertyOr(item, "latestStatusUpdate", {}).toString();
         task.lastAcceptedMessageTimestampMilliseconds = static_cast<juce::int64>(propertyOr(item, "lastAcceptedMessageTimestampMilliseconds", 0));
         if (task.lastAcceptedMessageTimestampMilliseconds < 0) return false;
+        task.lastAcceptedMessageId = propertyOr(item, "lastAcceptedMessageId", {}).toString();
+        if (task.lastAcceptedMessageId.length() > 128) return false;
         task.reviewNote = propertyOr(item, "reviewNote", {}).toString();
         task.failureReason = propertyOr(item, "failureReason", {}).toString();
         task.reportSchemaVersion = static_cast<int>(propertyOr(item, "reportSchemaVersion", 0));

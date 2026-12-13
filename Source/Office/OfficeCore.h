@@ -17,6 +17,8 @@ public:
               const juce::String& payload,
               const juce::String& correlationId = {});
 
+    bool send(const OfficeMessage& message);
+
     bool tryReceive(MemberId recipient, OfficeMessage& message);
     std::size_t pendingMessageCount() const;
     void clearMessages();
