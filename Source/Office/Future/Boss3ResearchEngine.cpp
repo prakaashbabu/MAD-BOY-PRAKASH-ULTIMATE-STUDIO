@@ -127,6 +127,13 @@ Boss3ResearchEngine::Boss3ResearchEngine(OfficeCore& office, const MusicVidyaKno
 {
     juce::String error;
     coreReady = boss3Core.initialise(error);
+    if (coreReady)
+    {
+        // Settings may override the default staging directory during core
+        // initialization; keep intake pointed at the resolved persisted path.
+        inputManager.setStagingRoot(boss3Core.config().stagingDirectory);
+        coreReady = inputManager.initialise(error);
+    }
     if (!coreReady)
     {
         coreInitialisationError = error.isNotEmpty() ? error : "Unknown BOSS-3 core initialisation failure.";

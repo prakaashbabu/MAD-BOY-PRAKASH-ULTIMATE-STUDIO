@@ -17,6 +17,7 @@ public:
  static constexpr juce::int64 segmentBytes = 8LL * 1024LL * 1024LL;
  static constexpr juce::int64 overlapBytes = 1LL * 1024LL * 1024LL;
  explicit Boss3InputManager(juce::File stagingRoot);
+ void setStagingRoot(juce::File stagingRoot);
  bool initialise(juce::String& error);
  bool stage(const juce::File& source, Boss3InputDescriptor& descriptor, juce::String& error);
  bool loadStagedDescriptor(const juce::String& inputId, Boss3InputDescriptor& descriptor, juce::String& error) const;

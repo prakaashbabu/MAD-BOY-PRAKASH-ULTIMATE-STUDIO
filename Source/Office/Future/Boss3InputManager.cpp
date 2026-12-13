@@ -33,6 +33,7 @@ bool writeSegment(const juce::File& source,const juce::File& destination,juce::i
 }
 }
 Boss3InputManager::Boss3InputManager(juce::File stagingRoot):root(std::move(stagingRoot)){}
+void Boss3InputManager::setStagingRoot(juce::File stagingRoot) { root = std::move(stagingRoot); }
 bool Boss3InputManager::initialise(juce::String& error) {
  if(root==juce::File()||(!root.exists()&&!root.createDirectory().wasOk())||!root.isDirectory()){error="BOSS-3 staging directory could not be created.";return false;}
  return true;
@@ -178,7 +179,7 @@ bool Boss3InputManager::loadStagedDescriptor(const juce::String& rawInputId,
  {
   auto* item = (*segments)[i].getDynamicObject();
   const auto expectedName = "segment_" + juce::String(i + 1).paddedLeft('0', 4) + ".bin";
-  if (item == nullptr || item->getProperty("index") != i
+  if (item == nullptr || static_cast<int>(item->getProperty("index")) != i
       || item->getProperty("file").toString() != expectedName
       || static_cast<juce::int64>(item->getProperty("sourceOffset")) != static_cast<juce::int64>(i) * stride)
   { error = "Staged input segment metadata is invalid."; return false; }
