@@ -34,3 +34,6 @@ Only completed source/documentation changes count. Builds, tests, benchmarks and
 | 12. BOSS-2 integration and reporting | Added schema-v1 BOSS-3 JSON report envelopes with correlation IDs and mandatory review flags; BOSS-2 parses report metadata, explicitly approves research, can promote facts via BOSS-2-originated BOSS-3 commands, and can dispatch approved findings to BOSS-1 with a prerequisite link and retained report. BOSS-3 knowledge memory records append-only approval events. Automatic approval remains disabled. |
 
 **Baseline:** 0% at the user's instruction. Raise progress only after a meaningful integrated batch is committed.
+
+
+**Model installation clarification (2026-12-13):** BOSS-1, BOSS-2, BOSS-3 and Chamber Assistant remain part of one MAD BOY VST/Standalone installation. Only optional large model weights and their compatible inference runtimes are separate PC packages. A model is not advertised as free/usable until its exact code-and-weights license, source, checksum, runtime, hardware requirements and offline redistribution terms are reviewed. No fabricated download URLs or automatic license acceptance are permitted. The current source validates a user-supplied local package but does not yet download, install, or run model inference.
