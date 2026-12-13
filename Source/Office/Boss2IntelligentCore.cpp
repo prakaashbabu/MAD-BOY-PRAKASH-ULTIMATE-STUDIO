@@ -631,11 +631,16 @@ juce::String Boss2IntelligentCore::delegateTask(MemberId assignee, const juce::S
     }
     juce::String routedInstructions = instructions;
     if (assignee == MemberId::Boss1Composer) {
-        const auto preset = buildMusicPresetFor(instructions);
-        routedInstructions << "\n\nBOSS-2 MUSIC RULES (apply and report exceptions):\n"
-                           << juce::JSON::toString(preset.toVar(), true) << "\n"
-                           << juce::JSON::toString(musicRules.exportRuleCatalog(), true)
-                           << "\nMUSIC VIDYA SHARED CONTEXT:\n" << musicKnowledgeContext(instructions);
+        const bool localComposerCommand = instructions.startsWithIgnoreCase("MIDI|")
+            || instructions.startsWithIgnoreCase("LYRICS|");
+        if (!localComposerCommand)
+        {
+            const auto preset = buildMusicPresetFor(instructions);
+            routedInstructions << "\n\nBOSS-2 MUSIC RULES (apply and report exceptions):\n"
+                               << juce::JSON::toString(preset.toVar(), true) << "\n"
+                               << juce::JSON::toString(musicRules.exportRuleCatalog(), true)
+                               << "\nMUSIC VIDYA SHARED CONTEXT:\n" << musicKnowledgeContext(instructions);
+        }
     } else if (assignee == MemberId::Boss3Research) {
         // Commands implemented by BOSS-3 must pass through unchanged. Prefix
         // recognition also prevents BOSS-2's free-form research context from
