@@ -313,11 +313,14 @@ juce::String ChamberAssistantService::handleCommand(const OfficeMessage& command
             const auto result = createAutoNamedTextFile(relativeFolder, record.name,
                                                         record.extension, record.contents);
             if (!result.startsWith("Created:"))
-                return output + "\\nPartial batch: " + juce::String(created) + " files created before failure. " + result;
+                return "Batch partially completed: " + juce::String(created)
+                    + " files created before failure.\n" + result;
             ++created;
-            output << "\\n" << result;
+            if (output.isNotEmpty())
+                output << "\n";
+            output << result;
         }
-        return "Batch created " + juce::String(created) + " files:\\n" + output;
+        return "Batch created " + juce::String(created) + " files:\n" + output;
     }
     if (request.startsWith("CREATE_AUTO:"))
     {
