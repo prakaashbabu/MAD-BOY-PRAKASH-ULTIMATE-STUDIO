@@ -4,6 +4,7 @@ on:
     branches:
       - main
       - work/pro-vidya-foundation
+      - fix/boss2-generic-review-guard
   pull_request:
     branches:
       - main
