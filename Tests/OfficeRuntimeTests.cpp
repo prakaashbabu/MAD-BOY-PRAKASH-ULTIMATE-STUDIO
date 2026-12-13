@@ -19,6 +19,36 @@ public:
         assistantRoot.createDirectory();
         assistantRoot.getChildFile("welcome.txt").replaceWithText("Office assistant test file.");
 
+        beginTest("Reassigned tasks reject reports and status updates from the former worker");
+        {
+            OfficeCore staleOffice;
+            Boss2IntelligentCore staleBoss2(staleOffice);
+            const auto staleTaskId = staleBoss2.delegateTask(
+                MemberId::Boss1Composer, "Reassignment stale-message check", "Prepare the assigned work.");
+            expect(staleTaskId.isNotEmpty());
+            expect(staleBoss2.reassignTask(staleTaskId, MemberId::Boss3Research, "Move task to R&D."));
+            expect(staleOffice.send(MemberId::Boss1Composer, MemberId::Boss2IntelligentCore,
+                MessageKind::Report, "Late former-worker report", "stale report payload", staleTaskId));
+            expect(staleOffice.send(MemberId::Boss1Composer, MemberId::Boss2IntelligentCore,
+                MessageKind::StatusUpdate, "Late former-worker status", "stale status payload", staleTaskId));
+            expectEquals(staleBoss2.collectReports(), 0);
+            const auto* afterStaleMessages = staleBoss2.findTask(staleTaskId);
+            expect(afterStaleMessages != nullptr);
+            if (afterStaleMessages != nullptr) {
+                expect(afterStaleMessages->status == TaskStatus::Dispatched);
+                expect(afterStaleMessages->latestReport.isEmpty());
+                expect(afterStaleMessages->latestStatusUpdate.isEmpty());
+            }
+            expect(staleOffice.send(MemberId::Boss3Research, MemberId::Boss2IntelligentCore,
+                MessageKind::Report, "Current worker report", "current assignee payload", staleTaskId));
+            expectEquals(staleBoss2.collectReports(), 1);
+            const auto* afterCurrentReport = staleBoss2.findTask(staleTaskId);
+            expect(afterCurrentReport != nullptr);
+            if (afterCurrentReport != nullptr) {
+                expect(afterCurrentReport->status == TaskStatus::AwaitingReview);
+                expectEquals(afterCurrentReport->latestReport, juce::String("current assignee payload"));
+            }
+        }
         const auto journal = root.getChildFile("office-events.jsonl");
         const auto snapshot = root.getChildFile("office-events.snapshot.json");
         beginTest("Decision journal restores task transition even when snapshot was not saved");
