@@ -1021,6 +1021,27 @@ bool Boss2IntelligentCore::attachDecisionPersistence(OfficePersistenceStore& sto
         for (const auto& id : currentPath) acyclicTasks.insert(id);
     }
 
+    // Reassignment decisions are the durable source for the current assignee.
+    // The decision note is written by reassignTask with stable numeric member IDs.
+    for (const auto& task : restoredTasks)
+    {
+        const OfficeDecisionRecord* latestReassignment = nullptr;
+        for (const auto& decision : restoredDecisions)
+            if (decision.taskId == task.taskId && decision.event == DecisionEventType::TaskReassigned)
+                latestReassignment = &decision;
+        if (latestReassignment == nullptr) continue;
+        const auto expectedAssignee = "new assignee: " + juce::String(static_cast<int>(task.assignee)) + ".";
+        if (!latestReassignment->note.contains(expectedAssignee)) return false;
+        const auto previousMarker = "Previous assignee: ";
+        const auto previousText = latestReassignment->note.fromFirstOccurrenceOf(previousMarker, false, false)
+                                                        .upToFirstOccurrenceOf(";", false, false).trim();
+        int previousAssignee = -1;
+        if (!previousText.isEmpty()) previousAssignee = previousText.getIntValue();
+        if (previousAssignee < 0 || previousAssignee > static_cast<int>(MemberId::ChamberAssistant)
+            || previousAssignee == static_cast<int>(MemberId::Boss2IntelligentCore)
+            || previousAssignee == static_cast<int>(task.assignee)) return false;
+    }
+
     // Report metadata is derived from the stored report envelope; do not trust
     // independently editable snapshot flags.
     for (const auto& task : restoredTasks)
