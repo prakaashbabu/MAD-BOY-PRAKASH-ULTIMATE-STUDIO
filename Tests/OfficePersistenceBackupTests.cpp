@@ -75,8 +75,8 @@ public:
 
         const auto primary = root.getChildFile("office-events.snapshot.json");
         expect(primary.replaceWithText("{ broken json"));
-        const auto recovered = store.loadSnapshot();
-        expectEquals(static_cast<int>(recovered.getProperty("revision", 0)), 1);
+        const auto recoveredPrevious = store.loadSnapshot();
+        expectEquals(static_cast<int>(recoveredPrevious.getProperty("revision", 0)), 1);
 
         root.deleteRecursively();
     }
