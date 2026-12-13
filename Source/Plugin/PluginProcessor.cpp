@@ -18,7 +18,7 @@ MadBoyPrakashAudioProcessor::MadBoyPrakashAudioProcessor()
     generatorParameters.midiChannel = 16;
     midiGenerator.setParameters(generatorParameters);
     const auto appData = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory);
-    const defaultOfficeRoot = appData.getChildFile("MAD BOY PRAKASH")
+    const juce::File defaultOfficeRoot = appData.getChildFile("MAD BOY PRAKASH")
                                            .getChildFile("Ultimate Studio")
                                            .getChildFile("Office");
     defaultOfficeRoot.createDirectory();
