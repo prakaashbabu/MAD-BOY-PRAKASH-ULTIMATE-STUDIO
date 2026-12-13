@@ -108,7 +108,7 @@ bool Boss3MusicKnowledgeMemory::addFactFromEvidence(const Boss3KnowledgeFact& in
   report="Evidence report must exist, be non-empty and <=4 MiB; claim ID is required.";return false;
  }
  const auto parsed=juce::JSON::parse(evidenceReport.loadFileAsString());auto* rootObject=parsed.getDynamicObject();
- if(rootObject==nullptr||(int)rootObject->getProperty("schemaVersion")!=1||(bool)rootObject->getProperty("automaticApproval",true)){
+ if(rootObject==nullptr||(int)rootObject->getProperty("schemaVersion")!=1||(bool)rootObject->getProperty("automaticApproval")){
   report="Evidence report schema is invalid or automatic-approval policy is unsafe.";return false;
  }
  const auto* claims=rootObject->getProperty("claims").getArray();
@@ -123,8 +123,8 @@ bool Boss3MusicKnowledgeMemory::addFactFromEvidence(const Boss3KnowledgeFact& in
     ||(bool)selected->getProperty("conflictDetected",true)||independentCount<2){
   report="Claim is not acceptance-eligible: two independent sources, >=0.85 score and no conflict are required.";return false;
  }
- const auto* evidence=selected->getProperty("evidenceIds").getArray();
- const auto* independent=selected->getProperty("independentEvidenceIds").getArray();
+ const auto* evidence=selected->getProperty("evidenceIds", {}).getArray();
+ const auto* independent=selected->getProperty("independentEvidenceIds", {}).getArray();
  if(evidence==nullptr||independent==nullptr||evidence->size()<2||independent->size()<2){
   report="Evidence report is missing the required evidence ID provenance.";return false;
  }
@@ -200,7 +200,7 @@ bool Boss3MusicKnowledgeMemory::approveFact(const juce::String& factId,
  const auto evidenceParsed=juce::JSON::parse(evidenceReport.loadFileAsString());
  auto* evidenceRoot=evidenceParsed.getDynamicObject();
  if(evidenceRoot==nullptr||(int)evidenceRoot->getProperty("schemaVersion")!=1
-    ||(bool)evidenceRoot->getProperty("automaticApproval",true)){
+    ||(bool)evidenceRoot->getProperty("automaticApproval")){
   report="Evidence report is invalid or has an unsafe automatic-approval setting.";return false;
  }
  const auto* reportClaims=evidenceRoot->getProperty("claims").getArray();
@@ -214,8 +214,8 @@ bool Boss3MusicKnowledgeMemory::approveFact(const juce::String& factId,
     ||(int)selectedClaim->getProperty("independentSourceCount",0)<2){
   report="Pinned evidence report no longer satisfies the BOSS-2 review eligibility gate.";return false;
  }
- const auto* reportIds=selectedClaim->getProperty("evidenceIds").getArray();
- const auto* reportIndependent=selectedClaim->getProperty("independentEvidenceIds").getArray();
+ const auto* reportIds=selectedClaim->getProperty("evidenceIds", {}).getArray();
+ const auto* reportIndependent=selectedClaim->getProperty("independentEvidenceIds", {}).getArray();
  if(reportIds==nullptr||reportIndependent==nullptr){report="Pinned evidence report has no evidence ID lists.";return false;}
  for(const auto& id:targetFact.evidenceIds)if(!reportIds->contains(id)){report="Pinned evidence ID set does not match the fact.";return false;}
  for(const auto& id:targetFact.independentEvidenceIds)if(!reportIndependent->contains(id)){report="Pinned independent evidence set does not match the fact.";return false;}
