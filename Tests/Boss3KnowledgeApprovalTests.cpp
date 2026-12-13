@@ -14,6 +14,18 @@ public:
     {
         using namespace mbp::office;
 
+        // Distinguish a crash during local-object destruction from a crash in JUCE's
+        // UnitTestRunner after runTest() returns. This marker is declared first, so
+        // it is destroyed after every other local in this function.
+        struct LocalTeardownCheckpoint final
+        {
+            ~LocalTeardownCheckpoint()
+            {
+                std::fputs("[BOSS3 APPROVAL CHECKPOINT] runTest local teardown complete\\n", stderr);
+                std::fflush(stderr);
+            }
+        } localTeardownCheckpoint;
+
         // Some hosted Windows JUCE test runs crash inside a successful UnitTest::expect
         // call. Record every check locally and call JUCE's assertion API only once,
         // and only when a real failure occurred.
