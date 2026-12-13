@@ -127,16 +127,23 @@ public:
         auto evidenceBossStorage = std::make_unique<Boss2IntelligentCore>(evidenceOffice);
         auto& evidenceBoss = *evidenceBossStorage;
         std::cerr << "[BOSS2 CHECKPOINT] recovery test: after heap BOSS-2 construction" << std::endl;
+        std::cerr << "[BOSS2 CHECKPOINT] recovery test: before reviewer provider setup" << std::endl;
         evidenceBoss.setReviewerIdentityProvider([] { return juce::String("trusted-test-reviewer"); });
+        std::cerr << "[BOSS2 CHECKPOINT] recovery test: after reviewer provider setup" << std::endl;
         evidenceBoss.setResearchEvidenceLedger(&approvalLedger);
+        std::cerr << "[BOSS2 CHECKPOINT] recovery test: after evidence ledger attachment" << std::endl;
+        std::cerr << "[BOSS2 CHECKPOINT] recovery test: before first delegateTask" << std::endl;
         const auto evidenceTask = evidenceBoss.delegateTask(MemberId::Boss3Research,
             "Review sourced research", "Return a report tied to source evidence.");
+        std::cerr << "[BOSS2 CHECKPOINT] recovery test: after first delegateTask" << std::endl;
         expect(evidenceTask.isNotEmpty());
         OfficeMessage evidenceCommand;
         expect(evidenceOffice.tryReceive(MemberId::Boss3Research, evidenceCommand));
+        std::cerr << "[BOSS2 CHECKPOINT] recovery test: after first command receive" << std::endl;
         expect(evidenceOffice.send(MemberId::Boss3Research, MemberId::Boss2IntelligentCore,
             MessageKind::Report, "Research report", "Finding with source reference.", evidenceTask));
         expectEquals(evidenceBoss.collectReports(), 1);
+        std::cerr << "[BOSS2 CHECKPOINT] recovery test: after first report collection" << std::endl;
         expect(!evidenceBoss.reviewTask(evidenceTask, true, "Generic approval must be blocked."));
         expect(evidenceBoss.findTask(evidenceTask)->status == TaskStatus::AwaitingReview);
             auto reportRoot = new juce::DynamicObject();
