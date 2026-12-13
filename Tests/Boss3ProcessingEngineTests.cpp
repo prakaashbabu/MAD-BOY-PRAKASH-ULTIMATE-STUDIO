@@ -77,6 +77,22 @@ public:
                "A memory-heavy job should use at most half of the four configured workers.");
         expect(job.checkpointFile.existsAsFile(), "Completed work must leave a durable checkpoint.");
 
+        beginTest("A completed checkpoint restores as complete without reprocessing segments");
+        Boss3ProcessingEngine resumedEngine(speed);
+        std::atomic<int> resumedCalls { 0 };
+        auto resumedJob = job;
+        resumedJob.processSegment = [&resumedCalls](int, juce::String&)
+        {
+            ++resumedCalls;
+            return true;
+        };
+        expect(resumedEngine.resume(resumedJob, error), error);
+        const auto resumedState = resumedEngine.status(resumedJob.jobId);
+        expect(resumedState.complete);
+        expectEquals(resumedState.completedSegments, resumedJob.segmentCount);
+        expectEquals(resumedCalls.load(), 0);
+        resumedEngine.stop();
+
         beginTest("A throwing segment callback becomes a failed job instead of terminating a worker");
         Boss3ProcessingJob throwingJob;
         throwingJob.jobId = "throwing-callback";
