@@ -189,12 +189,12 @@ bool OfficeRuntime::restoreOfficeSnapshot() {
    continue;
   if (!decisionValue.isObject()) return failRestore("the journal contains a malformed decision record");
   const auto sequence = static_cast<juce::int64>(decisionValue.getProperty("sequence", 0));
-  if (sequence <= previousJournalSequence || sequence <= 0) return failRestore("the journal decision sequence is duplicated, reversed or invalid");
+  if (sequence != previousJournalSequence + 1) return failRestore("the journal decision sequence is missing, duplicated, reversed or invalid");
   previousJournalSequence = sequence;
   latestJournalSequence = sequence;
  }
- if (latestJournalSequence > 0 && snapshotDecisionSequence > latestJournalSequence)
-  return failRestore("the saved snapshot is ahead of the audit journal");
+ if (snapshotDecisionSequence > latestJournalSequence)
+  return failRestore("the saved snapshot is ahead of the audit journal or its decision history is missing");
 
  // Replay complete task transitions written after/between snapshots. Each
  // transition carries its decision and resulting task state in one JSONL row.
