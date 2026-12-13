@@ -13,6 +13,10 @@ public:
   auto manifest=dir.getChildFile("model.json");
   manifest.replaceWithText("{\"schemaVersion\":1,\"modelId\":\"bad\",\"weightsPath\":\"../escape.bin\"}");
   expect(!Boss3ModelIntelligenceManager::inspectPackageManifest(manifest,info,report));
+  manifest.replaceWithText("{\"schemaVersion\":1,\"modelId\":\"bad\",\"weightsPath\":\"weights/..\"}");
+  expect(!Boss3ModelIntelligenceManager::inspectPackageManifest(manifest,info,report));
+  manifest.replaceWithText("{\"schemaVersion\":1,\"modelId\":\"bad\",\"weightsPath\":\"weights/./model.bin\"}");
+  expect(!Boss3ModelIntelligenceManager::inspectPackageManifest(manifest,info,report));
   beginTest("Catalog reports offline/no-runtime limits without claiming inference");
   Boss3ModelRegistry registry; registry.addRecommendedCatalog();
   Boss3HardwareProfile hardware;

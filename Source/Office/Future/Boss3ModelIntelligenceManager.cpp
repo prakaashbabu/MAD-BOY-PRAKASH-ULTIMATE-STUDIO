@@ -11,10 +11,21 @@ juce::String requiredString(juce::DynamicObject* object, const juce::Identifier&
 }
 bool safeRelativeWeightsPath(const juce::String& path)
 {
-    if (path.isEmpty() || juce::File::isAbsolutePath(path)) return false;
+    if (path.trim().isEmpty() || juce::File::isAbsolutePath(path))
+        return false;
+
     const auto normalized = path.replaceCharacter('\\', '/');
-    return !normalized.startsWith("/") && !normalized.contains("../")
-        && normalized != ".." && !normalized.contains(":");
+    if (normalized.startsWith("/") || normalized.contains(":"))
+        return false;
+
+    juce::StringArray segments;
+    segments.addTokens(normalized, "/", "");
+    if (segments.isEmpty())
+        return false;
+    for (const auto& segment : segments)
+        if (segment.isEmpty() || segment == "." || segment == "..")
+            return false;
+    return true;
 }
 juce::String normalizedSha(const juce::String& value) { return value.trim().toLowerCase(); }
 }
