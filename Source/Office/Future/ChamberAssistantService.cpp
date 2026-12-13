@@ -240,7 +240,7 @@ juce::String ChamberAssistantService::handleCommand(const OfficeMessage& command
             }
             else if (scopedRequest.startsWith("BATCH_CREATE:"))
             {
-                const separator = scopedRequest.indexOfChar('|');
+                const auto separator = scopedRequest.indexOfChar('|');
                 if (separator < 0)
                     return "Rejected: scoped BATCH_CREATE syntax is AREA|BATCH_CREATE:<folder>|<json-array>.";
                 request = "BATCH_CREATE:" + scope + "/" + scopedRequest.substring(13, separator).trim()
@@ -269,7 +269,7 @@ juce::String ChamberAssistantService::handleCommand(const OfficeMessage& command
         return createFolder(request.substring(6).trim());
     if (request.startsWith("BATCH_CREATE:"))
     {
-        const batch = request.substring(13);
+        const auto batch = request.substring(13);
         const auto separator = batch.indexOfChar('|');
         if (separator < 0)
             return "Rejected: BATCH_CREATE syntax is BATCH_CREATE:<relative-folder>|<json-array>.";
@@ -319,7 +319,7 @@ juce::String ChamberAssistantService::handleCommand(const OfficeMessage& command
             if (!result.startsWith("Created:"))
                 return "Batch partially completed: " + juce::String(created)
                     + " files created before failure.\n" + output
-                    + (output.isNotEmpty() ? "\n" : "") + result;
+                    + juce::String(output.isNotEmpty() ? "\n" : "") + result;
             ++created;
             if (output.isNotEmpty())
                 output << "\n";
