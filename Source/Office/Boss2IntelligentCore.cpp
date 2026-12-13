@@ -951,6 +951,12 @@ int Boss2IntelligentCore::resumeOutstandingTasks()
         if (task.status != TaskStatus::Dispatched && task.status != TaskStatus::NeedsRevision)
             continue;
 
+        if (office.hasOutstandingTaskCommand(task.taskId, task.assignee))
+        {
+            ++resumed;
+            continue; // The durable transport snapshot already contains this task command.
+        }
+
         const auto payload = task.status == TaskStatus::NeedsRevision && task.reviewNote.isNotEmpty()
             ? task.reviewNote : task.instructions;
         if (!office.send(MemberId::Boss2IntelligentCore, task.assignee, MessageKind::Command,
