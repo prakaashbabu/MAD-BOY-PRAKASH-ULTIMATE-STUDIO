@@ -49,7 +49,10 @@ juce::String Boss3InputManager::inspectStagingRecovery() const {
   juce::String state="incomplete", reason="Final manifest is missing; staging was not committed.";
   juce::StringArray expectedSegmentFiles, unexpectedSegmentFiles, unexpectedFiles, unexpectedDirectories;
   if (manifest.existsAsFile()) {
-   const auto parsed=juce::JSON::parse(manifest.loadFileAsString()); auto* object=parsed.getDynamicObject();
+   const auto manifestBytes = manifest.getSize();
+   const auto parsed = (manifestBytes > 0 && manifestBytes <= 1024 * 1024)
+       ? juce::JSON::parse(manifest.loadFileAsString()) : juce::var();
+   auto* object = parsed.getDynamicObject();
    const int schema=object!=nullptr?(int)object->getProperty("schemaVersion"):0;
    const auto inputId=object!=nullptr?object->getProperty("inputId").toString():juce::String();
    const auto sourceHash=object!=nullptr?object->getProperty("sha256").toString():juce::String();

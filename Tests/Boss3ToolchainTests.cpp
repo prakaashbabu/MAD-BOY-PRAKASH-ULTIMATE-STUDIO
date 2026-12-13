@@ -76,12 +76,19 @@ public:
         expect(inputManager.reassembleStagedInput(largeStaged.inputId, largeReassembled, stagingError), stagingError);
         expectEquals(juce::SHA256(largeReassembled).toHexString(), largeStaged.sha256);
         expectEquals(largeReassembled.getSize(), largeSource.getSize());
+        const auto oversizedManifestFolder = stagingRoot.getChildFile("0123456789abcdef0123456789abcdef_oversized");
+        expect(oversizedManifestFolder.createDirectory().wasOk());
+        const auto oversizedManifest = oversizedManifestFolder.getChildFile("input-manifest.json");
+        juce::MemoryBlock oversizedManifestBytes(1024 * 1024 + 1);
+        expect(oversizedManifest.replaceWithData(oversizedManifestBytes.getData(), oversizedManifestBytes.getSize()));
         const auto recovery = juce::JSON::parse(inputManager.inspectStagingRecovery());
         auto* recoveryObject = recovery.getDynamicObject();
         expect(recoveryObject != nullptr);
         if (recoveryObject != nullptr)
             expectEquals(static_cast<int>(recoveryObject->getProperty("completeCount")), 2,
                 "Reassembled outputs must not be mistaken for unexpected files in staging folders.");
+            expectEquals(static_cast<int>(recoveryObject->getProperty("invalidCount")), 1,
+                "Oversized manifests must be classified invalid without being loaded into memory.");
         expect(stagingRoot.deleteRecursively());
 
         beginTest("Research protocol does not claim evidence before a source is attached");
