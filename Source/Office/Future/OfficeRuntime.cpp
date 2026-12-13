@@ -155,22 +155,52 @@ bool OfficeRuntime::restoreOfficeSnapshot() {
  for (const auto& item : *savedTasks.getArray()) tasks.add(item);
  juce::int64 snapshotDecisionSequence = 0;
  for (const auto& item : *savedDecisions.getArray()) {
+  const auto sequence = static_cast<juce::int64>(item.getProperty("sequence", 0));
+  if (!item.isObject() || sequence <= snapshotDecisionSequence
+      || sequence <= 0) return false;
+  snapshotDecisionSequence = sequence;
   decisions.add(item);
-  snapshotDecisionSequence = juce::jmax(snapshotDecisionSequence,
-      static_cast<juce::int64>(item.getProperty("sequence", 0)));
  }
+
+ // Validate the complete decision stream before replay. A duplicate, reversed,
+ // or missing post-snapshot sequence means the journal cannot prove a complete
+ // recovery; never silently accept a valid-looking suffix.
+ const auto journalEvents = store.loadEvents();
+ juce::int64 previousJournalSequence = 0;
+ juce::int64 latestJournalSequence = 0;
+ for (const auto& event : journalEvents) {
+  const auto type = event.getProperty("recordType", {}).toString();
+  juce::var decisionValue;
+  if (type == "office-task-transition")
+   decisionValue = event.getProperty("decision", {});
+  else if (type == "office-decision" || type == "boss2-decision")
+   decisionValue = event;
+  else
+   continue;
+  if (!decisionValue.isObject()) return false;
+  const auto sequence = static_cast<juce::int64>(decisionValue.getProperty("sequence", 0));
+  if (sequence <= previousJournalSequence || sequence <= 0) return false;
+  previousJournalSequence = sequence;
+  latestJournalSequence = sequence;
+ }
+ if (latestJournalSequence > 0 && snapshotDecisionSequence > latestJournalSequence)
+  return false;
 
  // Replay complete task transitions written after/between snapshots. Each
  // transition carries its decision and resulting task state in one JSONL row.
- for (const auto& event : store.loadEvents()) {
+ juce::int64 expectedReplaySequence = snapshotDecisionSequence + 1;
+ for (const auto& event : journalEvents) {
   if (event.getProperty("recordType", {}).toString() != "office-task-transition")
    continue;
   const auto taskValue = event.getProperty("task", {});
   const auto decisionValue = event.getProperty("decision", {});
-  if (!taskValue.isObject() || !decisionValue.isObject()) continue;
+  if (!taskValue.isObject() || !decisionValue.isObject()) return false;
   const auto taskId = taskValue.getProperty("taskId", {}).toString();
   const auto sequence = static_cast<juce::int64>(decisionValue.getProperty("sequence", 0));
-  if (taskId.isEmpty() || taskId.length() > 128 || sequence <= snapshotDecisionSequence) continue;
+  if (sequence <= snapshotDecisionSequence) continue;
+  if (sequence != expectedReplaySequence || taskId.isEmpty() || taskId.length() > 128)
+   return false;
+  ++expectedReplaySequence;
   if (tasks.size() >= 10000 && std::none_of(tasks.begin(), tasks.end(),
       [&taskId](const juce::var& saved) {
           return saved.getProperty("taskId", {}).toString() == taskId;
@@ -188,6 +218,9 @@ bool OfficeRuntime::restoreOfficeSnapshot() {
     decisionExists = true;
   if (!decisionExists) decisions.add(decisionValue);
  }
+ if (latestJournalSequence > snapshotDecisionSequence
+     && expectedReplaySequence != latestJournalSequence + 1)
+  return false;
  merged->setProperty("tasks", tasks);
  merged->setProperty("decisions", decisions);
  if (!intelligentCore.restoreFromSnapshot(juce::var(merged))) return false;
