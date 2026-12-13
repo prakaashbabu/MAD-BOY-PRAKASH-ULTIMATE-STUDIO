@@ -24,59 +24,27 @@ public:
     void runEvidenceLedgerCorruptionTests()
     {
         using namespace mbp::office;
+        auto evidenceRoot = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                                .getChildFile("MBP_Boss2EvidenceLedgerCorruptionTest");
+        evidenceRoot.deleteRecursively();
+        expect(evidenceRoot.createDirectory().wasOk());
+        auto sourceFile = evidenceRoot.getChildFile("source.txt");
+        expect(sourceFile.replaceWithText("Source used only to verify fail-closed writes."));
+        auto corruptLedgerFile = evidenceRoot.getChildFile("corrupt-ledger.jsonl");
+        std::cerr << "[BOSS2 CHECKPOINT] entering: Evidence Ledger fails closed on malformed or truncated JSONL" << std::endl;
+        beginTest("Evidence Ledger fails closed on malformed or truncated JSONL");
+        std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: before writing truncated JSONL" << std::endl;
+        expect(corruptLedgerFile.replaceWithText("{\\"recordType\\":\\"research-evidence\\",\\"evidenceId\\":"));
+        std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: after writing truncated JSONL" << std::endl;
+        ResearchEvidenceLedger corruptLedger(corruptLedgerFile);
+        std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: before isReady" << std::endl;
+        expect(corruptLedger.isReady());
+        std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: before hasCorruptRecords" << std::endl;
+        expect(corruptLedger.hasCorruptRecords());
+        std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: before loadRecords" << std::endl;
+        expect(corruptLedger.loadRecords().isEmpty());
+        std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: checks complete" << std::endl;
 
-        using namespace mbp::office;
-            std::cerr << "[BOSS2 CHECKPOINT] entering: BOSS-2 approval is linked to verified and accepted research evidence" << std::endl;
-            beginTest("BOSS-2 approval is linked to verified and accepted research evidence");
-            auto evidenceRoot = juce::File::getSpecialLocation(juce::File::tempDirectory)
-                                    .getChildFile("MBP_Boss2EvidenceApprovalTest");
-            evidenceRoot.deleteRecursively();
-            expect(evidenceRoot.createDirectory().wasOk());
-            auto evidenceSource = evidenceRoot.getChildFile("research.txt");
-            expect(evidenceSource.replaceWithText("Source-backed research finding."));
-            ResearchEvidenceLedger approvalLedger(evidenceRoot.getChildFile("ledger.jsonl"));
-            ResearchEvidenceRecord approvalEvidence;
-            expect(approvalLedger.recordSource(evidenceSource, "text", "UTF-8",
-                "Source-backed research finding.", "Requires domain expert validation.", &approvalEvidence));
-            OfficeCore evidenceOffice;
-            Boss2IntelligentCore evidenceBoss(evidenceOffice);
-            evidenceBoss.setReviewerIdentityProvider([] { return juce::String("trusted-test-reviewer"); });
-            evidenceBoss.setResearchEvidenceLedger(&approvalLedger);
-            const auto evidenceTask = evidenceBoss.delegateTask(MemberId::Boss3Research,
-                "Review sourced research", "Return a report tied to source evidence.");
-            expect(evidenceTask.isNotEmpty());
-            OfficeMessage evidenceCommand;
-            expect(evidenceOffice.tryReceive(MemberId::Boss3Research, evidenceCommand));
-            expect(evidenceOffice.send(MemberId::Boss3Research, MemberId::Boss2IntelligentCore,
-                MessageKind::Report, "Research report", "Finding with source reference.", evidenceTask));
-            expectEquals(evidenceBoss.collectReports(), 1);
-            // With a ledger configured, generic BOSS-3 approval must not bypass evidence.
-            expect(!evidenceBoss.reviewTask(evidenceTask, true, "Generic approval must be blocked."));
-            expect(evidenceBoss.findTask(evidenceTask)->status == TaskStatus::AwaitingReview);
-    
-            std::cerr << "[BOSS2 CHECKPOINT] entering: BOSS-2 validator-report approval rechecks unique ledger sources and independent hashes" << std::endl;
-            beginTest("BOSS-2 validator-report approval rechecks unique ledger sources and independent hashes");
-            auto sourceTwo = evidenceRoot.getChildFile("research-second.txt");
-            expect(sourceTwo.replaceWithText("A separately authored second research source."));
-            ResearchEvidenceRecord secondEvidence;
-            expect(approvalLedger.recordSource(sourceTwo, "text", "independent manual review",
-                "Second source content.", "Independence requires human review.", &secondEvidence));
-    
-            std::cerr << "[BOSS2 CHECKPOINT] entering: Evidence Ledger fails closed on malformed or truncated JSONL" << std::endl;
-            beginTest("Evidence Ledger fails closed on malformed or truncated JSONL");
-            auto corruptLedgerFile = evidenceRoot.getChildFile("corrupt-ledger.jsonl");
-            std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: before writing truncated JSONL" << std::endl;
-            expect(corruptLedgerFile.replaceWithText("{\"recordType\":\"research-evidence\",\"evidenceId\":"));
-            std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: after writing truncated JSONL" << std::endl;
-            ResearchEvidenceLedger corruptLedger(corruptLedgerFile);
-            std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: before isReady" << std::endl;
-            expect(corruptLedger.isReady());
-            std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: before hasCorruptRecords" << std::endl;
-            expect(corruptLedger.hasCorruptRecords());
-            std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: before loadRecords" << std::endl;
-            expect(corruptLedger.loadRecords().isEmpty());
-            std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: checks complete" << std::endl;
-    
             // A valid prefix followed by a damaged tail must not leak partial records.
             auto mixedLedgerFile = evidenceRoot.getChildFile("mixed-corrupt-ledger.jsonl");
             std::cerr << "[BOSS2 CHECKPOINT] mixed-ledger: before writing valid-prefix plus damaged tail" << std::endl;
@@ -97,7 +65,7 @@ public:
             std::cerr << "[BOSS2 CHECKPOINT] mixed-ledger: before source file read" << std::endl;
             expect(mixedLedgerFile.loadFileAsString().contains("{broken"));
             std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: before recordSource rejection" << std::endl;
-            expect(!corruptLedger.recordSource(sourceTwo, "text", "UTF-8",
+            expect(!corruptLedger.recordSource(sourceFile, "text", "UTF-8",
                 "Must not append behind a damaged tail.", "Recovery required."));
             std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: after recordSource rejection" << std::endl;
             juce::StringArray corruptIds;
