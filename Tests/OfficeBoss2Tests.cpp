@@ -15,6 +15,354 @@ class Boss2IntelligentCoreTests final : public juce::UnitTest
 public:
     Boss2IntelligentCoreTests() : UnitTest("BOSS-2 Intelligent Core", "Office") {}
 
+    void runEvidenceApprovalTests()
+    {
+        using namespace mbp::office;
+            std::cerr << "[BOSS2 CHECKPOINT] entering: BOSS-2 approval is linked to verified and accepted research evidence" << std::endl;
+            beginTest("BOSS-2 approval is linked to verified and accepted research evidence");
+            auto evidenceRoot = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                                    .getChildFile("MBP_Boss2EvidenceApprovalTest");
+            evidenceRoot.deleteRecursively();
+            expect(evidenceRoot.createDirectory().wasOk());
+            auto evidenceSource = evidenceRoot.getChildFile("research.txt");
+            expect(evidenceSource.replaceWithText("Source-backed research finding."));
+            ResearchEvidenceLedger approvalLedger(evidenceRoot.getChildFile("ledger.jsonl"));
+            ResearchEvidenceRecord approvalEvidence;
+            expect(approvalLedger.recordSource(evidenceSource, "text", "UTF-8",
+                "Source-backed research finding.", "Requires domain expert validation.", &approvalEvidence));
+            OfficeCore evidenceOffice;
+            Boss2IntelligentCore evidenceBoss(evidenceOffice);
+            evidenceBoss.setReviewerIdentityProvider([] { return juce::String("trusted-test-reviewer"); });
+            evidenceBoss.setResearchEvidenceLedger(&approvalLedger);
+            const auto evidenceTask = evidenceBoss.delegateTask(MemberId::Boss3Research,
+                "Review sourced research", "Return a report tied to source evidence.");
+            expect(evidenceTask.isNotEmpty());
+            OfficeMessage evidenceCommand;
+            expect(evidenceOffice.tryReceive(MemberId::Boss3Research, evidenceCommand));
+            expect(evidenceOffice.send(MemberId::Boss3Research, MemberId::Boss2IntelligentCore,
+                MessageKind::Report, "Research report", "Finding with source reference.", evidenceTask));
+            expectEquals(evidenceBoss.collectReports(), 1);
+            // With a ledger configured, generic BOSS-3 approval must not bypass evidence.
+            expect(!evidenceBoss.reviewTask(evidenceTask, true, "Generic approval must be blocked."));
+            expect(evidenceBoss.findTask(evidenceTask)->status == TaskStatus::AwaitingReview);
+    
+            std::cerr << "[BOSS2 CHECKPOINT] entering: BOSS-2 validator-report approval rechecks unique ledger sources and independent hashes" << std::endl;
+            beginTest("BOSS-2 validator-report approval rechecks unique ledger sources and independent hashes");
+            auto sourceTwo = evidenceRoot.getChildFile("research-second.txt");
+            expect(sourceTwo.replaceWithText("A separately authored second research source."));
+            ResearchEvidenceRecord secondEvidence;
+            expect(approvalLedger.recordSource(sourceTwo, "text", "independent manual review",
+                "Second source content.", "Independence requires human review.", &secondEvidence));
+    
+            std::cerr << "[BOSS2 CHECKPOINT] entering: Evidence Ledger fails closed on malformed or truncated JSONL" << std::endl;
+            beginTest("Evidence Ledger fails closed on malformed or truncated JSONL");
+            auto corruptLedgerFile = evidenceRoot.getChildFile("corrupt-ledger.jsonl");
+            std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: before writing truncated JSONL" << std::endl;
+            expect(corruptLedgerFile.replaceWithText("{\"recordType\":\"research-evidence\",\"evidenceId\":"));
+            std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: after writing truncated JSONL" << std::endl;
+            ResearchEvidenceLedger corruptLedger(corruptLedgerFile);
+            std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: before isReady" << std::endl;
+            expect(corruptLedger.isReady());
+            std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: before hasCorruptRecords" << std::endl;
+            expect(corruptLedger.hasCorruptRecords());
+            std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: before loadRecords" << std::endl;
+            expect(corruptLedger.loadRecords().isEmpty());
+            std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: checks complete" << std::endl;
+    
+            // A valid prefix followed by a damaged tail must not leak partial records.
+            auto mixedLedgerFile = evidenceRoot.getChildFile("mixed-corrupt-ledger.jsonl");
+            std::cerr << "[BOSS2 CHECKPOINT] mixed-ledger: before writing valid-prefix plus damaged tail" << std::endl;
+            expect(mixedLedgerFile.replaceWithText("{\"recordType\":\"research-evidence\",\"evidenceId\":\"valid-prefix\"}\n{broken"));
+            std::cerr << "[BOSS2 CHECKPOINT] mixed-ledger: after writing damaged tail" << std::endl;
+            ResearchEvidenceLedger mixedLedger(mixedLedgerFile);
+            std::cerr << "[BOSS2 CHECKPOINT] mixed-ledger: before hasCorruptRecords" << std::endl;
+            expect(mixedLedger.hasCorruptRecords());
+            std::cerr << "[BOSS2 CHECKPOINT] mixed-ledger: before loadRecords" << std::endl;
+            expect(mixedLedger.loadRecords().isEmpty());
+            std::cerr << "[BOSS2 CHECKPOINT] mixed-ledger: before inspectIntegrity" << std::endl;
+            const auto mixedDiagnostics = mixedLedger.inspectIntegrity();
+            std::cerr << "[BOSS2 CHECKPOINT] mixed-ledger: after inspectIntegrity" << std::endl;
+            expect(!mixedDiagnostics.readable);
+            expectEquals(mixedDiagnostics.validRecordCount, 1);
+            expectEquals(mixedDiagnostics.malformedLineNumber, 2);
+            expect(mixedDiagnostics.malformedLinePreview.startsWith("{broken"));
+            std::cerr << "[BOSS2 CHECKPOINT] mixed-ledger: before source file read" << std::endl;
+            expect(mixedLedgerFile.loadFileAsString().contains("{broken"));
+            std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: before recordSource rejection" << std::endl;
+            expect(!corruptLedger.recordSource(sourceTwo, "text", "UTF-8",
+                "Must not append behind a damaged tail.", "Recovery required."));
+            std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: after recordSource rejection" << std::endl;
+            juce::StringArray corruptIds;
+            corruptIds.add("any-evidence-id");
+            std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: before setReviewStatuses rejection" << std::endl;
+            expect(!corruptLedger.setReviewStatuses(corruptIds,
+                EvidenceReviewStatus::Accepted, "Must fail closed."));
+            std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: before verifySourceIntegrity rejection" << std::endl;
+            juce::String corruptIntegrity;
+            expect(!corruptLedger.verifySourceIntegrity("any-evidence-id", corruptIntegrity));
+            std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: before latestReviewStatus rejection" << std::endl;
+            EvidenceReviewStatus corruptStatus = EvidenceReviewStatus::Unreviewed;
+            juce::String corruptNote;
+            expect(!corruptLedger.latestReviewStatus("any-evidence-id", corruptStatus, corruptNote));
+            std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: before final file assertions" << std::endl;
+            expect(corruptLedgerFile.loadFileAsString().startsWith("{\"recordType\":"));
+            expect(!corruptLedgerFile.loadFileAsString().contains("Must not append"));
+            std::cerr << "[BOSS2 CHECKPOINT] malformed/truncated JSONL test complete" << std::endl;
+    
+            auto reportRoot = new juce::DynamicObject();
+            reportRoot->setProperty("schemaVersion", 1);
+            auto* claimObject = new juce::DynamicObject();
+            claimObject->setProperty("claimId", "claim-accepted");
+            claimObject->setProperty("taskType", "music-research");
+            claimObject->setProperty("claim", "Two source records support the reviewed finding.");
+            juce::Array<juce::var> evidenceItems;
+            for (const auto& source : { approvalEvidence, secondEvidence })
+            {
+                auto* item = new juce::DynamicObject();
+                item->setProperty("evidenceId", source.evidenceId);
+                item->setProperty("sourceType", "text");
+                item->setProperty("method", "source-review");
+                item->setProperty("confidence", 0.91);
+                item->setProperty("sourceIntegrityVerified", false);
+                item->setProperty("independentlyCorroborated", true);
+                evidenceItems.add(juce::var(item));
+            }
+            claimObject->setProperty("evidence", evidenceItems);
+            juce::Array<juce::var> claims;
+            claims.add(juce::var(claimObject));
+            reportRoot->setProperty("claims", claims);
+            juce::StringArray provenanceIds, provenanceGroups;
+            provenanceIds.add(approvalEvidence.evidenceId); provenanceIds.add(secondEvidence.evidenceId);
+            provenanceGroups.add("publisher:regional-archive-A"); provenanceGroups.add("publisher:university-library-B");
+            expect(evidenceBoss.reviewEvidenceSourceIndependence(provenanceIds, provenanceGroups,
+                "Reviewed the original publications and confirmed separate originating publishers."));
+            const auto validationJson = juce::JSON::toString(juce::var(reportRoot));
+            const auto reportTask = evidenceBoss.delegateTask(MemberId::Boss3Research,
+                "Validator-backed review", "Return a schema-v1 PRO VIDYA report.");
+            OfficeMessage reportCommand;
+            expect(evidenceOffice.tryReceive(MemberId::Boss3Research, reportCommand));
+            auto* envelope = new juce::DynamicObject();
+            envelope->setProperty("schemaVersion", 1);
+            envelope->setProperty("component", "BOSS-3/PRO VIDYA");
+            envelope->setProperty("success", true);
+            envelope->setProperty("reviewRequired", true);
+            expect(evidenceOffice.send(MemberId::Boss3Research, MemberId::Boss2IntelligentCore,
+                MessageKind::Report, "Validator-backed report", juce::JSON::toString(juce::var(envelope)), reportTask));
+            expectEquals(evidenceBoss.collectReports(), 1);
+            expect(evidenceBoss.reviewTaskWithEvidenceReport(reportTask, validationJson,
+                "claim-accepted", "Reviewed two distinct source files and accepted the supported claim."));
+            expect(evidenceBoss.findTask(reportTask)->status == TaskStatus::Approved);
+            EvidenceReviewStatus acceptedFirst = EvidenceReviewStatus::Unreviewed;
+            EvidenceReviewStatus acceptedSecond = EvidenceReviewStatus::Unreviewed;
+            juce::String acceptedNote;
+            expect(approvalLedger.latestReviewStatus(approvalEvidence.evidenceId, acceptedFirst, acceptedNote));
+            expect(approvalLedger.latestReviewStatus(secondEvidence.evidenceId, acceptedSecond, acceptedNote));
+            expect(acceptedFirst == EvidenceReviewStatus::Accepted);
+            expect(acceptedSecond == EvidenceReviewStatus::Accepted);
+            const auto recoveryReport = evidenceBoss.inspectEvidenceApprovalRecovery();
+            expect((bool) boss2TestProperty(recoveryReport, "ledgerReadable", false));
+            expect(!(bool) boss2TestProperty(recoveryReport, "requiresManualRecovery", true));
+            const auto recoveryEntries = boss2TestProperty(recoveryReport, "entries");
+            expect(recoveryEntries.isArray());
+            bool foundCorrelatedApproved = false;
+            if (recoveryEntries.isArray())
+                for (const auto& entry : *recoveryEntries.getArray())
+                    if (boss2TestProperty(entry, "taskId").toString() == reportTask
+                        && boss2TestProperty(entry, "state").toString() == "correlated-approved") foundCorrelatedApproved = true;
+            expect(foundCorrelatedApproved);
+            const auto correlatedReviews = approvalLedger.findReviewTransactionsForTask(reportTask);
+            expectEquals(correlatedReviews.size(), 1);
+            if (!correlatedReviews.isEmpty()) {
+                expect(boss2TestProperty(correlatedReviews[0], "transactionId").toString().isNotEmpty());
+                expectEquals(boss2TestProperty(correlatedReviews[0], "reviewerId").toString(), juce::String("trusted-test-reviewer"));
+                expectEquals(boss2TestProperty(correlatedReviews[0], "taskId").toString(), reportTask);
+            }
+    
+            // An evidence-only transaction is surfaced for BOSS-2 reconciliation, never auto-repaired.
+            const auto orphanTask = evidenceBoss.delegateTask(MemberId::Boss3Research,
+                "Recovery inspection orphan", "Research task used to exercise recovery diagnostics.");
+            juce::StringArray orphanEvidenceIds; orphanEvidenceIds.add(approvalEvidence.evidenceId);
+            expect(approvalLedger.setReviewStatusesForTask(orphanEvidenceIds, EvidenceReviewStatus::Accepted,
+                "Simulated interruption after evidence append.", orphanTask, "trusted-test-reviewer", "orphan-transaction-17"));
+            const auto orphanReport = evidenceBoss.inspectEvidenceApprovalRecovery();
+            expect((bool) boss2TestProperty(orphanReport, "requiresManualRecovery", false));
+            bool foundOrphan = false;
+            const auto orphanEntries = boss2TestProperty(orphanReport, "entries");
+            if (orphanEntries.isArray())
+                for (const auto& entry : *orphanEntries.getArray())
+                    if (boss2TestProperty(entry, "transactionId").toString() == "orphan-transaction-17"
+                        && boss2TestProperty(entry, "state").toString() == "requires-boss2-reconciliation") foundOrphan = true;
+            expect(foundOrphan);
+            expect((bool) boss2TestProperty(orphanReport, "readOnly", false));
+            expect(!(bool) boss2TestProperty(orphanReport, "automaticRepair", true));
+            expect(!evidenceBoss.recordEvidenceRecoveryDisposition(orphanTask, "orphan-transaction-17",
+                "confirm-accepted", "No trusted reviewer is installed in this test fixture."));
+            evidenceBoss.setReviewerIdentityProvider([] { return juce::String("trusted-test-reviewer"); });
+            expect(evidenceBoss.recordEvidenceRecoveryDisposition(orphanTask, "orphan-transaction-17",
+                "manual-investigation", "Inspect original office journal before deciding whether to retry."));
+            expect(!evidenceBoss.recordEvidenceRecoveryDisposition(orphanTask, "orphan-transaction-17",
+                "mark-rejected", "A second conflicting disposition must be blocked."));
+            const auto dispositionReport = evidenceBoss.inspectEvidenceApprovalRecovery();
+            bool foundDisposition = false;
+            const auto dispositionEntries = boss2TestProperty(dispositionReport, "entries");
+            if (dispositionEntries.isArray())
+                for (const auto& entry : *dispositionEntries.getArray())
+                    if (boss2TestProperty(entry, "transactionId").toString() == "orphan-transaction-17"
+                        && boss2TestProperty(entry, "recoveryDisposition").toString() == "disposition=manual-investigation")
+                        foundDisposition = true;
+            expect(foundDisposition);
+            expect(evidenceBoss.findTask(orphanTask)->status == TaskStatus::Dispatched);
+            const auto preflight = evidenceBoss.inspectEvidenceRecoveryPreflight(orphanTask, "orphan-transaction-17");
+            expect((bool) boss2TestProperty(preflight, "readOnly", false));
+            expect(!(bool) boss2TestProperty(preflight, "actionPerformed", true));
+            expect(!(bool) boss2TestProperty(preflight, "preflightPassed", true));
+            const auto preflightBlockers = boss2TestProperty(preflight, "blockers");
+            bool blockedManualDisposition = false;
+            if (preflightBlockers.isArray())
+                for (const auto& blocker : *preflightBlockers.getArray())
+                    if (blocker.toString() == "manual-investigation-disposition-does-not-authorize-status-change")
+                        blockedManualDisposition = true;
+            expect(blockedManualDisposition);
+            expect(!evidenceBoss.prepareEvidenceRecoveryApplication(orphanTask, "orphan-transaction-17",
+                "Must not prepare while manual investigation is required."));
+            expect(evidenceBoss.findTask(orphanTask)->status == TaskStatus::Dispatched);
+            const auto stillReadOnly = evidenceBoss.inspectEvidenceApprovalRecovery();
+            bool orphanRemainsUnprepared = false;
+            const auto stillEntries = boss2TestProperty(stillReadOnly, "entries");
+            if (stillEntries.isArray())
+                for (const auto& entry : *stillEntries.getArray())
+                    if (boss2TestProperty(entry, "transactionId").toString() == "orphan-transaction-17"
+                        && !(bool) boss2TestProperty(entry, "applicationPrepared", true)) orphanRemainsUnprepared = true;
+            expect(orphanRemainsUnprepared);
+    
+            // A distinct transaction exercises the prepared-intent Phase 2 inspection.
+            const auto preparedTask = evidenceBoss.delegateTask(MemberId::Boss3Research,
+                "Prepared recovery inspection", "Research task for prepared recovery preflight.");
+            OfficeMessage preparedCommand;
+            expect(evidenceOffice.tryReceive(MemberId::Boss3Research, preparedCommand));
+            auto* preparedEnvelope = new juce::DynamicObject();
+            preparedEnvelope->setProperty("schemaVersion", 1);
+            preparedEnvelope->setProperty("component", "BOSS-3/PRO VIDYA");
+            preparedEnvelope->setProperty("success", true);
+            preparedEnvelope->setProperty("reviewRequired", true);
+            expect(evidenceOffice.send(MemberId::Boss3Research, MemberId::Boss2IntelligentCore,
+                MessageKind::Report, "Prepared recovery report", juce::JSON::toString(juce::var(preparedEnvelope)), preparedTask));
+            expectEquals(evidenceBoss.collectReports(), 1);
+            expect(approvalLedger.setReviewStatusesForTask(orphanEvidenceIds, EvidenceReviewStatus::Accepted,
+                "Simulated accepted evidence before interrupted Office transition.", preparedTask,
+                "trusted-test-reviewer", "prepared-transaction-18"));
+            expect(evidenceBoss.recordEvidenceRecoveryDisposition(preparedTask, "prepared-transaction-18",
+                "confirm-accepted", "Confirm the source-verified evidence acceptance after reviewing the journals."));
+            expect(evidenceBoss.prepareEvidenceRecoveryApplication(preparedTask, "prepared-transaction-18",
+                "Explicitly authorize the recorded recovery intent for later controlled application."));
+            const auto preparedInspection = evidenceBoss.inspectPreparedEvidenceRecoveryApplication(
+                preparedTask, "prepared-transaction-18");
+            expect((bool) boss2TestProperty(preparedInspection, "readOnly", false));
+            expect(!(bool) boss2TestProperty(preparedInspection, "actionPerformed", true));
+            expect(!(bool) boss2TestProperty(preparedInspection, "automaticApplication", true));
+            expect((bool) boss2TestProperty(preparedInspection, "prepared", false));
+            expect((bool) boss2TestProperty(preparedInspection, "readyForExplicitApply", false));
+            expect(evidenceBoss.findTask(preparedTask)->status == TaskStatus::AwaitingReview);
+            EvidenceReviewStatus preparedEvidenceStatus = EvidenceReviewStatus::Unreviewed;
+            expect(approvalLedger.latestReviewStatus(approvalEvidence.evidenceId, preparedEvidenceStatus, acceptedNote));
+            expect(preparedEvidenceStatus == EvidenceReviewStatus::Accepted);
+            const auto recoveryPlan = evidenceBoss.buildEvidenceRecoveryApplicationPlan(
+                preparedTask, "prepared-transaction-18");
+            expect((bool) boss2TestProperty(recoveryPlan, "readOnly", false));
+            expect(!(bool) boss2TestProperty(recoveryPlan, "actionPerformed", true));
+            expect(!(bool) boss2TestProperty(recoveryPlan, "canApply", true));
+            expect((bool) boss2TestProperty(recoveryPlan, "planReady", false));
+            expectEquals((int) boss2TestProperty(recoveryPlan, "targetEvidenceReviewStatus", -1),
+                (int) EvidenceReviewStatus::Accepted);
+            expect(boss2TestProperty(recoveryPlan, "targetTaskTransition").toString() == "approve-boss3-research-task");
+            expect(evidenceBoss.findTask(preparedTask)->status == TaskStatus::AwaitingReview);
+            expect(approvalLedger.latestReviewStatus(approvalEvidence.evidenceId, preparedEvidenceStatus, acceptedNote));
+            expect(preparedEvidenceStatus == EvidenceReviewStatus::Accepted);
+    
+            // Invalid IDs reject the entire batch before any review event is appended.
+            const auto ledgerRowsBeforeInvalidBatch = approvalLedger.loadRecords().size();
+            juce::StringArray invalidBatchIds;
+            invalidBatchIds.add(approvalEvidence.evidenceId);
+            invalidBatchIds.add("missing-evidence-id");
+            expect(!approvalLedger.setReviewStatuses(invalidBatchIds,
+                EvidenceReviewStatus::Rejected, "This batch must be rejected."));
+            expectEquals(approvalLedger.loadRecords().size(), ledgerRowsBeforeInvalidBatch);
+    
+            const auto duplicateTask = evidenceBoss.delegateTask(MemberId::Boss3Research,
+                "Duplicate-source rejection", "Return another research report.");
+            OfficeMessage duplicateCommand;
+            expect(evidenceOffice.tryReceive(MemberId::Boss3Research, duplicateCommand));
+            expect(evidenceOffice.send(MemberId::Boss3Research, MemberId::Boss2IntelligentCore,
+                MessageKind::Report, "Duplicate-source report", juce::JSON::toString(juce::var(envelope)), duplicateTask));
+            expectEquals(evidenceBoss.collectReports(), 1);
+            auto* duplicateClaim = new juce::DynamicObject();
+            duplicateClaim->setProperty("claimId", "duplicate-claim");
+            duplicateClaim->setProperty("tier", "ACCEPTANCE_ELIGIBLE_FOR_BOSS2_REVIEW");
+            duplicateClaim->setProperty("confidence", 0.95);
+            duplicateClaim->setProperty("validEvidenceCount", 2);
+            duplicateClaim->setProperty("independentSourceCount", 2);
+            duplicateClaim->setProperty("conflictDetected", false);
+            juce::Array<juce::var> repeatedIds;
+            repeatedIds.add(approvalEvidence.evidenceId);
+            repeatedIds.add(approvalEvidence.evidenceId);
+            duplicateClaim->setProperty("evidenceIds", repeatedIds);
+            duplicateClaim->setProperty("independentEvidenceIds", repeatedIds);
+            juce::Array<juce::var> duplicateClaims;
+            duplicateClaims.add(juce::var(duplicateClaim));
+            reportRoot->setProperty("claims", duplicateClaims);
+            expect(!evidenceBoss.reviewTaskWithEvidenceReport(duplicateTask,
+                juce::JSON::toString(juce::var(reportRoot)), "duplicate-claim",
+                "Duplicate source IDs must not count as independent evidence."));
+            expect(evidenceBoss.findTask(duplicateTask)->status == TaskStatus::AwaitingReview);
+    
+            std::cerr << "[BOSS2 CHECKPOINT] entering: BOSS-2 rejects validator count fields that disagree with evidence ID lists" << std::endl;
+            beginTest("BOSS-2 rejects validator count fields that disagree with evidence ID lists");
+            auto* mismatchedClaim = new juce::DynamicObject();
+            mismatchedClaim->setProperty("claimId", "mismatched-counts");
+            mismatchedClaim->setProperty("tier", "ACCEPTANCE_ELIGIBLE_FOR_BOSS2_REVIEW");
+            mismatchedClaim->setProperty("confidence", 0.95);
+            mismatchedClaim->setProperty("validEvidenceCount", 99);
+            mismatchedClaim->setProperty("independentSourceCount", 99);
+            mismatchedClaim->setProperty("conflictDetected", false);
+            juce::Array<juce::var> mismatchEvidenceIds, mismatchIndependentIds;
+            mismatchEvidenceIds.add(approvalEvidence.evidenceId);
+            mismatchEvidenceIds.add(secondEvidence.evidenceId);
+            mismatchIndependentIds.add(approvalEvidence.evidenceId);
+            mismatchIndependentIds.add(secondEvidence.evidenceId);
+            mismatchedClaim->setProperty("evidenceIds", mismatchEvidenceIds);
+            mismatchedClaim->setProperty("independentEvidenceIds", mismatchIndependentIds);
+            juce::Array<juce::var> mismatchedClaims;
+            mismatchedClaims.add(juce::var(mismatchedClaim));
+            reportRoot->setProperty("claims", mismatchedClaims);
+            const auto mismatchTask = evidenceBoss.delegateTask(MemberId::Boss3Research,
+                "Mismatched report count rejection", "Return a report with internally inconsistent counts.");
+            OfficeMessage mismatchCommand;
+            expect(evidenceOffice.tryReceive(MemberId::Boss3Research, mismatchCommand));
+            expect(evidenceOffice.send(MemberId::Boss3Research, MemberId::Boss2IntelligentCore,
+                MessageKind::Report, "Mismatched report", juce::JSON::toString(juce::var(envelope)), mismatchTask));
+            expectEquals(evidenceBoss.collectReports(), 1);
+            expect(!evidenceBoss.reviewTaskWithEvidenceReport(mismatchTask,
+                juce::JSON::toString(juce::var(reportRoot)), "mismatched-counts",
+                "Inconsistent validator counts must be rejected."));
+            expect(evidenceBoss.findTask(mismatchTask)->status == TaskStatus::AwaitingReview);
+    
+            expect(evidenceBoss.reviewTaskWithEvidence(evidenceTask, approvalEvidence.evidenceId,
+                true, "Source verified and finding accepted."));
+            expect(evidenceBoss.findTask(evidenceTask)->status == TaskStatus::Approved);
+            expect(evidenceBoss.decisionLog().back().event == DecisionEventType::TaskApproved);
+    
+            const auto composerEvidenceTask = evidenceBoss.delegateTask(MemberId::Boss1Composer,
+                "Composer report", "Return a composition report.");
+            OfficeMessage composerEvidenceCommand;
+            expect(evidenceOffice.tryReceive(MemberId::Boss1Composer, composerEvidenceCommand));
+            expect(evidenceOffice.send(MemberId::Boss1Composer, MemberId::Boss2IntelligentCore,
+                MessageKind::Report, "Composer report", "Composition draft ready.", composerEvidenceTask));
+            expectEquals(evidenceBoss.collectReports(), 1);
+            expect(!evidenceBoss.reviewTaskWithEvidence(composerEvidenceTask, approvalEvidence.evidenceId,
+                true, "A BOSS-1 task must not be approved through the BOSS-3 evidence gate."));
+            expect(evidenceBoss.findTask(composerEvidenceTask)->status == TaskStatus::AwaitingReview);
+            evidenceRoot.deleteRecursively();
+    }
     void runTest() override
     {
         using namespace mbp::office;
@@ -98,350 +446,7 @@ public:
         expect(!emptyReportBoss.reviewTask(emptyReportTask, true, "Cannot approve missing evidence."));
         expect(emptyReportBoss.decisionLog().back().note.contains("Empty report rejected"));
 
-        std::cerr << "[BOSS2 CHECKPOINT] entering: BOSS-2 approval is linked to verified and accepted research evidence" << std::endl;
-        beginTest("BOSS-2 approval is linked to verified and accepted research evidence");
-        auto evidenceRoot = juce::File::getSpecialLocation(juce::File::tempDirectory)
-                                .getChildFile("MBP_Boss2EvidenceApprovalTest");
-        evidenceRoot.deleteRecursively();
-        expect(evidenceRoot.createDirectory().wasOk());
-        auto evidenceSource = evidenceRoot.getChildFile("research.txt");
-        expect(evidenceSource.replaceWithText("Source-backed research finding."));
-        ResearchEvidenceLedger approvalLedger(evidenceRoot.getChildFile("ledger.jsonl"));
-        ResearchEvidenceRecord approvalEvidence;
-        expect(approvalLedger.recordSource(evidenceSource, "text", "UTF-8",
-            "Source-backed research finding.", "Requires domain expert validation.", &approvalEvidence));
-        OfficeCore evidenceOffice;
-        Boss2IntelligentCore evidenceBoss(evidenceOffice);
-        evidenceBoss.setReviewerIdentityProvider([] { return juce::String("trusted-test-reviewer"); });
-        evidenceBoss.setResearchEvidenceLedger(&approvalLedger);
-        const auto evidenceTask = evidenceBoss.delegateTask(MemberId::Boss3Research,
-            "Review sourced research", "Return a report tied to source evidence.");
-        expect(evidenceTask.isNotEmpty());
-        OfficeMessage evidenceCommand;
-        expect(evidenceOffice.tryReceive(MemberId::Boss3Research, evidenceCommand));
-        expect(evidenceOffice.send(MemberId::Boss3Research, MemberId::Boss2IntelligentCore,
-            MessageKind::Report, "Research report", "Finding with source reference.", evidenceTask));
-        expectEquals(evidenceBoss.collectReports(), 1);
-        // With a ledger configured, generic BOSS-3 approval must not bypass evidence.
-        expect(!evidenceBoss.reviewTask(evidenceTask, true, "Generic approval must be blocked."));
-        expect(evidenceBoss.findTask(evidenceTask)->status == TaskStatus::AwaitingReview);
-
-        std::cerr << "[BOSS2 CHECKPOINT] entering: BOSS-2 validator-report approval rechecks unique ledger sources and independent hashes" << std::endl;
-        beginTest("BOSS-2 validator-report approval rechecks unique ledger sources and independent hashes");
-        auto sourceTwo = evidenceRoot.getChildFile("research-second.txt");
-        expect(sourceTwo.replaceWithText("A separately authored second research source."));
-        ResearchEvidenceRecord secondEvidence;
-        expect(approvalLedger.recordSource(sourceTwo, "text", "independent manual review",
-            "Second source content.", "Independence requires human review.", &secondEvidence));
-
-        std::cerr << "[BOSS2 CHECKPOINT] entering: Evidence Ledger fails closed on malformed or truncated JSONL" << std::endl;
-        beginTest("Evidence Ledger fails closed on malformed or truncated JSONL");
-        auto corruptLedgerFile = evidenceRoot.getChildFile("corrupt-ledger.jsonl");
-        std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: before writing truncated JSONL" << std::endl;
-        expect(corruptLedgerFile.replaceWithText("{\"recordType\":\"research-evidence\",\"evidenceId\":"));
-        std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: after writing truncated JSONL" << std::endl;
-        ResearchEvidenceLedger corruptLedger(corruptLedgerFile);
-        std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: before isReady" << std::endl;
-        expect(corruptLedger.isReady());
-        std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: before hasCorruptRecords" << std::endl;
-        expect(corruptLedger.hasCorruptRecords());
-        std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: before loadRecords" << std::endl;
-        expect(corruptLedger.loadRecords().isEmpty());
-        std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: checks complete" << std::endl;
-
-        // A valid prefix followed by a damaged tail must not leak partial records.
-        auto mixedLedgerFile = evidenceRoot.getChildFile("mixed-corrupt-ledger.jsonl");
-        std::cerr << "[BOSS2 CHECKPOINT] mixed-ledger: before writing valid-prefix plus damaged tail" << std::endl;
-        expect(mixedLedgerFile.replaceWithText("{\"recordType\":\"research-evidence\",\"evidenceId\":\"valid-prefix\"}\n{broken"));
-        std::cerr << "[BOSS2 CHECKPOINT] mixed-ledger: after writing damaged tail" << std::endl;
-        ResearchEvidenceLedger mixedLedger(mixedLedgerFile);
-        std::cerr << "[BOSS2 CHECKPOINT] mixed-ledger: before hasCorruptRecords" << std::endl;
-        expect(mixedLedger.hasCorruptRecords());
-        std::cerr << "[BOSS2 CHECKPOINT] mixed-ledger: before loadRecords" << std::endl;
-        expect(mixedLedger.loadRecords().isEmpty());
-        std::cerr << "[BOSS2 CHECKPOINT] mixed-ledger: before inspectIntegrity" << std::endl;
-        const auto mixedDiagnostics = mixedLedger.inspectIntegrity();
-        std::cerr << "[BOSS2 CHECKPOINT] mixed-ledger: after inspectIntegrity" << std::endl;
-        expect(!mixedDiagnostics.readable);
-        expectEquals(mixedDiagnostics.validRecordCount, 1);
-        expectEquals(mixedDiagnostics.malformedLineNumber, 2);
-        expect(mixedDiagnostics.malformedLinePreview.startsWith("{broken"));
-        std::cerr << "[BOSS2 CHECKPOINT] mixed-ledger: before source file read" << std::endl;
-        expect(mixedLedgerFile.loadFileAsString().contains("{broken"));
-        std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: before recordSource rejection" << std::endl;
-        expect(!corruptLedger.recordSource(sourceTwo, "text", "UTF-8",
-            "Must not append behind a damaged tail.", "Recovery required."));
-        std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: after recordSource rejection" << std::endl;
-        juce::StringArray corruptIds;
-        corruptIds.add("any-evidence-id");
-        std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: before setReviewStatuses rejection" << std::endl;
-        expect(!corruptLedger.setReviewStatuses(corruptIds,
-            EvidenceReviewStatus::Accepted, "Must fail closed."));
-        std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: before verifySourceIntegrity rejection" << std::endl;
-        juce::String corruptIntegrity;
-        expect(!corruptLedger.verifySourceIntegrity("any-evidence-id", corruptIntegrity));
-        std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: before latestReviewStatus rejection" << std::endl;
-        EvidenceReviewStatus corruptStatus = EvidenceReviewStatus::Unreviewed;
-        juce::String corruptNote;
-        expect(!corruptLedger.latestReviewStatus("any-evidence-id", corruptStatus, corruptNote));
-        std::cerr << "[BOSS2 CHECKPOINT] corrupt-ledger: before final file assertions" << std::endl;
-        expect(corruptLedgerFile.loadFileAsString().startsWith("{\"recordType\":"));
-        expect(!corruptLedgerFile.loadFileAsString().contains("Must not append"));
-        std::cerr << "[BOSS2 CHECKPOINT] malformed/truncated JSONL test complete" << std::endl;
-
-        auto reportRoot = new juce::DynamicObject();
-        reportRoot->setProperty("schemaVersion", 1);
-        auto* claimObject = new juce::DynamicObject();
-        claimObject->setProperty("claimId", "claim-accepted");
-        claimObject->setProperty("taskType", "music-research");
-        claimObject->setProperty("claim", "Two source records support the reviewed finding.");
-        juce::Array<juce::var> evidenceItems;
-        for (const auto& source : { approvalEvidence, secondEvidence })
-        {
-            auto* item = new juce::DynamicObject();
-            item->setProperty("evidenceId", source.evidenceId);
-            item->setProperty("sourceType", "text");
-            item->setProperty("method", "source-review");
-            item->setProperty("confidence", 0.91);
-            item->setProperty("sourceIntegrityVerified", false);
-            item->setProperty("independentlyCorroborated", true);
-            evidenceItems.add(juce::var(item));
-        }
-        claimObject->setProperty("evidence", evidenceItems);
-        juce::Array<juce::var> claims;
-        claims.add(juce::var(claimObject));
-        reportRoot->setProperty("claims", claims);
-        juce::StringArray provenanceIds, provenanceGroups;
-        provenanceIds.add(approvalEvidence.evidenceId); provenanceIds.add(secondEvidence.evidenceId);
-        provenanceGroups.add("publisher:regional-archive-A"); provenanceGroups.add("publisher:university-library-B");
-        expect(evidenceBoss.reviewEvidenceSourceIndependence(provenanceIds, provenanceGroups,
-            "Reviewed the original publications and confirmed separate originating publishers."));
-        const auto validationJson = juce::JSON::toString(juce::var(reportRoot));
-        const auto reportTask = evidenceBoss.delegateTask(MemberId::Boss3Research,
-            "Validator-backed review", "Return a schema-v1 PRO VIDYA report.");
-        OfficeMessage reportCommand;
-        expect(evidenceOffice.tryReceive(MemberId::Boss3Research, reportCommand));
-        auto* envelope = new juce::DynamicObject();
-        envelope->setProperty("schemaVersion", 1);
-        envelope->setProperty("component", "BOSS-3/PRO VIDYA");
-        envelope->setProperty("success", true);
-        envelope->setProperty("reviewRequired", true);
-        expect(evidenceOffice.send(MemberId::Boss3Research, MemberId::Boss2IntelligentCore,
-            MessageKind::Report, "Validator-backed report", juce::JSON::toString(juce::var(envelope)), reportTask));
-        expectEquals(evidenceBoss.collectReports(), 1);
-        expect(evidenceBoss.reviewTaskWithEvidenceReport(reportTask, validationJson,
-            "claim-accepted", "Reviewed two distinct source files and accepted the supported claim."));
-        expect(evidenceBoss.findTask(reportTask)->status == TaskStatus::Approved);
-        EvidenceReviewStatus acceptedFirst = EvidenceReviewStatus::Unreviewed;
-        EvidenceReviewStatus acceptedSecond = EvidenceReviewStatus::Unreviewed;
-        juce::String acceptedNote;
-        expect(approvalLedger.latestReviewStatus(approvalEvidence.evidenceId, acceptedFirst, acceptedNote));
-        expect(approvalLedger.latestReviewStatus(secondEvidence.evidenceId, acceptedSecond, acceptedNote));
-        expect(acceptedFirst == EvidenceReviewStatus::Accepted);
-        expect(acceptedSecond == EvidenceReviewStatus::Accepted);
-        const auto recoveryReport = evidenceBoss.inspectEvidenceApprovalRecovery();
-        expect((bool) boss2TestProperty(recoveryReport, "ledgerReadable", false));
-        expect(!(bool) boss2TestProperty(recoveryReport, "requiresManualRecovery", true));
-        const auto recoveryEntries = boss2TestProperty(recoveryReport, "entries");
-        expect(recoveryEntries.isArray());
-        bool foundCorrelatedApproved = false;
-        if (recoveryEntries.isArray())
-            for (const auto& entry : *recoveryEntries.getArray())
-                if (boss2TestProperty(entry, "taskId").toString() == reportTask
-                    && boss2TestProperty(entry, "state").toString() == "correlated-approved") foundCorrelatedApproved = true;
-        expect(foundCorrelatedApproved);
-        const auto correlatedReviews = approvalLedger.findReviewTransactionsForTask(reportTask);
-        expectEquals(correlatedReviews.size(), 1);
-        if (!correlatedReviews.isEmpty()) {
-            expect(boss2TestProperty(correlatedReviews[0], "transactionId").toString().isNotEmpty());
-            expectEquals(boss2TestProperty(correlatedReviews[0], "reviewerId").toString(), juce::String("trusted-test-reviewer"));
-            expectEquals(boss2TestProperty(correlatedReviews[0], "taskId").toString(), reportTask);
-        }
-
-        // An evidence-only transaction is surfaced for BOSS-2 reconciliation, never auto-repaired.
-        const auto orphanTask = evidenceBoss.delegateTask(MemberId::Boss3Research,
-            "Recovery inspection orphan", "Research task used to exercise recovery diagnostics.");
-        juce::StringArray orphanEvidenceIds; orphanEvidenceIds.add(approvalEvidence.evidenceId);
-        expect(approvalLedger.setReviewStatusesForTask(orphanEvidenceIds, EvidenceReviewStatus::Accepted,
-            "Simulated interruption after evidence append.", orphanTask, "trusted-test-reviewer", "orphan-transaction-17"));
-        const auto orphanReport = evidenceBoss.inspectEvidenceApprovalRecovery();
-        expect((bool) boss2TestProperty(orphanReport, "requiresManualRecovery", false));
-        bool foundOrphan = false;
-        const auto orphanEntries = boss2TestProperty(orphanReport, "entries");
-        if (orphanEntries.isArray())
-            for (const auto& entry : *orphanEntries.getArray())
-                if (boss2TestProperty(entry, "transactionId").toString() == "orphan-transaction-17"
-                    && boss2TestProperty(entry, "state").toString() == "requires-boss2-reconciliation") foundOrphan = true;
-        expect(foundOrphan);
-        expect((bool) boss2TestProperty(orphanReport, "readOnly", false));
-        expect(!(bool) boss2TestProperty(orphanReport, "automaticRepair", true));
-        expect(!evidenceBoss.recordEvidenceRecoveryDisposition(orphanTask, "orphan-transaction-17",
-            "confirm-accepted", "No trusted reviewer is installed in this test fixture."));
-        evidenceBoss.setReviewerIdentityProvider([] { return juce::String("trusted-test-reviewer"); });
-        expect(evidenceBoss.recordEvidenceRecoveryDisposition(orphanTask, "orphan-transaction-17",
-            "manual-investigation", "Inspect original office journal before deciding whether to retry."));
-        expect(!evidenceBoss.recordEvidenceRecoveryDisposition(orphanTask, "orphan-transaction-17",
-            "mark-rejected", "A second conflicting disposition must be blocked."));
-        const auto dispositionReport = evidenceBoss.inspectEvidenceApprovalRecovery();
-        bool foundDisposition = false;
-        const auto dispositionEntries = boss2TestProperty(dispositionReport, "entries");
-        if (dispositionEntries.isArray())
-            for (const auto& entry : *dispositionEntries.getArray())
-                if (boss2TestProperty(entry, "transactionId").toString() == "orphan-transaction-17"
-                    && boss2TestProperty(entry, "recoveryDisposition").toString() == "disposition=manual-investigation")
-                    foundDisposition = true;
-        expect(foundDisposition);
-        expect(evidenceBoss.findTask(orphanTask)->status == TaskStatus::Dispatched);
-        const auto preflight = evidenceBoss.inspectEvidenceRecoveryPreflight(orphanTask, "orphan-transaction-17");
-        expect((bool) boss2TestProperty(preflight, "readOnly", false));
-        expect(!(bool) boss2TestProperty(preflight, "actionPerformed", true));
-        expect(!(bool) boss2TestProperty(preflight, "preflightPassed", true));
-        const auto preflightBlockers = boss2TestProperty(preflight, "blockers");
-        bool blockedManualDisposition = false;
-        if (preflightBlockers.isArray())
-            for (const auto& blocker : *preflightBlockers.getArray())
-                if (blocker.toString() == "manual-investigation-disposition-does-not-authorize-status-change")
-                    blockedManualDisposition = true;
-        expect(blockedManualDisposition);
-        expect(!evidenceBoss.prepareEvidenceRecoveryApplication(orphanTask, "orphan-transaction-17",
-            "Must not prepare while manual investigation is required."));
-        expect(evidenceBoss.findTask(orphanTask)->status == TaskStatus::Dispatched);
-        const auto stillReadOnly = evidenceBoss.inspectEvidenceApprovalRecovery();
-        bool orphanRemainsUnprepared = false;
-        const auto stillEntries = boss2TestProperty(stillReadOnly, "entries");
-        if (stillEntries.isArray())
-            for (const auto& entry : *stillEntries.getArray())
-                if (boss2TestProperty(entry, "transactionId").toString() == "orphan-transaction-17"
-                    && !(bool) boss2TestProperty(entry, "applicationPrepared", true)) orphanRemainsUnprepared = true;
-        expect(orphanRemainsUnprepared);
-
-        // A distinct transaction exercises the prepared-intent Phase 2 inspection.
-        const auto preparedTask = evidenceBoss.delegateTask(MemberId::Boss3Research,
-            "Prepared recovery inspection", "Research task for prepared recovery preflight.");
-        OfficeMessage preparedCommand;
-        expect(evidenceOffice.tryReceive(MemberId::Boss3Research, preparedCommand));
-        auto* preparedEnvelope = new juce::DynamicObject();
-        preparedEnvelope->setProperty("schemaVersion", 1);
-        preparedEnvelope->setProperty("component", "BOSS-3/PRO VIDYA");
-        preparedEnvelope->setProperty("success", true);
-        preparedEnvelope->setProperty("reviewRequired", true);
-        expect(evidenceOffice.send(MemberId::Boss3Research, MemberId::Boss2IntelligentCore,
-            MessageKind::Report, "Prepared recovery report", juce::JSON::toString(juce::var(preparedEnvelope)), preparedTask));
-        expectEquals(evidenceBoss.collectReports(), 1);
-        expect(approvalLedger.setReviewStatusesForTask(orphanEvidenceIds, EvidenceReviewStatus::Accepted,
-            "Simulated accepted evidence before interrupted Office transition.", preparedTask,
-            "trusted-test-reviewer", "prepared-transaction-18"));
-        expect(evidenceBoss.recordEvidenceRecoveryDisposition(preparedTask, "prepared-transaction-18",
-            "confirm-accepted", "Confirm the source-verified evidence acceptance after reviewing the journals."));
-        expect(evidenceBoss.prepareEvidenceRecoveryApplication(preparedTask, "prepared-transaction-18",
-            "Explicitly authorize the recorded recovery intent for later controlled application."));
-        const auto preparedInspection = evidenceBoss.inspectPreparedEvidenceRecoveryApplication(
-            preparedTask, "prepared-transaction-18");
-        expect((bool) boss2TestProperty(preparedInspection, "readOnly", false));
-        expect(!(bool) boss2TestProperty(preparedInspection, "actionPerformed", true));
-        expect(!(bool) boss2TestProperty(preparedInspection, "automaticApplication", true));
-        expect((bool) boss2TestProperty(preparedInspection, "prepared", false));
-        expect((bool) boss2TestProperty(preparedInspection, "readyForExplicitApply", false));
-        expect(evidenceBoss.findTask(preparedTask)->status == TaskStatus::AwaitingReview);
-        EvidenceReviewStatus preparedEvidenceStatus = EvidenceReviewStatus::Unreviewed;
-        expect(approvalLedger.latestReviewStatus(approvalEvidence.evidenceId, preparedEvidenceStatus, acceptedNote));
-        expect(preparedEvidenceStatus == EvidenceReviewStatus::Accepted);
-        const auto recoveryPlan = evidenceBoss.buildEvidenceRecoveryApplicationPlan(
-            preparedTask, "prepared-transaction-18");
-        expect((bool) boss2TestProperty(recoveryPlan, "readOnly", false));
-        expect(!(bool) boss2TestProperty(recoveryPlan, "actionPerformed", true));
-        expect(!(bool) boss2TestProperty(recoveryPlan, "canApply", true));
-        expect((bool) boss2TestProperty(recoveryPlan, "planReady", false));
-        expectEquals((int) boss2TestProperty(recoveryPlan, "targetEvidenceReviewStatus", -1),
-            (int) EvidenceReviewStatus::Accepted);
-        expect(boss2TestProperty(recoveryPlan, "targetTaskTransition").toString() == "approve-boss3-research-task");
-        expect(evidenceBoss.findTask(preparedTask)->status == TaskStatus::AwaitingReview);
-        expect(approvalLedger.latestReviewStatus(approvalEvidence.evidenceId, preparedEvidenceStatus, acceptedNote));
-        expect(preparedEvidenceStatus == EvidenceReviewStatus::Accepted);
-
-        // Invalid IDs reject the entire batch before any review event is appended.
-        const auto ledgerRowsBeforeInvalidBatch = approvalLedger.loadRecords().size();
-        juce::StringArray invalidBatchIds;
-        invalidBatchIds.add(approvalEvidence.evidenceId);
-        invalidBatchIds.add("missing-evidence-id");
-        expect(!approvalLedger.setReviewStatuses(invalidBatchIds,
-            EvidenceReviewStatus::Rejected, "This batch must be rejected."));
-        expectEquals(approvalLedger.loadRecords().size(), ledgerRowsBeforeInvalidBatch);
-
-        const auto duplicateTask = evidenceBoss.delegateTask(MemberId::Boss3Research,
-            "Duplicate-source rejection", "Return another research report.");
-        OfficeMessage duplicateCommand;
-        expect(evidenceOffice.tryReceive(MemberId::Boss3Research, duplicateCommand));
-        expect(evidenceOffice.send(MemberId::Boss3Research, MemberId::Boss2IntelligentCore,
-            MessageKind::Report, "Duplicate-source report", juce::JSON::toString(juce::var(envelope)), duplicateTask));
-        expectEquals(evidenceBoss.collectReports(), 1);
-        auto* duplicateClaim = new juce::DynamicObject();
-        duplicateClaim->setProperty("claimId", "duplicate-claim");
-        duplicateClaim->setProperty("tier", "ACCEPTANCE_ELIGIBLE_FOR_BOSS2_REVIEW");
-        duplicateClaim->setProperty("confidence", 0.95);
-        duplicateClaim->setProperty("validEvidenceCount", 2);
-        duplicateClaim->setProperty("independentSourceCount", 2);
-        duplicateClaim->setProperty("conflictDetected", false);
-        juce::Array<juce::var> repeatedIds;
-        repeatedIds.add(approvalEvidence.evidenceId);
-        repeatedIds.add(approvalEvidence.evidenceId);
-        duplicateClaim->setProperty("evidenceIds", repeatedIds);
-        duplicateClaim->setProperty("independentEvidenceIds", repeatedIds);
-        juce::Array<juce::var> duplicateClaims;
-        duplicateClaims.add(juce::var(duplicateClaim));
-        reportRoot->setProperty("claims", duplicateClaims);
-        expect(!evidenceBoss.reviewTaskWithEvidenceReport(duplicateTask,
-            juce::JSON::toString(juce::var(reportRoot)), "duplicate-claim",
-            "Duplicate source IDs must not count as independent evidence."));
-        expect(evidenceBoss.findTask(duplicateTask)->status == TaskStatus::AwaitingReview);
-
-        std::cerr << "[BOSS2 CHECKPOINT] entering: BOSS-2 rejects validator count fields that disagree with evidence ID lists" << std::endl;
-        beginTest("BOSS-2 rejects validator count fields that disagree with evidence ID lists");
-        auto* mismatchedClaim = new juce::DynamicObject();
-        mismatchedClaim->setProperty("claimId", "mismatched-counts");
-        mismatchedClaim->setProperty("tier", "ACCEPTANCE_ELIGIBLE_FOR_BOSS2_REVIEW");
-        mismatchedClaim->setProperty("confidence", 0.95);
-        mismatchedClaim->setProperty("validEvidenceCount", 99);
-        mismatchedClaim->setProperty("independentSourceCount", 99);
-        mismatchedClaim->setProperty("conflictDetected", false);
-        juce::Array<juce::var> mismatchEvidenceIds, mismatchIndependentIds;
-        mismatchEvidenceIds.add(approvalEvidence.evidenceId);
-        mismatchEvidenceIds.add(secondEvidence.evidenceId);
-        mismatchIndependentIds.add(approvalEvidence.evidenceId);
-        mismatchIndependentIds.add(secondEvidence.evidenceId);
-        mismatchedClaim->setProperty("evidenceIds", mismatchEvidenceIds);
-        mismatchedClaim->setProperty("independentEvidenceIds", mismatchIndependentIds);
-        juce::Array<juce::var> mismatchedClaims;
-        mismatchedClaims.add(juce::var(mismatchedClaim));
-        reportRoot->setProperty("claims", mismatchedClaims);
-        const auto mismatchTask = evidenceBoss.delegateTask(MemberId::Boss3Research,
-            "Mismatched report count rejection", "Return a report with internally inconsistent counts.");
-        OfficeMessage mismatchCommand;
-        expect(evidenceOffice.tryReceive(MemberId::Boss3Research, mismatchCommand));
-        expect(evidenceOffice.send(MemberId::Boss3Research, MemberId::Boss2IntelligentCore,
-            MessageKind::Report, "Mismatched report", juce::JSON::toString(juce::var(envelope)), mismatchTask));
-        expectEquals(evidenceBoss.collectReports(), 1);
-        expect(!evidenceBoss.reviewTaskWithEvidenceReport(mismatchTask,
-            juce::JSON::toString(juce::var(reportRoot)), "mismatched-counts",
-            "Inconsistent validator counts must be rejected."));
-        expect(evidenceBoss.findTask(mismatchTask)->status == TaskStatus::AwaitingReview);
-
-        expect(evidenceBoss.reviewTaskWithEvidence(evidenceTask, approvalEvidence.evidenceId,
-            true, "Source verified and finding accepted."));
-        expect(evidenceBoss.findTask(evidenceTask)->status == TaskStatus::Approved);
-        expect(evidenceBoss.decisionLog().back().event == DecisionEventType::TaskApproved);
-
-        const auto composerEvidenceTask = evidenceBoss.delegateTask(MemberId::Boss1Composer,
-            "Composer report", "Return a composition report.");
-        OfficeMessage composerEvidenceCommand;
-        expect(evidenceOffice.tryReceive(MemberId::Boss1Composer, composerEvidenceCommand));
-        expect(evidenceOffice.send(MemberId::Boss1Composer, MemberId::Boss2IntelligentCore,
-            MessageKind::Report, "Composer report", "Composition draft ready.", composerEvidenceTask));
-        expectEquals(evidenceBoss.collectReports(), 1);
-        expect(!evidenceBoss.reviewTaskWithEvidence(composerEvidenceTask, approvalEvidence.evidenceId,
-            true, "A BOSS-1 task must not be approved through the BOSS-3 evidence gate."));
-        expect(evidenceBoss.findTask(composerEvidenceTask)->status == TaskStatus::AwaitingReview);
-        evidenceRoot.deleteRecursively();
+        runEvidenceApprovalTests();
 
         std::cerr << "[BOSS2 CHECKPOINT] entering: BOSS-2 can return work for revision and later approve it" << std::endl;
         beginTest("BOSS-2 can return work for revision and later approve it");
