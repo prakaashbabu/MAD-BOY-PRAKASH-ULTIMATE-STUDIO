@@ -716,6 +716,42 @@ public:
         prematurePrerequisiteTasks.add(makePrerequisiteTask("child", "parent", TaskStatus::Dispatched));
         expectRejectedPrerequisites("premature", prematurePrerequisiteTasks);
 
+        beginTest("Recovery rejects decisions attributed to a non-BOSS-2 actor");
+        {
+            const auto actorRoot = root.getChildFile("decision-actor-mismatch");
+            actorRoot.createDirectory();
+            const auto actorAssistant = actorRoot.getChildFile("assistant");
+            actorAssistant.createDirectory();
+            auto* state = new juce::DynamicObject();
+            state->setProperty("schemaVersion", 1);
+            state->setProperty("tasks", juce::Array<juce::var>());
+            juce::Array<juce::var> decisions;
+            auto* decision = new juce::DynamicObject();
+            decision->setProperty("sequence", static_cast<juce::int64>(1));
+            decision->setProperty("timestamp", "2026-12-13T00:00:00Z");
+            decision->setProperty("taskId", "");
+            decision->setProperty("actor", static_cast<int>(MemberId::Boss1Composer));
+            decision->setProperty("event", static_cast<int>(DecisionEventType::StatusUpdated));
+            decision->setProperty("note", "Forged actor.");
+            decisions.add(juce::var(decision));
+            state->setProperty("decisions", decisions);
+            const auto actorSnapshot = actorRoot.getChildFile("actor-events.snapshot.json");
+            const auto actorJournal = actorRoot.getChildFile("actor-events.jsonl");
+            expect(actorSnapshot.replaceWithText(juce::JSON::toString(juce::var(state), true)));
+            auto* journalDecision = new juce::DynamicObject();
+            journalDecision->setProperty("recordType", "office-decision");
+            journalDecision->setProperty("sequence", static_cast<juce::int64>(1));
+            journalDecision->setProperty("timestamp", "2026-12-13T00:00:00Z");
+            journalDecision->setProperty("taskId", "");
+            journalDecision->setProperty("actor", static_cast<int>(MemberId::Boss1Composer));
+            journalDecision->setProperty("event", static_cast<int>(DecisionEventType::StatusUpdated));
+            journalDecision->setProperty("note", "Forged actor.");
+            expect(actorJournal.replaceWithText(juce::JSON::toString(juce::var(journalDecision), true) + "\n"));
+            OfficeRuntime actorRuntime(actorAssistant, actorJournal);
+            expect(!actorRuntime.startupRestoreSucceeded());
+            expect(actorRoot.deleteRecursively());
+        }
+
         beginTest("Recovery rejects dangling decision references and forged report metadata");
         {
             const auto danglingRoot = root.getChildFile("dangling-decision-reference");
