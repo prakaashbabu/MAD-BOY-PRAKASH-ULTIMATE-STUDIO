@@ -42,6 +42,23 @@ public:
         expectEquals(Boss3InputManager::overlapBytes, (juce::int64) 1 * 1024 * 1024);
         expect(Boss3InputManager::segmentBytes > Boss3InputManager::overlapBytes);
 
+        beginTest("Staged input manifest can be reopened for bounded worker processing");
+        const auto stagingRoot = juce::File::getSpecialLocation(juce::File::tempDirectory)
+            .getChildFile("MBP_Boss3InputReload_" + juce::Uuid().toString().removeCharacters("{}-"));
+        expect(stagingRoot.createDirectory().wasOk());
+        const auto source = stagingRoot.getChildFile("small-lecture.txt");
+        expect(source.replaceWithText("A short Odia music theory note for staging."));
+        Boss3InputManager inputManager(stagingRoot.getChildFile("Staging"));
+        Boss3InputDescriptor staged;
+        juce::String stagingError;
+        expect(inputManager.stage(source, staged, stagingError), stagingError);
+        Boss3InputDescriptor reloaded;
+        expect(inputManager.loadStagedDescriptor(staged.inputId, reloaded, stagingError), stagingError);
+        expectEquals(reloaded.inputId, staged.inputId);
+        expectEquals(reloaded.segments.size(), staged.segments.size());
+        expectEquals(reloaded.sha256, staged.sha256);
+        expect(stagingRoot.deleteRecursively());
+
         beginTest("Research protocol does not claim evidence before a source is attached");
         const auto finding = Boss3ResearchEngine::prepareResearch("Analyse an Odia folk lecture recording.");
         expect(finding.methodology.contains("testable claims"));

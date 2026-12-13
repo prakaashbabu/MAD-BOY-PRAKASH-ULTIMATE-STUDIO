@@ -29,6 +29,38 @@ bool loadBoss3AudioWindow(const juce::File& file, juce::AudioBuffer<float>& audi
 }
 
 
+Boss3ProcessingJob makeStagedVerificationJob(const Boss3InputDescriptor& descriptor)
+{
+    Boss3ProcessingJob job;
+    job.jobId = "verify-" + descriptor.inputId;
+    job.segmentCount = descriptor.segments.size();
+    job.memoryHeavy = false;
+    job.checkpointFile = descriptor.manifestFile.getParentDirectory().getChildFile("verify-checkpoint.json");
+    std::vector<std::pair<juce::File, juce::String>> segments;
+    for (int i = 0; i < descriptor.segments.size(); ++i)
+    {
+        const auto& segment = descriptor.segments.getReference(i);
+        segments.emplace_back(segment.file, juce::SHA256(segment.file).toHexString());
+    }
+    job.processSegment = [segments](int index, juce::String& error)
+    {
+        if (index < 0 || index >= static_cast<int>(segments.size()))
+        {
+            error = "Verification worker received an out-of-range segment index.";
+            return false;
+        }
+        const auto& segment = segments[static_cast<size_t>(index)];
+        if (!segment.first.existsAsFile()
+            || juce::SHA256(segment.first).toHexString() != segment.second)
+        {
+            error = "Staged segment SHA-256 mismatch at index " + juce::String(index) + ".";
+            return false;
+        }
+        return true;
+    };
+    return job;
+}
+
 juce::File defaultBoss3Root()
 {
     return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
@@ -135,6 +167,37 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
         report = coreReady ? boss3Core.statusSummary()
                            : "PRO VIDYA Core initialization FAILED: " + coreInitialisationError;
         executed = coreReady;
+    }
+    else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("VERIFY_STAGED_INPUT"))
+    {
+        operation = "Staged input integrity verification";
+        Boss3InputDescriptor descriptor;
+        executed = inputManager.loadStagedDescriptor(fields[1], descriptor, report);
+        if (executed)
+        {
+            auto job = makeStagedVerificationJob(descriptor);
+            const auto jobId = job.jobId;
+            executed = processingPipeline.submit(job, report);
+            if (executed)
+                report = "Integrity verification queued. Job: " + jobId
+                    + "\\nSegments queued: " + juce::String(job.segmentCount)
+                    + "\\nEach segment will be SHA-256 checked by the bounded BOSS-3 worker pool.";
+        }
+    }
+    else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("RESUME_STAGED_VERIFY"))
+    {
+        operation = "Resume staged input integrity verification";
+        Boss3InputDescriptor descriptor;
+        executed = inputManager.loadStagedDescriptor(fields[1], descriptor, report);
+        if (executed)
+        {
+            auto job = makeStagedVerificationJob(descriptor);
+            const auto jobId = job.jobId;
+            executed = processingPipeline.resume(job, report);
+            if (executed)
+                report = "Integrity verification resumed. Job: " + jobId
+                    + "\\nSegments: " + juce::String(job.segmentCount);
+        }
     }
     else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("PROCESS_STATUS"))
     {

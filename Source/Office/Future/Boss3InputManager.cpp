@@ -114,6 +114,94 @@ juce::String Boss3InputManager::inspectStagingRecovery() const {
  report->setProperty("completeCount",complete); report->setProperty("incompleteCount",incomplete); report->setProperty("invalidCount",invalid); report->setProperty("needsReviewCount",needsReview); report->setProperty("entries",entries);
  return juce::JSON::toString(juce::var(report),true);
 }
+bool Boss3InputManager::loadStagedDescriptor(const juce::String& rawInputId,
+    Boss3InputDescriptor& descriptor, juce::String& error) const
+{
+ error.clear();
+ const auto inputId = rawInputId.trim().toLowerCase();
+ if (inputId.length() != 32 || inputId.retainCharacters("0123456789abcdef") != inputId)
+ { error = "Staged input ID must be a 32-character hexadecimal identifier."; return false; }
+ if (!root.isDirectory())
+ { error = "BOSS-3 staging directory is unavailable."; return false; }
+
+ juce::Array<juce::File> folders;
+ root.findChildFiles(folders, juce::File::findDirectories, false);
+ juce::File folder;
+ for (const auto& candidate : folders)
+ {
+  if (candidate.getFileName().startsWith(inputId + "_"))
+  {
+   if (folder != juce::File())
+   { error = "More than one staging folder matches this input ID."; return false; }
+   folder = candidate;
+  }
+ }
+ if (folder == juce::File())
+ { error = "No staged input matches the requested ID."; return false; }
+
+ const auto manifestFile = folder.getChildFile("input-manifest.json");
+ if (!manifestFile.existsAsFile() || manifestFile.getSize() <= 0 || manifestFile.getSize() > 1024 * 1024)
+ { error = "Staged input manifest is missing or exceeds the 1 MiB safety limit."; return false; }
+ const auto parsed = juce::JSON::parse(manifestFile.loadFileAsString());
+ auto* object = parsed.getDynamicObject();
+ if (object == nullptr || static_cast<int>(object->getProperty("schemaVersion")) != 2
+     || object->getProperty("inputId").toString() != inputId)
+ { error = "Staged input manifest is invalid or uses an unsupported schema."; return false; }
+
+ Boss3InputDescriptor loaded;
+ loaded.inputId = inputId;
+ loaded.sourceName = object->getProperty("sourceName").toString();
+ loaded.sourcePath = object->getProperty("sourcePath").toString();
+ loaded.sha256 = object->getProperty("sha256").toString();
+ loaded.extension = object->getProperty("extension").toString().toLowerCase();
+ loaded.kind = classifyExtension(loaded.extension);
+ loaded.byteSize = static_cast<juce::int64>(object->getProperty("byteSize"));
+ loaded.manifestFile = manifestFile;
+ if (loaded.sourceName.isEmpty() || !isLowerHexDigest(loaded.sha256)
+     || loaded.kind == Boss3InputKind::Unknown || loaded.byteSize <= 0
+     || loaded.byteSize > maximumInputBytes
+     || object->getProperty("kind").toString() != kindName(loaded.kind)
+     || static_cast<juce::int64>(object->getProperty("maximumInputBytes")) != maximumInputBytes
+     || static_cast<juce::int64>(object->getProperty("segmentBytes")) != segmentBytes
+     || static_cast<juce::int64>(object->getProperty("overlapBytes")) != overlapBytes)
+ { error = "Staged input metadata failed validation."; return false; }
+
+ const auto segmentValue = object->getProperty("segments");
+ const auto* segments = segmentValue.getArray();
+ const auto stride = segmentBytes - overlapBytes;
+ const auto expectedCount = loaded.byteSize <= segmentBytes ? 1
+     : 1 + (loaded.byteSize - segmentBytes + stride - 1) / stride;
+ if (segments == nullptr || static_cast<juce::int64>(segments->size()) != expectedCount)
+ { error = "Staged input segment list does not match the declared source size."; return false; }
+
+ for (int i = 0; i < segments->size(); ++i)
+ {
+  auto* item = (*segments)[i].getDynamicObject();
+  const auto expectedName = "segment_" + juce::String(i + 1).paddedLeft('0', 4) + ".bin";
+  if (item == nullptr || item->getProperty("index") != i
+      || item->getProperty("file").toString() != expectedName
+      || static_cast<juce::int64>(item->getProperty("sourceOffset")) != static_cast<juce::int64>(i) * stride)
+  { error = "Staged input segment metadata is invalid."; return false; }
+
+  const auto offset = static_cast<juce::int64>(i) * stride;
+  const auto expectedBytes = juce::jmin(segmentBytes, loaded.byteSize - offset);
+  const auto byteCount = static_cast<juce::int64>(item->getProperty("byteCount"));
+  const auto expectedHash = item->getProperty("sha256").toString();
+  const auto segmentFile = folder.getChildFile(expectedName);
+  if (byteCount != expectedBytes || !isLowerHexDigest(expectedHash)
+      || !segmentFile.existsAsFile() || segmentFile.getSize() != byteCount)
+  { error = "A staged segment is missing or has invalid size/hash metadata."; return false; }
+
+  Boss3InputSegment segment;
+  segment.file = segmentFile;
+  segment.sourceOffset = offset;
+  segment.byteCount = byteCount;
+  loaded.segments.add(segment);
+ }
+ descriptor = std::move(loaded);
+ return true;
+}
+
 Boss3InputKind Boss3InputManager::classifyExtension(const juce::String& raw) noexcept {
  const auto ext=raw.trimCharactersAtStart(".").toLowerCase();
  if(juce::StringArray{"wav","wave","mp3","flac","aiff","aif","ogg","m4a","aac"}.contains(ext))return Boss3InputKind::Audio;
