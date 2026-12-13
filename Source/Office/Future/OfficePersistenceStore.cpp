@@ -24,6 +24,8 @@ bool OfficePersistenceStore::relocateTo(juce::File newStorageFile) {
      newStorageFile.getFileNameWithoutExtension() + ".snapshot.backup.json");
  // Never merge or overwrite an unrelated history at the destination.
  if (newStorageFile.exists() || newSnapshot.exists() || newBackup.exists()) return false;
+ // Refuse relocation before copying or rebinding if the current journal is damaged.
+ if (hasCorruptEvents()) return false;
  const juce::File sources[] { storageFile, snapshotFile, backupFile };
  const juce::File destinations[] { newStorageFile, newSnapshot, newBackup };
  juce::Array<juce::File> copied;
@@ -38,7 +40,7 @@ bool OfficePersistenceStore::relocateTo(juce::File newStorageFile) {
  storageFile = std::move(newStorageFile);
  snapshotFile = newSnapshot;
  backupFile = newBackup;
- return isReady() && !hasCorruptEvents();
+ return isReady();
 }
 bool OfficePersistenceStore::isReady() const {
  if (storageFile.getFileName().isEmpty() || storageFile.isDirectory()) return false;

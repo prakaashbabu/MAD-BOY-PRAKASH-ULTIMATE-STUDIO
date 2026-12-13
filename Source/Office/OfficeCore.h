@@ -11,7 +11,8 @@ public:
  bool tryReceiveWithAcknowledgement(MemberId,OfficeMessage&);
  bool acknowledgeMessage(const juce::String&);
  bool retryMessageDelivery(const juce::String&);
- bool replayDeadLetterMessage(const juce::String&);\n bool hasOutstandingTaskCommand(const juce::String&, MemberId) const;
+ bool replayDeadLetterMessage(const juce::String&, MemberId requester);
+ bool hasOutstandingTaskCommand(const juce::String&, MemberId) const;
  std::size_t processDeliveryTimeouts(juce::int64 nowMilliseconds=juce::Time::getCurrentTime().toMilliseconds());
  std::vector<OfficeDeadLetter> deadLetterMessages()const;
  std::vector<DeliveryAuditRecord> deliveryAuditHistory()const;

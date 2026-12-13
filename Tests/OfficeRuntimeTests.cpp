@@ -66,6 +66,15 @@ public:
             expect(versionRoot.deleteRecursively());
         }
 
+        beginTest("Only BOSS-2 may request dead-letter replay");
+        {
+            OfficeCore replayAuthorizationOffice;
+            expect(!replayAuthorizationOffice.replayDeadLetterMessage(
+                "missing-dead-letter", MemberId::Boss1Composer));
+            expect(!replayAuthorizationOffice.replayDeadLetterMessage(
+                "missing-dead-letter", MemberId::Boss3Research));
+        }
+
         beginTest("Task message timestamp watermark survives snapshot restoration");
         {
             OfficeCore timestampOffice;

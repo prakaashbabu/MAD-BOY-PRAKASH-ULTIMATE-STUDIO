@@ -6,7 +6,8 @@ bool OfficeCore::tryReceive(MemberId r,OfficeMessage& m){return officeDirectory.
 bool OfficeCore::tryReceiveWithAcknowledgement(MemberId r,OfficeMessage& m){return officeDirectory.contains(r)&&messageBus.tryReceiveWithAcknowledgement(r,m);}
 bool OfficeCore::acknowledgeMessage(const juce::String& id){return messageBus.acknowledge(id);}
 bool OfficeCore::retryMessageDelivery(const juce::String& id){return messageBus.retryDelivery(id);}
-bool OfficeCore::replayDeadLetterMessage(const juce::String& id){return messageBus.replayDeadLetter(id);}\nbool OfficeCore::hasOutstandingTaskCommand(const juce::String& id,MemberId recipient)const{return messageBus.hasOutstandingTaskCommand(id,recipient);}
+bool OfficeCore::replayDeadLetterMessage(const juce::String& id, MemberId requester){return requester == MemberId::Boss2IntelligentCore && messageBus.replayDeadLetter(id);}
+bool OfficeCore::hasOutstandingTaskCommand(const juce::String& id,MemberId recipient)const{return messageBus.hasOutstandingTaskCommand(id,recipient);}
 std::size_t OfficeCore::processDeliveryTimeouts(juce::int64 now){return messageBus.processDeliveryTimeouts(now);}
 std::vector<OfficeDeadLetter> OfficeCore::deadLetterMessages()const{return messageBus.deadLetters();}
 std::vector<DeliveryAuditRecord> OfficeCore::deliveryAuditHistory()const{return messageBus.deliveryAuditHistory();}
