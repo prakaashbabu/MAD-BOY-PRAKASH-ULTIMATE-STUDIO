@@ -190,8 +190,8 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
             executed = processingPipeline.submit(job, report);
             if (executed)
                 report = "Integrity verification queued. Job: " + jobId
-                    + "\\nSegments queued: " + juce::String(job.segmentCount)
-                    + "\\nEach segment will be SHA-256 checked by the bounded BOSS-3 worker pool.";
+                    + "\nSegments queued: " + juce::String(job.segmentCount)
+                    + "\nEach segment will be SHA-256 checked by the bounded BOSS-3 worker pool.";
         }
     }
     else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("RESUME_STAGED_VERIFY"))
@@ -206,7 +206,7 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
             executed = processingPipeline.resume(job, report);
             if (executed)
                 report = "Integrity verification resumed. Job: " + jobId
-                    + "\\nSegments: " + juce::String(job.segmentCount);
+                    + "\nSegments: " + juce::String(job.segmentCount);
         }
     }
     else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("PROCESS_STATUS"))
