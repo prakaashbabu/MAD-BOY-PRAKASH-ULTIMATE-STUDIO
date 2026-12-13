@@ -129,6 +129,50 @@ public:
             expectEquals((int) retryBus.pendingCount(), 0);
         }
 
+        beginTest("Delivery timeout automatically retries and dead-letters after the attempt limit");
+        {
+            OfficeMessageBus timeoutBus;
+            const auto message = OfficeMessage::create(MemberId::Boss1Composer,
+                MemberId::Boss2IntelligentCore, MessageKind::Command,
+                "Timeout retry", "retain payload until final disposition", "timeout-task");
+            expect(timeoutBus.post(message));
+            juce::int64 simulatedNow = juce::Time::getCurrentTime().toMilliseconds();
+            for (unsigned int attempt = 1; attempt <= OfficeMessageBus::maxDeliveryAttempts; ++attempt)
+            {
+                OfficeMessage delivered;
+                expect(timeoutBus.tryReceiveWithAcknowledgement(MemberId::Boss2IntelligentCore, delivered));
+                expectEquals(delivered.deliveryAttempt, attempt);
+                simulatedNow += OfficeMessageBus::deliveryAcknowledgementTimeoutMilliseconds + 1;
+                expectEquals((int) timeoutBus.processDeliveryTimeouts(simulatedNow), 1);
+                if (attempt < OfficeMessageBus::maxDeliveryAttempts)
+                    expectEquals((int) timeoutBus.pendingCount(), 1);
+            }
+            expectEquals((int) timeoutBus.pendingCount(), 0);
+            const auto dead = timeoutBus.deadLetters();
+            expectEquals((int) dead.size(), 1);
+            if (!dead.empty()) {
+                expectEquals(dead.front().messageId, message.messageId);
+                expectEquals(dead.front().deliveryAttempts, OfficeMessageBus::maxDeliveryAttempts);
+            }
+            expect(!timeoutBus.post(message));
+        }
+
+        beginTest("Delivery timeout poll leaves unexpired acknowledgements untouched");
+        {
+            OfficeMessageBus leaseBus;
+            const auto message = OfficeMessage::create(MemberId::Boss3Research,
+                MemberId::Boss2IntelligentCore, MessageKind::Report,
+                "Lease window", "wait for acknowledgement", "lease-task");
+            expect(leaseBus.post(message));
+            OfficeMessage delivered;
+            expect(leaseBus.tryReceiveWithAcknowledgement(MemberId::Boss2IntelligentCore, delivered));
+            const auto beforeDeadline = juce::Time::getCurrentTime().toMilliseconds()
+                + OfficeMessageBus::deliveryAcknowledgementTimeoutMilliseconds - 1;
+            expectEquals((int) leaseBus.processDeliveryTimeouts(beforeDeadline), 0);
+            expectEquals((int) leaseBus.inFlightCount(), 1);
+            expect(leaseBus.acknowledge(message.messageId));
+        }
+
         beginTest("One sender cannot monopolize the shared office queue");
         {
             OfficeMessageBus fairBus;

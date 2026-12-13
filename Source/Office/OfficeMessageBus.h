@@ -15,9 +15,18 @@ struct OfficeMessage
     MessageKind kind = MessageKind::Report;
     juce::String subject, payload;
     juce::int64 createdAtMilliseconds = 0;
+    juce::int64 deliveryDeadlineMilliseconds = 0;
     unsigned int deliveryAttempt = 0;
     static OfficeMessage create(MemberId sender, MemberId recipient, MessageKind kind,
         juce::String subject, juce::String payload, juce::String correlationId = {});
+};
+struct OfficeDeadLetter
+{
+    juce::String messageId, correlationId, subject, reason;
+    MemberId sender = MemberId::Boss2IntelligentCore;
+    MemberId recipient = MemberId::Boss1Composer;
+    unsigned int deliveryAttempts = 0;
+    juce::int64 failedAtMilliseconds = 0;
 };
 class OfficeMessageBus
 {
@@ -27,13 +36,17 @@ public:
     static constexpr int maxMessagePayloadCharacters = 256 * 1024;
     static constexpr std::size_t maxPendingMessagesPerSender = 256;
     static constexpr unsigned int maxDeliveryAttempts = 3;
+    static constexpr juce::int64 deliveryAcknowledgementTimeoutMilliseconds = 5000;
+    static constexpr std::size_t maxDeadLetters = 128;
     bool post(const OfficeMessage& message);
     bool tryReceive(MemberId recipient, OfficeMessage& message);
     bool tryReceiveWithAcknowledgement(MemberId recipient, OfficeMessage& message);
     bool acknowledge(const juce::String& messageId);
     bool retryDelivery(const juce::String& messageId);
+    std::size_t processDeliveryTimeouts(juce::int64 nowMilliseconds);
     std::size_t inFlightCount() const;
     std::size_t pendingCount() const;
+    std::vector<OfficeDeadLetter> deadLetters() const;
     void clear();
 private:
     struct InFlightDelivery { OfficeMessage message; };
@@ -43,6 +56,7 @@ private:
     mutable std::mutex mutex;
     std::deque<OfficeMessage> queue;
     std::vector<InFlightDelivery> inFlight;
+    std::vector<OfficeDeadLetter> deadLetterQueue;
     std::size_t pendingPayloadCharacters = 0;
     std::array<std::size_t, 4> pendingBySender {};
 };

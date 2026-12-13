@@ -83,6 +83,8 @@ bool OfficeRuntime::setAssistantRoot(const juce::File& root) {
 }
 int OfficeRuntime::tick() {
  if (!startupRestoreOk) return 0;
+ // Poll delivery leases on the normal office heartbeat; no background thread is created.
+ office.processDeliveryTimeouts();
  const auto completed = workers.tick();
  intelligentCore.collectReports();
  return completed;
