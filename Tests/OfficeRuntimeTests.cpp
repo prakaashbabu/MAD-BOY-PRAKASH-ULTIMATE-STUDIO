@@ -69,10 +69,37 @@ public:
         beginTest("Only BOSS-2 may request dead-letter replay");
         {
             OfficeCore replayAuthorizationOffice;
+            auto* transport = new juce::DynamicObject();
+            transport->setProperty("schemaVersion", 1);
+            transport->setProperty("queue", juce::Array<juce::var>());
+            transport->setProperty("inFlight", juce::Array<juce::var>());
+            transport->setProperty("audit", juce::Array<juce::var>());
+            auto* message = new juce::DynamicObject();
+            message->setProperty("messageId", "dead-letter-auth-check");
+            message->setProperty("correlationId", "auth-check-task");
+            message->setProperty("sender", static_cast<int>(MemberId::Boss3Research));
+            message->setProperty("recipient", static_cast<int>(MemberId::Boss2IntelligentCore));
+            message->setProperty("kind", static_cast<int>(MessageKind::Report));
+            message->setProperty("subject", "Authorization check");
+            message->setProperty("payload", "A real dead-letter fixture.");
+            message->setProperty("createdAt", juce::Time::getCurrentTime().toMilliseconds());
+            message->setProperty("deliveryAttempt", static_cast<int>(OfficeMessageBus::maxDeliveryAttempts));
+            auto* deadLetter = new juce::DynamicObject();
+            deadLetter->setProperty("message", juce::var(message));
+            deadLetter->setProperty("reason", "Acknowledgement timeout.");
+            deadLetter->setProperty("failedAt", juce::Time::getCurrentTime().toMilliseconds());
+            juce::Array<juce::var> deadLetters;
+            deadLetters.add(juce::var(deadLetter));
+            transport->setProperty("deadLetters", deadLetters);
+            expect(replayAuthorizationOffice.restoreTransportSnapshot(juce::var(transport)));
             expect(!replayAuthorizationOffice.replayDeadLetterMessage(
-                "missing-dead-letter", MemberId::Boss1Composer));
+                "dead-letter-auth-check", MemberId::Boss1Composer));
             expect(!replayAuthorizationOffice.replayDeadLetterMessage(
-                "missing-dead-letter", MemberId::Boss3Research));
+                "dead-letter-auth-check", MemberId::Boss3Research));
+            expectEquals((int) replayAuthorizationOffice.pendingMessageCount(), 0);
+            expect(replayAuthorizationOffice.replayDeadLetterMessage(
+                "dead-letter-auth-check", MemberId::Boss2IntelligentCore));
+            expectEquals((int) replayAuthorizationOffice.pendingMessageCount(), 1);
         }
 
         beginTest("Failed decision journaling pauses Office processing immediately");
