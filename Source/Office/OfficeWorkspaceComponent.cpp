@@ -295,6 +295,23 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
     addAndMakeVisible(reviseButton);
     addAndMakeVisible(approveEvidenceButton);
 
+    if (!officeRuntime.startupRestoreSucceeded())
+    {
+        // Keep the Office read-only when its prior state could not be proven.
+        delegateButton.setEnabled(false);
+        statusButton.setEnabled(false);
+        approveButton.setEnabled(false);
+        reviseButton.setEnabled(false);
+        approveEvidenceButton.setEnabled(false);
+        addMaterialButton.setEnabled(false);
+        researchToggleButton.setEnabled(false);
+        processResearchButton.setEnabled(false);
+        buildPresetButton.setEnabled(false);
+        approvePresetButton.setEnabled(false);
+        statusLabel.setText("BOSS-2 is in SAFE READ-ONLY MODE. Resolve startup recovery before issuing or processing work.",
+                            juce::dontSendNotification);
+    }
+
     refreshTasks();
     startTimerHz(2);
 }

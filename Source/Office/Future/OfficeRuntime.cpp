@@ -80,11 +80,13 @@ bool OfficeRuntime::setAssistantRoot(const juce::File& root) {
     return true;
 }
 int OfficeRuntime::tick() {
+ if (!startupRestoreOk) return 0;
  const auto completed = workers.tick();
  intelligentCore.collectReports();
  return completed;
 }
 bool OfficeRuntime::saveOfficeSnapshot() {
+ if (!startupRestoreOk) return false;
  auto* root = new juce::DynamicObject();
  juce::Array<juce::var> tasks;
  for (const auto& task : intelligentCore.tasks()) {
