@@ -76,6 +76,7 @@ public:
         lyricBrief.style = "Sambalpuri";
         const auto lyricMidi = root.getChildFile("lyrics.mid");
         expect(Boss1MidiComposer::renderLyrics(lyricBrief, "ମୋ ମାଟି ମୋ ଗୀତ", "Sambalpuri", lyricMidi, message));
+        expect(message.contains("BOSS-2 generic rule compliance"));
         juce::FileInputStream lyricStream(lyricMidi);
         juce::MidiFile lyricParsed;
         expect(lyricParsed.readFrom(lyricStream));
