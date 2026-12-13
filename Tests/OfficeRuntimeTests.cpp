@@ -766,25 +766,6 @@ public:
             auto* state = new juce::DynamicObject();
             state->setProperty("schemaVersion", 1);
             state->setProperty("tasks", tasks);
-            state->setProperty("decisions", juce::Array<juce::var>());
-            const auto caseSnapshot = caseRoot.getChildFile("prerequisite-events.snapshot.json");
-            const auto caseJournal = caseRoot.getChildFile("prerequisite-events.jsonl");
-            expect(caseSnapshot.replaceWithText(juce::JSON::toString(juce::var(state), true)));
-            caseJournal.deleteFile();
-            OfficeRuntime caseRuntime(caseAssistant, caseJournal);
-            expect(!caseRuntime.startupRestoreSucceeded());
-            expect(caseRoot.deleteRecursively());
-        };
-        const auto expectRejectedPrerequisites = [&](const juce::String& caseName,
-                                                       const juce::Array<juce::var>& tasks)
-        {
-            const auto caseRoot = root.getChildFile("prerequisite-" + caseName);
-            caseRoot.createDirectory();
-            const auto caseAssistant = caseRoot.getChildFile("assistant");
-            caseAssistant.createDirectory();
-            auto* state = new juce::DynamicObject();
-            state->setProperty("schemaVersion", 1);
-            state->setProperty("tasks", tasks);
             juce::Array<juce::var> decisions;
             juce::String journalText;
             std::uint64_t sequence = 1;

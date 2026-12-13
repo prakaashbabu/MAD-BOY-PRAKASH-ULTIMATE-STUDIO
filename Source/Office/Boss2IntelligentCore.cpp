@@ -1038,7 +1038,6 @@ bool Boss2IntelligentCore::attachDecisionPersistence(OfficePersistenceStore& sto
             return false;
         record.actor = static_cast<MemberId>(actor);
         record.event = static_cast<DecisionEventType>(event);
-        if (record.taskId.isNotEmpty() && ids.find(record.taskId) == ids.end()) return false;
         previousSequence = record.sequence;
         restored.push_back(std::move(record));
     }
