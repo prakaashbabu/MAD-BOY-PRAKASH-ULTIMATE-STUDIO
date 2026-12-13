@@ -772,13 +772,15 @@ bool Boss2IntelligentCore::reviewTask(const juce::String& taskId, bool approve, 
     const auto reportSucceeded = it->reportSucceeded;
     const auto reportRequiresReview = it->reportRequiresReview;
 
-    // Every BOSS-2 decision must carry a human-readable rationale.
-    // BOSS-3 research with an attached evidence ledger must use the
-    // evidence-backed review path, never generic approval.
-    const auto reviewerId = approve ? authenticatedReviewerId() : juce::String();
-    if (approve && reviewerId.isEmpty()) return false;
+    // An attached BOSS-3 evidence ledger makes generic approval invalid.
+    // Reject this path before invoking the external reviewer provider: the
+    // evidence-backed review API is the only permitted approval route.
     if (approve && evidenceLedger != nullptr && assignee == MemberId::Boss3Research)
         return false;
+
+    // Every remaining approval requires a trusted, authenticated reviewer.
+    const auto reviewerId = approve ? authenticatedReviewerId() : juce::String();
+    if (approve && reviewerId.isEmpty()) return false;
     if (approve && assignee == MemberId::Boss3Research
         && (reportSchemaVersion != 1 || reportComponent != "BOSS-3/PRO VIDYA"
             || !reportSucceeded || !reportRequiresReview))
