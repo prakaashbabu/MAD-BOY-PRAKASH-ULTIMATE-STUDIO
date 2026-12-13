@@ -27,6 +27,7 @@ juce::var makeTaskTransitionEvent(const OfficeTask& task, const OfficeDecisionRe
  state->setProperty("priority", static_cast<int>(task.priority));
  state->setProperty("latestReport", task.latestReport);
  state->setProperty("latestStatusUpdate", task.latestStatusUpdate);
+ state->setProperty("lastAcceptedMessageTimestampMilliseconds", task.lastAcceptedMessageTimestampMilliseconds);
  state->setProperty("reviewNote", task.reviewNote);
  state->setProperty("failureReason", task.failureReason);
  state->setProperty("reportSchemaVersion", task.reportSchemaVersion);
@@ -100,6 +101,7 @@ bool OfficeRuntime::saveOfficeSnapshot() {
   item->setProperty("priority", static_cast<int>(task.priority));
   item->setProperty("latestReport", task.latestReport);
   item->setProperty("latestStatusUpdate", task.latestStatusUpdate);
+  item->setProperty("lastAcceptedMessageTimestampMilliseconds", task.lastAcceptedMessageTimestampMilliseconds);
   item->setProperty("reviewNote", task.reviewNote);
   item->setProperty("failureReason", task.failureReason);
   item->setProperty("reportSchemaVersion", task.reportSchemaVersion);

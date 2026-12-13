@@ -34,6 +34,7 @@ struct OfficeTask
     TaskPriority priority = TaskPriority::Normal;
     juce::String latestReport;
     juce::String latestStatusUpdate;
+    juce::int64 lastAcceptedMessageTimestampMilliseconds = 0;
     juce::String reviewNote;
     juce::String failureReason;
     int reportSchemaVersion = 0;

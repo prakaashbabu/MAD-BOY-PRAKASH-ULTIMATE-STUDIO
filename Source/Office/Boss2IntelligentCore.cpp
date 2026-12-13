@@ -729,8 +729,11 @@ int Boss2IntelligentCore::collectReports()
             || it->status == TaskStatus::Failed || it->status == TaskStatus::Cancelled
             || it->status == TaskStatus::Approved || it->status == TaskStatus::Blocked
             || it->status == TaskStatus::AwaitingReview) continue;
+        if (message.createdAtMilliseconds <= 0
+            || message.createdAtMilliseconds < it->lastAcceptedMessageTimestampMilliseconds) continue;
         if (message.kind == MessageKind::StatusUpdate) {
             it->latestStatusUpdate = message.payload;
+            it->lastAcceptedMessageTimestampMilliseconds = message.createdAtMilliseconds;
             recordDecision(it->taskId, DecisionEventType::StatusUpdated, message.subject + " | " + message.payload);
             ++matchedReports; continue;
         }
@@ -744,6 +747,7 @@ int Boss2IntelligentCore::collectReports()
             continue;
         }
         it->latestReport = message.payload;
+        it->lastAcceptedMessageTimestampMilliseconds = message.createdAtMilliseconds;
         it->reportSchemaVersion = 0; it->reportComponent.clear();
         it->reportSucceeded = false; it->reportRequiresReview = true;
         const auto parsedReport = juce::JSON::parse(message.payload);
@@ -1128,6 +1132,8 @@ bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
         task.status = static_cast<TaskStatus>(status); task.priority = static_cast<TaskPriority>(priority);
         task.latestReport = propertyOr(item, "latestReport", {}).toString();
         task.latestStatusUpdate = propertyOr(item, "latestStatusUpdate", {}).toString();
+        task.lastAcceptedMessageTimestampMilliseconds = static_cast<juce::int64>(propertyOr(item, "lastAcceptedMessageTimestampMilliseconds", 0));
+        if (task.lastAcceptedMessageTimestampMilliseconds < 0) return false;
         task.reviewNote = propertyOr(item, "reviewNote", {}).toString();
         task.failureReason = propertyOr(item, "failureReason", {}).toString();
         task.reportSchemaVersion = static_cast<int>(propertyOr(item, "reportSchemaVersion", 0));
