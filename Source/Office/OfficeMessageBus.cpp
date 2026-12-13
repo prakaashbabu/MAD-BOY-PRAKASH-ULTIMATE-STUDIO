@@ -94,6 +94,18 @@ bool OfficeMessageBus::replayDeadLetter(const juce::String& id) {
  auto m=std::move(it->message);deadLetterQueue.erase(it);m.deliveryAttempt=0;m.deliveryDeadlineMilliseconds=0;queue.push_back(m);pendingPayloadCharacters+=size;++pendingBySender[static_cast<std::size_t>(si)];++revision;
  recordAudit(m,DeliveryAuditEvent::ManuallyReplayed,juce::Time::getCurrentTime().toMilliseconds(),"Operator manually replayed dead-letter message; attempt counter reset.");return true;
 }
+bool OfficeMessageBus::hasOutstandingTaskCommand(const juce::String& taskId, MemberId recipient) const {
+ if (taskId.trim().isEmpty() || memberIndex(recipient) < 0) return false;
+ const std::lock_guard<std::mutex> lock(mutex);
+ const auto matches = [&taskId, recipient](const OfficeMessage& message) {
+  return message.kind == MessageKind::Command
+      && message.recipient == recipient
+      && message.correlationId == taskId;
+ };
+ return std::any_of(queue.begin(), queue.end(), matches)
+     || std::any_of(inFlight.begin(), inFlight.end(),
+         [&matches](const InFlightDelivery& delivery) { return matches(delivery.message); });
+}
 std::size_t OfficeMessageBus::processDeliveryTimeouts(juce::int64 now) {
  if(now<=0)return 0;const std::lock_guard<std::mutex> lock(mutex);std::size_t processed=0;auto it=inFlight.begin();
  while(it!=inFlight.end()){
