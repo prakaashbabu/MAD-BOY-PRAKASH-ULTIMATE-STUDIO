@@ -199,7 +199,9 @@ bool Boss3ProcessingEngine::resume(const Boss3ProcessingJob& job, juce::String& 
     std::vector<bool> completed;
     if (!loadCheckpoint(job, completed, error))
         return false;
-    if (workers.empty() && !start(error))
+    // start() owns lifecycleMutex and is idempotent while the pool is running.
+    // Do not inspect workers here: stop() mutates that vector under lifecycleMutex.
+    if (!start(error))
         return false;
 
     auto state = std::make_shared<JobState>();
