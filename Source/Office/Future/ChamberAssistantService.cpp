@@ -2,6 +2,7 @@
 #include "OfficeAdvancedServices.h"
 #include <algorithm>
 #include <vector>
+#include <utility>
 
 namespace mbp::office
 {
@@ -277,7 +278,10 @@ juce::String ChamberAssistantService::handleCommand(const OfficeMessage& command
         if (relativeFolder.isNotEmpty() && !resolveSafePath(relativeFolder, folder))
             return "Rejected: batch folder is outside the permitted Office workspace.";
 
-        const auto parsed = juce::JSON::parse(batch.substring(separator + 1));
+        const auto batchJson = batch.substring(separator + 1);
+        if (batchJson.getNumBytesAsUTF8() > 11 * 1024 * 1024)
+            return "Rejected: BATCH_CREATE JSON is limited to 11 MiB.";
+        const auto parsed = juce::JSON::parse(batchJson);
         const auto* items = parsed.getArray();
         if (items == nullptr || items->isEmpty() || items->size() > 50)
             return "Rejected: BATCH_CREATE requires a JSON array containing 1 to 50 file records.";
