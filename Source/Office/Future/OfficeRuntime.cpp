@@ -13,6 +13,23 @@ juce::var makeDecisionEvent(const OfficeDecisionRecord& decision) {
  event->setProperty("note", decision.note);
  return juce::var(event);
 }
+bool hasConsistentTaskLifecycleStatus(const juce::var& decision, const juce::var& task) {
+ const int event = static_cast<int>(decision.getProperty("event", -1));
+ const int status = static_cast<int>(task.getProperty("status", -1));
+ int expectedStatus = -1;
+ switch (static_cast<DecisionEventType>(event)) {
+  case DecisionEventType::TaskBlocked: expectedStatus = static_cast<int>(TaskStatus::Blocked); break;
+  case DecisionEventType::TaskDispatched:
+  case DecisionEventType::TaskRetried: expectedStatus = static_cast<int>(TaskStatus::Dispatched); break;
+  case DecisionEventType::ReportReceived: expectedStatus = static_cast<int>(TaskStatus::AwaitingReview); break;
+  case DecisionEventType::RevisionRequested: expectedStatus = static_cast<int>(TaskStatus::NeedsRevision); break;
+  case DecisionEventType::TaskApproved: expectedStatus = static_cast<int>(TaskStatus::Approved); break;
+  case DecisionEventType::TaskFailed: expectedStatus = static_cast<int>(TaskStatus::Failed); break;
+  case DecisionEventType::TaskCancelled: expectedStatus = static_cast<int>(TaskStatus::Cancelled); break;
+  default: return true; // Metadata-only decisions do not change task status.
+ }
+ return status == expectedStatus;
+}
 juce::var makeTaskTransitionEvent(const OfficeTask& task, const OfficeDecisionRecord& decision) {
  auto* event = new juce::DynamicObject();
  event->setProperty("recordType", "office-task-transition");
@@ -214,6 +231,15 @@ bool OfficeRuntime::restoreOfficeSnapshot() {
   else
    continue;
   if (!decisionValue.isObject()) return failRestore("the journal contains a malformed decision record");
+  if (type == "office-task-transition") {
+   const auto taskValue = event.getProperty("task", {});
+   const auto decisionTaskId = decisionValue.getProperty("taskId", {}).toString();
+   const auto payloadTaskId = taskValue.getProperty("taskId", {}).toString();
+   if (!taskValue.isObject() || decisionTaskId.isEmpty() || decisionTaskId != payloadTaskId)
+    return failRestore("a task-transition decision and its task payload have different task identifiers");
+   if (!hasConsistentTaskLifecycleStatus(decisionValue, taskValue))
+    return failRestore("a task-transition lifecycle decision conflicts with its task status");
+  }
   const auto sequence = static_cast<juce::int64>(decisionValue.getProperty("sequence", 0));
   if (sequence != previousJournalSequence + 1) return failRestore("the journal decision sequence is missing, duplicated, reversed or invalid");
   previousJournalSequence = sequence;

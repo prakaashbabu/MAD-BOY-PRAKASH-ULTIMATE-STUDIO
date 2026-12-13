@@ -611,6 +611,38 @@ public:
             expect(mismatchRoot.deleteRecursively());
         }
 
+        beginTest("Recovery rejects task-transition lifecycle status mismatches");
+        {
+            const auto statusRoot = root.getChildFile("transition-status-mismatch");
+            statusRoot.createDirectory();
+            const auto statusAssistant = statusRoot.getChildFile("assistant");
+            statusAssistant.createDirectory();
+            const auto statusJournal = statusRoot.getChildFile("status-events.jsonl");
+            auto* decision = new juce::DynamicObject();
+            decision->setProperty("recordType", "office-decision");
+            decision->setProperty("sequence", static_cast<juce::int64>(1));
+            decision->setProperty("timestamp", "2026-12-13T00:00:00Z");
+            decision->setProperty("taskId", "status-task");
+            decision->setProperty("actor", static_cast<int>(MemberId::Boss2IntelligentCore));
+            decision->setProperty("event", static_cast<int>(DecisionEventType::TaskApproved));
+            decision->setProperty("note", "Approval must persist an approved task state.");
+            auto* task = new juce::DynamicObject();
+            task->setProperty("taskId", "status-task");
+            task->setProperty("status", static_cast<int>(TaskStatus::Dispatched));
+            auto* transition = new juce::DynamicObject();
+            transition->setProperty("recordType", "office-task-transition");
+            transition->setProperty("decision", juce::var(decision));
+            transition->setProperty("task", juce::var(task));
+            const auto journalText = juce::JSON::toString(juce::var(transition), true) + "\n";
+            expect(statusJournal.replaceWithText(journalText));
+            OfficeRuntime statusRuntime(statusAssistant, statusJournal);
+            expect(!statusRuntime.startupRestoreSucceeded());
+            expect(statusRuntime.startupRecoveryMessage().contains(
+                "lifecycle decision conflicts with its task status"));
+            expectEquals(statusJournal.loadFileAsString(), journalText);
+            expect(statusRoot.deleteRecursively());
+        }
+
         beginTest("Corrupt Office journal fails closed without modifying source");
         const auto corruptRoot = root.getChildFile("corrupt-journal");
         corruptRoot.createDirectory();
