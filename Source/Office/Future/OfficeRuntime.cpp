@@ -245,6 +245,11 @@ bool OfficeRuntime::restoreOfficeSnapshot() {
  intelligentCore.resumeOutstandingTasks();
  return true;
 }
+bool OfficeRuntime::retryStartupRecovery() {
+ if (startupRestoreOk) return true;
+ startupRestoreOk = restoreOfficeSnapshot();
+ return startupRestoreOk;
+}
 bool OfficeRuntime::isPersistenceReady() const { return store.isHealthy(); }
 juce::String OfficeRuntime::persistenceHealthMessage() const { return store.healthMessage(); }
 }

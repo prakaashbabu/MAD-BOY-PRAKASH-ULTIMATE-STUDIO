@@ -76,7 +76,15 @@ public:
         }
         OfficeRuntime corruptRuntime(corruptAssistant, corruptJournal);
         expect(!corruptRuntime.startupRestoreSucceeded());
+        expect(corruptRuntime.startupRecoveryMessage().isNotEmpty());
         expectEquals(corruptJournal.loadFileAsString(), corruptContents);
+
+        beginTest("Explicit retry exits read-only mode only after journal is valid");
+        expect(corruptJournal.replaceWithText(String()));
+        expect(corruptRuntime.retryStartupRecovery());
+        expect(corruptRuntime.startupRestoreSucceeded());
+        expect(corruptRuntime.startupRecoveryMessage().isEmpty());
+        expect(!corruptRuntime.persistence().hasCorruptEvents());
         expect(corruptRoot.deleteRecursively());
 
         journal.deleteFile();

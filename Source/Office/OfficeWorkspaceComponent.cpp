@@ -294,6 +294,29 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
     addAndMakeVisible(approveButton);
     addAndMakeVisible(reviseButton);
     addAndMakeVisible(approveEvidenceButton);
+    retryRecoveryButton.setVisible(!officeRuntime.startupRestoreSucceeded());
+    retryRecoveryButton.onClick = [this]
+    {
+        if (!officeRuntime.retryStartupRecovery())
+        {
+            startupRecoveryLabel.setText(officeRuntime.startupRecoveryMessage(), juce::dontSendNotification);
+            statusLabel.setText("Recovery is still blocked. Existing history remains protected.", juce::dontSendNotification);
+            return;
+        }
+        startupRecoveryLabel.setVisible(false);
+        retryRecoveryButton.setVisible(false);
+        delegateButton.setEnabled(true);
+        addMaterialButton.setEnabled(true);
+        researchToggleButton.setEnabled(true);
+        buildPresetButton.setEnabled(true);
+        approvePresetButton.setEnabled(!pendingPreset.isVoid() && pendingPreset.getDynamicObject() != nullptr);
+        refreshTasks();
+        refreshLearning();
+        refreshPersistenceHealth();
+        statusLabel.setText("BOSS-2 recovery succeeded. Office controls are available again.", juce::dontSendNotification);
+        resized();
+    };
+    addAndMakeVisible(retryRecoveryButton);
 
     if (!officeRuntime.startupRestoreSucceeded())
     {
@@ -308,6 +331,7 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
         processResearchButton.setEnabled(false);
         buildPresetButton.setEnabled(false);
         approvePresetButton.setEnabled(false);
+        chooseWhisperModelButton.setEnabled(false);
         statusLabel.setText("BOSS-2 is in SAFE READ-ONLY MODE. Resolve startup recovery before issuing or processing work.",
                             juce::dontSendNotification);
     }
@@ -502,6 +526,9 @@ void OfficeWorkspaceComponent::resized()
     delegateButton.setBounds(action.removeFromLeft(150));
     action.removeFromLeft(6);
     refreshButton.setBounds(action.removeFromLeft(90));
+    action.removeFromLeft(6);
+    if (retryRecoveryButton.isVisible()) retryRecoveryButton.setBounds(action.removeFromLeft(142));
+    else retryRecoveryButton.setBounds(0, 0, 0, 0);
     area.removeFromTop(8);
     taskInstructions.setBounds(area.removeFromTop(100));
     area.removeFromTop(8);

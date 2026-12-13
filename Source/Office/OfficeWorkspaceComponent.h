@@ -24,7 +24,7 @@ private:
     OfficeRuntime& officeRuntime;
     juce::ComboBox assigneeChoice, taskChoice, priorityChoice;
     juce::TextEditor taskTitle, taskInstructions, taskReport, reviewNote, evidenceIdEditor;
-    juce::TextButton delegateButton { "SEND TO BOSS-2" }, refreshButton { "REFRESH" },
+    juce::TextButton delegateButton { "SEND TO BOSS-2" }, refreshButton { "REFRESH" }, retryRecoveryButton { "RETRY RECOVERY" },
         statusButton { "ASK STATUS" }, approveButton { "APPROVE" }, reviseButton { "RETURN FOR REVISION" },
         approveEvidenceButton { "VERIFY + APPROVE EVIDENCE" };
     juce::Label statusLabel, persistenceHealthLabel, startupRecoveryLabel;

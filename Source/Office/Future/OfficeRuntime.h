@@ -25,6 +25,7 @@ public:
     bool saveOfficeSnapshot();
     bool restoreOfficeSnapshot();
     bool startupRestoreSucceeded() const noexcept { return startupRestoreOk; }
+    bool retryStartupRecovery();
     juce::String startupRecoveryMessage() const { return startupRestoreMessage; }
     bool isPersistenceReady() const;
     juce::String persistenceHealthMessage() const;
