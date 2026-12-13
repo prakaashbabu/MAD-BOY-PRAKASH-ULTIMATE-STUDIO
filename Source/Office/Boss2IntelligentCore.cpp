@@ -1091,7 +1091,7 @@ bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
         const int assignee = static_cast<int>(propertyOr(item, "assignee", -1));
         const int status = static_cast<int>(propertyOr(item, "status", -1));
         const int priority = static_cast<int>(propertyOr(item, "priority", -1));
-        if (task.taskId.isEmpty() || !ids.insert(task.taskId).second
+        if (task.taskId.isEmpty() || task.taskId.length() > 128 || !ids.insert(task.taskId).second
             || assignee < 0 || assignee > static_cast<int>(MemberId::ChamberAssistant)
             || assignee == static_cast<int>(MemberId::Boss2IntelligentCore)
             || status < 0 || status > static_cast<int>(TaskStatus::Cancelled)
@@ -1100,6 +1100,7 @@ bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
         task.title = propertyOr(item, "title", {}).toString();
         task.instructions = propertyOr(item, "instructions", {}).toString();
         task.prerequisiteTaskId = propertyOr(item, "prerequisiteTaskId", {}).toString();
+        if (task.prerequisiteTaskId.length() > 128) return false;
         task.status = static_cast<TaskStatus>(status); task.priority = static_cast<TaskPriority>(priority);
         task.latestReport = propertyOr(item, "latestReport", {}).toString();
         task.latestStatusUpdate = propertyOr(item, "latestStatusUpdate", {}).toString();
