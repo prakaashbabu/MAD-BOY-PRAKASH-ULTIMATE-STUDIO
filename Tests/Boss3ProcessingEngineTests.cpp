@@ -29,6 +29,19 @@ public:
         expect(root.createDirectory().wasOk());
 
         Boss3ProcessingEngine engine(speed);
+        beginTest("Checkpoint loader rejects oversized input before JSON parsing");
+        const auto oversizedCheckpoint = root.getChildFile("oversized-checkpoint.json");
+        juce::MemoryBlock oversizedBytes(2 * 1024 * 1024 + 1);
+        expect(oversizedCheckpoint.replaceWithData(oversizedBytes.getData(), oversizedBytes.getSize()));
+        Boss3ProcessingJob oversizedJob;
+        oversizedJob.jobId = "oversized-checkpoint";
+        oversizedJob.segmentCount = 1;
+        oversizedJob.checkpointFile = oversizedCheckpoint;
+        oversizedJob.processSegment = [](int, juce::String&) { return true; };
+        juce::String checkpointError;
+        expect(!engine.resume(oversizedJob, checkpointError));
+        expect(checkpointError.contains("2 MiB"));
+
         std::atomic<int> active { 0 };
         std::atomic<int> maximumActive { 0 };
         Boss3ProcessingJob job;
