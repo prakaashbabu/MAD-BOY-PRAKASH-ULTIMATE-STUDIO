@@ -69,7 +69,15 @@ bool OfficeRuntime::setAssistantRoot(const juce::File& root) {
     if (!root.createDirectory().wasOk())
         return false;
 
-    return workers.assistant().initializeWorkspace(root);
+    if (!workers.assistant().initializeWorkspace(root))
+        return false;
+
+    const auto auditFile = root.getChildFile("BOSS-2").getChildFile("History")
+                               .getChildFile("boss2-audit.jsonl");
+    if (!store.relocateTo(auditFile))
+        return false;
+
+    return true;
 }
 int OfficeRuntime::tick() {
  const auto completed = workers.tick();

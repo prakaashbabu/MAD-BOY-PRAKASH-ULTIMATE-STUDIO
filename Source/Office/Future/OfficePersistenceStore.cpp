@@ -6,6 +6,33 @@ OfficePersistenceStore::OfficePersistenceStore(juce::File file)
  : storageFile(std::move(file)),
    snapshotFile(storageFile.getSiblingFile(storageFile.getFileNameWithoutExtension() + ".snapshot.json")),
    backupFile(storageFile.getSiblingFile(storageFile.getFileNameWithoutExtension() + ".snapshot.backup.json")) {}
+bool OfficePersistenceStore::relocateTo(juce::File newStorageFile) {
+ if (newStorageFile == storageFile) return isReady();
+ if (newStorageFile.getFileName().isEmpty() || newStorageFile.isDirectory()) return false;
+ const auto newParent = newStorageFile.getParentDirectory();
+ if (!newParent.createDirectory().wasOk()) return false;
+ const auto newSnapshot = newStorageFile.getSiblingFile(
+     newStorageFile.getFileNameWithoutExtension() + ".snapshot.json");
+ const auto newBackup = newStorageFile.getSiblingFile(
+     newStorageFile.getFileNameWithoutExtension() + ".snapshot.backup.json");
+ // Never merge or overwrite an unrelated history at the destination.
+ if (newStorageFile.exists() || newSnapshot.exists() || newBackup.exists()) return false;
+ const juce::File sources[] { storageFile, snapshotFile, backupFile };
+ const juce::File destinations[] { newStorageFile, newSnapshot, newBackup };
+ juce::Array<juce::File> copied;
+ for (int i = 0; i < 3; ++i) {
+  if (!sources[i].existsAsFile()) continue;
+  if (!sources[i].copyFileTo(destinations[i])) {
+   for (const auto& file : copied) file.deleteFile();
+   return false;
+  }
+  copied.add(destinations[i]);
+ }
+ storageFile = std::move(newStorageFile);
+ snapshotFile = newSnapshot;
+ backupFile = newBackup;
+ return isReady() && !hasCorruptEvents();
+}
 bool OfficePersistenceStore::isReady() const {
  if (storageFile.getFileName().isEmpty() || storageFile.isDirectory()) return false;
  const auto parent = storageFile.getParentDirectory();

@@ -8,6 +8,8 @@ class OfficePersistenceStore
 public:
     explicit OfficePersistenceStore(juce::File storageFile);
     bool isReady() const;
+    // Rebinds storage after safely migrating existing journal and snapshots.
+    bool relocateTo(juce::File newStorageFile);
     bool appendEvent(const juce::var& event);
     bool saveSnapshot(const juce::var& snapshot);
     juce::var loadSnapshot() const;

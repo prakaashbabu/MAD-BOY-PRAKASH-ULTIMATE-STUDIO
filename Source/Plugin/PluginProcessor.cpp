@@ -18,10 +18,10 @@ MadBoyPrakashAudioProcessor::MadBoyPrakashAudioProcessor()
     generatorParameters.midiChannel = 16;
     midiGenerator.setParameters(generatorParameters);
     const auto appData = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory);
-    const auto officeRoot = appData.getChildFile("MAD BOY PRAKASH")
-                                    .getChildFile("Ultimate Studio")
-                                    .getChildFile("Office");
-    officeRoot.createDirectory();
+    const defaultOfficeRoot = appData.getChildFile("MAD BOY PRAKASH")
+                                           .getChildFile("Ultimate Studio")
+                                           .getChildFile("Office");
+    defaultOfficeRoot.createDirectory();
     juce::PropertiesFile::Options settingsOptions;
     settingsOptions.applicationName = "MAD BOY PRAKASH";
     settingsOptions.folderName = "MAD BOY PRAKASH/Ultimate Studio";
@@ -30,9 +30,10 @@ MadBoyPrakashAudioProcessor::MadBoyPrakashAudioProcessor()
     userSettings = std::make_unique<juce::PropertiesFile>(settingsOptions);
     const auto configuredRoot = userSettings->getValue("office.storageRoot");
     const auto savedRoot = configuredRoot.isNotEmpty() ? juce::File(configuredRoot) : juce::File();
-    const auto assistantRoot = savedRoot.isDirectory() ? savedRoot : officeRoot.getChildFile("Assistant");
+    const auto assistantRoot = savedRoot.isDirectory() ? savedRoot : defaultOfficeRoot.getChildFile("Assistant");
     assistantRoot.createDirectory();
-    const auto journal = officeRoot.getChildFile("office-events.jsonl");
+    const auto journal = assistantRoot.getChildFile("BOSS-2").getChildFile("History")
+                             .getChildFile("boss2-audit.jsonl");
     officeRuntime = std::make_unique<mbp::office::OfficeRuntime>(assistantRoot, journal);
     officeRuntime->setAssistantRoot(assistantRoot);
     if (!officeRuntime->startupRestoreSucceeded())
