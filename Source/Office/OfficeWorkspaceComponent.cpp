@@ -306,6 +306,7 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
         startupRecoveryLabel.setVisible(false);
         retryRecoveryButton.setVisible(false);
         delegateButton.setEnabled(true);
+        chooseWhisperModelButton.setEnabled(true);
         addMaterialButton.setEnabled(true);
         researchToggleButton.setEnabled(true);
         buildPresetButton.setEnabled(true);
@@ -387,12 +388,13 @@ void OfficeWorkspaceComponent::refreshSelectedTask()
            << "REVIEW NOTE: " << task->reviewNote << "\n"
            << "FAILURE: " << task->failureReason;
     taskReport.setText(report, juce::dontSendNotification);
+    const bool canOperate = officeRuntime.startupRestoreSucceeded();
     const bool awaiting = task->status == TaskStatus::AwaitingReview;
-    statusButton.setEnabled(task->status == TaskStatus::Dispatched || task->status == TaskStatus::NeedsRevision);
+    statusButton.setEnabled(canOperate && (task->status == TaskStatus::Dispatched || task->status == TaskStatus::NeedsRevision));
     const bool researchTask = task->assignee == MemberId::Boss3Research;
-    approveButton.setEnabled(awaiting && !researchTask);
-    approveEvidenceButton.setEnabled(awaiting && researchTask);
-    reviseButton.setEnabled(awaiting);
+    approveButton.setEnabled(canOperate && awaiting && !researchTask);
+    approveEvidenceButton.setEnabled(canOperate && awaiting && researchTask);
+    reviseButton.setEnabled(canOperate && awaiting);
 }
 
 void OfficeWorkspaceComponent::refreshLearning()
