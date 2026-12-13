@@ -775,6 +775,52 @@ public:
             expect(!caseRuntime.startupRestoreSucceeded());
             expect(caseRoot.deleteRecursively());
         };
+        const auto expectRejectedPrerequisites = [&](const juce::String& caseName,
+                                                       const juce::Array<juce::var>& tasks)
+        {
+            const auto caseRoot = root.getChildFile("prerequisite-" + caseName);
+            caseRoot.createDirectory();
+            const auto caseAssistant = caseRoot.getChildFile("assistant");
+            caseAssistant.createDirectory();
+            auto* state = new juce::DynamicObject();
+            state->setProperty("schemaVersion", 1);
+            state->setProperty("tasks", tasks);
+            juce::Array<juce::var> decisions;
+            juce::String journalText;
+            std::uint64_t sequence = 1;
+            for (const auto& task : *tasks.getArray())
+            {
+                auto* decision = new juce::DynamicObject();
+                decision->setProperty("sequence", static_cast<juce::int64>(sequence));
+                decision->setProperty("timestamp", "2026-12-13T00:00:00Z");
+                decision->setProperty("taskId", task.getProperty("taskId", {}).toString());
+                decision->setProperty("actor", static_cast<int>(MemberId::Boss2IntelligentCore));
+                const auto status = static_cast<TaskStatus>(static_cast<int>(task.getProperty("status", -1)));
+                const auto event = status == TaskStatus::Blocked
+                    ? DecisionEventType::TaskBlocked : DecisionEventType::TaskDispatched;
+                decision->setProperty("event", static_cast<int>(event));
+                decision->setProperty("note", "Prerequisite recovery fixture.");
+                decisions.add(juce::var(decision));
+                auto* journalDecision = new juce::DynamicObject();
+                journalDecision->setProperty("recordType", "office-decision");
+                journalDecision->setProperty("sequence", static_cast<juce::int64>(sequence));
+                journalDecision->setProperty("timestamp", "2026-12-13T00:00:00Z");
+                journalDecision->setProperty("taskId", task.getProperty("taskId", {}).toString());
+                journalDecision->setProperty("actor", static_cast<int>(MemberId::Boss2IntelligentCore));
+                journalDecision->setProperty("event", static_cast<int>(event));
+                journalDecision->setProperty("note", "Prerequisite recovery fixture.");
+                journalText << juce::JSON::toString(juce::var(journalDecision), true) << "\n";
+                ++sequence;
+            }
+            state->setProperty("decisions", decisions);
+            const auto caseSnapshot = caseRoot.getChildFile("prerequisite-events.snapshot.json");
+            const auto caseJournal = caseRoot.getChildFile("prerequisite-events.jsonl");
+            expect(caseSnapshot.replaceWithText(juce::JSON::toString(juce::var(state), true)));
+            expect(caseJournal.replaceWithText(journalText));
+            OfficeRuntime caseRuntime(caseAssistant, caseJournal);
+            expect(!caseRuntime.startupRestoreSucceeded());
+            expect(caseRoot.deleteRecursively());
+        };
         const auto makePrerequisiteTask = [](const juce::String& id, const juce::String& prerequisiteId,
                                              TaskStatus status)
         {

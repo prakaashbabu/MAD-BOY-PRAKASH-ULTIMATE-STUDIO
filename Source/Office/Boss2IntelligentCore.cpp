@@ -1005,104 +1005,36 @@ bool Boss2IntelligentCore::attachDecisionPersistence(OfficePersistenceStore& sto
 
     const auto events = store.loadEvents();
     std::vector<OfficeDecisionRecord> restored;
-    // Validate the restored prerequisite graph before accepting any task state.
-    std::unordered_map<juce::String, std::size_t> taskIndex;
-    taskIndex.reserve(restoredTasks.size());
-    for (std::size_t i = 0; i < restoredTasks.size(); ++i)
-        taskIndex.emplace(restoredTasks[i].taskId, i);
-
-    for (const auto& task : restoredTasks)
-    {
-        if (task.prerequisiteTaskId.isEmpty()) continue;
-        const auto prerequisiteIt = taskIndex.find(task.prerequisiteTaskId);
-        if (prerequisiteIt == taskIndex.end() || task.prerequisiteTaskId == task.taskId)
-            return false;
-        const auto& prerequisite = restoredTasks[prerequisiteIt->second];
-        // A dependent task may only have progressed beyond Blocked after its
-        // prerequisite was approved. A still-Blocked task is valid even if the
-        // prerequisite is already approved (dispatch may previously have failed).
-        if (task.status != TaskStatus::Blocked && prerequisite.status != TaskStatus::Approved)
-            return false;
-    }
-
-    // Each task has at most one prerequisite. Walk each unresolved chain and
-    // reject cycles while memoizing chains already proven acyclic.
-    std::unordered_set<juce::String> acyclicTasks;
-    acyclicTasks.reserve(restoredTasks.size());
-    for (const auto& task : restoredTasks)
-    {
-        std::unordered_set<juce::String> currentPath;
-        const OfficeTask* cursor = &task;
-        while (cursor != nullptr && cursor->prerequisiteTaskId.isNotEmpty()
-               && acyclicTasks.find(cursor->taskId) == acyclicTasks.end())
-        {
-            if (!currentPath.insert(cursor->taskId).second) return false;
-            const auto next = taskIndex.find(cursor->prerequisiteTaskId);
-            if (next == taskIndex.end()) return false;
-            cursor = &restoredTasks[next->second];
-        }
-        for (const auto& id : currentPath) acyclicTasks.insert(id);
-    }
-
-    // Reassignment decisions are the durable source for the current assignee.
-    // The decision note is written by reassignTask with stable numeric member IDs.
-    for (const auto& task : restoredTasks)
-    {
-        const OfficeDecisionRecord* latestReassignment = nullptr;
-        for (const auto& decision : restoredDecisions)
-            if (decision.taskId == task.taskId && decision.event == DecisionEventType::TaskReassigned)
-                latestReassignment = &decision;
-        if (latestReassignment == nullptr) continue;
-        const auto expectedAssignee = "new assignee: " + juce::String(static_cast<int>(task.assignee)) + ".";
-        if (!latestReassignment->note.contains(expectedAssignee)) return false;
-        const auto previousMarker = "Previous assignee: ";
-        const auto previousText = latestReassignment->note.fromFirstOccurrenceOf(previousMarker, false, false)
-                                                        .upToFirstOccurrenceOf(";", false, false).trim();
-        int previousAssignee = -1;
-        if (!previousText.isEmpty()) previousAssignee = previousText.getIntValue();
-        if (previousAssignee < 0 || previousAssignee > static_cast<int>(MemberId::ChamberAssistant)
-            || previousAssignee == static_cast<int>(MemberId::Boss2IntelligentCore)
-            || previousAssignee == static_cast<int>(task.assignee)) return false;
-    }
-
-    // Report metadata is derived from the stored report envelope; do not trust
-    // independently editable snapshot flags.
-    for (const auto& task : restoredTasks)
-    {
-        if (task.reportSchemaVersion == 0)
-        {
-            if (task.reportComponent.isNotEmpty() || task.reportSucceeded) return false;
-            continue;
-        }
-        const auto parsedReport = juce::JSON::parse(task.latestReport);
-        const auto* envelope = parsedReport.getDynamicObject();
-        if (envelope == nullptr
-            || propertyOr(*envelope, "component", {}).toString() != task.reportComponent
-            || static_cast<int>(propertyOr(*envelope, "schemaVersion", 0)) != task.reportSchemaVersion
-            || static_cast<bool>(propertyOr(*envelope, "success", false)) != task.reportSucceeded
-            || static_cast<bool>(propertyOr(*envelope, "reviewRequired", true)) != task.reportRequiresReview)
-            return false;
-    }
-
+    std::unordered_set<juce::String> ids;
+    ids.reserve(officeTasks.size());
+    for (const auto& task : officeTasks) ids.insert(task.taskId);
     std::uint64_t previousSequence = 0;
     for (const auto& item : events)
     {
-        if (propertyOr(item, "recordType", {}).toString() != "boss2-decision")
+        const auto type = propertyOr(item, "recordType", {}).toString();
+        juce::var decisionValue;
+        if (type == "office-task-transition")
+            decisionValue = propertyOr(item, "decision", {});
+        else if (type == "office-decision" || type == "boss2-decision")
+            decisionValue = item;
+        else
             continue;
+        if (!decisionValue.isObject()) return false;
         OfficeDecisionRecord record;
         record.sequence = static_cast<std::uint64_t>(static_cast<juce::int64>(
-            propertyOr(item, "sequence", 0)));
-        const int actor = static_cast<int>(propertyOr(item, "actor",
+            propertyOr(decisionValue, "sequence", 0)));
+        const int actor = static_cast<int>(propertyOr(decisionValue, "actor",
             static_cast<int>(MemberId::Boss2IntelligentCore)));
-        const int event = static_cast<int>(propertyOr(item, "event", -1));
-        record.timestamp = propertyOr(item, "timestamp", {}).toString();
-        record.taskId = propertyOr(item, "taskId", {}).toString();
-        record.note = propertyOr(item, "note", {}).toString();
-        if (record.sequence == 0 || record.sequence <= previousSequence
+        const int event = static_cast<int>(propertyOr(decisionValue, "event", -1));
+        record.timestamp = propertyOr(decisionValue, "timestamp", {}).toString();
+        record.taskId = propertyOr(decisionValue, "taskId", {}).toString();
+        record.note = propertyOr(decisionValue, "note", {}).toString();
+        if (record.sequence != previousSequence + 1
             || actor != static_cast<int>(MemberId::Boss2IntelligentCore)
             || event < 0 || event > static_cast<int>(DecisionEventType::EvidenceRecoveryPrepared)
             || record.timestamp.isEmpty() || record.timestamp.length() > 64
-            || record.taskId.length() > 128 || record.note.length() > 8192)
+            || record.taskId.length() > 128 || record.note.length() > 8192
+            || (record.taskId.isNotEmpty() && ids.find(record.taskId) == ids.end()))
             return false;
         record.actor = static_cast<MemberId>(actor);
         record.event = static_cast<DecisionEventType>(event);
@@ -1181,6 +1113,89 @@ bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
         previousSequence = record.sequence;
         restoredDecisions.push_back(std::move(record));
     }
+    // Validate the restored prerequisite graph and report metadata before accepting any task state.
+    std::unordered_map<juce::String, std::size_t> taskIndex;
+    taskIndex.reserve(restoredTasks.size());
+    for (std::size_t i = 0; i < restoredTasks.size(); ++i)
+        taskIndex.emplace(restoredTasks[i].taskId, i);
+
+    for (const auto& task : restoredTasks)
+    {
+        if (task.prerequisiteTaskId.isEmpty()) continue;
+        const auto prerequisiteIt = taskIndex.find(task.prerequisiteTaskId);
+        if (prerequisiteIt == taskIndex.end() || task.prerequisiteTaskId == task.taskId)
+            return false;
+        const auto& prerequisite = restoredTasks[prerequisiteIt->second];
+        // A dependent task may only have progressed beyond Blocked after its
+        // prerequisite was approved. A still-Blocked task is valid even if the
+        // prerequisite is already approved (dispatch may previously have failed).
+        if (task.status != TaskStatus::Blocked && prerequisite.status != TaskStatus::Approved)
+            return false;
+    }
+
+    // Each task has at most one prerequisite. Walk each unresolved chain and
+    // reject cycles while memoizing chains already proven acyclic.
+    std::unordered_set<juce::String> acyclicTasks;
+    acyclicTasks.reserve(restoredTasks.size());
+    for (const auto& task : restoredTasks)
+    {
+        std::unordered_set<juce::String> currentPath;
+        const OfficeTask* cursor = &task;
+        while (cursor != nullptr && cursor->prerequisiteTaskId.isNotEmpty()
+               && acyclicTasks.find(cursor->taskId) == acyclicTasks.end())
+        {
+            if (!currentPath.insert(cursor->taskId).second) return false;
+            const auto next = taskIndex.find(cursor->prerequisiteTaskId);
+            if (next == taskIndex.end()) return false;
+            cursor = &restoredTasks[next->second];
+        }
+        for (const auto& id : currentPath) acyclicTasks.insert(id);
+    }
+
+    // Reassignment decisions are the durable source for the current assignee.
+    // The decision note is written by reassignTask with stable numeric member IDs.
+    for (const auto& task : restoredTasks)
+    {
+        const OfficeDecisionRecord* latestReassignment = nullptr;
+        for (const auto& decision : restoredDecisions)
+            if (decision.taskId == task.taskId && decision.event == DecisionEventType::TaskReassigned)
+                latestReassignment = &decision;
+        if (latestReassignment == nullptr) continue;
+        const auto expectedAssignee = "new assignee: " + juce::String(static_cast<int>(task.assignee)) + ".";
+        if (!latestReassignment->note.contains(expectedAssignee)) return false;
+        const auto previousMarker = "Previous assignee: ";
+        const auto previousText = latestReassignment->note.fromFirstOccurrenceOf(previousMarker, false, false)
+                                                        .upToFirstOccurrenceOf(";", false, false).trim();
+        int previousAssignee = -1;
+        if (!previousText.isEmpty()) previousAssignee = previousText.getIntValue();
+        if (previousAssignee < 0 || previousAssignee > static_cast<int>(MemberId::ChamberAssistant)
+            || previousAssignee == static_cast<int>(MemberId::Boss2IntelligentCore)
+            || previousAssignee == static_cast<int>(task.assignee)) return false;
+    }
+
+    // Report metadata is derived from the stored report envelope; do not trust
+    // independently editable snapshot flags.
+    for (const auto& task : restoredTasks)
+    {
+        if (task.reportSchemaVersion == 0)
+        {
+            if (task.reportComponent.isNotEmpty() || task.reportSucceeded) return false;
+            continue;
+        }
+        const auto parsedReport = juce::JSON::parse(task.latestReport);
+        const auto* envelope = parsedReport.getDynamicObject();
+        if (envelope == nullptr
+            || propertyOr(*envelope, "component", {}).toString() != task.reportComponent
+            || static_cast<int>(propertyOr(*envelope, "schemaVersion", 0)) != task.reportSchemaVersion
+            || static_cast<bool>(propertyOr(*envelope, "success", false)) != task.reportSucceeded
+            || static_cast<bool>(propertyOr(*envelope, "reviewRequired", true)) != task.reportRequiresReview)
+            return false;
+    }
+
+    for (const auto& decision : restoredDecisions)
+        if (decision.taskId.isNotEmpty() && ids.find(decision.taskId) == ids.end())
+            return false;
+
     // Validate task lifecycle state against the last durable lifecycle decision.
     // Non-lifecycle records (for example evidence and priority events) do not
     // change task status and are deliberately ignored by this consistency check.
