@@ -741,30 +741,44 @@ bool Boss2IntelligentCore::requestTaskStatus(const juce::String& taskId)
 
 bool Boss2IntelligentCore::reviewTask(const juce::String& taskId, bool approve, const juce::String& reviewNote)
 {
+    // Validate and snapshot task fields before calling the externally supplied
+    // reviewer provider. That callback may re-enter BOSS-2 and mutate officeTasks,
+    // invalidating iterators into the vector.
     auto it = std::find_if(officeTasks.begin(), officeTasks.end(), [&taskId](const OfficeTask& task) { return task.taskId == taskId; });
     if (it == officeTasks.end() || it->status != TaskStatus::AwaitingReview
         || reviewNote.trim().isEmpty()) return false;
-    // Every BOSS-2 decision must carry a human-readable rationale. This note is
-    // persisted in the decision log and is required for both approval and revision.
-    // When a ledger is configured, BOSS-3 research cannot use the generic
-    // approval path; it must pass source-integrity verification first.
+
+    const auto assignee = it->assignee;
+    const auto reportSchemaVersion = it->reportSchemaVersion;
+    const auto reportComponent = it->reportComponent;
+    const auto reportSucceeded = it->reportSucceeded;
+    const auto reportRequiresReview = it->reportRequiresReview;
+
+    // Every BOSS-2 decision must carry a human-readable rationale.
+    // BOSS-3 research with an attached evidence ledger must use the
+    // evidence-backed review path, never generic approval.
     const auto reviewerId = approve ? authenticatedReviewerId() : juce::String();
     if (approve && reviewerId.isEmpty()) return false;
-    if (approve && evidenceLedger != nullptr && it->assignee == MemberId::Boss3Research)
+    if (approve && evidenceLedger != nullptr && assignee == MemberId::Boss3Research)
         return false;
-    if (approve && it->assignee == MemberId::Boss3Research
-        && (it->reportSchemaVersion != 1 || it->reportComponent != "BOSS-3/PRO VIDYA"
-            || !it->reportSucceeded || !it->reportRequiresReview))
+    if (approve && assignee == MemberId::Boss3Research
+        && (reportSchemaVersion != 1 || reportComponent != "BOSS-3/PRO VIDYA"
+            || !reportSucceeded || !reportRequiresReview))
         return false;
+
+    // Reacquire the task after the callback; never use the pre-callback iterator.
+    it = std::find_if(officeTasks.begin(), officeTasks.end(), [&taskId](const OfficeTask& task) { return task.taskId == taskId; });
+    if (it == officeTasks.end() || it->status != TaskStatus::AwaitingReview
+        || it->assignee != assignee) return false;
+
     if (approve) {
         it->status = TaskStatus::Approved; it->reviewNote = reviewNote;
         recordDecision(taskId, DecisionEventType::TaskApproved,
             "Authenticated reviewer " + reviewerId + ": " + reviewNote.trim());
         dispatchReadyTasks(); return true;
     }
-    if (reviewNote.trim().isEmpty()) return false;
-    if (!office.send(MemberId::Boss2IntelligentCore, it->assignee, MessageKind::Command,
-                     "Revision: " + it->title, reviewNote, it->taskId)) return false;
+    if (!office.send(MemberId::Boss2IntelligentCore, assignee, MessageKind::Command,
+                     "Revision: " + it->title, reviewNote, taskId)) return false;
     it->reviewNote = reviewNote; it->status = TaskStatus::NeedsRevision;
     recordDecision(taskId, DecisionEventType::RevisionRequested, reviewNote); return true;
 }
