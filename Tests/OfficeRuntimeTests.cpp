@@ -682,6 +682,35 @@ public:
         expectEquals(mismatchJournal.loadFileAsString(), mismatchLine);
         expect(mismatchRoot.deleteRecursively());
 
+        beginTest("Recovery rejects a task with no lifecycle decision");
+        {
+            const auto orphanRoot = root.getChildFile("task-without-lifecycle");
+            orphanRoot.createDirectory();
+            const auto orphanAssistant = orphanRoot.getChildFile("assistant");
+            orphanAssistant.createDirectory();
+            auto* orphanState = new juce::DynamicObject();
+            orphanState->setProperty("schemaVersion", 1);
+            juce::Array<juce::var> orphanTasks;
+            auto* orphanTask = new juce::DynamicObject();
+            orphanTask->setProperty("taskId", "orphan-task");
+            orphanTask->setProperty("assignee", static_cast<int>(MemberId::Boss1Composer));
+            orphanTask->setProperty("title", "Orphan task");
+            orphanTask->setProperty("instructions", "Must have a durable lifecycle record.");
+            orphanTask->setProperty("status", static_cast<int>(TaskStatus::Dispatched));
+            orphanTask->setProperty("priority", static_cast<int>(TaskPriority::Normal));
+            orphanTasks.add(juce::var(orphanTask));
+            orphanState->setProperty("tasks", orphanTasks);
+            orphanState->setProperty("decisions", juce::Array<juce::var>());
+            const auto orphanSnapshot = orphanRoot.getChildFile("orphan-events.snapshot.json");
+            const auto orphanJournal = orphanRoot.getChildFile("orphan-events.jsonl");
+            expect(orphanSnapshot.replaceWithText(juce::JSON::toString(juce::var(orphanState), true)));
+            orphanJournal.deleteFile();
+            OfficeRuntime orphanRuntime(orphanAssistant, orphanJournal);
+            expect(!orphanRuntime.startupRestoreSucceeded());
+            expect(orphanRuntime.startupRecoveryMessage().isNotEmpty());
+            expect(orphanRoot.deleteRecursively());
+        }
+
         beginTest("Snapshot task status must agree with its latest lifecycle decision");
         const auto statusRoot = root.getChildFile("task-state-decision-mismatch");
         statusRoot.createDirectory();

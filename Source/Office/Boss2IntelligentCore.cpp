@@ -1206,7 +1206,10 @@ bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
                     break;
             }
         }
-        if (latestLifecycle == nullptr) continue;
+        // Every persisted task must have a durable lifecycle decision. A task with
+        // no lifecycle record cannot be distinguished from a partially written or
+        // manually fabricated snapshot, so fail closed instead of accepting it.
+        if (latestLifecycle == nullptr) return false;
         TaskStatus expectedStatus = task.status;
         switch (latestLifecycle->event)
         {
