@@ -549,6 +549,7 @@ bool Boss1MidiComposer::renderLyrics(const CompositionBrief& brief, const juce::
     request.denominator = brief.meterDenominator;
     request.targetBpm = brief.tempoBpm;
     auto profile = reviewedRules.buildPreset(request);
+    profile.defaultBpm = brief.tempoBpm;
     profile.scalePitchClasses.clear();
     for (const auto interval : intervals) profile.scalePitchClasses.add(interval);
     const auto evaluation = reviewedRules.evaluateMelody(generatedMelodyEvents, profile);

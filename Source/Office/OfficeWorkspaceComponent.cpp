@@ -47,7 +47,7 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
     taskInstructions.setText("Describe the work, required output and any exact constraints.", juce::dontSendNotification);
     taskInstructions.setColour(juce::TextEditor::backgroundColourId, Theme::panel);
     taskInstructions.setColour(juce::TextEditor::textColourId, Theme::ice);
-    taskInstructions.setTooltip("Detailed instructions sent by BOSS-2 to the selected Office member. BOSS-1 render: MIDI|key|scale|BPM|meter|output.mid or LYRICS|key|scale|BPM|meter|style|language|lyrics|output.mid. BOSS-3: STAGE_INPUT|absolute-file-path, REASSEMBLE_STAGED_INPUT|input-id, VERIFY_STAGED_INPUT|input-id, PROCESS_STATUS|job-id. Chamber Assistant: BOSS-1|LIST, BOSS-2|CREATE_AUTO:folder|name|md|content, BOSS-3|BATCH_CREATE:folder|json-array.");
+    taskInstructions.setTooltip("Detailed instructions sent by BOSS-2 to the selected Office member. BOSS-1 render: MIDI|key|scale|BPM|meter|output.mid or LYRICS|key|scale|BPM|meter|style|language|lyrics|output.mid. BOSS-3: STAGE_INPUT|absolute-file-path, REASSEMBLE_STAGED_INPUT|input-id, VERIFY_STAGED_INPUT|input-id, RESUME_STAGED_VERIFY|input-id, PROCESS_STATUS|job-id. Chamber Assistant: BOSS-1|LIST, BOSS-2|CREATE_AUTO:folder|name|md|content, BOSS-3|BATCH_CREATE:folder|json-array.");
     addAndMakeVisible(taskInstructions);
 
     taskChoice.onChange = [this]
