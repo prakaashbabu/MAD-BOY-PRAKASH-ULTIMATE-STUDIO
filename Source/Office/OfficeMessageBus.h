@@ -52,7 +52,7 @@ public:
     bool tryReceiveWithAcknowledgement(MemberId recipient, OfficeMessage& message);
     bool acknowledge(const juce::String& messageId);
     bool retryDelivery(const juce::String& messageId);
-    bool replayDeadLetter(const juce::String& messageId);
+    bool replayDeadLetter(const juce::String& messageId);\n    bool hasOutstandingTaskCommand(const juce::String& taskId, MemberId recipient) const;
     std::size_t processDeliveryTimeouts(juce::int64 nowMilliseconds);
     std::size_t inFlightCount() const;
     std::size_t pendingCount() const;

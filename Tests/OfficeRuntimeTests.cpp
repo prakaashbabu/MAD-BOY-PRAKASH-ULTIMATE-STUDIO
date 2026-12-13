@@ -235,6 +235,66 @@ public:
             expect(sawPosted && sawDeadLetter && sawManualReplay && sawAck);
         }
 
+        beginTest("Message transport snapshot restores queued, in-flight, dead-letter and audit state");
+        {
+            OfficeMessageBus source;
+            const auto queuedMessage = OfficeMessage::create(MemberId::Boss2IntelligentCore,
+                MemberId::Boss1Composer, MessageKind::Command, "Queued command", "queued payload", "queued-task");
+            const auto activeMessage = OfficeMessage::create(MemberId::Boss3Research,
+                MemberId::Boss2IntelligentCore, MessageKind::Report, "Active report", "active payload", "active-task");
+            const auto failedMessage = OfficeMessage::create(MemberId::ChamberAssistant,
+                MemberId::Boss2IntelligentCore, MessageKind::Report, "Failed report", "replay payload", "failed-task");
+            expect(source.post(queuedMessage));
+            expect(source.post(activeMessage));
+            expect(source.post(failedMessage));
+            OfficeMessage delivered;
+            expect(source.tryReceiveWithAcknowledgement(MemberId::Boss2IntelligentCore, delivered));
+            expectEquals(delivered.messageId, activeMessage.messageId);
+            juce::int64 now = juce::Time::getCurrentTime().toMilliseconds();
+            for (unsigned int attempt = 0; attempt < OfficeMessageBus::maxDeliveryAttempts; ++attempt) {
+                OfficeMessage failedDelivery;
+                expect(source.tryReceiveWithAcknowledgement(MemberId::Boss2IntelligentCore, failedDelivery));
+                expectEquals(failedDelivery.messageId, failedMessage.messageId);
+                now += OfficeMessageBus::deliveryAcknowledgementTimeoutMilliseconds + 1;
+                source.processDeliveryTimeouts(now);
+            }
+            const auto snapshot = source.createPersistenceSnapshot();
+            OfficeMessageBus restored;
+            expect(restored.restorePersistenceSnapshot(snapshot));
+            expectEquals((int) restored.pendingCount(), 2);
+            expectEquals((int) restored.inFlightCount(), 1);
+            expectEquals((int) restored.deadLetters().size(), 1);
+            expectEquals((int) restored.deliveryAuditHistory().size(),
+                         (int) source.deliveryAuditHistory().size());
+            OfficeMessage resumed;
+            expect(restored.tryReceiveWithAcknowledgement(MemberId::Boss2IntelligentCore, resumed));
+            expectEquals(resumed.messageId, activeMessage.messageId);
+            expectEquals(resumed.payload, activeMessage.payload);
+            expect(restored.acknowledge(activeMessage.messageId));
+            expect(restored.replayDeadLetter(failedMessage.messageId));
+            expect(restored.tryReceiveWithAcknowledgement(MemberId::Boss2IntelligentCore, resumed));
+            expectEquals(resumed.payload, failedMessage.payload);
+        }
+
+        beginTest("Invalid transport snapshot is rejected without replacing live queue state");
+        {
+            OfficeMessageBus guarded;
+            const auto retained = OfficeMessage::create(MemberId::Boss2IntelligentCore,
+                MemberId::Boss1Composer, MessageKind::Command, "Keep live state", "retain", "guarded-task");
+            expect(guarded.post(retained));
+            auto* malformed = new juce::DynamicObject();
+            malformed->setProperty("schemaVersion", 1);
+            malformed->setProperty("queue", juce::Array<juce::var>());
+            malformed->setProperty("inFlight", juce::Array<juce::var>());
+            malformed->setProperty("deadLetters", juce::Array<juce::var>());
+            malformed->setProperty("audit", "not-an-array");
+            expect(!guarded.restorePersistenceSnapshot(juce::var(malformed)));
+            expectEquals((int) guarded.pendingCount(), 1);
+            OfficeMessage stillThere;
+            expect(guarded.tryReceive(MemberId::Boss1Composer, stillThere));
+            expectEquals(stillThere.messageId, retained.messageId);
+        }
+
         beginTest("Delivery audit history is bounded");
         {
             OfficeMessageBus boundedAuditBus;
@@ -775,7 +835,7 @@ public:
         OfficeMessage resumedCommand;
         expect(restored.transport().tryReceive(MemberId::Boss3Research, resumedCommand));
         expectEquals(resumedCommand.correlationId, resumeTask);
-        expectEquals(resumedCommand.subject, juce::String("Resume: Resume pending research"));
+        expectEquals(resumedCommand.subject, juce::String("Resume pending research"));
         const auto* restoredPending = restored.boss2().findTask(resumeTask);
         expect(restoredPending != nullptr);
         if (restoredPending != nullptr)
