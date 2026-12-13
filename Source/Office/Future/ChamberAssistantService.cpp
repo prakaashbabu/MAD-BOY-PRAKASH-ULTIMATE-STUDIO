@@ -270,10 +270,10 @@ juce::String ChamberAssistantService::handleCommand(const OfficeMessage& command
     if (request.startsWith("BATCH_CREATE:"))
     {
         const batch = request.substring(13);
-        const separator = batch.indexOfChar('|');
+        const auto separator = batch.indexOfChar('|');
         if (separator < 0)
             return "Rejected: BATCH_CREATE syntax is BATCH_CREATE:<relative-folder>|<json-array>.";
-        const relativeFolder = batch.substring(0, separator).trim();
+        const auto relativeFolder = batch.substring(0, separator).trim();
         juce::File folder = rootDirectory;
         if (relativeFolder.isNotEmpty() && !resolveSafePath(relativeFolder, folder))
             return "Rejected: batch folder is outside the permitted Office workspace.";
@@ -329,10 +329,10 @@ juce::String ChamberAssistantService::handleCommand(const OfficeMessage& command
     }
     if (request.startsWith("CREATE_AUTO:"))
     {
-        const autoName = request.substring(12);
-        const first = autoName.indexOfChar('|');
-        const second = first < 0 ? -1 : autoName.indexOfChar('|', first + 1);
-        const third = second < 0 ? -1 : autoName.indexOfChar('|', second + 1);
+        const auto autoName = request.substring(12);
+        const auto first = autoName.indexOfChar('|');
+        const auto second = first < 0 ? -1 : autoName.indexOfChar('|', first + 1);
+        const auto third = second < 0 ? -1 : autoName.indexOfChar('|', second + 1);
         if (first < 0 || second < 0 || third < 0)
             return "Rejected: CREATE_AUTO syntax is CREATE_AUTO:<relative-folder>|<base-name>|<extension>|<content>.";
         return createAutoNamedTextFile(autoName.substring(0, first).trim(),
