@@ -38,6 +38,13 @@ public:
         }
         expectEquals(store.loadEvents().size(), 2);
 
+        beginTest("Persistence health retains a failed write instead of reporting healthy");
+        OfficePersistenceStore failingStore(root.getChildFile("failure-events.jsonl"));
+        expect(failingStore.isHealthy());
+        expect(!failingStore.appendEvent(juce::var()));
+        expect(!failingStore.isHealthy());
+        expect(failingStore.healthMessage().contains("refused an empty or non-object audit event"));
+
         beginTest("Snapshot recovery falls back to the previous valid snapshot");
         auto* first = new juce::DynamicObject();
         first->setProperty("revision", 1);
