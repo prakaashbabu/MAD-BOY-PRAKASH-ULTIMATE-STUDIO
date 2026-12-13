@@ -254,7 +254,7 @@ juce::String ChamberAssistantService::handleCommand(const OfficeMessage& command
                     + "|" + scopedRequest.substring(separator + 1);
             }
             else
-                return "Rejected: scoped areas support LIST, READ, MKDIR and CREATE.";
+                return "Rejected: scoped areas support LIST, READ, MKDIR, CREATE, CREATE_AUTO and BATCH_CREATE.";
         }
     }
 
@@ -306,7 +306,7 @@ juce::String ChamberAssistantService::handleCommand(const OfficeMessage& command
 
         if (!folder.createDirectory().wasOk() && !folder.isDirectory())
             return "Failed: could not create the batch destination folder.";
-        juce::String output = "Batch created " + juce::String(validated.size()) + " files:";
+        juce::String output;
         int created = 0;
         for (const auto& record : validated)
         {
@@ -317,7 +317,7 @@ juce::String ChamberAssistantService::handleCommand(const OfficeMessage& command
             ++created;
             output << "\\n" << result;
         }
-        return output;
+        return "Batch created " + juce::String(created) + " files:\\n" + output;
     }
     if (request.startsWith("CREATE_AUTO:"))
     {
