@@ -121,6 +121,19 @@ bool Boss3ModelIntelligenceManager::activateVerifiedLocalPackage(const Boss3Mode
         if (id.trim().equalsIgnoreCase(p.licenseId)) { approved = true; break; }
     if (!approved)
     { report = "Activation blocked: BOSS-2 has not supplied this license ID in its reviewed allow-list."; return false; }
+    if (!juce::File::isAbsolutePath(p.weightsPath) || p.weightsBytes <= 0
+        || p.weightsSha256.length() != 64
+        || !p.weightsSha256.containsOnly("0123456789abcdef"))
+    { report = "Activation blocked: package weight path, size or SHA-256 metadata is invalid."; return false; }
+    const juce::File weights(p.weightsPath);
+    if (!weights.existsAsFile() || weights.getSize() != p.weightsBytes)
+    { report = "Activation blocked: model weights are missing or their size changed after inspection."; return false; }
+    juce::FileInputStream weightStream(weights);
+    if (!weightStream.openedOk())
+    { report = "Activation blocked: model weights could not be reopened for integrity verification."; return false; }
+    const juce::SHA256 weightHash(weightStream);
+    if (!weightHash.toHexString().equalsIgnoreCase(p.weightsSha256))
+    { report = "Activation blocked: model weights SHA-256 changed after package inspection."; return false; }
     if (p.requiredMemoryMegabytes > 0 && hardware.memoryMegabytes > 0
         && p.requiredMemoryMegabytes > hardware.memoryMegabytes)
     { report = "Activation blocked: declared model memory requirement exceeds detected RAM."; return false; }

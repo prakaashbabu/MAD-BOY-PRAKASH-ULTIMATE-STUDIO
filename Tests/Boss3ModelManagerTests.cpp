@@ -28,6 +28,19 @@ public:
   beginTest("Activation requires an explicit BOSS-2 reviewed license ID");
   juce::StringArray approved;
   expect(!Boss3ModelIntelligenceManager::activateVerifiedLocalPackage(p,approved,hardware,registry,report));
+  beginTest("Activation rechecks weight integrity after manifest inspection");
+  auto weights = dir.getChildFile("weights.bin");
+  expect(weights.replaceWithText("tampered model weights"));
+  p.modelId = "tamper-check";
+  p.family = "test";
+  p.purpose = "integrity test";
+  p.licenseId = "approved-license";
+  p.weightsPath = weights.getFullPathName();
+  p.weightsBytes = weights.getSize();
+  p.weightsSha256 = juce::String::repeatedString("0", 64);
+  approved.add("approved-license");
+  expect(!Boss3ModelIntelligenceManager::activateVerifiedLocalPackage(p,approved,hardware,registry,report));
+  expect(report.contains("SHA-256"));
   dir.deleteRecursively();
  }
 };
