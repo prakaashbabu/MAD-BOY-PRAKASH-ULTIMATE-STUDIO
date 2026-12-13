@@ -92,18 +92,36 @@ juce::String Boss2IntelligentCore::authenticatedReviewerId() const
 bool Boss2IntelligentCore::approveReviewedResearchTask(const juce::String& taskId,
     const juce::String& reviewNote, const juce::String& reviewerId)
 {
-    auto it = std::find_if(officeTasks.begin(), officeTasks.end(),
+    // Never retain an iterator into officeTasks while calling the external
+    // reviewer identity provider: the provider may re-enter BOSS-2 and grow
+    // or otherwise mutate the task vector.
+    const auto it = std::find_if(officeTasks.begin(), officeTasks.end(),
         [&taskId](const OfficeTask& task) { return task.taskId == taskId; });
     if (it == officeTasks.end() || it->assignee != MemberId::Boss3Research
         || it->status != TaskStatus::AwaitingReview || reviewNote.trim().isEmpty()
-        || reviewerId.trim().isEmpty() || reviewerId != authenticatedReviewerId()
-        || it->reportSchemaVersion != 1 || it->reportComponent != "BOSS-3/PRO VIDYA"
+        || reviewerId.trim().isEmpty() || it->reportSchemaVersion != 1
+        || it->reportComponent != "BOSS-3/PRO VIDYA"
         || !it->reportSucceeded || !it->reportRequiresReview)
         return false;
-    it->status = TaskStatus::Approved;
-    it->reviewNote = reviewNote.trim();
+
+    const auto authenticatedId = authenticatedReviewerId();
+    if (authenticatedId.isEmpty() || reviewerId != authenticatedId)
+        return false;
+
+    // Reacquire and revalidate after the callback before mutating the task.
+    auto current = std::find_if(officeTasks.begin(), officeTasks.end(),
+        [&taskId](const OfficeTask& task) { return task.taskId == taskId; });
+    if (current == officeTasks.end() || current->assignee != MemberId::Boss3Research
+        || current->status != TaskStatus::AwaitingReview
+        || current->reportSchemaVersion != 1
+        || current->reportComponent != "BOSS-3/PRO VIDYA"
+        || !current->reportSucceeded || !current->reportRequiresReview)
+        return false;
+
+    current->status = TaskStatus::Approved;
+    current->reviewNote = reviewNote.trim();
     recordDecision(taskId, DecisionEventType::TaskApproved,
-        "Authenticated reviewer " + reviewerId + ": " + reviewNote.trim());
+        "Authenticated reviewer " + authenticatedId + ": " + reviewNote.trim());
     dispatchReadyTasks();
     return true;
 }
