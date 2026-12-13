@@ -1,0 +1,71 @@
+#include <JuceHeader.h>
+#include <atomic>
+#include <chrono>
+#include <thread>
+#include "../Source/Office/Future/Boss3ProcessingEngine.h"
+
+class Boss3ProcessingEngineTests final : public juce::UnitTest
+{
+public:
+    Boss3ProcessingEngineTests()
+        : UnitTest("BOSS-3 Bounded Processing Engine", "Office-BOSS3")
+    {
+    }
+
+    void runTest() override
+    {
+        using namespace mbp::office;
+        beginTest("Memory-heavy jobs respect the reduced per-job concurrency cap");
+
+        Boss3HardwareProfile hardware;
+        hardware.logicalCpuCores = 4;
+        hardware.recommendedCpuWorkers = 3;
+        Boss3SpeedController speed;
+        speed.configure(hardware, 4);
+
+        const auto root = juce::File::getSpecialLocation(juce::File::tempDirectory)
+            .getChildFile("MBP_Boss3Processing_" + juce::Uuid().toString().removeCharacters("{}-"));
+        expect(root.createDirectory().wasOk());
+
+        Boss3ProcessingEngine engine(speed);
+        std::atomic<int> active { 0 };
+        std::atomic<int> maximumActive { 0 };
+        Boss3ProcessingJob job;
+        job.jobId = "memory-heavy-cap-check";
+        job.segmentCount = 12;
+        job.memoryHeavy = true;
+        job.checkpointFile = root.getChildFile("checkpoint.json");
+        job.processSegment = [&active, &maximumActive](int, juce::String&)
+        {
+            const int now = ++active;
+            int observed = maximumActive.load();
+            while (now > observed && !maximumActive.compare_exchange_weak(observed, now)) {}
+            std::this_thread::sleep_for(std::chrono::milliseconds(8));
+            --active;
+            return true;
+        };
+
+        juce::String error;
+        expect(engine.submit(job, error), error);
+        Boss3ProcessingStatus state;
+        for (int attempt = 0; attempt < 500; ++attempt)
+        {
+            state = engine.status(job.jobId);
+            if (state.complete || state.failedSegments > 0)
+                break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+
+        expect(state.complete, "All submitted segments should finish.");
+        expectEquals(state.completedSegments, job.segmentCount);
+        expectEquals(state.failedSegments, 0);
+        expect(maximumActive.load() <= 2,
+               "A memory-heavy job should use at most half of the four configured workers.");
+        expect(job.checkpointFile.existsAsFile(), "Completed work must leave a durable checkpoint.");
+
+        engine.stop();
+        expect(root.deleteRecursively());
+    }
+};
+
+static Boss3ProcessingEngineTests boss3ProcessingEngineTests;
