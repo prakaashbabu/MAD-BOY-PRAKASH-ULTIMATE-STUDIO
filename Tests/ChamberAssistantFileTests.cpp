@@ -91,6 +91,15 @@ public:
         expect(execute("CREATE_AUTO:../outside|bad|txt|unsafe").contains("Rejected"));
         expect(execute("CREATE_AUTO:notes|bad|exe|unsafe").contains("Rejected"));
 
+        beginTest("Assistant creates a validated batch of uniquely named files");
+        const auto batchResult = execute("BOSS-3|BATCH_CREATE:batch|[{\"name\":\"session\",\"extension\":\"md\",\"content\":\"first note\"},{\"name\":\"session\",\"extension\":\"txt\",\"content\":\"second note\"}]");
+        expect(batchResult.contains("Batch created 2 files"));
+        juce::Array<juce::File> batchFiles;
+        root.getChildFile("BOSS-3/batch").findChildFiles(batchFiles, juce::File::findFiles, false);
+        expectEquals(batchFiles.size(), 2);
+        expect(batchFiles.getReference(0).loadFileAsString() != batchFiles.getReference(1).loadFileAsString());
+        expect(execute("BOSS-3|BATCH_CREATE:batch|[{\"name\":\"bad\",\"extension\":\"exe\",\"content\":\"unsafe\"}]").contains("Rejected"));
+
         beginTest("Assistant reads the created file and refuses overwrite");
         std::cerr << "[CHAMBER TEST] begin read/overwrite case" << std::endl;
         expect(execute("READ:boss1/plan.txt").contains("Odia folk composition plan"));

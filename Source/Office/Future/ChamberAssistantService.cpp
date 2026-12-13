@@ -237,6 +237,14 @@ juce::String ChamberAssistantService::handleCommand(const OfficeMessage& command
                     + "|" + scopedRequest.substring(second + 1, third)
                     + "|" + scopedRequest.substring(third + 1);
             }
+            else if (scopedRequest.startsWith("BATCH_CREATE:"))
+            {
+                const separator = scopedRequest.indexOfChar('|');
+                if (separator < 0)
+                    return "Rejected: scoped BATCH_CREATE syntax is AREA|BATCH_CREATE:<folder>|<json-array>.";
+                request = "BATCH_CREATE:" + scope + "/" + scopedRequest.substring(13, separator).trim()
+                    + "|" + scopedRequest.substring(separator + 1);
+            }
             else if (scopedRequest.startsWith("CREATE:"))
             {
                 const auto separator = scopedRequest.indexOfChar('|');
@@ -258,6 +266,59 @@ juce::String ChamberAssistantService::handleCommand(const OfficeMessage& command
         return readTextFile(request.substring(5).trim());
     if (request.startsWith("MKDIR:"))
         return createFolder(request.substring(6).trim());
+    if (request.startsWith("BATCH_CREATE:"))
+    {
+        const batch = request.substring(13);
+        const separator = batch.indexOfChar('|');
+        if (separator < 0)
+            return "Rejected: BATCH_CREATE syntax is BATCH_CREATE:<relative-folder>|<json-array>.";
+        const relativeFolder = batch.substring(0, separator).trim();
+        juce::File folder = rootDirectory;
+        if (relativeFolder.isNotEmpty() && !resolveSafePath(relativeFolder, folder))
+            return "Rejected: batch folder is outside the permitted Office workspace.";
+
+        const auto parsed = juce::JSON::parse(batch.substring(separator + 1));
+        const auto* items = parsed.getArray();
+        if (items == nullptr || items->isEmpty() || items->size() > 50)
+            return "Rejected: BATCH_CREATE requires a JSON array containing 1 to 50 file records.";
+
+        struct BatchItem { juce::String name, extension, contents; };
+        std::vector<BatchItem> validated;
+        juce::int64 totalBytes = 0;
+        const juce::StringArray allowedExtensions { "txt", "md", "csv", "json", "xml", "yaml", "yml", "log", "ini" };
+        for (const auto& item : *items)
+        {
+            auto* object = item.getDynamicObject();
+            if (object == nullptr)
+                return "Rejected: every batch record must be a JSON object.";
+            BatchItem record;
+            record.name = object->getProperty("name").toString();
+            record.extension = object->getProperty("extension").toString().trim().trimCharactersAtStart(".").toLowerCase();
+            record.contents = object->getProperty("content").toString();
+            if (record.name.trim().isEmpty() || !allowedExtensions.contains(record.extension)
+                || record.contents.getNumBytesAsUTF8() > 1024 * 1024)
+                return "Rejected: each batch record needs a name, a supported text extension and content up to 1 MiB.";
+            totalBytes += record.contents.getNumBytesAsUTF8();
+            if (totalBytes > 10 * 1024 * 1024)
+                return "Rejected: total BATCH_CREATE content is limited to 10 MiB.";
+            validated.push_back(std::move(record));
+        }
+
+        if (!folder.createDirectory().wasOk() && !folder.isDirectory())
+            return "Failed: could not create the batch destination folder.";
+        juce::String output = "Batch created " + juce::String(validated.size()) + " files:";
+        int created = 0;
+        for (const auto& record : validated)
+        {
+            const auto result = createAutoNamedTextFile(relativeFolder, record.name,
+                                                        record.extension, record.contents);
+            if (!result.startsWith("Created:"))
+                return output + "\\nPartial batch: " + juce::String(created) + " files created before failure. " + result;
+            ++created;
+            output << "\\n" << result;
+        }
+        return output;
+    }
     if (request.startsWith("CREATE_AUTO:"))
     {
         const autoName = request.substring(12);
