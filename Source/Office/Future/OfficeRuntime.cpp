@@ -54,10 +54,15 @@ OfficeRuntime::OfficeRuntime(juce::File assistantRoot, juce::File persistenceFil
   juce::Logger::writeToLog("Music Vidya initialisation failed: " + learningError);
  intelligentCore.setDecisionObserver([this](const OfficeDecisionRecord& decision) {
   const auto* task = intelligentCore.findTask(decision.taskId);
-  if (task != nullptr)
-   store.appendEvent(makeTaskTransitionEvent(*task, decision));
-  else
-   store.appendEvent(makeDecisionEvent(decision));
+  const bool appended = task != nullptr
+      ? store.appendEvent(makeTaskTransitionEvent(*task, decision))
+      : store.appendEvent(makeDecisionEvent(decision));
+  if (!appended)
+  {
+   decisionJournalWriteFailed = true;
+   startupRestoreOk = false;
+   startupRestoreMessage = "BOSS-2 decision journal append failed; Office processing is paused to protect recoverability.";
+  }
  });
  // Restore the last committed office state before the runtime accepts new work.
  // A missing snapshot is a clean first launch; a corrupt snapshot is reported
@@ -151,6 +156,7 @@ bool OfficeRuntime::saveOfficeSnapshot() {
 }
 bool OfficeRuntime::restoreOfficeSnapshot() {
  startupRestoreMessage.clear();
+ decisionJournalWriteFailed = false;
  const auto failRestore = [this](const juce::String& reason) {
   startupRestoreMessage = "BOSS-2 startup recovery blocked: " + reason
       + ". Safety: stop new Office writes; do not reset or delete anything. Back up the complete BOSS-2/History folder, preserving the current snapshot, backup snapshot and journal before manual recovery.";
@@ -297,6 +303,8 @@ bool OfficeRuntime::restoreOfficeSnapshot() {
  if (!transportSnapshot.isVoid() && !office.restoreTransportSnapshot(transportSnapshot))
   return failRestore("the validated message bus snapshot could not be applied");
  intelligentCore.resumeOutstandingTasks();
+ if (decisionJournalWriteFailed)
+  return failRestore("a recovered task transition could not be appended to the audit journal");
  lastSavedTransportRevision = office.transportRevision();
  lastSavedDecisionCount = intelligentCore.decisionCount();
  return true;

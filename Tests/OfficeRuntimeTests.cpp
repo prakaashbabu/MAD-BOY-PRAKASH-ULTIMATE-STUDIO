@@ -75,6 +75,25 @@ public:
                 "missing-dead-letter", MemberId::Boss3Research));
         }
 
+        beginTest("Failed decision journaling pauses Office processing immediately");
+        {
+            const auto journalFailureRoot = root.getChildFile("decision-journal-write-failure");
+            journalFailureRoot.createDirectory();
+            const auto journalFailureAssistant = journalFailureRoot.getChildFile("assistant");
+            journalFailureAssistant.createDirectory();
+            const auto journalFailureFile = journalFailureRoot.getChildFile("office.jsonl");
+            OfficeRuntime journalFailureRuntime(journalFailureAssistant, journalFailureFile);
+            expect(journalFailureRuntime.startupRestoreSucceeded());
+            expect(journalFailureFile.replaceWithText("{broken}\\n"));
+            const auto failedTask = journalFailureRuntime.boss2().delegateTask(
+                MemberId::Boss1Composer, "Journal failure", "Must pause after audit append failure.");
+            expect(failedTask.isNotEmpty());
+            expect(!journalFailureRuntime.startupRestoreSucceeded());
+            expect(journalFailureRuntime.startupRecoveryMessage().contains("decision journal append failed"));
+            expectEquals(journalFailureRuntime.tick(), 0);
+            expect(journalFailureRoot.deleteRecursively());
+        }
+
         beginTest("Task message timestamp watermark survives snapshot restoration");
         {
             OfficeCore timestampOffice;

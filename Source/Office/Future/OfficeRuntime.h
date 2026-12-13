@@ -40,6 +40,7 @@ private:
     std::uint64_t lastSavedTransportRevision = 0;
     std::size_t lastSavedDecisionCount = 0;
     bool startupRestoreOk = true;
+    bool decisionJournalWriteFailed = false;
     juce::String startupRestoreMessage;
 };
 }
