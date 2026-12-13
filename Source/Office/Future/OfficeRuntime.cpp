@@ -137,6 +137,8 @@ bool OfficeRuntime::restoreOfficeSnapshot() {
  // restore a potentially stale snapshot and silently continue as healthy.
  if (store.hasCorruptEvents()) return false;
  auto snapshot = store.loadSnapshot();
+ if (snapshot.isVoid() && store.recoveryMessage().isNotEmpty())
+  return false; // Existing snapshot files were damaged; never disguise this as first launch.
  if (snapshot.isVoid()) {
   auto* empty = new juce::DynamicObject();
   empty->setProperty("schemaVersion", 1);
