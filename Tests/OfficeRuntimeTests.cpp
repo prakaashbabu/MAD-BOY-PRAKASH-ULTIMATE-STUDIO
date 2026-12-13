@@ -482,7 +482,7 @@ public:
             OfficeMessageBus budgetBus;
             auto oversized = OfficeMessage::create(MemberId::Boss1Composer,
                 MemberId::Boss2IntelligentCore, MessageKind::StatusUpdate,
-                "Oversized payload", juce::String(OfficeMessageBus::maxMessagePayloadCharacters + 1, 'x'),
+                "Oversized payload", juce::String::repeatedString("x", OfficeMessageBus::maxMessagePayloadCharacters + 1),
                 "budget-task");
             expect(!budgetBus.post(oversized));
             expectEquals((int) budgetBus.pendingCount(), 0);
@@ -831,7 +831,7 @@ public:
             juce::Array<juce::var> decisions;
             juce::String journalText;
             std::uint64_t sequence = 1;
-            for (const auto& task : *tasks.getArray())
+            for (const auto& task : tasks)
             {
                 auto* decision = new juce::DynamicObject();
                 decision->setProperty("sequence", static_cast<juce::int64>(sequence));
