@@ -14,8 +14,10 @@ public:
     bool tryReceiveWithAcknowledgement(MemberId recipient, OfficeMessage& message);
     bool acknowledgeMessage(const juce::String& messageId);
     bool retryMessageDelivery(const juce::String& messageId);
+    bool replayDeadLetterMessage(const juce::String& messageId);
     std::size_t processDeliveryTimeouts(juce::int64 nowMilliseconds = juce::Time::getCurrentTime().toMilliseconds());
     std::vector<OfficeDeadLetter> deadLetterMessages() const;
+    std::vector<DeliveryAuditRecord> deliveryAuditHistory() const;
     std::size_t pendingMessageCount() const;
     void clearMessages();
 private:

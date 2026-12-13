@@ -173,6 +173,83 @@ public:
             expect(leaseBus.acknowledge(message.messageId));
         }
 
+        beginTest("Dead letter can be manually replayed without exposing stored payload in its summary");
+        {
+            OfficeMessageBus replayBus;
+            const auto original = OfficeMessage::create(MemberId::Boss1Composer,
+                MemberId::Boss2IntelligentCore, MessageKind::Command,
+                "Manual replay", "original private payload", "manual-replay-task");
+            expect(replayBus.post(original));
+            juce::int64 now = juce::Time::getCurrentTime().toMilliseconds();
+            for (unsigned int attempt = 0; attempt < OfficeMessageBus::maxDeliveryAttempts; ++attempt)
+            {
+                OfficeMessage delivered;
+                expect(replayBus.tryReceiveWithAcknowledgement(MemberId::Boss2IntelligentCore, delivered));
+                now += OfficeMessageBus::deliveryAcknowledgementTimeoutMilliseconds + 1;
+                expectEquals((int) replayBus.processDeliveryTimeouts(now), 1);
+            }
+            auto dead = replayBus.deadLetters();
+            expectEquals((int) dead.size(), 1);
+            if (!dead.empty()) {
+                expectEquals(dead.front().messageId, original.messageId);
+                expect(!dead.front().reason.isEmpty());
+            }
+            expect(replayBus.replayDeadLetter(original.messageId));
+            expectEquals((int) replayBus.deadLetters().size(), 0);
+            OfficeMessage replayed;
+            expect(replayBus.tryReceiveWithAcknowledgement(MemberId::Boss2IntelligentCore, replayed));
+            expectEquals(replayed.messageId, original.messageId);
+            expectEquals(replayed.payload, original.payload);
+            expectEquals(replayed.deliveryAttempt, 1u);
+            expect(replayBus.acknowledge(original.messageId));
+        }
+
+        beginTest("Delivery audit records posting, retries, dead-lettering, replay and acknowledgement");
+        {
+            OfficeMessageBus auditBus;
+            const auto message = OfficeMessage::create(MemberId::Boss3Research,
+                MemberId::Boss2IntelligentCore, MessageKind::Report,
+                "Audit trail", "audit payload", "audit-task");
+            expect(auditBus.post(message));
+            juce::int64 now = juce::Time::getCurrentTime().toMilliseconds();
+            for (unsigned int attempt = 0; attempt < OfficeMessageBus::maxDeliveryAttempts; ++attempt) {
+                OfficeMessage delivered;
+                expect(auditBus.tryReceiveWithAcknowledgement(MemberId::Boss2IntelligentCore, delivered));
+                now += OfficeMessageBus::deliveryAcknowledgementTimeoutMilliseconds + 1;
+                auditBus.processDeliveryTimeouts(now);
+            }
+            expect(auditBus.replayDeadLetter(message.messageId));
+            OfficeMessage replayed;
+            expect(auditBus.tryReceiveWithAcknowledgement(MemberId::Boss2IntelligentCore, replayed));
+            expect(auditBus.acknowledge(message.messageId));
+            const auto history = auditBus.deliveryAuditHistory();
+            expect(history.size() >= 7);
+            bool sawPosted = false, sawDeadLetter = false, sawManualReplay = false, sawAck = false;
+            for (const auto& record : history) {
+                expectEquals(record.messageId, message.messageId);
+                if (record.event == DeliveryAuditEvent::Posted) sawPosted = true;
+                if (record.event == DeliveryAuditEvent::DeadLettered) sawDeadLetter = true;
+                if (record.event == DeliveryAuditEvent::ManuallyReplayed) sawManualReplay = true;
+                if (record.event == DeliveryAuditEvent::Acknowledged) sawAck = true;
+            }
+            expect(sawPosted && sawDeadLetter && sawManualReplay && sawAck);
+        }
+
+        beginTest("Delivery audit history is bounded");
+        {
+            OfficeMessageBus boundedAuditBus;
+            for (std::size_t i = 0; i < OfficeMessageBus::maxDeliveryAuditRecords + 20; ++i) {
+                const auto message = OfficeMessage::create(MemberId::Boss1Composer,
+                    MemberId::Boss2IntelligentCore, MessageKind::StatusUpdate,
+                    "Bounded audit", "small payload");
+                expect(boundedAuditBus.post(message));
+                OfficeMessage received;
+                expect(boundedAuditBus.tryReceive(MemberId::Boss2IntelligentCore, received));
+            }
+            expectEquals((int) boundedAuditBus.deliveryAuditHistory().size(),
+                         (int) OfficeMessageBus::maxDeliveryAuditRecords);
+        }
+
         beginTest("One sender cannot monopolize the shared office queue");
         {
             OfficeMessageBus fairBus;

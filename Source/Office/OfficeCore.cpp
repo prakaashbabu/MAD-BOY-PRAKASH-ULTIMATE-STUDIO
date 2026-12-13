@@ -25,11 +25,13 @@ bool OfficeCore::tryReceiveWithAcknowledgement(MemberId recipient, OfficeMessage
 }
 bool OfficeCore::acknowledgeMessage(const juce::String& messageId) { return messageBus.acknowledge(messageId); }
 bool OfficeCore::retryMessageDelivery(const juce::String& messageId) { return messageBus.retryDelivery(messageId); }
+bool OfficeCore::replayDeadLetterMessage(const juce::String& messageId) { return messageBus.replayDeadLetter(messageId); }
 std::size_t OfficeCore::processDeliveryTimeouts(juce::int64 nowMilliseconds)
 {
     return messageBus.processDeliveryTimeouts(nowMilliseconds);
 }
 std::vector<OfficeDeadLetter> OfficeCore::deadLetterMessages() const { return messageBus.deadLetters(); }
+std::vector<DeliveryAuditRecord> OfficeCore::deliveryAuditHistory() const { return messageBus.deliveryAuditHistory(); }
 std::size_t OfficeCore::pendingMessageCount() const { return messageBus.pendingCount(); }
 void OfficeCore::clearMessages() { messageBus.clear(); }
 }

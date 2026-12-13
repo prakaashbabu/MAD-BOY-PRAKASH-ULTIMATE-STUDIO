@@ -34,6 +34,13 @@ int OfficeMessageBus::priorityFor(MessageKind kind) noexcept
     }
     return -1;
 }
+void OfficeMessageBus::recordAudit(const OfficeMessage& message, DeliveryAuditEvent event,
+    juce::int64 timestamp, const juce::String& detail)
+{
+    if (auditHistory.size() >= maxDeliveryAuditRecords) auditHistory.pop_front();
+    auditHistory.push_back({ message.messageId, message.correlationId, detail,
+        event, message.deliveryAttempt, timestamp });
+}
 std::deque<OfficeMessage>::iterator OfficeMessageBus::findNextFor(MemberId recipient)
 {
     auto selected = queue.end(); auto selectedPriority = -1;
@@ -65,12 +72,13 @@ bool OfficeMessageBus::post(const OfficeMessage& message)
     const auto active = std::any_of(inFlight.begin(), inFlight.end(), [&message](const InFlightDelivery& item) {
         return item.message.messageId == message.messageId;
     });
-    const auto dead = std::any_of(deadLetterQueue.begin(), deadLetterQueue.end(), [&message](const OfficeDeadLetter& item) {
-        return item.messageId == message.messageId;
+    const auto dead = std::any_of(deadLetterQueue.begin(), deadLetterQueue.end(), [&message](const DeadLetterEntry& item) {
+        return item.message.messageId == message.messageId;
     });
     if (queued || active || dead) return false;
     queue.push_back(message); pendingPayloadCharacters += payloadCharacters;
     ++pendingBySender[static_cast<std::size_t>(senderIndex)];
+    recordAudit(message, DeliveryAuditEvent::Posted, juce::Time::getCurrentTime().toMilliseconds(), "Message accepted into queue.");
     return true;
 }
 bool OfficeMessageBus::tryReceive(MemberId recipient, OfficeMessage& message)
@@ -82,7 +90,9 @@ bool OfficeMessageBus::tryReceive(MemberId recipient, OfficeMessage& message)
     pendingPayloadCharacters -= static_cast<std::size_t>(selected->payload.length());
     const auto senderIndex = memberIndex(selected->sender);
     if (senderIndex >= 0) --pendingBySender[static_cast<std::size_t>(senderIndex)];
-    message = std::move(*selected); queue.erase(selected); return true;
+    message = std::move(*selected); queue.erase(selected);
+    recordAudit(message, DeliveryAuditEvent::Delivered, juce::Time::getCurrentTime().toMilliseconds(), "Legacy consume-on-receive delivery.");
+    return true;
 }
 bool OfficeMessageBus::tryReceiveWithAcknowledgement(MemberId recipient, OfficeMessage& message)
 {
@@ -94,7 +104,9 @@ bool OfficeMessageBus::tryReceiveWithAcknowledgement(MemberId recipient, OfficeM
     ++delivery.deliveryAttempt;
     const auto now = juce::Time::getCurrentTime().toMilliseconds();
     delivery.deliveryDeadlineMilliseconds = now + deliveryAcknowledgementTimeoutMilliseconds;
-    message = delivery; inFlight.push_back({ std::move(delivery) }); return true;
+    message = delivery; inFlight.push_back({ std::move(delivery) });
+    recordAudit(message, DeliveryAuditEvent::Delivered, now, "Delivery awaiting acknowledgement.");
+    return true;
 }
 bool OfficeMessageBus::acknowledge(const juce::String& messageId)
 {
@@ -104,10 +116,13 @@ bool OfficeMessageBus::acknowledge(const juce::String& messageId)
         return item.message.messageId == messageId;
     });
     if (found == inFlight.end()) return false;
-    pendingPayloadCharacters -= static_cast<std::size_t>(found->message.payload.length());
-    const auto senderIndex = memberIndex(found->message.sender);
+    const auto message = found->message;
+    pendingPayloadCharacters -= static_cast<std::size_t>(message.payload.length());
+    const auto senderIndex = memberIndex(message.sender);
     if (senderIndex >= 0) --pendingBySender[static_cast<std::size_t>(senderIndex)];
-    inFlight.erase(found); return true;
+    inFlight.erase(found);
+    recordAudit(message, DeliveryAuditEvent::Acknowledged, juce::Time::getCurrentTime().toMilliseconds(), "Receiver acknowledged delivery.");
+    return true;
 }
 bool OfficeMessageBus::retryDelivery(const juce::String& messageId)
 {
@@ -119,7 +134,34 @@ bool OfficeMessageBus::retryDelivery(const juce::String& messageId)
     if (found == inFlight.end() || found->message.deliveryAttempt >= maxDeliveryAttempts) return false;
     auto message = std::move(found->message); inFlight.erase(found);
     message.deliveryDeadlineMilliseconds = 0;
-    queue.push_back(std::move(message)); return true;
+    queue.push_back(message);
+    recordAudit(message, DeliveryAuditEvent::RetryScheduled, juce::Time::getCurrentTime().toMilliseconds(), "Explicit retry requested.");
+    return true;
+}
+bool OfficeMessageBus::replayDeadLetter(const juce::String& messageId)
+{
+    if (messageId.isEmpty()) return false;
+    const std::lock_guard<std::mutex> lock(mutex);
+    const auto found = std::find_if(deadLetterQueue.begin(), deadLetterQueue.end(), [&messageId](const DeadLetterEntry& item) {
+        return item.message.messageId == messageId;
+    });
+    if (found == deadLetterQueue.end()) return false;
+    const auto senderIndex = memberIndex(found->message.sender);
+    const auto payloadCharacters = static_cast<std::size_t>(found->message.payload.length());
+    if (senderIndex < 0 || queue.size() + inFlight.size() >= maxPendingMessages
+        || pendingBySender[static_cast<std::size_t>(senderIndex)] >= maxPendingMessagesPerSender
+        || payloadCharacters > maxPendingPayloadCharacters - pendingPayloadCharacters)
+        return false;
+    auto message = std::move(found->message);
+    deadLetterQueue.erase(found);
+    message.deliveryAttempt = 0;
+    message.deliveryDeadlineMilliseconds = 0;
+    queue.push_back(message);
+    pendingPayloadCharacters += payloadCharacters;
+    ++pendingBySender[static_cast<std::size_t>(senderIndex)];
+    recordAudit(message, DeliveryAuditEvent::ManuallyReplayed,
+        juce::Time::getCurrentTime().toMilliseconds(), "Operator manually replayed dead-letter message; attempt counter reset.");
+    return true;
 }
 std::size_t OfficeMessageBus::processDeliveryTimeouts(juce::int64 nowMilliseconds)
 {
@@ -131,29 +173,24 @@ std::size_t OfficeMessageBus::processDeliveryTimeouts(juce::int64 nowMillisecond
         if (it->message.deliveryDeadlineMilliseconds <= 0
             || it->message.deliveryDeadlineMilliseconds > nowMilliseconds) { ++it; continue; }
         if (it->message.deliveryAttempt < maxDeliveryAttempts) {
-            auto message = std::move(it->message);
-            it = inFlight.erase(it);
-            message.deliveryDeadlineMilliseconds = 0;
-            queue.push_back(std::move(message));
-            ++processed;
-            continue;
+            auto message = std::move(it->message); it = inFlight.erase(it);
+            message.deliveryDeadlineMilliseconds = 0; queue.push_back(message);
+            recordAudit(message, DeliveryAuditEvent::RetryScheduled, nowMilliseconds, "Acknowledgement timeout; automatic retry queued.");
+            ++processed; continue;
         }
         if (deadLetterQueue.size() >= maxDeadLetters) { ++it; continue; }
-        OfficeDeadLetter dead;
-        dead.messageId = it->message.messageId;
-        dead.correlationId = it->message.correlationId;
-        dead.subject = it->message.subject;
-        dead.sender = it->message.sender;
-        dead.recipient = it->message.recipient;
-        dead.deliveryAttempts = it->message.deliveryAttempt;
-        dead.failedAtMilliseconds = nowMilliseconds;
-        dead.reason = "Acknowledgement timeout: delivery attempt limit reached.";
-        deadLetterQueue.push_back(std::move(dead));
-        pendingPayloadCharacters -= static_cast<std::size_t>(it->message.payload.length());
-        const auto senderIndex = memberIndex(it->message.sender);
+        auto message = std::move(it->message);
+        OfficeDeadLetter summary;
+        summary.messageId = message.messageId; summary.correlationId = message.correlationId;
+        summary.subject = message.subject; summary.sender = message.sender; summary.recipient = message.recipient;
+        summary.deliveryAttempts = message.deliveryAttempt; summary.failedAtMilliseconds = nowMilliseconds;
+        summary.reason = "Acknowledgement timeout: delivery attempt limit reached.";
+        deadLetterQueue.push_back({ message, summary });
+        recordAudit(message, DeliveryAuditEvent::DeadLettered, nowMilliseconds, summary.reason);
+        pendingPayloadCharacters -= static_cast<std::size_t>(message.payload.length());
+        const auto senderIndex = memberIndex(message.sender);
         if (senderIndex >= 0) --pendingBySender[static_cast<std::size_t>(senderIndex)];
-        it = inFlight.erase(it);
-        ++processed;
+        it = inFlight.erase(it); ++processed;
     }
     return processed;
 }
@@ -167,12 +204,20 @@ std::size_t OfficeMessageBus::pendingCount() const
 }
 std::vector<OfficeDeadLetter> OfficeMessageBus::deadLetters() const
 {
-    const std::lock_guard<std::mutex> lock(mutex); return deadLetterQueue;
+    const std::lock_guard<std::mutex> lock(mutex);
+    std::vector<OfficeDeadLetter> result; result.reserve(deadLetterQueue.size());
+    for (const auto& item : deadLetterQueue) result.push_back(item.summary);
+    return result;
+}
+std::vector<DeliveryAuditRecord> OfficeMessageBus::deliveryAuditHistory() const
+{
+    const std::lock_guard<std::mutex> lock(mutex);
+    return { auditHistory.begin(), auditHistory.end() };
 }
 void OfficeMessageBus::clear()
 {
     const std::lock_guard<std::mutex> lock(mutex);
-    queue.clear(); inFlight.clear(); deadLetterQueue.clear();
+    queue.clear(); inFlight.clear(); deadLetterQueue.clear(); auditHistory.clear();
     pendingPayloadCharacters = 0; pendingBySender.fill(0);
 }
 }
