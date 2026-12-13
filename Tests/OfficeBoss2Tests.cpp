@@ -791,6 +791,32 @@ public:
         expect(!validationBoss.reassignTask("missing", MemberId::Boss1Composer,
                                             "No task exists."));
 
+        beginTest("Snapshot restore rejects non-monotonic audit histories atomically");
+        OfficeCore restoreOffice;
+        Boss2IntelligentCore restoreBoss(restoreOffice);
+        const auto preservedTask = restoreBoss.delegateTask(MemberId::Boss1Composer,
+            "Preserved task", "Must survive invalid snapshot restore.");
+        expect(preservedTask.isNotEmpty());
+        auto* badSnapshot = new juce::DynamicObject();
+        badSnapshot->setProperty("schemaVersion", 1);
+        badSnapshot->setProperty("tasks", juce::Array<juce::var>());
+        juce::Array<juce::var> badDecisions;
+        for (int sequence : { 2, 1 })
+        {
+            auto* decision = new juce::DynamicObject();
+            decision->setProperty("sequence", sequence);
+            decision->setProperty("timestamp", "2026-12-13T00:00:00Z");
+            decision->setProperty("taskId", "");
+            decision->setProperty("actor", static_cast<int>(MemberId::Boss2IntelligentCore));
+            decision->setProperty("event", static_cast<int>(DecisionEventType::TaskDelegated));
+            decision->setProperty("note", "snapshot event");
+            badDecisions.add(juce::var(decision));
+        }
+        badSnapshot->setProperty("decisions", badDecisions);
+        expect(!restoreBoss.restoreFromSnapshot(juce::var(badSnapshot)));
+        expect(restoreBoss.findTask(preservedTask) != nullptr);
+        expectEquals(static_cast<int>(restoreBoss.decisionCount()), 2);
+
         std::cerr << "[BOSS2 CHECKPOINT] entering: Decision log records a sequenced audit trail" << std::endl;
         beginTest("Decision log records a sequenced audit trail");
         OfficeCore auditOffice;

@@ -966,7 +966,9 @@ bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
     if (!snapshot.isObject() || static_cast<int>(propertyOr(snapshot, "schemaVersion", 0)) != 1) return false;
     const auto taskArray = propertyOr(snapshot, "tasks", {});
     const auto decisionArray = propertyOr(snapshot, "decisions", {});
-    if (!taskArray.isArray() || !decisionArray.isArray()) return false;
+    if (!taskArray.isArray() || !decisionArray.isArray()
+        || taskArray.getArray()->size() > 10000
+        || decisionArray.getArray()->size() > 100000) return false;
     std::vector<OfficeTask> restoredTasks;
     std::vector<OfficeDecisionRecord> restoredDecisions;
     std::unordered_set<juce::String> ids;
@@ -999,17 +1001,23 @@ bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
         if (task.title.isEmpty() || task.instructions.isEmpty()) return false;
         restoredTasks.push_back(std::move(task));
     }
+    std::uint64_t previousSequence = 0;
     for (const auto& item : *decisionArray.getArray()) {
         OfficeDecisionRecord record;
         record.sequence = static_cast<std::uint64_t>(static_cast<juce::int64>(propertyOr(item, "sequence", 0)));
         const int actor = static_cast<int>(item.getProperty("actor", static_cast<int>(MemberId::Boss2IntelligentCore)));
         const int event = static_cast<int>(propertyOr(item, "event", -1));
-        if (record.sequence == 0 || actor < 0 || actor > static_cast<int>(MemberId::ChamberAssistant)
+        if (record.sequence == 0 || record.sequence <= previousSequence
+            || actor < 0 || actor > static_cast<int>(MemberId::ChamberAssistant)
             || event < 0 || event > static_cast<int>(DecisionEventType::EvidenceReviewed)) return false;
         record.timestamp = propertyOr(item, "timestamp", {}).toString();
         record.taskId = propertyOr(item, "taskId", {}).toString();
         record.actor = static_cast<MemberId>(actor); record.event = static_cast<DecisionEventType>(event);
-        record.note = propertyOr(item, "note", {}).toString(); restoredDecisions.push_back(std::move(record));
+        record.note = propertyOr(item, "note", {}).toString();
+        if (record.timestamp.isEmpty() || record.timestamp.length() > 64
+            || record.taskId.length() > 128 || record.note.length() > 8192) return false;
+        previousSequence = record.sequence;
+        restoredDecisions.push_back(std::move(record));
     }
     officeTasks = std::move(restoredTasks); decisions = std::move(restoredDecisions);
     nextDecisionSequence = decisions.empty() ? 1 : decisions.back().sequence + 1;
