@@ -77,8 +77,11 @@ public:
         expectEquals(juce::SHA256(largeReassembled).toHexString(), largeStaged.sha256);
         expectEquals(largeReassembled.getSize(), largeSource.getSize());
         const auto recovery = juce::JSON::parse(inputManager.inspectStagingRecovery());
-        expectEquals(static_cast<int>(recovery.getProperty("completeCount", 0)), 2,
-            "Reassembled outputs must not be mistaken for unexpected files in staging folders.");
+        auto* recoveryObject = recovery.getDynamicObject();
+        expect(recoveryObject != nullptr);
+        if (recoveryObject != nullptr)
+            expectEquals(static_cast<int>(recoveryObject->getProperty("completeCount")), 2,
+                "Reassembled outputs must not be mistaken for unexpected files in staging folders.");
         expect(stagingRoot.deleteRecursively());
 
         beginTest("Research protocol does not claim evidence before a source is attached");
