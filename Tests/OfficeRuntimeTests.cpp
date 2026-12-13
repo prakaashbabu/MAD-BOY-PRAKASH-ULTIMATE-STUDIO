@@ -89,6 +89,46 @@ public:
             expectEquals(received.messageId, low.messageId);
         }
 
+        beginTest("Reliable delivery remains pending until acknowledged");
+        {
+            OfficeMessageBus ackBus;
+            const auto message = OfficeMessage::create(MemberId::Boss1Composer,
+                MemberId::Boss2IntelligentCore, MessageKind::Command,
+                "Acknowledgement required", "retain until ack", "ack-task");
+            expect(ackBus.post(message));
+            OfficeMessage delivered;
+            expect(ackBus.tryReceiveWithAcknowledgement(MemberId::Boss2IntelligentCore, delivered));
+            expectEquals(delivered.deliveryAttempt, 1u);
+            expectEquals((int) ackBus.pendingCount(), 1);
+            expectEquals((int) ackBus.inFlightCount(), 1);
+            expect(!ackBus.post(message));
+            expect(ackBus.acknowledge(message.messageId));
+            expect(!ackBus.acknowledge(message.messageId));
+            expectEquals((int) ackBus.pendingCount(), 0);
+        }
+
+        beginTest("Unacknowledged delivery retries stop at the configured attempt limit");
+        {
+            OfficeMessageBus retryBus;
+            const auto message = OfficeMessage::create(MemberId::Boss3Research,
+                MemberId::Boss2IntelligentCore, MessageKind::Report,
+                "Retry report", "retry safely", "retry-task");
+            expect(retryBus.post(message));
+            for (unsigned int attempt = 1; attempt <= OfficeMessageBus::maxDeliveryAttempts; ++attempt)
+            {
+                OfficeMessage delivered;
+                expect(retryBus.tryReceiveWithAcknowledgement(MemberId::Boss2IntelligentCore, delivered));
+                expectEquals(delivered.deliveryAttempt, attempt);
+                if (attempt < OfficeMessageBus::maxDeliveryAttempts)
+                    expect(retryBus.retryDelivery(message.messageId));
+                else
+                    expect(!retryBus.retryDelivery(message.messageId));
+            }
+            expectEquals((int) retryBus.pendingCount(), 1);
+            expect(retryBus.acknowledge(message.messageId));
+            expectEquals((int) retryBus.pendingCount(), 0);
+        }
+
         beginTest("One sender cannot monopolize the shared office queue");
         {
             OfficeMessageBus fairBus;
