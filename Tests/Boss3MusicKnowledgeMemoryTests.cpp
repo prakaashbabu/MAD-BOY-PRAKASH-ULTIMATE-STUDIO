@@ -19,7 +19,7 @@ public:
         // they have caused a native crash in this test process. Accumulate failures
         // and report once, only if a real assertion fails.
         int failures = 0;
-        const auto check = [&failures](bool passed, const juce::String& message)
+        const auto check = [&failures](bool passed, const juce::String& message = {})
         {
             if (passed)
                 return;
