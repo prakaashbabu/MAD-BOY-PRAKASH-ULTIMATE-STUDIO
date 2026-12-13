@@ -162,9 +162,13 @@ public:
             && pendingEvidenceTask->status == TaskStatus::AwaitingReview;
         std::cerr << "[BOSS2 CHECKPOINT] recovery test: after task status lookup" << std::endl;
         expect(pendingEvidenceTaskAwaitingReview);
-            auto reportRoot = new juce::DynamicObject();
-            reportRoot->setProperty("schemaVersion", 1);
-            auto* claimObject = new juce::DynamicObject();
+        std::cerr << "[BOSS2 CHECKPOINT] recovery test: before report root allocation" << std::endl;
+        auto reportRoot = new juce::DynamicObject();
+        std::cerr << "[BOSS2 CHECKPOINT] recovery test: after report root allocation" << std::endl;
+        reportRoot->setProperty("schemaVersion", 1);
+        std::cerr << "[BOSS2 CHECKPOINT] recovery test: after report root schema" << std::endl;
+        auto* claimObject = new juce::DynamicObject();
+        std::cerr << "[BOSS2 CHECKPOINT] recovery test: after claim object allocation" << std::endl;
             claimObject->setProperty("claimId", "claim-accepted");
             claimObject->setProperty("taskType", "music-research");
             claimObject->setProperty("claim", "Two source records support the reviewed finding.");
