@@ -731,7 +731,31 @@ public:
         expect(knowledgeApprovalTask.isNotEmpty());
         expect(routeOffice.tryReceive(MemberId::Boss3Research,workerCommand));
         expect(workerCommand.payload.startsWith("KNOWLEDGE_APPROVE|fact-id-1|BOSS-2-reviewer|"));
-                std::cerr << "[BOSS2 CHECKPOINT] entering: Composer routing rejects unapproved BOSS-3 findings" << std::endl;
+                beginTest("BOSS-2 forwards BOSS-3 service commands unchanged");
+        OfficeCore commandOffice;
+        Boss2IntelligentCore commandBoss(commandOffice);
+        const juce::StringArray serviceCommands {
+            "STAGE_INPUT|C:/Music/lecture.wav",
+            "VERIFY_STAGED_INPUT|0123456789abcdef0123456789abcdef",
+            "RESUME_STAGED_VERIFY|0123456789abcdef0123456789abcdef",
+            "PROCESS_STATUS|verify-0123456789abcdef0123456789abcdef",
+            "BOSS3_STATUS",
+            "ADVANCED_AUDIO_ANALYSIS|C:/Music/song.wav",
+            "MODEL_MANAGER_STATUS",
+            "DOCUMENT_MUSIC_THEORY_REVIEW|C:/Books/theory.txt"
+        };
+        for (const auto& payload : serviceCommands)
+        {
+            const auto taskId = commandBoss.delegateTask(MemberId::Boss3Research,
+                "BOSS-3 service command", payload);
+            expect(taskId.isNotEmpty(), "BOSS-2 should accept a valid BOSS-3 service command.");
+            OfficeMessage forwarded;
+            expect(commandOffice.tryReceive(MemberId::Boss3Research, forwarded));
+            expectEquals(forwarded.payload, payload,
+                "BOSS-2 must not append free-form context to a machine-readable BOSS-3 command.");
+        }
+
+        std::cerr << "[BOSS2 CHECKPOINT] entering: Composer routing rejects unapproved BOSS-3 findings" << std::endl;
         beginTest("Composer routing rejects unapproved BOSS-3 findings");
         OfficeCore pendingOffice; Boss2IntelligentCore pendingBoss(pendingOffice);
         pendingBoss.setReviewerIdentityProvider([] { return juce::String("trusted-test-reviewer"); });
