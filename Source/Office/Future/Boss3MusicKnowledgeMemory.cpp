@@ -23,8 +23,11 @@ Boss3KnowledgeFact decode(const juce::var& v) {
  f.version=(int)v.getProperty("version",1);f.evidenceScore=(double)v.getProperty("evidenceScore",0.0);
  f.boss2Approved=false;f.approvedBy.clear();f.approvalTaskId.clear();f.approvalNote.clear();
  f.evidenceReportHash=v.getProperty("evidenceReportHash",{}).toString();f.evidenceClaimId=v.getProperty("evidenceClaimId",{}).toString();f.evidenceTier=v.getProperty("evidenceTier",{}).toString();
- if(const auto* ids=v.getProperty("evidenceIds",{}).getArray())for(const auto& id:*ids)f.evidenceIds.add(id.toString());
- if(const auto* ids=v.getProperty("independentEvidenceIds",{}).getArray())for(const auto& id:*ids)f.independentEvidenceIds.add(id.toString());return f;
+ const auto evidenceIdsValue=v.getProperty("evidenceIds",{});
+ const auto independentEvidenceIdsValue=v.getProperty("independentEvidenceIds",{});
+ if(const auto* ids=evidenceIdsValue.getArray())for(const auto& id:*ids)f.evidenceIds.add(id.toString());
+ if(const auto* ids=independentEvidenceIdsValue.getArray())for(const auto& id:*ids)f.independentEvidenceIds.add(id.toString());
+ return f;
 }
 }
 juce::String Boss3KnowledgeMemoryStatus::summary() const {
@@ -111,7 +114,8 @@ bool Boss3MusicKnowledgeMemory::addFactFromEvidence(const Boss3KnowledgeFact& in
  if(rootObject==nullptr||(int)rootObject->getProperty("schemaVersion")!=1||(bool)rootObject->getProperty("automaticApproval")){
   report="Evidence report schema is invalid or automatic-approval policy is unsafe.";return false;
  }
- const auto* claims=rootObject->getProperty("claims").getArray();
+ const auto claimsValue=rootObject->getProperty("claims");
+ const auto* claims=claimsValue.getArray();
  if(claims==nullptr){report="Evidence report has no claims array.";return false;}
  const juce::var* selected=nullptr;
  for(const auto& item:*claims)if(item.getProperty("claimId",{}).toString()==claimId.trim()){selected=&item;break;}
@@ -123,8 +127,10 @@ bool Boss3MusicKnowledgeMemory::addFactFromEvidence(const Boss3KnowledgeFact& in
     ||(bool)selected->getProperty("conflictDetected",true)||independentCount<2){
   report="Claim is not acceptance-eligible: two independent sources, >=0.85 score and no conflict are required.";return false;
  }
- const auto* evidence=selected->getProperty("evidenceIds", {}).getArray();
- const auto* independent=selected->getProperty("independentEvidenceIds", {}).getArray();
+ const auto evidenceValue=selected->getProperty("evidenceIds", {});
+ const auto independentValue=selected->getProperty("independentEvidenceIds", {});
+ const auto* evidence=evidenceValue.getArray();
+ const auto* independent=independentValue.getArray();
  if(evidence==nullptr||independent==nullptr||evidence->size()<2||independent->size()<2){
   report="Evidence report is missing the required evidence ID provenance.";return false;
  }
@@ -203,7 +209,8 @@ bool Boss3MusicKnowledgeMemory::approveFact(const juce::String& factId,
     ||(bool)evidenceRoot->getProperty("automaticApproval")){
   report="Evidence report is invalid or has an unsafe automatic-approval setting.";return false;
  }
- const auto* reportClaims=evidenceRoot->getProperty("claims").getArray();
+ const auto reportClaimsValue=evidenceRoot->getProperty("claims");
+ const auto* reportClaims=reportClaimsValue.getArray();
  const juce::var* selectedClaim=nullptr;
  if(reportClaims!=nullptr)for(const auto& claim:*reportClaims)
   if(claim.getProperty("claimId",{}).toString()==targetFact.evidenceClaimId){selectedClaim=&claim;break;}
@@ -214,8 +221,10 @@ bool Boss3MusicKnowledgeMemory::approveFact(const juce::String& factId,
     ||(int)selectedClaim->getProperty("independentSourceCount",0)<2){
   report="Pinned evidence report no longer satisfies the BOSS-2 review eligibility gate.";return false;
  }
- const auto* reportIds=selectedClaim->getProperty("evidenceIds", {}).getArray();
- const auto* reportIndependent=selectedClaim->getProperty("independentEvidenceIds", {}).getArray();
+ const auto reportIdsValue=selectedClaim->getProperty("evidenceIds", {});
+ const auto reportIndependentValue=selectedClaim->getProperty("independentEvidenceIds", {});
+ const auto* reportIds=reportIdsValue.getArray();
+ const auto* reportIndependent=reportIndependentValue.getArray();
  if(reportIds==nullptr||reportIndependent==nullptr){report="Pinned evidence report has no evidence ID lists.";return false;}
  for(const auto& id:targetFact.evidenceIds)if(!reportIds->contains(id)){report="Pinned evidence ID set does not match the fact.";return false;}
  for(const auto& id:targetFact.independentEvidenceIds)if(!reportIndependent->contains(id)){report="Pinned independent evidence set does not match the fact.";return false;}
