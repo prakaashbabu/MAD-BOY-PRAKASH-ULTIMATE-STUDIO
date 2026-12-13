@@ -99,6 +99,9 @@ public:
         expectEquals(batchFiles.size(), 2);
         expect(batchFiles.getReference(0).loadFileAsString() != batchFiles.getReference(1).loadFileAsString());
         expect(execute("BOSS-3|BATCH_CREATE:batch|[{\"name\":\"bad\",\"extension\":\"exe\",\"content\":\"unsafe\"}]").contains("Rejected"));
+        const auto invalidBatch = execute("BOSS-3|BATCH_CREATE:atomic-check|[{\"name\":\"valid-first\",\"extension\":\"md\",\"content\":\"must not be written\"},{\"name\":\"invalid-second\",\"extension\":\"exe\",\"content\":\"blocked\"}]");
+        expect(invalidBatch.contains("Rejected"));
+        expect(!root.getChildFile("BOSS-3/atomic-check").exists());
 
         beginTest("Assistant reads the created file and refuses overwrite");
         std::cerr << "[CHAMBER TEST] begin read/overwrite case" << std::endl;
