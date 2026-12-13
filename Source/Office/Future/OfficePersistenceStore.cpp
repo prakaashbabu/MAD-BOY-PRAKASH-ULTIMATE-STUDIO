@@ -67,8 +67,8 @@ bool OfficePersistenceStore::appendEvent(const juce::var& event) {
  if (!stream->setPosition(storageFile.getSize())) {
   recordWriteError("could not seek to the end of the audit journal"); return false;
  }
- const auto line = juce::JSON::toString(event, true) + "\\n";
- if (!stream->writeText(line, false, false, "\\n")) {
+ const auto line = juce::JSON::toString(event, true) + "\n";
+ if (!stream->writeText(line, false, false, "\n")) {
   recordWriteError("audit journal write failed"); return false;
  }
  stream->flush();
