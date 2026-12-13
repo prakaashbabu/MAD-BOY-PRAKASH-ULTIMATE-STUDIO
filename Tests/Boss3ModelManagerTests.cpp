@@ -37,7 +37,7 @@ public:
   p.licenseId = "approved-license";
   p.weightsPath = weights.getFullPathName();
   p.weightsBytes = weights.getSize();
-  p.weightsSha256 = juce::String::repeatedString("0", 64);
+  p.weightsSha256 = "0000000000000000000000000000000000000000000000000000000000000000";
   approved.add("approved-license");
   expect(!Boss3ModelIntelligenceManager::activateVerifiedLocalPackage(p,approved,hardware,registry,report));
   expect(report.contains("SHA-256"));
