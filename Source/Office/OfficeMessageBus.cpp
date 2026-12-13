@@ -28,6 +28,9 @@ bool OfficeMessageBus::post(const OfficeMessage& message)
         return false;
 
     const std::lock_guard<std::mutex> lock(mutex);
+    if (std::any_of(queue.begin(), queue.end(), [&message](const OfficeMessage& queued) {
+            return queued.messageId == message.messageId;
+        })) return false;
     queue.push_back(message);
     return true;
 }

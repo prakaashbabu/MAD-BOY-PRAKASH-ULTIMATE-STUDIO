@@ -727,7 +727,8 @@ int Boss2IntelligentCore::collectReports()
         // to the current assignee so messages queued by a previous worker are stale.
         if (it == officeTasks.end() || message.sender != it->assignee
             || it->status == TaskStatus::Failed || it->status == TaskStatus::Cancelled
-            || it->status == TaskStatus::Approved || it->status == TaskStatus::Blocked) continue;
+            || it->status == TaskStatus::Approved || it->status == TaskStatus::Blocked
+            || it->status == TaskStatus::AwaitingReview) continue;
         if (message.kind == MessageKind::StatusUpdate) {
             it->latestStatusUpdate = message.payload;
             recordDecision(it->taskId, DecisionEventType::StatusUpdated, message.subject + " | " + message.payload);
