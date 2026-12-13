@@ -286,7 +286,20 @@ void Boss3ProcessingEngine::workerLoop()
         }
 
         juce::String error;
-        const bool ok = state.job.processSegment(task.index, error);
+        bool ok = false;
+        try
+        {
+            ok = state.job.processSegment(task.index, error);
+        }
+        catch (const std::exception& exception)
+        {
+            error = "Segment processor threw an exception: " + juce::String(exception.what());
+        }
+        catch (...)
+        {
+            error = "Segment processor threw an unknown exception.";
+        }
+
         {
             std::lock_guard<std::mutex> lock(state.stateMutex);
             --state.activeWorkers;
