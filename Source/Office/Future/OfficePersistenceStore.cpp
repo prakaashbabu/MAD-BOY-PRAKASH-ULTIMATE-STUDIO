@@ -44,14 +44,20 @@ void OfficePersistenceStore::recordWriteError(const juce::String& message)
 }
 bool OfficePersistenceStore::isHealthy() const
 {
- return isReady() && lastWriteError.isEmpty() && !hasCorruptEvents();
+ return isReady() && lastWriteError.isEmpty()
+     && lastRecoveryWarning.isEmpty() && !hasCorruptEvents();
 }
 juce::String OfficePersistenceStore::healthMessage() const
 {
  if (!lastWriteError.isEmpty()) return "PERSISTENCE ERROR: " + lastWriteError;
+ if (lastRecoveryWarning.isNotEmpty()) return "PERSISTENCE RECOVERED: " + lastRecoveryWarning;
  if (!isReady()) return "PERSISTENCE UNAVAILABLE: storage folder is not ready";
  if (hasCorruptEvents()) return "PERSISTENCE ERROR: audit journal contains invalid data";
  return "PERSISTENCE HEALTHY";
+}
+juce::String OfficePersistenceStore::recoveryMessage() const
+{
+ return lastRecoveryWarning;
 }
 bool OfficePersistenceStore::appendEvent(const juce::var& event) {
  if (!isReady()) { recordWriteError("storage folder is unavailable"); return false; }
@@ -101,6 +107,7 @@ bool OfficePersistenceStore::saveSnapshot(const juce::var& snapshot) {
   } else recordWriteError("snapshot write failed");
   return false;
  }
+ lastRecoveryWarning.clear();
  return true;
 }
 juce::var OfficePersistenceStore::loadSnapshot() const {
@@ -111,7 +118,26 @@ juce::var OfficePersistenceStore::loadSnapshot() const {
   return parseResult.wasOk() && parsed.isObject() ? parsed : juce::var();
  };
  const auto current = parseFile(snapshotFile);
- return current.isVoid() ? parseFile(backupFile) : current;
+ if (!current.isVoid())
+ {
+  lastRecoveryWarning.clear();
+  return current;
+ }
+
+ const auto backup = parseFile(backupFile);
+ if (!backup.isVoid())
+ {
+  lastRecoveryWarning = snapshotFile.existsAsFile()
+      ? "primary snapshot was invalid; restored the last known-good backup"
+      : "primary snapshot was missing; restored the last known-good backup";
+  return backup;
+ }
+
+ if (snapshotFile.existsAsFile() || backupFile.existsAsFile())
+  lastRecoveryWarning = "snapshot and backup are both missing or invalid; no saved state was restored";
+ else
+  lastRecoveryWarning.clear();
+ return {};
 }
 bool OfficePersistenceStore::hasCorruptEvents() const {
  if (!storageFile.existsAsFile()) return false;

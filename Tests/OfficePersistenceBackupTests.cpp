@@ -45,6 +45,22 @@ public:
         expect(!failingStore.isHealthy());
         expect(failingStore.healthMessage().contains("refused an empty or non-object audit event"));
 
+        beginTest("Snapshot backup recovery is reported as degraded health");
+        OfficePersistenceStore recoveryStore(root.getChildFile("recovery-events.jsonl"));
+        auto* backupSnapshot = new juce::DynamicObject();
+        backupSnapshot->setProperty("marker", "known-good-backup");
+        expect(recoveryStore.saveSnapshot(juce::var(backupSnapshot)));
+        auto* replacementSnapshot = new juce::DynamicObject();
+        replacementSnapshot->setProperty("marker", "newer-snapshot");
+        expect(recoveryStore.saveSnapshot(juce::var(replacementSnapshot)));
+        expect(recoveryStore.file().getSiblingFile("recovery-events.snapshot.json")
+                   .replaceWithText("{ invalid snapshot"));
+        const auto recovered = recoveryStore.loadSnapshot();
+        expectEquals(recovered.getProperty("marker", {}).toString(), juce::String("known-good-backup"));
+        expect(!recoveryStore.isHealthy());
+        expect(recoveryStore.healthMessage().contains("PERSISTENCE RECOVERED"));
+        expect(recoveryStore.recoveryMessage().contains("primary snapshot was invalid"));
+
         beginTest("Snapshot recovery falls back to the previous valid snapshot");
         auto* first = new juce::DynamicObject();
         first->setProperty("revision", 1);

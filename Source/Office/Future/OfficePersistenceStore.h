@@ -18,6 +18,7 @@ public:
     bool hasCorruptEvents() const;
     bool isHealthy() const;
     juce::String healthMessage() const;
+    juce::String recoveryMessage() const;
     const juce::File& file() const noexcept { return storageFile; }
 
 private:
@@ -25,6 +26,7 @@ private:
     juce::File snapshotFile;
     juce::File backupFile;
     juce::String lastWriteError;
+    mutable juce::String lastRecoveryWarning;
     void recordWriteError(const juce::String& message);
 };
 }
