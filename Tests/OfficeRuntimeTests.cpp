@@ -262,7 +262,7 @@ public:
             OfficeMessageBus restored;
             expect(restored.restorePersistenceSnapshot(snapshot));
             expectEquals((int) restored.pendingCount(), 2);
-            expectEquals((int) restored.inFlightCount(), 1);
+            expectEquals((int) restored.inFlightCount(), 0);
             expectEquals((int) restored.deadLetters().size(), 1);
             expectEquals((int) restored.deliveryAuditHistory().size(),
                          (int) source.deliveryAuditHistory().size());

@@ -129,7 +129,7 @@ bool OfficeMessageBus::restorePersistenceSnapshot(const juce::var& v) {
   if(si<0||++senders[static_cast<std::size_t>(si)]>maxPendingMessagesPerSender||size>maxPendingPayloadCharacters-payloadTotal||!ids.insert(m.messageId).second)return false;
   payloadTotal+=size;if(active){m.deliveryDeadlineMilliseconds=juce::Time::getCurrentTime().toMilliseconds()+deliveryAcknowledgementTimeoutMilliseconds;newFlight.push_back({std::move(m)});}else newQueue.push_back(std::move(m));return true;};
  for(const auto& item:*q.getArray()){OfficeMessage m;if(!readMessage(item,m)||!addPending(std::move(m),false))return false;}
- for(const auto& item:*f.getArray()){OfficeMessage m;if(!readMessage(item,m)||m.deliveryAttempt==0||!addPending(std::move(m),true))return false;}
+ for(const auto& item:*f.getArray()){OfficeMessage m;if(!readMessage(item,m)||m.deliveryAttempt==0||!addPending(std::move(m),false))return false;}
  for(const auto& item:*d.getArray()){
   if(!item.isObject())return false;OfficeMessage m;if(!readMessage(item.getProperty("message",{}),m)||!ids.insert(m.messageId).second)return false;
   OfficeDeadLetter s;s.messageId=m.messageId;s.correlationId=m.correlationId;s.subject=m.subject;s.sender=m.sender;s.recipient=m.recipient;s.deliveryAttempts=m.deliveryAttempt;
