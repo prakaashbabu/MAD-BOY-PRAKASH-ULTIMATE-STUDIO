@@ -211,7 +211,12 @@ bool Boss3InputManager::reassembleStagedInput(const juce::String& inputId,
  if (!loadStagedDescriptor(inputId, descriptor, error))
   return false;
 
- const auto destination = descriptor.manifestFile.getParentDirectory()
+ // Keep reconstructed outputs outside the staging folder: the recovery
+ // inspector treats unexpected files inside a staged-input folder as corruption.
+ const auto outputDirectory = root.getParentDirectory().getChildFile("Reassembled");
+ if (!outputDirectory.createDirectory().wasOk() && !outputDirectory.isDirectory())
+ { error = "Could not create the BOSS-3 reassembly output directory."; return false; }
+ const auto destination = outputDirectory
      .getChildFile("reassembled_" + descriptor.inputId + "." + descriptor.extension);
  if (!destination.create().wasOk())
  { error = "Refusing to overwrite an existing reassembled file."; return false; }
