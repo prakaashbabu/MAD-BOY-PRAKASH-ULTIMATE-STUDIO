@@ -20,8 +20,13 @@ public:
         std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] createDirectory returned: %s\\n",
                      rootCreationResult.wasOk() ? "success" : rootCreationResult.getErrorMessage().toRawUTF8());
         std::fflush(stderr);
-        expect(rootCreationResult.wasOk());
-        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] after root creation assertion\\n"); std::fflush(stderr);
+        if (!rootCreationResult.wasOk() || !root.isDirectory())
+        {
+            expect(false, "Temporary persistence test directory could not be created: "
+                          + rootCreationResult.getErrorMessage());
+            return;
+        }
+        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] after root creation validation\\n"); std::fflush(stderr);
 
         const auto journal = root.getChildFile("office-events.jsonl");
         OfficePersistenceStore store(journal);
