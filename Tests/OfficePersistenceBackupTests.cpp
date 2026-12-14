@@ -29,9 +29,14 @@ public:
         std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] after root creation validation\\n"); std::fflush(stderr);
 
         const auto journal = root.getChildFile("office-events.jsonl");
+        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] journal path prepared: %s\\n", journal.getFullPathName().toRawUTF8()); std::fflush(stderr);
+        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] before store construction\\n"); std::fflush(stderr);
         OfficePersistenceStore store(journal);
-        expect(store.isReady());
-        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] store ready\\n"); std::fflush(stderr);
+        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] after store construction\\n"); std::fflush(stderr);
+        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] before isReady\\n"); std::fflush(stderr);
+        const auto storeReady = store.isReady();
+        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] isReady returned: %s\\n", storeReady ? "true" : "false"); std::fflush(stderr);
+        expect(storeReady);
 
         beginTest("Event journal appends valid records and ignores a truncated final line");
         auto* eventA = new juce::DynamicObject();
