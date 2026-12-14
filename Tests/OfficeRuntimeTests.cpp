@@ -377,15 +377,13 @@ public:
             OfficeMessageBus restored;
             expect(restored.restorePersistenceSnapshot(snapshot));
             expectEquals((int) restored.pendingCount(), 2);
-            expectEquals((int) restored.inFlightCount(), 0);
+            expectEquals((int) restored.inFlightCount(), 1);
             expectEquals((int) restored.deadLetters().size(), 1);
             expectEquals((int) restored.deliveryAuditHistory().size(),
                          (int) source.deliveryAuditHistory().size());
-            OfficeMessage resumed;
-            expect(restored.tryReceiveWithAcknowledgement(MemberId::Boss2IntelligentCore, resumed));
-            expectEquals(resumed.messageId, activeMessage.messageId);
-            expectEquals(resumed.payload, activeMessage.payload);
+            // The active delivery remains leased after restart; acknowledge its original ID.
             expect(restored.acknowledge(activeMessage.messageId));
+            expectEquals((int) restored.inFlightCount(), 0);
             expect(restored.replayDeadLetter(failedMessage.messageId));
             expect(restored.tryReceiveWithAcknowledgement(MemberId::Boss2IntelligentCore, resumed));
             expectEquals(resumed.payload, failedMessage.payload);
@@ -566,6 +564,7 @@ public:
         juce::String recoveredTaskId;
         {
             OfficeRuntime beforeCrash(recoveryAssistant, recoveryJournal);
+            beforeCrash.boss2().setReviewerIdentityProvider([] { return juce::String("office-runtime-test-reviewer"); });
             recoveredTaskId = beforeCrash.boss2().delegateTask(
                 MemberId::Boss1Composer, "Durable approval", "Prepare a short composition plan.");
             expect(recoveredTaskId.isNotEmpty());
@@ -1056,6 +1055,7 @@ public:
         snapshot.deleteFile();
 
         OfficeRuntime runtime(assistantRoot, journal);
+        runtime.boss2().setReviewerIdentityProvider([] { return juce::String("office-runtime-test-reviewer"); });
         expect(runtime.coordinator().assistant().initializeWorkspace(assistantRoot));
         expect(runtime.isPersistenceReady(), runtime.persistenceHealthMessage());
         expect(runtime.startupRestoreSucceeded(), runtime.startupRecoveryMessage());
@@ -1112,7 +1112,12 @@ public:
 
         beginTest("BOSS-2 approval releases completed office work and snapshot restores");
         expect(runtime.boss2().reviewTask(composerTask, true, "Composition brief accepted."));
-        expect(runtime.boss2().reviewTask(researchTask, true, "Research plan accepted."));
+        // BOSS-3 research approval is intentionally evidence-gated.
+        expect(!runtime.boss2().reviewTask(researchTask, true, "Research plan accepted."));
+        const auto* researchAwaitingEvidence = runtime.boss2().findTask(researchTask);
+        expect(researchAwaitingEvidence != nullptr);
+        if (researchAwaitingEvidence != nullptr)
+            expect(researchAwaitingEvidence->status == TaskStatus::AwaitingReview);
         expect(runtime.boss2().reviewTask(assistantTask, true, "Assistant listing accepted."));
         expect(runtime.boss2().reviewTask(unsafeTask, true, "Path rejection verified."));
 
