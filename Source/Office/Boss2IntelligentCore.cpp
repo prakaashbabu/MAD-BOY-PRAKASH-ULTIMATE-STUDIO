@@ -570,7 +570,14 @@ void Boss2IntelligentCore::recordDecision(const juce::String& taskId, DecisionEv
     record.taskId = taskId; record.event = event; record.note = note;
     decisions.push_back(std::move(record));
 
-    if (persistenceStore != nullptr && persistenceHealthy)
+    // The runtime observer writes a task-transition record (including the
+    // decision) atomically with the resulting task payload. Do not also append
+    // a standalone decision here: that would duplicate the same sequence in
+    // the journal and make deterministic recovery reject the decision stream.
+    // Keep the direct persistence path only for standalone BOSS-2 instances
+    // that have no runtime observer installed.
+    const auto observer = decisionObserver;
+    if (persistenceStore != nullptr && persistenceHealthy && !observer)
     {
         const auto& durable = decisions.back();
         auto* event = new juce::DynamicObject();
@@ -588,7 +595,6 @@ void Boss2IntelligentCore::recordDecision(const juce::String& taskId, DecisionEv
     // observer may synchronously record another decision, causing vector
     // reallocation and invalidating decisions.back() while the callback runs.
     // Copy both the callback and record before invoking external code.
-    const auto observer = decisionObserver;
     if (observer)
     {
         const auto notification = decisions.back();
