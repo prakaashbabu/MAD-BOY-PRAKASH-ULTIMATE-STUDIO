@@ -453,9 +453,11 @@ public:
         {
             OfficeMessageBus boundedBus;
             juce::String firstMessageId;
+            const MemberId senders[] { MemberId::Boss1Composer, MemberId::Boss2IntelligentCore,
+                MemberId::Boss3Research, MemberId::ChamberAssistant };
             for (std::size_t i = 0; i < OfficeMessageBus::maxPendingMessages; ++i)
             {
-                auto message = OfficeMessage::create(MemberId::Boss1Composer,
+                auto message = OfficeMessage::create(senders[i % 4],
                     MemberId::Boss2IntelligentCore, MessageKind::StatusUpdate,
                     "Bounded queue item", "small payload", "bounded-task");
                 if (i == 0)
