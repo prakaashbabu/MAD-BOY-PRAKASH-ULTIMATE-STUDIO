@@ -143,18 +143,25 @@ public:
         expect(restored.coordinator().evidenceLedger().recordSource(
             evidenceSource, "text", "unit-test", "Sambalpuri rhythm source evidence.", {}, &capturedEvidence));
         const auto selectedRoot = root.getChildFile("user-selected-storage");
-        expect(restored.coordinator().setAssistantRoot(selectedRoot));
+        expect(restored.saveOfficeSnapshot());
+        expect(restored.setAssistantRoot(selectedRoot));
         const auto selectedLedger = selectedRoot.getChildFile("BOSS3").getChildFile("research-evidence.jsonl");
         expect(selectedLedger.existsAsFile());
         expect(selectedLedger.loadFileAsString().contains(capturedEvidence.evidenceId));
         expectEquals(restored.coordinator().evidenceLedger().file().getFullPathName(),
                      selectedLedger.getFullPathName());
+        const auto selectedJournal = selectedRoot.getChildFile("BOSS2").getChildFile("office-events.jsonl");
+        const auto selectedSnapshot = selectedRoot.getChildFile("BOSS2").getChildFile("office-events.snapshot.json");
+        expect(selectedJournal.existsAsFile());
+        expect(selectedSnapshot.existsAsFile());
+        expect(restored.persistence().file() == selectedJournal);
+        expect(selectedJournal.loadFileAsString().contains(resumeTask));
 
         mbp::ConfigService chamberSettings;
         expect(restored.coordinator().assistant().saveRootToSettings(chamberSettings));
         const auto temporaryRoot = root.getChildFile("temporary-root");
-        expect(restored.coordinator().setAssistantRoot(temporaryRoot));
-        expect(restored.coordinator().loadAssistantRootFromSettings(chamberSettings));
+        expect(restored.setAssistantRoot(temporaryRoot));
+        expect(restored.loadAssistantRootFromSettings(chamberSettings));
         expectEquals(restored.coordinator().assistant().permittedRoot().getFullPathName(),
                      selectedRoot.getFullPathName());
         expect(restored.coordinator().evidenceLedger().file().getFullPathName()
