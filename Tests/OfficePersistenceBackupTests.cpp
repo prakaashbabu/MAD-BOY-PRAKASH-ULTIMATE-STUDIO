@@ -1,5 +1,4 @@
 #include <JuceHeader.h>
-#include <cstdio>
 #include "../Source/Office/Future/OfficePersistenceStore.h"
 
 class OfficePersistenceBackupTests final : public juce::UnitTest
@@ -12,53 +11,30 @@ public:
         using namespace mbp::office;
         auto root = juce::File::getSpecialLocation(juce::File::tempDirectory)
                         .getChildFile("MBP_OfficePersistenceBackupTests");
-        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] before root cleanup\\n"); std::fflush(stderr);
         root.deleteRecursively();
-        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] after root cleanup\\n"); std::fflush(stderr);
-        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] before createDirectory call\\n"); std::fflush(stderr);
         const auto rootCreationResult = root.createDirectory();
-        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] createDirectory returned: %s\\n",
-                     rootCreationResult.wasOk() ? "success" : rootCreationResult.getErrorMessage().toRawUTF8());
-        std::fflush(stderr);
         if (!rootCreationResult.wasOk() || !root.isDirectory())
         {
+            beginTest("Temporary persistence directory is created");
             expect(false, "Temporary persistence test directory could not be created: "
                           + rootCreationResult.getErrorMessage());
             return;
         }
-        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] after root creation validation\\n"); std::fflush(stderr);
 
         const auto journal = root.getChildFile("office-events.jsonl");
-        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] journal path prepared: %s\\n", journal.getFullPathName().toRawUTF8()); std::fflush(stderr);
-        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] before store construction\\n"); std::fflush(stderr);
         OfficePersistenceStore store(journal);
-        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] after store construction\\n"); std::fflush(stderr);
-        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] before isReady\\n"); std::fflush(stderr);
-        const auto storeReady = store.isReady();
-        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] isReady returned: %s\\n", storeReady ? "true" : "false"); std::fflush(stderr);
-        expect(storeReady);
+        beginTest("Persistence store initialises its storage location");
+        expect(store.isReady());
 
-        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] before journal beginTest\\n"); std::fflush(stderr);
         beginTest("Event journal appends valid records and ignores a truncated final line");
-        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] after journal beginTest\\n"); std::fflush(stderr);
         auto* eventA = new juce::DynamicObject();
-        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] eventA allocated\\n"); std::fflush(stderr);
         eventA->setProperty("event", "created");
-        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] eventA property set\\n"); std::fflush(stderr);
-        const auto appendA = store.appendEvent(juce::var(eventA));
-        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] appendA returned: %s\\n", appendA ? "true" : "false"); std::fflush(stderr);
-        expect(appendA);
+        expect(store.appendEvent(juce::var(eventA)));
 
         auto* eventB = new juce::DynamicObject();
-        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] eventB allocated\\n"); std::fflush(stderr);
         eventB->setProperty("event", "approved");
-        const auto appendB = store.appendEvent(juce::var(eventB));
-        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] appendB returned: %s\\n", appendB ? "true" : "false"); std::fflush(stderr);
-        expect(appendB);
-        const auto loadedEvents = store.loadEvents();
-        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] loadEvents returned: %d\\n", loadedEvents.size()); std::fflush(stderr);
-        expectEquals(loadedEvents.size(), 2);
-        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] first journal round trip\\n"); std::fflush(stderr);
+        expect(store.appendEvent(juce::var(eventB)));
+        expectEquals(store.loadEvents().size(), 2);
 
         {
             juce::FileOutputStream stream(journal);
@@ -70,7 +46,6 @@ public:
         }
         expectEquals(store.loadEvents().size(), 2);
 
-        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] truncated tail verified\\n"); std::fflush(stderr);
         beginTest("Persistence health retains a failed write instead of reporting healthy");
         OfficePersistenceStore failingStore(root.getChildFile("failure-events.jsonl"));
         expect(failingStore.isHealthy());
@@ -78,7 +53,6 @@ public:
         expect(!failingStore.isHealthy());
         expect(failingStore.healthMessage().contains("refused an empty or non-object audit event"));
 
-        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] failed write health verified\\n"); std::fflush(stderr);
         beginTest("Snapshot backup recovery is reported as degraded health");
         OfficePersistenceStore recoveryStore(root.getChildFile("recovery-events.jsonl"));
         auto* backupSnapshot = new juce::DynamicObject();
@@ -95,7 +69,6 @@ public:
         expect(recoveryStore.healthMessage().contains("PERSISTENCE RECOVERED"));
         expect(recoveryStore.recoveryMessage().contains("primary snapshot was invalid"));
 
-        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] backup recovery verified\\n"); std::fflush(stderr);
         beginTest("Snapshot recovery falls back to the previous valid snapshot");
         auto* first = new juce::DynamicObject();
         first->setProperty("revision", 1);
@@ -113,9 +86,7 @@ public:
         const auto recoveredPrevious = store.loadSnapshot();
         expectEquals(static_cast<int>(recoveredPrevious.getProperty("revision", 0)), 1);
 
-        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] before final cleanup\\n"); std::fflush(stderr);
         root.deleteRecursively();
-        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] test complete\\n"); std::fflush(stderr);
     }
 };
 
