@@ -778,7 +778,9 @@ int Boss2IntelligentCore::collectReports()
             }
         }
         it->status = TaskStatus::AwaitingReview;
-        recordDecision(it->taskId, DecisionEventType::ReportReceived, "Report received: " + message.subject + " | " + message.payload);
+        recordDecision(it->taskId, DecisionEventType::ReportReceived,
+                        "Report received: " + message.subject
+                        + " (full report retained in the task report field).");
         ++matchedReports;
     }
     return matchedReports;
