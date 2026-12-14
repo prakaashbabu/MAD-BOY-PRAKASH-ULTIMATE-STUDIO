@@ -358,21 +358,21 @@ public:
             const auto failedMessage = OfficeMessage::create(MemberId::ChamberAssistant,
                 MemberId::Boss2IntelligentCore, MessageKind::Report, "Failed report", "replay payload", "failed-task");
             expect(source.post(queuedMessage));
-            expect(source.post(activeMessage));
+            // Exhaust the failing delivery before creating the active lease. Advancing
+            // the shared timeout clock must not accidentally expire an unrelated lease.
             expect(source.post(failedMessage));
-            OfficeMessage delivered;
-            expect(source.tryReceiveWithAcknowledgement(MemberId::Boss2IntelligentCore, delivered));
-            expectEquals(delivered.messageId, activeMessage.messageId);
-            juce::int64 now = juce::Time::getCurrentTime().toMilliseconds();
             for (unsigned int attempt = 0; attempt < OfficeMessageBus::maxDeliveryAttempts; ++attempt) {
                 OfficeMessage failedDelivery;
                 expect(source.tryReceiveWithAcknowledgement(MemberId::Boss2IntelligentCore, failedDelivery));
                 expectEquals(failedDelivery.messageId, failedMessage.messageId);
-                // Use a timestamp later than the delivery lease created by the receive call.
-                now = juce::Time::getCurrentTime().toMilliseconds()
+                const auto now = juce::Time::getCurrentTime().toMilliseconds()
                     + OfficeMessageBus::deliveryAcknowledgementTimeoutMilliseconds + 1;
                 source.processDeliveryTimeouts(now);
             }
+            expect(source.post(activeMessage));
+            OfficeMessage delivered;
+            expect(source.tryReceiveWithAcknowledgement(MemberId::Boss2IntelligentCore, delivered));
+            expectEquals(delivered.messageId, activeMessage.messageId);
             const auto snapshot = source.createPersistenceSnapshot();
             OfficeMessageBus restored;
             expect(restored.restorePersistenceSnapshot(snapshot));
