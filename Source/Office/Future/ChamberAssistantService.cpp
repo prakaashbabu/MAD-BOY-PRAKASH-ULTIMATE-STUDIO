@@ -18,9 +18,12 @@ bool ChamberAssistantService::setPermittedRoot(const juce::File& root)
     if (root == juce::File() || (!root.isDirectory() && !root.createDirectory())) return false;
     const auto canonical=root.getFullPathName();
     if (canonical.isEmpty()) return false;
-    rootDirectory=juce::File(canonical);
+    // Build and validate the candidate root before changing the active root.
+    // A partial folder-creation failure must not strand the service on a broken path.
+    const auto candidateRoot = juce::File(canonical);
     for (const auto* folder : { "BOSS1","BOSS2","BOSS3","Shared" })
-        if (!rootDirectory.getChildFile(folder).createDirectory()) return false;
+        if (!candidateRoot.getChildFile(folder).createDirectory()) return false;
+    rootDirectory = candidateRoot;
     return true;
 }
 bool ChamberAssistantService::loadRootFromSettings(const ConfigService& settings)
