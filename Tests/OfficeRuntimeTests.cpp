@@ -385,6 +385,7 @@ public:
             expect(restored.acknowledge(activeMessage.messageId));
             expectEquals((int) restored.inFlightCount(), 0);
             expect(restored.replayDeadLetter(failedMessage.messageId));
+            OfficeMessage resumed;
             expect(restored.tryReceiveWithAcknowledgement(MemberId::Boss2IntelligentCore, resumed));
             expectEquals(resumed.payload, failedMessage.payload);
         }
