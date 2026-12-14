@@ -38,15 +38,26 @@ public:
         std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] isReady returned: %s\\n", storeReady ? "true" : "false"); std::fflush(stderr);
         expect(storeReady);
 
+        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] before journal beginTest\\n"); std::fflush(stderr);
         beginTest("Event journal appends valid records and ignores a truncated final line");
+        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] after journal beginTest\\n"); std::fflush(stderr);
         auto* eventA = new juce::DynamicObject();
+        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] eventA allocated\\n"); std::fflush(stderr);
         eventA->setProperty("event", "created");
-        expect(store.appendEvent(juce::var(eventA)));
+        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] eventA property set\\n"); std::fflush(stderr);
+        const auto appendA = store.appendEvent(juce::var(eventA));
+        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] appendA returned: %s\\n", appendA ? "true" : "false"); std::fflush(stderr);
+        expect(appendA);
 
         auto* eventB = new juce::DynamicObject();
+        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] eventB allocated\\n"); std::fflush(stderr);
         eventB->setProperty("event", "approved");
-        expect(store.appendEvent(juce::var(eventB)));
-        expectEquals(store.loadEvents().size(), 2);
+        const auto appendB = store.appendEvent(juce::var(eventB));
+        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] appendB returned: %s\\n", appendB ? "true" : "false"); std::fflush(stderr);
+        expect(appendB);
+        const auto loadedEvents = store.loadEvents();
+        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] loadEvents returned: %d\\n", loadedEvents.size()); std::fflush(stderr);
+        expectEquals(loadedEvents.size(), 2);
         std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] first journal round trip\\n"); std::fflush(stderr);
 
         {
