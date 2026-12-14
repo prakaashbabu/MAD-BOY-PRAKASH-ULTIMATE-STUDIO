@@ -727,7 +727,7 @@ public:
         expect(routeOffice.tryReceive(MemberId::Boss1Composer,workerCommand));
         expect(workerCommand.payload.contains("BOSS-2 APPROVED PRO VIDYA RESEARCH CONTEXT"));
         const auto knowledgeApprovalTask=routeBoss.requestKnowledgeApproval(
-            routeResearchId,"fact-id-1","BOSS-2-reviewer","Source and evidence reviewed.");
+            routeResearchId,"fact-id-1","trusted-test-reviewer","Source and evidence reviewed.");
         expect(knowledgeApprovalTask.isNotEmpty());
         expect(routeOffice.tryReceive(MemberId::Boss3Research,workerCommand));
         expect(workerCommand.payload.startsWith("KNOWLEDGE_APPROVE|fact-id-1|BOSS-2-reviewer|"));
