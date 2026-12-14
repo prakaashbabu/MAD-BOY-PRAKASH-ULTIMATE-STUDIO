@@ -1,4 +1,5 @@
 #include "Boss2IntelligentCore.h"
+#include <cstdio>
 #include <cmath>
 #include "Future/MusicVidyaKnowledgeBase.h"
 #include "Future/Boss3EvidenceConfidenceValidator.h"
@@ -1060,7 +1061,9 @@ bool Boss2IntelligentCore::attachDecisionPersistence(OfficePersistenceStore& sto
 bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
 {
     const auto rejectRecovery = [](int line) {
-        juce::Logger::writeToLog("BOSS-2 snapshot validation rejected at Boss2IntelligentCore.cpp:" + juce::String(line));
+        const auto message = "BOSS-2 snapshot validation rejected at Boss2IntelligentCore.cpp:" + juce::String(line);
+        juce::Logger::writeToLog(message);
+        std::fprintf(stderr, "%s\\n", message.toRawUTF8());
         return false;
     };
     if (!snapshot.isObject() || static_cast<int>(propertyOr(snapshot, "schemaVersion", 0)) != 1) return rejectRecovery(__LINE__);
