@@ -113,15 +113,15 @@ public:
         noEvidence.factId = "missing-evidence-link";
         noEvidence.evidenceScore = 0.9;
         check(!memory.addFact(noEvidence, report));
-        check(report.contains("linked evidence report"));
+        check(report.contains("linked acceptance-eligible evidence report"), "Missing-evidence rejection should explain the linked acceptance-eligible evidence requirement.");
         auto unapproved = memory.search("Odia", 10);
         check(unapproved.size() == 1, "Expected one unapproved fact.");
         if (unapproved.size() == 1) { check(!unapproved[0].boss2Approved); check(unapproved[0].approvedBy.isEmpty()); }
         check(!memory.addFact(fact, report));
         check(report.contains("Duplicate"));
         auto found = memory.search("Odia", 10);
-        check(found.size() == 1, "Expected one matching fact.");
-        check(!found[0].boss2Approved);
+        check(found.size() == 1, "Expected one matching fact before checking approval state.");
+        if (found.size() == 1) check(!found[0].boss2Approved, "Newly stored facts must remain unapproved.");
         check(memory.approveFact(fact.factId, "BOSS-2", "Reviewed against source notes.", "task-17", evidenceFile, report), report);
         found = memory.search("Odia", 10);
         check(found.size() == 1, "Expected one matching fact.");
