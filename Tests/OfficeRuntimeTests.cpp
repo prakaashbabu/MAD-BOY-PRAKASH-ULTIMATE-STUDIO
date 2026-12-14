@@ -180,6 +180,20 @@ public:
         expectEquals(restored.coordinator().evidenceLedger().file().getFullPathName(),
                      selectedLedger.getFullPathName());
 
+        beginTest("Failed Chamber root switch preserves the previous active root and persistence stores");
+        const invalidRoot = root.getChildFile("partially-created-root");
+        expect(invalidRoot.createDirectory().wasOk());
+        expect(invalidRoot.getChildFile("BOSS1").createDirectory().wasOk());
+        expect(invalidRoot.getChildFile("BOSS2").replaceWithText("not a directory"));
+        expect(!restored.setAssistantRoot(invalidRoot));
+        expectEquals(restored.coordinator().assistant().permittedRoot().getFullPathName(),
+                     selectedRoot.getFullPathName());
+        expect(restored.persistence().file() == selectedJournal);
+        expectEquals(restored.coordinator().evidenceLedger().file().getFullPathName(),
+                     selectedLedger.getFullPathName());
+        expect(selectedJournal.existsAsFile());
+        expect(selectedLedger.existsAsFile());
+
         beginTest("Corrupt snapshot is rejected and reported instead of silently resetting Office history");
         const auto corruptRoot = root.getChildFile("corrupt-snapshot-case");
         const auto corruptAssistant = corruptRoot.getChildFile("assistant");
