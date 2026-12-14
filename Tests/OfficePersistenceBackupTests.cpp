@@ -15,8 +15,13 @@ public:
         std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] before root cleanup\\n"); std::fflush(stderr);
         root.deleteRecursively();
         std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] after root cleanup\\n"); std::fflush(stderr);
-        expect(root.createDirectory().wasOk());
-        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] after root creation\\n"); std::fflush(stderr);
+        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] before createDirectory call\\n"); std::fflush(stderr);
+        const auto rootCreationResult = root.createDirectory();
+        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] createDirectory returned: %s\\n",
+                     rootCreationResult.wasOk() ? "success" : rootCreationResult.getErrorMessage().toRawUTF8());
+        std::fflush(stderr);
+        expect(rootCreationResult.wasOk());
+        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] after root creation assertion\\n"); std::fflush(stderr);
 
         const auto journal = root.getChildFile("office-events.jsonl");
         OfficePersistenceStore store(journal);
