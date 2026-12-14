@@ -1059,12 +1059,16 @@ bool Boss2IntelligentCore::attachDecisionPersistence(OfficePersistenceStore& sto
 
 bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
 {
-    if (!snapshot.isObject() || static_cast<int>(propertyOr(snapshot, "schemaVersion", 0)) != 1) return false;
+    const auto rejectRecovery = [](int line) {
+        juce::Logger::writeToLog("BOSS-2 snapshot validation rejected at Boss2IntelligentCore.cpp:" + juce::String(line));
+        return rejectRecovery(__LINE__);
+    };
+    if (!snapshot.isObject() || static_cast<int>(propertyOr(snapshot, "schemaVersion", 0)) != 1) return rejectRecovery(__LINE__);
     const auto taskArray = propertyOr(snapshot, "tasks", {});
     const auto decisionArray = propertyOr(snapshot, "decisions", {});
     if (!taskArray.isArray() || !decisionArray.isArray()
         || taskArray.getArray()->size() > 10000
-        || decisionArray.getArray()->size() > 100000) return false;
+        || decisionArray.getArray()->size() > 100000) return rejectRecovery(__LINE__);
     std::vector<OfficeTask> restoredTasks;
     std::vector<OfficeDecisionRecord> restoredDecisions;
     std::unordered_set<juce::String> ids;
@@ -1078,19 +1082,19 @@ bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
             || assignee < 0 || assignee > static_cast<int>(MemberId::ChamberAssistant)
             || assignee == static_cast<int>(MemberId::Boss2IntelligentCore)
             || status < 0 || status > static_cast<int>(TaskStatus::Cancelled)
-            || priority < 0 || priority > static_cast<int>(TaskPriority::Critical)) return false;
+            || priority < 0 || priority > static_cast<int>(TaskPriority::Critical)) return rejectRecovery(__LINE__);
         task.assignee = static_cast<MemberId>(assignee);
         task.title = propertyOr(item, "title", {}).toString();
         task.instructions = propertyOr(item, "instructions", {}).toString();
         task.prerequisiteTaskId = propertyOr(item, "prerequisiteTaskId", {}).toString();
-        if (task.prerequisiteTaskId.length() > 128) return false;
+        if (task.prerequisiteTaskId.length() > 128) return rejectRecovery(__LINE__);
         task.status = static_cast<TaskStatus>(status); task.priority = static_cast<TaskPriority>(priority);
         task.latestReport = propertyOr(item, "latestReport", {}).toString();
         task.latestStatusUpdate = propertyOr(item, "latestStatusUpdate", {}).toString();
         task.lastAcceptedMessageTimestampMilliseconds = static_cast<juce::int64>(propertyOr(item, "lastAcceptedMessageTimestampMilliseconds", 0));
-        if (task.lastAcceptedMessageTimestampMilliseconds < 0) return false;
+        if (task.lastAcceptedMessageTimestampMilliseconds < 0) return rejectRecovery(__LINE__);
         task.lastAcceptedMessageId = propertyOr(item, "lastAcceptedMessageId", {}).toString();
-        if (task.lastAcceptedMessageId.length() > 128) return false;
+        if (task.lastAcceptedMessageId.length() > 128) return rejectRecovery(__LINE__);
         task.reviewNote = propertyOr(item, "reviewNote", {}).toString();
         task.failureReason = propertyOr(item, "failureReason", {}).toString();
         task.reportSchemaVersion = static_cast<int>(propertyOr(item, "reportSchemaVersion", 0));
@@ -1098,8 +1102,8 @@ bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
         task.reportSucceeded = static_cast<bool>(propertyOr(item, "reportSucceeded", false));
         task.reportRequiresReview = static_cast<bool>(propertyOr(item, "reportRequiresReview", false));
         if (task.reportSchemaVersion != 0 && (task.reportSchemaVersion != 1
-            || task.reportComponent != "BOSS-3/PRO VIDYA" || task.latestReport.isEmpty())) return false;
-        if (task.title.isEmpty() || task.instructions.isEmpty()) return false;
+            || task.reportComponent != "BOSS-3/PRO VIDYA" || task.latestReport.isEmpty())) return rejectRecovery(__LINE__);
+        if (task.title.isEmpty() || task.instructions.isEmpty()) return rejectRecovery(__LINE__);
         restoredTasks.push_back(std::move(task));
     }
     std::uint64_t previousSequence = 0;
@@ -1110,13 +1114,13 @@ bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
         const int event = static_cast<int>(propertyOr(item, "event", -1));
         if (record.sequence == 0 || record.sequence <= previousSequence
             || actor != static_cast<int>(MemberId::Boss2IntelligentCore)
-            || event < 0 || event > static_cast<int>(DecisionEventType::EvidenceRecoveryPrepared)) return false;
+            || event < 0 || event > static_cast<int>(DecisionEventType::EvidenceRecoveryPrepared)) return rejectRecovery(__LINE__);
         record.timestamp = propertyOr(item, "timestamp", {}).toString();
         record.taskId = propertyOr(item, "taskId", {}).toString();
         record.actor = static_cast<MemberId>(actor); record.event = static_cast<DecisionEventType>(event);
         record.note = propertyOr(item, "note", {}).toString();
         if (record.timestamp.isEmpty() || record.timestamp.length() > 64
-            || record.taskId.length() > 128 || record.note.length() > 8192) return false;
+            || record.taskId.length() > 128 || record.note.length() > 8192) return rejectRecovery(__LINE__);
         previousSequence = record.sequence;
         restoredDecisions.push_back(std::move(record));
     }
@@ -1131,13 +1135,13 @@ bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
         if (task.prerequisiteTaskId.isEmpty()) continue;
         const auto prerequisiteIt = taskIndex.find(task.prerequisiteTaskId);
         if (prerequisiteIt == taskIndex.end() || task.prerequisiteTaskId == task.taskId)
-            return false;
+            return rejectRecovery(__LINE__);
         const auto& prerequisite = restoredTasks[prerequisiteIt->second];
         // A dependent task may only have progressed beyond Blocked after its
         // prerequisite was approved. A still-Blocked task is valid even if the
         // prerequisite is already approved (dispatch may previously have failed).
         if (task.status != TaskStatus::Blocked && prerequisite.status != TaskStatus::Approved)
-            return false;
+            return rejectRecovery(__LINE__);
     }
 
     // Each task has at most one prerequisite. Walk each unresolved chain and
@@ -1151,9 +1155,9 @@ bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
         while (cursor != nullptr && cursor->prerequisiteTaskId.isNotEmpty()
                && acyclicTasks.find(cursor->taskId) == acyclicTasks.end())
         {
-            if (!currentPath.insert(cursor->taskId).second) return false;
+            if (!currentPath.insert(cursor->taskId).second) return rejectRecovery(__LINE__);
             const auto next = taskIndex.find(cursor->prerequisiteTaskId);
-            if (next == taskIndex.end()) return false;
+            if (next == taskIndex.end()) return rejectRecovery(__LINE__);
             cursor = &restoredTasks[next->second];
         }
         for (const auto& id : currentPath) acyclicTasks.insert(id);
@@ -1169,7 +1173,7 @@ bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
                 latestReassignment = &decision;
         if (latestReassignment == nullptr) continue;
         const auto expectedAssignee = "new assignee: " + juce::String(static_cast<int>(task.assignee)) + ".";
-        if (!latestReassignment->note.contains(expectedAssignee)) return false;
+        if (!latestReassignment->note.contains(expectedAssignee)) return rejectRecovery(__LINE__);
         const auto previousMarker = "Previous assignee: ";
         const auto previousText = latestReassignment->note.fromFirstOccurrenceOf(previousMarker, false, false)
                                                         .upToFirstOccurrenceOf(";", false, false).trim();
@@ -1177,7 +1181,7 @@ bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
         if (!previousText.isEmpty()) previousAssignee = previousText.getIntValue();
         if (previousAssignee < 0 || previousAssignee > static_cast<int>(MemberId::ChamberAssistant)
             || previousAssignee == static_cast<int>(MemberId::Boss2IntelligentCore)
-            || previousAssignee == static_cast<int>(task.assignee)) return false;
+            || previousAssignee == static_cast<int>(task.assignee)) return rejectRecovery(__LINE__);
     }
 
     // Report metadata is derived from the stored report envelope; do not trust
@@ -1186,7 +1190,7 @@ bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
     {
         if (task.reportSchemaVersion == 0)
         {
-            if (task.reportComponent.isNotEmpty() || task.reportSucceeded) return false;
+            if (task.reportComponent.isNotEmpty() || task.reportSucceeded) return rejectRecovery(__LINE__);
             continue;
         }
         const auto parsedReport = juce::JSON::parse(task.latestReport);
@@ -1196,12 +1200,12 @@ bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
             || static_cast<int>(propertyOr(*envelope, "schemaVersion", 0)) != task.reportSchemaVersion
             || static_cast<bool>(propertyOr(*envelope, "success", false)) != task.reportSucceeded
             || static_cast<bool>(propertyOr(*envelope, "reviewRequired", true)) != task.reportRequiresReview)
-            return false;
+            return rejectRecovery(__LINE__);
     }
 
     for (const auto& decision : restoredDecisions)
         if (decision.taskId.isNotEmpty() && ids.find(decision.taskId) == ids.end())
-            return false;
+            return rejectRecovery(__LINE__);
 
     // Validate task lifecycle state against the last durable lifecycle decision.
     // Non-lifecycle records (for example evidence and priority events) do not
@@ -1231,7 +1235,7 @@ bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
         // Every persisted task must have a durable lifecycle decision. A task with
         // no lifecycle record cannot be distinguished from a partially written or
         // manually fabricated snapshot, so fail closed instead of accepting it.
-        if (latestLifecycle == nullptr) return false;
+        if (latestLifecycle == nullptr) return rejectRecovery(__LINE__);
         TaskStatus expectedStatus = task.status;
         switch (latestLifecycle->event)
         {
@@ -1245,7 +1249,7 @@ bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
             case DecisionEventType::TaskCancelled: expectedStatus = TaskStatus::Cancelled; break;
             default: break;
         }
-        if (task.status != expectedStatus) return false;
+        if (task.status != expectedStatus) return rejectRecovery(__LINE__);
     }
     officeTasks = std::move(restoredTasks); decisions = std::move(restoredDecisions);
     nextDecisionSequence = decisions.empty() ? 1 : decisions.back().sequence + 1;
