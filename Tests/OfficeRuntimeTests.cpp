@@ -62,7 +62,7 @@ public:
             expect(versionSnapshot.replaceWithText(originalSnapshotText));
             OfficeRuntime versionRuntime(versionAssistant, versionJournal);
             expect(!versionRuntime.startupRestoreSucceeded());
-            expectEquals(versionSnapshot.loadFileAsString(), originalSnapshotText);
+            expectEquals(versionSnapshot.loadFileAsString().replace("\r\n", "\n"), originalSnapshotText);
             expect(versionRoot.deleteRecursively());
         }
 
@@ -745,7 +745,7 @@ public:
         OfficeRuntime mismatchRuntime(mismatchAssistant, mismatchJournal);
         expect(!mismatchRuntime.startupRestoreSucceeded());
         expect(mismatchRuntime.startupRecoveryMessage().contains("disagree"));
-        expectEquals(mismatchJournal.loadFileAsString(), mismatchLine);
+        expectEquals(mismatchJournal.loadFileAsString().replace("\r\n", "\n"), mismatchLine);
         expect(mismatchRoot.deleteRecursively());
 
         beginTest("Recovery rejects a task with no lifecycle decision");
@@ -818,7 +818,7 @@ public:
         expect(statusJournal.replaceWithText(statusLine));
         OfficeRuntime statusRuntime(statusAssistant, statusJournal);
         expect(!statusRuntime.startupRestoreSucceeded());
-        expectEquals(statusJournal.loadFileAsString(), statusLine);
+        expectEquals(statusJournal.loadFileAsString().replace("\r\n", "\n"), statusLine);
         expect(statusRoot.deleteRecursively());
 
         beginTest("Recovery rejects missing, cyclic, and premature task prerequisites");
@@ -965,7 +965,7 @@ public:
             expect(journalFile.replaceWithText(journalLine));
             OfficeRuntime danglingRuntime(danglingAssistant, journalFile);
             expect(!danglingRuntime.startupRestoreSucceeded());
-            expectEquals(journalFile.loadFileAsString(), journalLine);
+            expectEquals(journalFile.loadFileAsString().replace("\r\n", "\n"), journalLine);
             expect(danglingRoot.deleteRecursively());
         }
         {
@@ -1041,7 +1041,7 @@ public:
             expect(journalFile.replaceWithText(journalLine));
             OfficeRuntime reassignmentRuntime(reassignmentAssistant, journalFile);
             expect(!reassignmentRuntime.startupRestoreSucceeded());
-            expectEquals(journalFile.loadFileAsString(), journalLine);
+            expectEquals(journalFile.loadFileAsString().replace("\r\n", "\n"), journalLine);
             expect(reassignmentRoot.deleteRecursively());
         }
         beginTest("Explicit retry exits read-only mode only after journal is valid");
