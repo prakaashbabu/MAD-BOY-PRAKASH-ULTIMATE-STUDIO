@@ -56,9 +56,11 @@ public:
         beginTest("Snapshot backup recovery is reported as degraded health");
         OfficePersistenceStore recoveryStore(root.getChildFile("recovery-events.jsonl"));
         auto* backupSnapshot = new juce::DynamicObject();
+        backupSnapshot->setProperty("schemaVersion", 1);
         backupSnapshot->setProperty("marker", "known-good-backup");
         expect(recoveryStore.saveSnapshot(juce::var(backupSnapshot)));
         auto* replacementSnapshot = new juce::DynamicObject();
+        replacementSnapshot->setProperty("schemaVersion", 1);
         replacementSnapshot->setProperty("marker", "newer-snapshot");
         expect(recoveryStore.saveSnapshot(juce::var(replacementSnapshot)));
         expect(recoveryStore.file().getSiblingFile("recovery-events.snapshot.json")
@@ -71,10 +73,12 @@ public:
 
         beginTest("Snapshot recovery falls back to the previous valid snapshot");
         auto* first = new juce::DynamicObject();
+        first->setProperty("schemaVersion", 1);
         first->setProperty("revision", 1);
         expect(store.saveSnapshot(juce::var(first)));
 
         auto* second = new juce::DynamicObject();
+        second->setProperty("schemaVersion", 1);
         second->setProperty("revision", 2);
         expect(store.saveSnapshot(juce::var(second)));
 
