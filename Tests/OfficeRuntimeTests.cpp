@@ -161,6 +161,11 @@ public:
         expect(restored.coordinator().assistant().saveRootToSettings(chamberSettings));
         const auto temporaryRoot = root.getChildFile("temporary-root");
         expect(restored.setAssistantRoot(temporaryRoot));
+        const auto secondEvidenceSource = root.getChildFile("evidence-source-second.txt");
+        expect(secondEvidenceSource.replaceWithText("A second source captured under the temporary Chamber root."));
+        ResearchEvidenceRecord secondCapturedEvidence;
+        expect(restored.coordinator().evidenceLedger().recordSource(
+            secondEvidenceSource, "text", "unit-test", "Second root evidence record.", {}, &secondCapturedEvidence));
         auto* migrationEvent = new juce::DynamicObject();
         migrationEvent->setProperty("recordType", "migration-test");
         migrationEvent->setProperty("taskId", "root-switch-roundtrip");
@@ -169,8 +174,11 @@ public:
         expectEquals(restored.coordinator().assistant().permittedRoot().getFullPathName(),
                      selectedRoot.getFullPathName());
         expect(selectedJournal.loadFileAsString().contains("root-switch-roundtrip"));
-        expect(restored.coordinator().evidenceLedger().file().getFullPathName()
-                   == selectedLedger.getFullPathName());
+        const auto mergedEvidenceText = selectedLedger.loadFileAsString();
+        expect(mergedEvidenceText.contains(capturedEvidence.evidenceId));
+        expect(mergedEvidenceText.contains(secondCapturedEvidence.evidenceId));
+        expectEquals(restored.coordinator().evidenceLedger().file().getFullPathName(),
+                     selectedLedger.getFullPathName());
 
         beginTest("Corrupt snapshot is rejected and reported instead of silently resetting Office history");
         const auto corruptRoot = root.getChildFile("corrupt-snapshot-case");
