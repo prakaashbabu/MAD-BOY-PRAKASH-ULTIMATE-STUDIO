@@ -1061,7 +1061,7 @@ bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
 {
     const auto rejectRecovery = [](int line) {
         juce::Logger::writeToLog("BOSS-2 snapshot validation rejected at Boss2IntelligentCore.cpp:" + juce::String(line));
-        return rejectRecovery(__LINE__);
+        return false;
     };
     if (!snapshot.isObject() || static_cast<int>(propertyOr(snapshot, "schemaVersion", 0)) != 1) return rejectRecovery(__LINE__);
     const auto taskArray = propertyOr(snapshot, "tasks", {});
