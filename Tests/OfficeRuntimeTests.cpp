@@ -368,7 +368,9 @@ public:
                 OfficeMessage failedDelivery;
                 expect(source.tryReceiveWithAcknowledgement(MemberId::Boss2IntelligentCore, failedDelivery));
                 expectEquals(failedDelivery.messageId, failedMessage.messageId);
-                now += OfficeMessageBus::deliveryAcknowledgementTimeoutMilliseconds + 1;
+                // Use a timestamp later than the delivery lease created by the receive call.
+                now = juce::Time::getCurrentTime().toMilliseconds()
+                    + OfficeMessageBus::deliveryAcknowledgementTimeoutMilliseconds + 1;
                 source.processDeliveryTimeouts(now);
             }
             const auto snapshot = source.createPersistenceSnapshot();
@@ -573,7 +575,7 @@ public:
             // Intentionally do not call saveOfficeSnapshot().
         }
         OfficeRuntime afterCrash(recoveryAssistant, recoveryJournal);
-        expect(afterCrash.startupRestoreSucceeded());
+        expect(afterCrash.startupRestoreSucceeded(), afterCrash.startupRecoveryMessage());
         const auto* recoveredTask = afterCrash.boss2().findTask(recoveredTaskId);
         expect(recoveredTask != nullptr);
         if (recoveredTask != nullptr) {
@@ -609,7 +611,7 @@ public:
             OfficeRuntime mismatchRuntime(mismatchAssistant, mismatchJournal);
             expect(!mismatchRuntime.startupRestoreSucceeded());
             expect(mismatchRuntime.startupRecoveryMessage().contains("different task identifiers"));
-            expectEquals(mismatchJournal.loadFileAsString(), journalText);
+            expectEquals(mismatchJournal.loadFileAsString().replace("\r\n", "\n"), journalText);
             expect(mismatchRoot.deleteRecursively());
         }
 
@@ -641,7 +643,7 @@ public:
             expect(!statusRuntime.startupRestoreSucceeded());
             expect(statusRuntime.startupRecoveryMessage().contains(
                 "lifecycle decision conflicts with its task status"));
-            expectEquals(statusJournal.loadFileAsString(), journalText);
+            expectEquals(statusJournal.loadFileAsString().replace("\r\n", "\n"), journalText);
             expect(statusRoot.deleteRecursively());
         }
 
@@ -665,12 +667,12 @@ public:
             auto* blockedSnapshot = new juce::DynamicObject();
             blockedSnapshot->setProperty("schemaVersion", 1);
             expect(!corruptStore.saveSnapshot(juce::var(blockedSnapshot)));
-            expectEquals(corruptJournal.loadFileAsString(), corruptContents);
+            expectEquals(corruptJournal.loadFileAsString().replace("\r\n", "\n"), corruptContents);
         }
         OfficeRuntime corruptRuntime(corruptAssistant, corruptJournal);
         expect(!corruptRuntime.startupRestoreSucceeded());
         expect(corruptRuntime.startupRecoveryMessage().isNotEmpty());
-        expectEquals(corruptJournal.loadFileAsString(), corruptContents);
+        expectEquals(corruptJournal.loadFileAsString().replace("\r\n", "\n"), corruptContents);
 
         beginTest("Snapshot cannot conceal a missing decision prefix in the journal");
         const auto gapRoot = root.getChildFile("journal-sequence-gap");
@@ -706,7 +708,7 @@ public:
         OfficeRuntime gapRuntime(gapAssistant, gapJournal);
         expect(!gapRuntime.startupRestoreSucceeded());
         expect(gapRuntime.startupRecoveryMessage().contains("sequence"));
-        expectEquals(gapJournal.loadFileAsString(), laterLine);
+        expectEquals(gapJournal.loadFileAsString().replace("\r\n", "\n"), laterLine);
         expect(gapRoot.deleteRecursively());
 
         beginTest("Snapshot and journal reject conflicting payloads at the same sequence");
@@ -1044,7 +1046,7 @@ public:
         }
         beginTest("Explicit retry exits read-only mode only after journal is valid");
         expect(corruptJournal.replaceWithText(String()));
-        expect(corruptRuntime.retryStartupRecovery());
+        expect(corruptRuntime.retryStartupRecovery(), corruptRuntime.startupRecoveryMessage());
         expect(corruptRuntime.startupRestoreSucceeded());
         expect(corruptRuntime.startupRecoveryMessage().isEmpty());
         expect(!corruptRuntime.persistence().hasCorruptEvents());
@@ -1054,8 +1056,8 @@ public:
         snapshot.deleteFile();
 
         OfficeRuntime runtime(assistantRoot, journal);
-        expect(runtime.isPersistenceReady());
-        expect(runtime.startupRestoreSucceeded());
+        expect(runtime.isPersistenceReady(), runtime.persistenceHealthMessage());
+        expect(runtime.startupRestoreSucceeded(), runtime.startupRecoveryMessage());
 
         const auto composerTask = runtime.boss2().delegateTask(
             MemberId::Boss1Composer, "Prepare composition brief",
@@ -1121,7 +1123,7 @@ public:
 
         // A fresh runtime restores state and re-dispatches unfinished work automatically.
         OfficeRuntime restored(assistantRoot, journal);
-        expect(restored.startupRestoreSucceeded());
+        expect(restored.startupRestoreSucceeded(), restored.startupRecoveryMessage());
         expectEquals(static_cast<int>(restored.boss2().taskCount()), 5);
         OfficeMessage resumedCommand;
         expect(restored.transport().tryReceive(MemberId::Boss3Research, resumedCommand));
