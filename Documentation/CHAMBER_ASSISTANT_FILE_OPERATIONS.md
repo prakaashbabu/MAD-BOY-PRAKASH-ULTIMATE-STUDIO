@@ -12,7 +12,7 @@ The Chamber Assistant owns one user-selected root directory and provisions four 
 - On first launch, the Settings page prompts the user to choose a storage folder.
 - The selected root is saved as `chamber.rootPath` in the plug-in state/configuration.
 - On later launches or host-state restore, the saved root is restored if it still exists and is accessible. If it is missing, the default root remains active and the folder chooser is shown again.
-- Root changes are routed through `OfficeCoordinator`. BOSS-3's `research-evidence.jsonl` follows the selected `BOSS3/` folder. If the new location does not already contain a ledger, the previous ledger is copied before switching, preserving evidence history.
+- Root changes are routed through `OfficeRuntime` and `OfficeCoordinator`. BOSS-2's `office-events.jsonl` and `office-events.snapshot.json` follow the selected `BOSS2/` folder; BOSS-3's `research-evidence.jsonl` follows `BOSS3/`. When switching roots, journal lines are merged without duplicate lines, and the newest valid snapshot is retained. Existing source files are left in place as a recovery copy.
 
 ## Supported operations
 
