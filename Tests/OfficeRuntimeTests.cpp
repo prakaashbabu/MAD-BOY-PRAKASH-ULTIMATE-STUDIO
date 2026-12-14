@@ -1056,6 +1056,7 @@ public:
         snapshot.deleteFile();
 
         OfficeRuntime runtime(assistantRoot, journal);
+        expect(runtime.coordinator().assistant().initializeWorkspace(assistantRoot));
         expect(runtime.isPersistenceReady(), runtime.persistenceHealthMessage());
         expect(runtime.startupRestoreSucceeded(), runtime.startupRecoveryMessage());
 
@@ -1123,6 +1124,7 @@ public:
 
         // A fresh runtime restores state and re-dispatches unfinished work automatically.
         OfficeRuntime restored(assistantRoot, journal);
+        expect(restored.coordinator().assistant().initializeWorkspace(assistantRoot));
         expect(restored.startupRestoreSucceeded(), restored.startupRecoveryMessage());
         expectEquals(static_cast<int>(restored.boss2().taskCount()), 5);
         OfficeMessage resumedCommand;
