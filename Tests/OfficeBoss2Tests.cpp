@@ -730,7 +730,7 @@ public:
             routeResearchId,"fact-id-1","trusted-test-reviewer","Source and evidence reviewed.");
         expect(knowledgeApprovalTask.isNotEmpty());
         expect(routeOffice.tryReceive(MemberId::Boss3Research,workerCommand));
-        expect(workerCommand.payload.startsWith("KNOWLEDGE_APPROVE|fact-id-1|BOSS-2-reviewer|"));
+        expect(workerCommand.payload.startsWith("KNOWLEDGE_APPROVE|fact-id-1|trusted-test-reviewer|"));
                 beginTest("BOSS-2 forwards BOSS-3 service commands unchanged");
         OfficeCore commandOffice;
         Boss2IntelligentCore commandBoss(commandOffice);
