@@ -107,8 +107,10 @@ public:
         evidenceRoot->setProperty("claims", claims);
         check(evidenceFile.replaceWithText(juce::JSON::toString(juce::var(evidenceRoot), true)));
         std::cout << "[KNOWLEDGE MEMORY CHECKPOINT] calling addFactFromEvidence" << std::endl;
-        check(memory.addFactFromEvidence(fact, evidenceFile, "claim-raga-1", report), report);
-        std::cout << "[KNOWLEDGE MEMORY CHECKPOINT] addFactFromEvidence returned" << std::endl;
+        const bool factStored = memory.addFactFromEvidence(fact, evidenceFile, "claim-raga-1", report);
+        std::cout << "[KNOWLEDGE MEMORY CHECKPOINT] addFactFromEvidence returned: "
+                  << (factStored ? "success" : "failure") << "; report: " << report.toRawUTF8() << std::endl;
+        check(factStored, report);
                 Boss3KnowledgeFact noEvidence = fact;
         noEvidence.factId = "missing-evidence-link";
         noEvidence.evidenceScore = 0.9;
