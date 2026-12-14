@@ -23,8 +23,22 @@ bool ResearchEvidenceLedger::setLedgerFile(const juce::File& nextFile) {
  const auto parent=nextFile.getParentDirectory();
  if(!parent.exists()&&!parent.createDirectory()) return false;
  if(nextFile==ledgerFile) return true;
- // Preserve the accumulated evidence history when the user changes the Chamber root.
- if(ledgerFile.existsAsFile()&&!nextFile.existsAsFile()&&!ledgerFile.copyFileTo(nextFile)) return false;
+ // Preserve accumulated evidence history when the user changes the Chamber root.
+ // If both roots already contain records, merge append-only lines exactly once.
+ if(ledgerFile.existsAsFile()) {
+  if(nextFile.existsAsFile()) {
+   juce::StringArray merged;
+   merged.addLines(nextFile.loadFileAsString());
+   juce::StringArray sourceLines;
+   sourceLines.addLines(ledgerFile.loadFileAsString());
+   for(const auto& line:sourceLines)
+    if(line.trim().isNotEmpty()&&!merged.contains(line))
+     merged.add(line);
+   if(!nextFile.replaceWithText(merged.joinIntoString("\n")+"\n")) return false;
+  } else if(!ledgerFile.copyFileTo(nextFile)) {
+   return false;
+  }
+ }
  ledgerFile=nextFile;
  return true;
 }
