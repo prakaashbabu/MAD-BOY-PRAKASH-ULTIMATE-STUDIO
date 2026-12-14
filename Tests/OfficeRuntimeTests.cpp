@@ -161,9 +161,14 @@ public:
         expect(restored.coordinator().assistant().saveRootToSettings(chamberSettings));
         const auto temporaryRoot = root.getChildFile("temporary-root");
         expect(restored.setAssistantRoot(temporaryRoot));
+        auto* migrationEvent = new juce::DynamicObject();
+        migrationEvent->setProperty("recordType", "migration-test");
+        migrationEvent->setProperty("taskId", "root-switch-roundtrip");
+        expect(restored.persistence().appendEvent(juce::var(migrationEvent)));
         expect(restored.loadAssistantRootFromSettings(chamberSettings));
         expectEquals(restored.coordinator().assistant().permittedRoot().getFullPathName(),
                      selectedRoot.getFullPathName());
+        expect(selectedJournal.loadFileAsString().contains("root-switch-roundtrip"));
         expect(restored.coordinator().evidenceLedger().file().getFullPathName()
                    == selectedLedger.getFullPathName());
 
