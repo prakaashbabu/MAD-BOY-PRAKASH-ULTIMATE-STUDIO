@@ -100,7 +100,8 @@ public:
         const auto theoryJson = stagingRoot.getChildFile("theory-review.json");
         expect(Boss3DocumentLearningIntelligence::writeReport(theoryResult, theoryJson, theoryReport), theoryReport);
         expect(theoryJson.existsAsFile());
-        const auto oversizedManifestFolder = stagingRoot.getChildFile("0123456789abcdef0123456789abcdef_oversized");
+        const auto oversizedManifestFolder = stagingRoot.getChildFile("Staging")
+            .getChildFile("0123456789abcdef0123456789abcdef_oversized");
         expect(oversizedManifestFolder.createDirectory().wasOk());
         const auto oversizedManifest = oversizedManifestFolder.getChildFile("input-manifest.json");
         juce::MemoryBlock oversizedManifestBytes(1024 * 1024 + 1);
