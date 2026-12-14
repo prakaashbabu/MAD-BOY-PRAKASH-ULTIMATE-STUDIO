@@ -556,7 +556,7 @@ public:
         expectEquals(priorityBoss.nextTaskForAttention()->taskId, urgentId);
         // Approve the critical task before checking that completed work is skipped.
         expect(priorityOffice.send(MemberId::Boss3Research, MemberId::Boss2IntelligentCore,
-            MessageKind::Report, "Critical research complete", "Urgent findings submitted.", urgentId));
+            MessageKind::Report, "Critical research complete", "{\"schemaVersion\":1,\"component\":\"BOSS-3/PRO VIDYA\",\"success\":true,\"reviewRequired\":true,\"reportText\":\"Urgent findings submitted.\"}", urgentId));
         expectEquals(priorityBoss.collectReports(), 1);
         expect(priorityBoss.reviewTask(urgentId, true, "Critical task completed and approved."));
         expect(priorityBoss.setTaskPriority(lowId, TaskPriority::High));
@@ -587,7 +587,7 @@ public:
         expect(dependencyOffice.tryReceive(MemberId::Boss3Research, dependencyCommand));
         expect(!dependencyOffice.tryReceive(MemberId::Boss1Composer, dependencyCommand));
         expect(dependencyOffice.send(MemberId::Boss3Research, MemberId::Boss2IntelligentCore,
-            MessageKind::Report, "Research complete", "Confirmed range: C2-C6.", researchId));
+            MessageKind::Report, "Research complete", "{\"schemaVersion\":1,\"component\":\"BOSS-3/PRO VIDYA\",\"success\":true,\"reviewRequired\":true,\"reportText\":\"Confirmed range: C2-C6.\"}", researchId));
         expectEquals(dependencyBoss.collectReports(), 1);
         expect(dependencyBoss.reviewTask(researchId, true, "Research approved."));
         expectEquals(static_cast<int>(dependencyBoss.findTask(composeId)->status),
@@ -692,7 +692,7 @@ public:
         expect(statusBoss.taskCountForMember(MemberId::Boss3Research) == 1);
         expect(statusBoss.taskCountByStatus(TaskStatus::Dispatched) == 1);
         expect(statusOffice.send(MemberId::Boss3Research, MemberId::Boss2IntelligentCore,
-            MessageKind::Report, "Research finished", "Architecture report attached.",
+            MessageKind::Report, "Research finished", "{\"schemaVersion\":1,\"component\":\"BOSS-3/PRO VIDYA\",\"success\":true,\"reviewRequired\":true,\"reportText\":\"Architecture report attached.\"}",
             statusTask));
         expectEquals(statusBoss.collectReports(), 1);
         expectEquals(static_cast<int>(statusBoss.findTask(statusTask)->status),
