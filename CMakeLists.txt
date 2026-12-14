@@ -76,5 +76,10 @@ if(MBP_BUILD_TESTS)
     target_link_libraries(MBP_CoreTests PRIVATE MBP_MusicVidyaData
         juce::juce_cryptography juce::juce_core juce::juce_events juce::juce_audio_basics juce::juce_audio_formats juce::juce_dsp juce::juce_data_structures)
     juce_generate_juce_header(MBP_CoreTests)
+    if (MSVC)
+        # The consolidated JUCE test runner contains several large integration suites.
+        # Give the Windows test process a larger stack to avoid CI-only stack exhaustion.
+        target_link_options(MBP_CoreTests PRIVATE /STACK:16777216)
+    endif()
     add_test(NAME MBP_CoreTests COMMAND MBP_CoreTests)
 endif()
