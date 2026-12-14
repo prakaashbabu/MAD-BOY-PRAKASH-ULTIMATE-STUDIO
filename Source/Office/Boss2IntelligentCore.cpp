@@ -1121,9 +1121,18 @@ bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
         record.sequence = static_cast<std::uint64_t>(static_cast<juce::int64>(propertyOr(item, "sequence", 0)));
         const int actor = static_cast<int>(item.getProperty("actor", static_cast<int>(MemberId::Boss2IntelligentCore)));
         const int event = static_cast<int>(propertyOr(item, "event", -1));
-        if (record.sequence == 0 || record.sequence <= previousSequence
-            || actor != static_cast<int>(MemberId::Boss2IntelligentCore)
-            || event < 0 || event > static_cast<int>(DecisionEventType::EvidenceRecoveryPrepared)) return rejectRecovery(__LINE__);
+        if (record.sequence == 0 || record.sequence <= previousSequence)
+            return rejectRecovery(__LINE__);
+        if (actor != static_cast<int>(MemberId::Boss2IntelligentCore)) {
+            juce::Logger::writeToLog("BOSS-2 recovery actor mismatch: " + juce::String(actor)
+                + " expected " + juce::String(static_cast<int>(MemberId::Boss2IntelligentCore)));
+            return rejectRecovery(__LINE__);
+        }
+        if (event < 0 || event > static_cast<int>(DecisionEventType::EvidenceRecoveryPrepared)) {
+            juce::Logger::writeToLog("BOSS-2 recovery event out of range: " + juce::String(event)
+                + " max " + juce::String(static_cast<int>(DecisionEventType::EvidenceRecoveryPrepared)));
+            return rejectRecovery(__LINE__);
+        }
         record.timestamp = propertyOr(item, "timestamp", {}).toString();
         record.taskId = propertyOr(item, "taskId", {}).toString();
         record.actor = static_cast<MemberId>(actor); record.event = static_cast<DecisionEventType>(event);
