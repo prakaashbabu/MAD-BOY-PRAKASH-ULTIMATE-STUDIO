@@ -71,23 +71,26 @@ public:
         expect(recoveryStore.healthMessage().contains("PERSISTENCE RECOVERED"));
         expect(recoveryStore.recoveryMessage().contains("primary snapshot was invalid"));
 
+        // Snapshot rotation is tested with a clean journal. The primary journal
+        // above intentionally contains a truncated tail and must remain blocked.
+        OfficePersistenceStore snapshotStore(root.getChildFile("snapshot-events.jsonl"));
         beginTest("Snapshot recovery falls back to the previous valid snapshot");
         auto* first = new juce::DynamicObject();
         first->setProperty("schemaVersion", 1);
         first->setProperty("revision", 1);
-        expect(store.saveSnapshot(juce::var(first)));
+        expect(snapshotStore.saveSnapshot(juce::var(first)));
 
         auto* second = new juce::DynamicObject();
         second->setProperty("schemaVersion", 1);
         second->setProperty("revision", 2);
-        expect(store.saveSnapshot(juce::var(second)));
+        expect(snapshotStore.saveSnapshot(juce::var(second)));
 
-        const auto recoveredBeforeCorruption = store.loadSnapshot();
+        const auto recoveredBeforeCorruption = snapshotStore.loadSnapshot();
         expectEquals(static_cast<int>(recoveredBeforeCorruption.getProperty("revision", 0)), 2);
 
         const auto primary = root.getChildFile("office-events.snapshot.json");
         expect(primary.replaceWithText("{ broken json"));
-        const auto recoveredPrevious = store.loadSnapshot();
+        const auto recoveredPrevious = snapshotStore.loadSnapshot();
         expectEquals(static_cast<int>(recoveredPrevious.getProperty("revision", 0)), 1);
 
         root.deleteRecursively();
