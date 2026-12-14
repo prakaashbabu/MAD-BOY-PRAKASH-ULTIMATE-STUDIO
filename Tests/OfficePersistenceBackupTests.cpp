@@ -1,4 +1,5 @@
 #include <JuceHeader.h>
+#include <cstdio>
 #include "../Source/Office/Future/OfficePersistenceStore.h"
 
 class OfficePersistenceBackupTests final : public juce::UnitTest
@@ -11,12 +12,16 @@ public:
         using namespace mbp::office;
         auto root = juce::File::getSpecialLocation(juce::File::tempDirectory)
                         .getChildFile("MBP_OfficePersistenceBackupTests");
+        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] before root cleanup\\n"); std::fflush(stderr);
         root.deleteRecursively();
+        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] after root cleanup\\n"); std::fflush(stderr);
         expect(root.createDirectory().wasOk());
+        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] after root creation\\n"); std::fflush(stderr);
 
         const auto journal = root.getChildFile("office-events.jsonl");
         OfficePersistenceStore store(journal);
         expect(store.isReady());
+        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] store ready\\n"); std::fflush(stderr);
 
         beginTest("Event journal appends valid records and ignores a truncated final line");
         auto* eventA = new juce::DynamicObject();
@@ -27,6 +32,7 @@ public:
         eventB->setProperty("event", "approved");
         expect(store.appendEvent(juce::var(eventB)));
         expectEquals(store.loadEvents().size(), 2);
+        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] first journal round trip\\n"); std::fflush(stderr);
 
         {
             juce::FileOutputStream stream(journal);
@@ -38,6 +44,7 @@ public:
         }
         expectEquals(store.loadEvents().size(), 2);
 
+        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] truncated tail verified\\n"); std::fflush(stderr);
         beginTest("Persistence health retains a failed write instead of reporting healthy");
         OfficePersistenceStore failingStore(root.getChildFile("failure-events.jsonl"));
         expect(failingStore.isHealthy());
@@ -45,6 +52,7 @@ public:
         expect(!failingStore.isHealthy());
         expect(failingStore.healthMessage().contains("refused an empty or non-object audit event"));
 
+        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] failed write health verified\\n"); std::fflush(stderr);
         beginTest("Snapshot backup recovery is reported as degraded health");
         OfficePersistenceStore recoveryStore(root.getChildFile("recovery-events.jsonl"));
         auto* backupSnapshot = new juce::DynamicObject();
@@ -61,6 +69,7 @@ public:
         expect(recoveryStore.healthMessage().contains("PERSISTENCE RECOVERED"));
         expect(recoveryStore.recoveryMessage().contains("primary snapshot was invalid"));
 
+        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] backup recovery verified\\n"); std::fflush(stderr);
         beginTest("Snapshot recovery falls back to the previous valid snapshot");
         auto* first = new juce::DynamicObject();
         first->setProperty("revision", 1);
@@ -78,7 +87,9 @@ public:
         const auto recoveredPrevious = store.loadSnapshot();
         expectEquals(static_cast<int>(recoveredPrevious.getProperty("revision", 0)), 1);
 
+        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] before final cleanup\\n"); std::fflush(stderr);
         root.deleteRecursively();
+        std::fprintf(stderr, "[OFFICE PERSISTENCE CHECKPOINT] test complete\\n"); std::fflush(stderr);
     }
 };
 
