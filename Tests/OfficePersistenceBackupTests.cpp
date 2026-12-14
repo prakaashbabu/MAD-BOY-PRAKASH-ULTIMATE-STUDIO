@@ -88,7 +88,7 @@ public:
         const auto recoveredBeforeCorruption = snapshotStore.loadSnapshot();
         expectEquals(static_cast<int>(recoveredBeforeCorruption.getProperty("revision", 0)), 2);
 
-        const auto primary = root.getChildFile("office-events.snapshot.json");
+        const auto primary = snapshotStore.file().getSiblingFile("snapshot-events.snapshot.json");
         expect(primary.replaceWithText("{ broken json"));
         const auto recoveredPrevious = snapshotStore.loadSnapshot();
         expectEquals(static_cast<int>(recoveredPrevious.getProperty("revision", 0)), 1);
