@@ -87,12 +87,17 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
                         juce::dontSendNotification);
     addAndMakeVisible(statusLabel);
 
-    startupRecoveryLabel.setColour(juce::Label::textColourId, juce::Colour(0xffe08a72));
-    startupRecoveryLabel.setJustificationType(juce::Justification::topLeft);
-    startupRecoveryLabel.setText(officeRuntime.startupRecoveryMessage(), juce::dontSendNotification);
-    startupRecoveryLabel.setVisible(officeRuntime.startupRecoveryMessage().isNotEmpty());
-    startupRecoveryLabel.setTooltip("Recovery is blocked to protect existing Office history. Preserve the complete BOSS-2/History folder before manual intervention.");
-    addAndMakeVisible(startupRecoveryLabel);
+    startupRecoveryDetails.setMultiLine(true);
+    startupRecoveryDetails.setReadOnly(true);
+    startupRecoveryDetails.setScrollbarsShown(true);
+    startupRecoveryDetails.setCaretVisible(false);
+    startupRecoveryDetails.setColour(juce::TextEditor::backgroundColourId, juce::Colour(0xff2a1d1b));
+    startupRecoveryDetails.setColour(juce::TextEditor::textColourId, juce::Colour(0xffffc0ad));
+    startupRecoveryDetails.setColour(juce::TextEditor::outlineColourId, juce::Colour(0xff9b5548));
+    startupRecoveryDetails.setText(officeRuntime.startupRecoveryMessage(), juce::dontSendNotification);
+    startupRecoveryDetails.setVisible(officeRuntime.startupRecoveryMessage().isNotEmpty());
+    startupRecoveryDetails.setTooltip("Startup recovery failure details and safe manual recovery guidance. Preserve the complete BOSS-2/History folder before any repair.");
+    addAndMakeVisible(startupRecoveryDetails);
 
     persistenceHealthLabel.setJustificationType(juce::Justification::centredLeft);
     persistenceHealthLabel.setTooltip("Live local audit journal and snapshot write health.");
@@ -299,11 +304,11 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
     {
         if (!officeRuntime.retryStartupRecovery())
         {
-            startupRecoveryLabel.setText(officeRuntime.startupRecoveryMessage(), juce::dontSendNotification);
+            startupRecoveryDetails.setText(officeRuntime.startupRecoveryMessage(), juce::dontSendNotification);
             statusLabel.setText("Recovery is still blocked. Existing history remains protected.", juce::dontSendNotification);
             return;
         }
-        startupRecoveryLabel.setVisible(false);
+        startupRecoveryDetails.setVisible(false);
         retryRecoveryButton.setVisible(false);
         delegateButton.setEnabled(true);
         chooseWhisperModelButton.setEnabled(true);
@@ -513,8 +518,8 @@ void OfficeWorkspaceComponent::resized()
     auto area = getLocalBounds().reduced(14);
     area.removeFromTop(30);
     statusLabel.setBounds(area.removeFromTop(24));
-    if (startupRecoveryLabel.isVisible()) startupRecoveryLabel.setBounds(area.removeFromTop(54));
-    else startupRecoveryLabel.setBounds(0, 0, 0, 0);
+    if (startupRecoveryDetails.isVisible()) startupRecoveryDetails.setBounds(area.removeFromTop(82));
+    else startupRecoveryDetails.setBounds(0, 0, 0, 0);
     persistenceHealthLabel.setBounds(area.removeFromTop(20));
     area.removeFromTop(4);
     auto assignment = area.removeFromTop(34);

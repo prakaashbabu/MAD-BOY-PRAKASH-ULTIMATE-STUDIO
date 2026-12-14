@@ -27,7 +27,8 @@ private:
     juce::TextButton delegateButton { "SEND TO BOSS-2" }, refreshButton { "REFRESH" }, retryRecoveryButton { "RETRY RECOVERY" },
         statusButton { "ASK STATUS" }, approveButton { "APPROVE" }, reviseButton { "RETURN FOR REVISION" },
         approveEvidenceButton { "VERIFY + APPROVE EVIDENCE" };
-    juce::Label statusLabel, persistenceHealthLabel, startupRecoveryLabel;
+    juce::Label statusLabel, persistenceHealthLabel;
+    juce::TextEditor startupRecoveryDetails;
     juce::ComboBox learningCategory;
     juce::TextButton addMaterialButton { "ADD MATERIAL" }, researchToggleButton { "RESEARCH OFF" }, processResearchButton { "PROCESS NEXT" };
     juce::Label learningStatusLabel;
