@@ -86,9 +86,10 @@ public:
         : config(owner.getConfig()), audioProcessor(owner)
     {
         setLookAndFeel(&look);
-        const bool firstChamberLaunch = config.getString("chamber.rootPath").isEmpty();
+        // Restore a previously selected Chamber root if available. Never open a native
+        // folder chooser while a host is scanning/instantiating the plug-in editor.
         auto& chamber = audioProcessor.getOfficeRuntime().coordinator().assistant();
-        const bool chamberRootLoaded = audioProcessor.getOfficeRuntime().loadAssistantRootFromSettings(config);
+        audioProcessor.getOfficeRuntime().loadAssistantRootFromSettings(config);
         chamberRootStatus.setColour(juce::Label::textColourId, mbp::Theme::sky);
         chamberRootStatus.setText("CHAMBER ROOT: " + chamber.permittedRoot().getFullPathName(), juce::dontSendNotification);
         addAndMakeVisible(chamberRootStatus);
@@ -186,8 +187,6 @@ public:
             };
             addAndMakeVisible(sliders[(size_t)i]);
         }
-        if (firstChamberLaunch || !chamberRootLoaded)
-            juce::MessageManager::callAsync([this] { chooseChamberRoot(); });
     }
 
     ~StudioPage() override { setLookAndFeel(nullptr); }
