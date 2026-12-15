@@ -2,6 +2,28 @@
 #include "PluginEditor.h"
 #include "../Modules/FoundationModule.h"
 
+namespace
+{
+void writeStartupDiagnostic(const juce::String& phase) noexcept
+{
+    // Keep a small, per-launch trace outside the plug-in bundle so FL Studio
+    // and Standalone failures can be compared on the user's machine.
+    static juce::String trace;
+    trace += juce::Time::getCurrentTime().toISO8601(true) + " | " + phase + "\n";
+    try
+    {
+        const auto appData = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory);
+        const auto folder = appData.getChildFile("MAD BOY PRAKASH").getChildFile("Ultimate Studio");
+        if (folder.createDirectory() || folder.isDirectory())
+            folder.getChildFile("startup-diagnostics.log").replaceWithText(trace);
+    }
+    catch (...)
+    {
+        // Diagnostics must never prevent the plug-in from loading.
+    }
+}
+}
+
 MadBoyPrakashAudioProcessor::MadBoyPrakashAudioProcessor()
     : AudioProcessor(BusesProperties()
           .withInput("Main Input", juce::AudioChannelSet::stereo(), false)
@@ -11,8 +33,11 @@ MadBoyPrakashAudioProcessor::MadBoyPrakashAudioProcessor()
           .withOutput("Output 3", juce::AudioChannelSet::stereo(), false)
           .withOutput("Output 4", juce::AudioChannelSet::stereo(), false))
 {
+    writeStartupDiagnostic("processor constructor: entered");
+    writeStartupDiagnostic("processor constructor: before module registration");
     modules.registerModule(std::make_unique<mbp::FoundationModule>());
     modules.initialiseAll();
+    writeStartupDiagnostic("processor constructor: modules initialised");
     auto generatorParameters = midiGenerator.getParameters();
     generatorParameters.enabled = false;
     generatorParameters.midiChannel = 16;
@@ -22,13 +47,20 @@ MadBoyPrakashAudioProcessor::MadBoyPrakashAudioProcessor()
                                     .getChildFile("Ultimate Studio")
                                     .getChildFile("Office");
     const auto assistantRoot = officeRoot.getChildFile("Assistant");
+    writeStartupDiagnostic("processor constructor: before Office folders");
     assistantRoot.createDirectory();
+    writeStartupDiagnostic("processor constructor: Office folders ready");
     const auto journal = officeRoot.getChildFile("office-events.jsonl");
+    writeStartupDiagnostic("processor constructor: before OfficeRuntime");
     officeRuntime = std::make_unique<mbp::office::OfficeRuntime>(assistantRoot, journal);
+    writeStartupDiagnostic("processor constructor: OfficeRuntime ready");
     if (!officeRuntime->startupRestoreSucceeded())
         mbp::Logger::warning("Office snapshot recovery failed; check the Office snapshot file");
+    writeStartupDiagnostic("processor constructor: before FITrackOffice");
     fiOffice = std::make_unique<mbp::fi::FITrackOffice>(officeRuntime->boss2());
+    writeStartupDiagnostic("processor constructor: FITrackOffice ready");
     fiRealtime.setNoteSnapshot(&fiOffice->noteSnapshot());
+    writeStartupDiagnostic("processor constructor: completed");
     // OfficeRuntime restores its snapshot during construction; do not restore twice,
     // because startup recovery re-dispatches unfinished tasks to the Office workers.
     mbp::Logger::info("Plugin processor constructed; Office runtime "
@@ -138,7 +170,10 @@ void MadBoyPrakashAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
 
 juce::AudioProcessorEditor* MadBoyPrakashAudioProcessor::createEditor()
 {
-    return new MadBoyPrakashAudioProcessorEditor(*this);
+    writeStartupDiagnostic("editor creation: entered");
+    auto* editor = new MadBoyPrakashAudioProcessorEditor(*this);
+    writeStartupDiagnostic("editor creation: completed");
+    return editor;
 }
 
 void MadBoyPrakashAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
@@ -213,7 +248,10 @@ void MadBoyPrakashAudioProcessor::setStateInformation(const void* data, int size
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
-    return new MadBoyPrakashAudioProcessor();
+    writeStartupDiagnostic("JUCE factory: entered");
+    auto* processor = new MadBoyPrakashAudioProcessor();
+    writeStartupDiagnostic("JUCE factory: processor returned");
+    return processor;
 }
 
 void MadBoyPrakashAudioProcessor::setMidiGeneratorParameters(
