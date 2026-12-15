@@ -18,6 +18,8 @@ public:
     int tick();
     bool saveOfficeSnapshot();
     bool restoreOfficeSnapshot();
+    bool setAssistantRoot(const juce::File& root);
+    bool loadAssistantRootFromSettings(const ConfigService& settings);
     bool startupRestoreSucceeded() const noexcept { return startupRestoreOk; }
     bool isPersistenceReady() const;
     const juce::String& recoveryReport() const noexcept { return recoveryReportText; }

@@ -10,6 +10,57 @@ bool OfficePersistenceStore::isReady() const {
  const auto parent = storageFile.getParentDirectory();
  return parent.exists() ? parent.isDirectory() : parent.createDirectory().wasOk();
 }
+bool OfficePersistenceStore::setStorageFile(const juce::File& nextFile) {
+ if (nextFile.getFileName().isEmpty() || nextFile.isDirectory()) return false;
+ const auto parent = nextFile.getParentDirectory();
+ if (!parent.exists() && !parent.createDirectory()) return false;
+ if (nextFile == storageFile) return true;
+
+ const auto nextSnapshot = nextFile.getSiblingFile(
+     nextFile.getFileNameWithoutExtension() + ".snapshot.json");
+
+ // Merge append-only journal lines when returning to a previously used root.
+ // Existing destination records are retained; source lines are appended once.
+ if (storageFile.existsAsFile()) {
+  if (nextFile.existsAsFile()) {
+   juce::StringArray merged;
+   merged.addLines(nextFile.loadFileAsString());
+   juce::StringArray sourceLines;
+   sourceLines.addLines(storageFile.loadFileAsString());
+   for (const auto& line : sourceLines)
+    if (line.trim().isNotEmpty() && !merged.contains(line))
+     merged.add(line);
+   if (!nextFile.replaceWithText(merged.joinIntoString("\n") + "\n"))
+    return false;
+  } else if (!storageFile.copyFileTo(nextFile)) {
+   return false;
+  }
+ }
+
+ // Keep the newest valid snapshot. A malformed destination is never overwritten.
+ if (snapshotFile.existsAsFile()) {
+  if (!nextSnapshot.existsAsFile()) {
+   if (!snapshotFile.copyFileTo(nextSnapshot)) return false;
+  } else {
+   juce::var sourceValue, destinationValue;
+   const auto sourceText = snapshotFile.loadFileAsString();
+   const auto destinationText = nextSnapshot.loadFileAsString();
+   if (juce::JSON::parse(sourceText, sourceValue).wasOk()
+       && sourceValue.isObject()
+       && juce::JSON::parse(destinationText, destinationValue).wasOk()
+       && destinationValue.isObject()) {
+    const auto sourceTime = sourceValue.getProperty("savedAt", {}).toString();
+    const auto destinationTime = destinationValue.getProperty("savedAt", {}).toString();
+    if (sourceTime.isNotEmpty() && sourceTime > destinationTime
+        && !nextSnapshot.replaceWithText(sourceText))
+     return false;
+   }
+  }
+ }
+ storageFile = nextFile;
+ snapshotFile = nextSnapshot;
+ return true;
+}
 bool OfficePersistenceStore::appendEvent(const juce::var& event) {
  if (!isReady() || event.isVoid() || event.isUndefined()) return false;
  std::unique_ptr<juce::FileOutputStream> stream(storageFile.createOutputStream());

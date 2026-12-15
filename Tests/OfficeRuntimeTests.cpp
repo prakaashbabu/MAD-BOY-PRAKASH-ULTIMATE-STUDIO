@@ -136,6 +136,64 @@ public:
         if (restoredComposer != nullptr)
             expect(restoredComposer->status == TaskStatus::Approved);
 
+        beginTest("BOSS-3 evidence history follows the user-selected Chamber root without data loss");
+        const auto evidenceSource = root.getChildFile("evidence-source.txt");
+        expect(evidenceSource.replaceWithText("Sambalpuri rhythm source evidence."));
+        ResearchEvidenceRecord capturedEvidence;
+        expect(restored.coordinator().evidenceLedger().recordSource(
+            evidenceSource, "text", "unit-test", "Sambalpuri rhythm source evidence.", {}, &capturedEvidence));
+        const auto selectedRoot = root.getChildFile("user-selected-storage");
+        expect(restored.saveOfficeSnapshot());
+        expect(restored.setAssistantRoot(selectedRoot));
+        const auto selectedLedger = selectedRoot.getChildFile("BOSS3").getChildFile("research-evidence.jsonl");
+        expect(selectedLedger.existsAsFile());
+        expect(selectedLedger.loadFileAsString().contains(capturedEvidence.evidenceId));
+        expectEquals(restored.coordinator().evidenceLedger().file().getFullPathName(),
+                     selectedLedger.getFullPathName());
+        const auto selectedJournal = selectedRoot.getChildFile("BOSS2").getChildFile("office-events.jsonl");
+        const auto selectedSnapshot = selectedRoot.getChildFile("BOSS2").getChildFile("office-events.snapshot.json");
+        expect(selectedJournal.existsAsFile());
+        expect(selectedSnapshot.existsAsFile());
+        expect(restored.persistence().file() == selectedJournal);
+        expect(selectedJournal.loadFileAsString().contains(resumeTask));
+
+        mbp::ConfigService chamberSettings;
+        expect(restored.coordinator().assistant().saveRootToSettings(chamberSettings));
+        const auto temporaryRoot = root.getChildFile("temporary-root");
+        expect(restored.setAssistantRoot(temporaryRoot));
+        const auto secondEvidenceSource = root.getChildFile("evidence-source-second.txt");
+        expect(secondEvidenceSource.replaceWithText("A second source captured under the temporary Chamber root."));
+        ResearchEvidenceRecord secondCapturedEvidence;
+        expect(restored.coordinator().evidenceLedger().recordSource(
+            secondEvidenceSource, "text", "unit-test", "Second root evidence record.", {}, &secondCapturedEvidence));
+        auto* migrationEvent = new juce::DynamicObject();
+        migrationEvent->setProperty("recordType", "migration-test");
+        migrationEvent->setProperty("taskId", "root-switch-roundtrip");
+        expect(restored.persistence().appendEvent(juce::var(migrationEvent)));
+        expect(restored.loadAssistantRootFromSettings(chamberSettings));
+        expectEquals(restored.coordinator().assistant().permittedRoot().getFullPathName(),
+                     selectedRoot.getFullPathName());
+        expect(selectedJournal.loadFileAsString().contains("root-switch-roundtrip"));
+        const auto mergedEvidenceText = selectedLedger.loadFileAsString();
+        expect(mergedEvidenceText.contains(capturedEvidence.evidenceId));
+        expect(mergedEvidenceText.contains(secondCapturedEvidence.evidenceId));
+        expectEquals(restored.coordinator().evidenceLedger().file().getFullPathName(),
+                     selectedLedger.getFullPathName());
+
+        beginTest("Failed Chamber root switch preserves the previous active root and persistence stores");
+        const auto invalidRoot = root.getChildFile("partially-created-root");
+        expect(invalidRoot.createDirectory().wasOk());
+        expect(invalidRoot.getChildFile("BOSS1").createDirectory().wasOk());
+        expect(invalidRoot.getChildFile("BOSS2").replaceWithText("not a directory"));
+        expect(!restored.setAssistantRoot(invalidRoot));
+        expectEquals(restored.coordinator().assistant().permittedRoot().getFullPathName(),
+                     selectedRoot.getFullPathName());
+        expect(restored.persistence().file() == selectedJournal);
+        expectEquals(restored.coordinator().evidenceLedger().file().getFullPathName(),
+                     selectedLedger.getFullPathName());
+        expect(selectedJournal.existsAsFile());
+        expect(selectedLedger.existsAsFile());
+
         beginTest("Corrupt snapshot is rejected and reported instead of silently resetting Office history");
         const auto corruptRoot = root.getChildFile("corrupt-snapshot-case");
         const auto corruptAssistant = corruptRoot.getChildFile("assistant");

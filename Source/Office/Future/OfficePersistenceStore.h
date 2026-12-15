@@ -8,6 +8,7 @@ class OfficePersistenceStore
 public:
     explicit OfficePersistenceStore(juce::File storageFile);
     bool isReady() const;
+    bool setStorageFile(const juce::File& nextFile);
     bool appendEvent(const juce::var& event);
     bool saveSnapshot(const juce::var& snapshot);
     juce::var loadSnapshot() const;

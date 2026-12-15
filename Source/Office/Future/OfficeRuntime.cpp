@@ -127,5 +127,23 @@ bool OfficeRuntime::restoreOfficeSnapshot() {
  recoveryReportText = "Snapshot restored; outstanding tasks re-dispatched: " + juce::String(resumed) + ".";
  return true;
 }
+bool OfficeRuntime::setAssistantRoot(const juce::File& root) {
+ const auto previousRoot = workers.assistant().permittedRoot();
+ if (!workers.setAssistantRoot(root)) return false;
+ const auto persistencePath = workers.assistant().permittedRoot()
+     .getChildFile("BOSS2").getChildFile("office-events.jsonl");
+ if (store.setStorageFile(persistencePath)) return true;
+ workers.setAssistantRoot(previousRoot);
+ return false;
+}
+bool OfficeRuntime::loadAssistantRootFromSettings(const ConfigService& settings) {
+ const auto previousRoot = workers.assistant().permittedRoot();
+ if (!workers.loadAssistantRootFromSettings(settings)) return false;
+ const auto persistencePath = workers.assistant().permittedRoot()
+     .getChildFile("BOSS2").getChildFile("office-events.jsonl");
+ if (store.setStorageFile(persistencePath)) return true;
+ workers.setAssistantRoot(previousRoot);
+ return false;
+}
 bool OfficeRuntime::isPersistenceReady() const { return store.isReady(); }
 }
