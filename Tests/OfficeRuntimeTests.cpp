@@ -181,7 +181,7 @@ public:
                      selectedLedger.getFullPathName());
 
         beginTest("Failed Chamber root switch preserves the previous active root and persistence stores");
-        const invalidRoot = root.getChildFile("partially-created-root");
+        const auto invalidRoot = root.getChildFile("partially-created-root");
         expect(invalidRoot.createDirectory().wasOk());
         expect(invalidRoot.getChildFile("BOSS1").createDirectory().wasOk());
         expect(invalidRoot.getChildFile("BOSS2").replaceWithText("not a directory"));
