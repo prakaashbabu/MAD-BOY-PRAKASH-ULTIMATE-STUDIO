@@ -126,6 +126,7 @@ public:
             "5. Save the Patcher preset, then reopen it to verify the routing is retained."
         };
         const bool isPatcherAssistantPage = current == 3;
+        const bool isFIOfficePage = current == 1 || current == 4 || current == 6;
         for (int i = 0; i < 4; ++i)
         {
             labels[(size_t)i].setVisible(!isPatcherAssistantPage && !isFIOfficePage);
