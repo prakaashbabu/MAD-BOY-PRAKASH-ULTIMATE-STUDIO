@@ -107,11 +107,7 @@ public:
         chamberExport.setButtonText("EXPORT FILE");
         chamberExport.onClick = [this] { exportChamberFile(); };
         addAndMakeVisible(chamberExport);
-        mbp::writeUiStartupDiagnostic("StudioPage: before FIWorkspace allocation");
-        fiWorkspace = std::make_unique<mbp::fi::FIWorkspaceComponent>(audioProcessor.getFIOffice(), audioProcessor.getFIRealtimeEngine(), audioProcessor.getOfficeRuntime().boss2());
-        mbp::writeUiStartupDiagnostic("StudioPage: FIWorkspace allocation completed");
-        addAndMakeVisible(*fiWorkspace);
-        mbp::writeUiStartupDiagnostic("StudioPage: FIWorkspace added to component tree");
+        // FIWorkspace is created on demand when the user opens a composition or FI page.
         lowCpuModeButton.setClickingTogglesState(true);
         lowCpuModeButton.onClick = [this]
         {
@@ -130,8 +126,6 @@ public:
             "5. Save the Patcher preset, then reopen it to verify the routing is retained."
         };
         const bool isPatcherAssistantPage = current == 3;
-        const bool isFIOfficePage = current == 1 || current == 4 || current == 6;
-        fiWorkspace->setVisible(isFIOfficePage);
         for (int i = 0; i < 4; ++i)
         {
             labels[(size_t)i].setVisible(!isPatcherAssistantPage && !isFIOfficePage);
@@ -204,6 +198,11 @@ public:
     {
         current = juce::jlimit(0, pageCount - 1, index);
         const bool isPatcherAssistantPage = current == 3;
+        const bool isFIOfficePage = current == 1 || current == 4 || current == 6;
+        if (isFIOfficePage)
+            ensureFIWorkspace();
+        if (fiWorkspace != nullptr)
+            fiWorkspace->setVisible(isFIOfficePage);
         const std::array<std::array<juce::String, 4>, pageCount> captions {{
             { "PROJECT", "TEMPO", "OUTPUT", "CPU" },
             { "SECTIONS", "HOOK", "MELODY", "VARIATION" },
@@ -406,7 +405,8 @@ public:
         area.removeFromTop(112);
         if (current == 1 || current == 4 || current == 6)
         {
-            fiWorkspace->setBounds(area);
+            if (fiWorkspace != nullptr)
+                fiWorkspace->setBounds(area);
             return;
         }
         if (current == 7)
@@ -450,6 +450,20 @@ public:
     }
 
 private:
+    void ensureFIWorkspace()
+    {
+        if (fiWorkspace != nullptr)
+            return;
+
+        mbp::writeUiStartupDiagnostic("StudioPage: deferred FIWorkspace allocation entered");
+        auto workspace = std::make_unique<mbp::fi::FIWorkspaceComponent>(
+            audioProcessor.getFIOffice(), audioProcessor.getFIRealtimeEngine(),
+            audioProcessor.getOfficeRuntime().boss2());
+        fiWorkspace = std::move(workspace);
+        addAndMakeVisible(*fiWorkspace);
+        mbp::writeUiStartupDiagnostic("StudioPage: deferred FIWorkspace allocation completed");
+    }
+
     void chooseChamberRoot()
     {
         chamberChooser = std::make_unique<juce::FileChooser>("Choose the Chamber Assistant storage folder",
