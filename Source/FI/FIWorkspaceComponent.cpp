@@ -1,5 +1,6 @@
 #include "FIWorkspaceComponent.h"
 #include "../UI/Theme.h"
+#include "../Core/UiStartupDiagnostics.h"
 #include <memory>
 #include <algorithm>
 #include <cmath>
@@ -55,10 +56,12 @@ private:
 FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngine& engine, office::Boss2IntelligentCore& intelligentCore)
     : fi(owner), realtime(engine), boss2(intelligentCore)
 {
+    mbp::writeUiStartupDiagnostic("FIWorkspace: constructor entered");
     for (int i = 0; i < FITrackOffice::maximumTracks; ++i)
         trackChoice.addItem("COMPOSITION SLOT " + juce::String(i + 1), i + 1);
     trackChoice.onChange = [this] { selectedTrack = trackChoice.getSelectedId() - 1; refresh(); };
     addAndMakeVisible(trackChoice);
+    mbp::writeUiStartupDiagnostic("FIWorkspace: track selector ready");
 
     referenceChoice.addItem("VOCAL / MAIN MELODY", 1);
     referenceChoice.addItem("EXTERNAL MIDI", 2);
@@ -188,7 +191,9 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngin
     lock.onClick = [this] { const auto& t=fi.getTrack(selectedTrack); fi.setTrackLock(selectedTrack,!t.locked); refresh(); };
     undo.onClick = [this] { status.setText(fi.undoTrack(selectedTrack) ? "Previous track version restored." : "No unlocked history version available.", juce::dontSendNotification); refresh(); };
 
+    mbp::writeUiStartupDiagnostic("FIWorkspace: before PianoRoll allocation");
     pianoRoll = std::make_unique<FIPianoRollComponent>(fi, selectedTrack);
+    mbp::writeUiStartupDiagnostic("FIWorkspace: PianoRoll allocation completed");
     addAndMakeVisible(*pianoRoll);
     pianoRoll->setVisible(false);
     pianoRollToggle.onClick = [this] { pianoRollVisible = !pianoRollVisible; refresh(); };
@@ -414,10 +419,16 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngin
     };
     addAndMakeVisible(applyApprovedOfficeTask);
 
+    mbp::writeUiStartupDiagnostic("FIWorkspace: controls and callbacks constructed");
+    mbp::writeUiStartupDiagnostic("FIWorkspace: before initial BOSS-2 dashboard refresh");
     refreshBoss2Dashboard();
+    mbp::writeUiStartupDiagnostic("FIWorkspace: initial BOSS-2 dashboard refresh completed");
     setDashboardVisibility();
+    mbp::writeUiStartupDiagnostic("FIWorkspace: dashboard visibility configured");
     refresh();
+    mbp::writeUiStartupDiagnostic("FIWorkspace: initial FI refresh completed");
     startTimerHz(3);
+    mbp::writeUiStartupDiagnostic("FIWorkspace: constructor completed");
 }
 
 FIWorkspaceComponent::~FIWorkspaceComponent() = default;

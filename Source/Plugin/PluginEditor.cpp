@@ -1,5 +1,6 @@
 #include "PluginEditor.h"
 #include "../FI/FIWorkspaceComponent.h"
+#include "../Core/UiStartupDiagnostics.h"
 
 namespace
 {
@@ -85,11 +86,15 @@ public:
     StudioPage(StudioLookAndFeel& look, MadBoyPrakashAudioProcessor& owner)
         : config(owner.getConfig()), audioProcessor(owner)
     {
+        mbp::writeUiStartupDiagnostic("StudioPage: entered");
         setLookAndFeel(&look);
+        mbp::writeUiStartupDiagnostic("StudioPage: LookAndFeel assigned");
         // Restore a previously selected Chamber root if available. Never open a native
         // folder chooser while a host is scanning/instantiating the plug-in editor.
+        mbp::writeUiStartupDiagnostic("StudioPage: before Chamber root restore");
         auto& chamber = audioProcessor.getOfficeRuntime().coordinator().assistant();
         audioProcessor.getOfficeRuntime().loadAssistantRootFromSettings(config);
+        mbp::writeUiStartupDiagnostic("StudioPage: Chamber root restore completed");
         chamberRootStatus.setColour(juce::Label::textColourId, mbp::Theme::sky);
         chamberRootStatus.setText("CHAMBER ROOT: " + chamber.permittedRoot().getFullPathName(), juce::dontSendNotification);
         addAndMakeVisible(chamberRootStatus);
@@ -102,8 +107,7 @@ public:
         chamberExport.setButtonText("EXPORT FILE");
         chamberExport.onClick = [this] { exportChamberFile(); };
         addAndMakeVisible(chamberExport);
-        fiWorkspace = std::make_unique<mbp::fi::FIWorkspaceComponent>(audioProcessor.getFIOffice(), audioProcessor.getFIRealtimeEngine(), audioProcessor.getOfficeRuntime().boss2());
-        addAndMakeVisible(*fiWorkspace);
+        // FIWorkspace is created on demand when the user opens a composition or FI page.
         lowCpuModeButton.setClickingTogglesState(true);
         lowCpuModeButton.onClick = [this]
         {
@@ -123,7 +127,6 @@ public:
         };
         const bool isPatcherAssistantPage = current == 3;
         const bool isFIOfficePage = current == 1 || current == 4 || current == 6;
-        fiWorkspace->setVisible(isFIOfficePage);
         for (int i = 0; i < 4; ++i)
         {
             labels[(size_t)i].setVisible(!isPatcherAssistantPage && !isFIOfficePage);
@@ -187,6 +190,7 @@ public:
             };
             addAndMakeVisible(sliders[(size_t)i]);
         }
+        mbp::writeUiStartupDiagnostic("StudioPage: constructor completed");
     }
 
     ~StudioPage() override { setLookAndFeel(nullptr); }
@@ -195,6 +199,11 @@ public:
     {
         current = juce::jlimit(0, pageCount - 1, index);
         const bool isPatcherAssistantPage = current == 3;
+        const bool isFIOfficePage = current == 1 || current == 4 || current == 6;
+        if (isFIOfficePage)
+            ensureFIWorkspace();
+        if (fiWorkspace != nullptr)
+            fiWorkspace->setVisible(isFIOfficePage);
         const std::array<std::array<juce::String, 4>, pageCount> captions {{
             { "PROJECT", "TEMPO", "OUTPUT", "CPU" },
             { "SECTIONS", "HOOK", "MELODY", "VARIATION" },
@@ -397,7 +406,8 @@ public:
         area.removeFromTop(112);
         if (current == 1 || current == 4 || current == 6)
         {
-            fiWorkspace->setBounds(area);
+            if (fiWorkspace != nullptr)
+                fiWorkspace->setBounds(area);
             return;
         }
         if (current == 7)
@@ -441,6 +451,20 @@ public:
     }
 
 private:
+    void ensureFIWorkspace()
+    {
+        if (fiWorkspace != nullptr)
+            return;
+
+        mbp::writeUiStartupDiagnostic("StudioPage: deferred FIWorkspace allocation entered");
+        auto workspace = std::make_unique<mbp::fi::FIWorkspaceComponent>(
+            audioProcessor.getFIOffice(), audioProcessor.getFIRealtimeEngine(),
+            audioProcessor.getOfficeRuntime().boss2());
+        fiWorkspace = std::move(workspace);
+        addAndMakeVisible(*fiWorkspace);
+        mbp::writeUiStartupDiagnostic("StudioPage: deferred FIWorkspace allocation completed");
+    }
+
     void chooseChamberRoot()
     {
         chamberChooser = std::make_unique<juce::FileChooser>("Choose the Chamber Assistant storage folder",
@@ -523,7 +547,9 @@ MadBoyPrakashAudioProcessorEditor::MadBoyPrakashAudioProcessorEditor(MadBoyPraka
     : AudioProcessorEditor(&p), processor(p),
       studioLookAndFeel(std::make_unique<StudioLookAndFeel>())
 {
+    mbp::writeUiStartupDiagnostic("Editor: constructor entered");
     setLookAndFeel(studioLookAndFeel.get());
+    mbp::writeUiStartupDiagnostic("Editor: LookAndFeel assigned");
     setResizable(true, true);
     setResizeLimits(760, 520, 1600, 1100);
     setSize(1180, 760);
@@ -565,10 +591,15 @@ MadBoyPrakashAudioProcessorEditor::MadBoyPrakashAudioProcessorEditor(MadBoyPraka
         addAndMakeVisible(*button);
     }
 
+    mbp::writeUiStartupDiagnostic("Editor: before StudioPage allocation");
     page = std::make_unique<StudioPage>(*studioLookAndFeel, processor);
+    mbp::writeUiStartupDiagnostic("Editor: StudioPage allocation completed");
     addAndMakeVisible(*page);
+    mbp::writeUiStartupDiagnostic("Editor: StudioPage added to component tree");
     showPage(0);
+    mbp::writeUiStartupDiagnostic("Editor: initial page selected");
     startTimerHz(4); // Office work runs on the message thread, never in processBlock().
+    mbp::writeUiStartupDiagnostic("Editor: constructor completed");
 }
 
 MadBoyPrakashAudioProcessorEditor::~MadBoyPrakashAudioProcessorEditor()
