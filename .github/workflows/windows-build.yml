@@ -4,6 +4,7 @@ on:
     branches:
       - main
       - build/verify-windows-final-20261218
+      - test/vst3-editor-smoke-20261218
   pull_request:
     branches:
       - main
