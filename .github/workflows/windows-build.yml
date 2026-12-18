@@ -70,9 +70,26 @@ jobs:
 
           $junit = Join-Path $reportDir "pluginval.xml"
           $json = Join-Path $reportDir "pluginval.json"
-          & $validator.FullName validate --strictness-level 5 --timeout-ms 90000 --output-dir $reportDir --junit-xml $junit --json-results $json $vst3.FullName
-          if ($LASTEXITCODE -ne 0) {
-            throw "VST3 host/editor validation failed with exit code $LASTEXITCODE. Review the pluginval report artifact."
+          $stdout = Join-Path $reportDir "pluginval-stdout.txt"
+          $stderr = Join-Path $reportDir "pluginval-stderr.txt"
+          $startupDiagnostic = Join-Path $env:APPDATA "MAD BOY PRAKASH\Ultimate Studio\startup-diagnostics.log"
+          if (Test-Path $startupDiagnostic) { Remove-Item $startupDiagnostic -Force }
+
+          $arguments = @(
+            "validate", "--strictness-level", "5", "--timeout-ms", "90000",
+            "--output-dir", ('"' + $reportDir + '"' ), "--junit-xml", ('"' + $junit + '"' ),
+            "--json-results", ('"' + $json + '"' ), ('"' + $vst3.FullName + '"' )
+          )
+          $validationProcess = Start-Process -FilePath $validator.FullName -ArgumentList $arguments -Wait -PassThru -NoNewWindow -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+
+          if (Test-Path $startupDiagnostic) {
+            Copy-Item $startupDiagnostic (Join-Path $reportDir "startup-diagnostics.log") -Force
+          } else {
+            "No startup diagnostics file was created by the plugin." | Out-File (Join-Path $reportDir "startup-diagnostics-missing.txt") -Encoding utf8
+          }
+
+          if ($validationProcess.ExitCode -ne 0) {
+            throw "VST3 host/editor validation failed with exit code $($validationProcess.ExitCode). Review pluginval output and startup diagnostics."
           }
 
       - name: Upload VST3 startup validation reports
