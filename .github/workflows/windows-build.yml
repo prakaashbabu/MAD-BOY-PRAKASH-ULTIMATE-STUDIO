@@ -7,7 +7,7 @@ on:
   pull_request:
     branches:
       - main
-      - hold/office-seven-implementation-20261210
+      - hold/office-seven-implementation
     types: [opened, synchronize, reopened]
   workflow_dispatch:
 
@@ -35,6 +35,53 @@ jobs:
 
       - name: Build
         run: cmake --build build --config Release --parallel
+
+      - name: Validate VST3 host loading and editor startup
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $reportDir = Join-Path $env:RUNNER_TEMP "pluginval-reports"
+          New-Item -ItemType Directory -Force -Path $reportDir | Out-Null
+
+          $vst3 = Get-ChildItem -Path build -Directory -Filter "*.vst3" -Recurse |
+            Where-Object { $_.FullName -match "MadBoyPrakash_artefacts" } |
+            Select-Object -First 1
+          if (-not $vst3) {
+            throw "VST3 bundle was not found under the JUCE build artefacts."
+          }
+
+          $pluginvalZip = Join-Path $env:RUNNER_TEMP "pluginval_Windows.zip"
+          $pluginvalUrl = "https://github.com/Tracktion/pluginval/releases/download/v2.0.0-beta3/pluginval_Windows.zip"
+          Invoke-WebRequest -Uri $pluginvalUrl -OutFile $pluginvalZip
+          $actualHash = (Get-FileHash -Path $pluginvalZip -Algorithm SHA256).Hash.ToLowerInvariant()
+          $expectedHash = "da158e918b60430c6a5223cd99cc2e746bda604e583258c400898caf4e95c523"
+          if ($actualHash -ne $expectedHash) {
+            throw "pluginval archive SHA-256 mismatch. Expected $expectedHash, got $actualHash."
+          }
+
+          $pluginvalDir = Join-Path $env:RUNNER_TEMP "pluginval"
+          Expand-Archive -Path $pluginvalZip -DestinationPath $pluginvalDir -Force
+          $validator = Get-ChildItem -Path $pluginvalDir -File -Filter "pluginval.exe" -Recurse |
+            Select-Object -First 1
+          if (-not $validator) {
+            throw "pluginval.exe was not found after extracting the verified archive."
+          }
+
+          $junit = Join-Path $reportDir "pluginval.xml"
+          $json = Join-Path $reportDir "pluginval.json"
+          & $validator.FullName validate --strictness-level 5 --timeout-ms 90000 --output-dir $reportDir --junit-xml $junit --json-results $json $vst3.FullName
+          if ($LASTEXITCODE -ne 0) {
+            throw "VST3 host/editor validation failed with exit code $LASTEXITCODE. Review the pluginval report artifact."
+          }
+
+      - name: Upload VST3 startup validation reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MAD-BOY-PRAKASH-VST3-Startup-Reports
+          path: ${{ runner.temp }}/pluginval-reports/
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
