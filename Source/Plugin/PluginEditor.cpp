@@ -550,11 +550,7 @@ MadBoyPrakashAudioProcessorEditor::MadBoyPrakashAudioProcessorEditor(MadBoyPraka
     mbp::writeUiStartupDiagnostic("Editor: constructor entered");
     setLookAndFeel(studioLookAndFeel.get());
     mbp::writeUiStartupDiagnostic("Editor: LookAndFeel assigned");
-    mbp::writeUiStartupDiagnostic("Editor: before setResizable");
-    setResizable(true, true);
-    mbp::writeUiStartupDiagnostic("Editor: setResizable completed");
-    setResizeLimits(760, 520, 1600, 1100);
-    mbp::writeUiStartupDiagnostic("Editor: setResizeLimits completed");
+    // Keep the editor fixed-size until the host-specific resize crash is resolved.
     setSize(1180, 760);
     mbp::writeUiStartupDiagnostic("Editor: setSize completed");
 
