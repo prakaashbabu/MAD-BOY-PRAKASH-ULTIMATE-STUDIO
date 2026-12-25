@@ -73,21 +73,29 @@ bool isToolAvailable(const juce::String& executable)
     const juce::StringArray extensions { "" };
 #endif
 
+    if (command.containsChar(juce::File::getSeparatorChar()))
+        return false;
+
+    juce::StringArray candidateNames;
+    candidateNames.add(command);
+#if JUCE_WINDOWS
+    const bool alreadyHasExecutableExtension =
+        command.endsWithIgnoreCase(".exe") || command.endsWithIgnoreCase(".com")
+        || command.endsWithIgnoreCase(".bat") || command.endsWithIgnoreCase(".cmd");
+    if (!alreadyHasExecutableExtension)
+        for (const auto& extension : extensions)
+            candidateNames.add(command + extension);
+#endif
+
     for (const auto& directory : directories)
     {
         if (directory.trim().isEmpty())
             continue;
 
         const auto folder = juce::File(directory.trim().unquoted());
-        if (command.containsChar(juce::File::getSeparatorChar()))
-            continue;
-
-        for (const auto& extension : extensions)
-        {
-            const auto candidate = folder.getChildFile(command + extension);
-            if (candidate.existsAsFile())
+        for (const auto& candidateName : candidateNames)
+            if (folder.getChildFile(candidateName).existsAsFile())
                 return true;
-        }
     }
     return false;
 }
