@@ -210,7 +210,7 @@ void FIRealtimeEngine::generateSnapshotMidi(int samples)
 void FIRealtimeEngine::generateMidi(juce::MidiBuffer& out,int samples)
 {
  voiceEventCount = 0; nextVoiceEventOrder = 0; voiceEventOverflow = false;
- generateSnapshotMidi(out,samples);
+ generateSnapshotMidi(samples);
  bool anySolo=false;for(const auto& t:tracks)anySolo=anySolo||(t.active.load(std::memory_order_relaxed)&&t.solo.load(std::memory_order_relaxed));
  for(int i=0;i<maximumTracks;++i){auto& t=tracks[(size_t)i];const bool active=t.active.load(std::memory_order_relaxed);
   const auto p0=t.generator.getParameters();const int ch=p0.midiChannel;
