@@ -37,6 +37,10 @@ jobs:
       - name: Build
         run: cmake --build build --config Release --parallel
 
+      - name: Smoke-test Standalone application startup
+        shell: pwsh
+        run: ./Tests/smoke_test_standalone.ps1 -BuildRoot build -StartupWaitSeconds 10 -CloseWaitSeconds 5
+
       - name: Validate VST3 host loading and editor startup
         shell: pwsh
         run: |
