@@ -53,6 +53,45 @@ bool runTool(const juce::StringArray& arguments, juce::String& output,
     return process.getExitCode() == 0;
 }
 
+bool isToolAvailable(const juce::String& executable)
+{
+    const auto command = executable.trim();
+    if (command.isEmpty())
+        return false;
+
+    const juce::File direct(command);
+    if (direct.existsAsFile())
+        return true;
+
+    const auto path = env("PATH");
+    juce::StringArray directories;
+#if JUCE_WINDOWS
+    directories.addTokens(path, ";", "\\\"");
+    const juce::StringArray extensions { ".exe", ".com", ".bat", ".cmd" };
+#else
+    directories.addTokens(path, ":", "\\\"");
+    const juce::StringArray extensions { "" };
+#endif
+
+    for (const auto& directory : directories)
+    {
+        if (directory.trim().isEmpty())
+            continue;
+
+        const auto folder = juce::File(directory.trim().unquoted());
+        if (command.containsChar(juce::File::getSeparatorChar()))
+            continue;
+
+        for (const auto& extension : extensions)
+        {
+            const auto candidate = folder.getChildFile(command + extension);
+            if (candidate.existsAsFile())
+                return true;
+        }
+    }
+    return false;
+}
+
 juce::String readTextLimited(const juce::File& file, juce::int64 maximumBytes)
 {
     if (!file.existsAsFile() || file.getSize() <= 0 || file.getSize() > maximumBytes)
@@ -71,12 +110,13 @@ OfflineEvidenceExtractionProvider::OfflineEvidenceExtractionProvider()
 
 bool OfflineEvidenceExtractionProvider::isPdfExtractionConfigured() const noexcept
 {
-    return pdfToTextExecutable.isNotEmpty();
+    return isToolAvailable(pdfToTextExecutable)
+        || (isToolAvailable(pdfToImageExecutable) && isToolAvailable(tesseractExecutable));
 }
 
 bool OfflineEvidenceExtractionProvider::isAudioTranscriptionConfigured() const noexcept
 {
-    return whisperExecutable.isNotEmpty() && whisperModel.isNotEmpty()
+    return isToolAvailable(whisperExecutable) && whisperModel.isNotEmpty()
         && juce::File(whisperModel).existsAsFile();
 }
 
