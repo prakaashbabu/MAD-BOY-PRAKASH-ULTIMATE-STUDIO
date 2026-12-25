@@ -550,30 +550,39 @@ MadBoyPrakashAudioProcessorEditor::MadBoyPrakashAudioProcessorEditor(MadBoyPraka
     mbp::writeUiStartupDiagnostic("Editor: constructor entered");
     setLookAndFeel(studioLookAndFeel.get());
     mbp::writeUiStartupDiagnostic("Editor: LookAndFeel assigned");
+    mbp::writeUiStartupDiagnostic("Editor: before setResizable");
     setResizable(true, true);
+    mbp::writeUiStartupDiagnostic("Editor: setResizable completed");
     setResizeLimits(760, 520, 1600, 1100);
+    mbp::writeUiStartupDiagnostic("Editor: setResizeLimits completed");
     setSize(1180, 760);
+    mbp::writeUiStartupDiagnostic("Editor: setSize completed");
 
+    mbp::writeUiStartupDiagnostic("Editor: before brand label setup");
     brand.setText("MAD BOY PRAKASH", juce::dontSendNotification);
     brand.setFont(juce::Font(juce::FontOptions(22.0f, juce::Font::bold)));
     brand.setColour(juce::Label::textColourId, mbp::Theme::ice);
     addAndMakeVisible(brand);
+    mbp::writeUiStartupDiagnostic("Editor: brand label added");
 
     product.setText("ULTIMATE STUDIO  /  PROFESSIONAL MUSIC WORKSTATION", juce::dontSendNotification);
     product.setFont(juce::Font(juce::FontOptions(10.5f, juce::Font::bold)));
     product.setColour(juce::Label::textColourId, mbp::Theme::muted);
     addAndMakeVisible(product);
+    mbp::writeUiStartupDiagnostic("Editor: product label added");
 
     status.setText("MIDI GENERATOR: READY  •  MULTI-ROUTE: PATCHER SETUP REQUIRED", juce::dontSendNotification);
     status.setFont(juce::Font(juce::FontOptions(10.0f)));
     status.setColour(juce::Label::textColourId, mbp::Theme::success);
     status.setJustificationType(juce::Justification::centredRight);
     addAndMakeVisible(status);
+    mbp::writeUiStartupDiagnostic("Editor: status label added");
 
     pageTitle.setText("WORKSPACE", juce::dontSendNotification);
     pageTitle.setFont(juce::Font(juce::FontOptions(10.0f, juce::Font::bold)));
     pageTitle.setColour(juce::Label::textColourId, mbp::Theme::muted);
     addAndMakeVisible(pageTitle);
+    mbp::writeUiStartupDiagnostic("Editor: page title label added");
 
     navigation = { &homeButton, &compositionButton, &rhythmButton, &instrumentsButton,
                    &midiButton, &libraryButton, &aiButton, &settingsButton };
@@ -581,6 +590,7 @@ MadBoyPrakashAudioProcessorEditor::MadBoyPrakashAudioProcessorEditor(MadBoyPraka
         "OVERVIEW", "COMPOSITION", "RHYTHM", "INSTRUMENTS",
         "MIDI TOOLS", "LIBRARY", "FI OFFICE", "SETTINGS"
     };
+    mbp::writeUiStartupDiagnostic("Editor: navigation array assigned");
     for (int i = 0; i < pageCount; ++i)
     {
         auto* button = navigation[(size_t)i];
@@ -589,6 +599,7 @@ MadBoyPrakashAudioProcessorEditor::MadBoyPrakashAudioProcessorEditor(MadBoyPraka
         button->setRadioGroupId(7001);
         button->onClick = [this, i] { showPage(i); };
         addAndMakeVisible(*button);
+        mbp::writeUiStartupDiagnostic("Editor: navigation button added " + juce::String(i));
     }
 
     mbp::writeUiStartupDiagnostic("Editor: before StudioPage allocation");
