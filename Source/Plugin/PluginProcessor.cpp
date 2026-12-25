@@ -142,9 +142,9 @@ void MadBoyPrakashAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     double hostBpm = 0.0;
     double hostPpq = 0.0;
     bool hasHostPpq = false;
-    if (auto* playHead = getPlayHead())
+    if (auto* hostPlayHead = getPlayHead())
     {
-        const auto position = playHead->getPosition();
+        const auto position = hostPlayHead->getPosition();
         if (position.hasValue())
         {
             hasHostTransport = true;
