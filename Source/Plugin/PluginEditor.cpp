@@ -551,8 +551,6 @@ MadBoyPrakashAudioProcessorEditor::MadBoyPrakashAudioProcessorEditor(MadBoyPraka
     setLookAndFeel(studioLookAndFeel.get());
     mbp::writeUiStartupDiagnostic("Editor: LookAndFeel assigned");
     // Keep the editor fixed-size until the host-specific resize crash is resolved.
-    setSize(1180, 760);
-    mbp::writeUiStartupDiagnostic("Editor: setSize completed");
 
     mbp::writeUiStartupDiagnostic("Editor: before brand label setup");
     brand.setText("MAD BOY PRAKASH", juce::dontSendNotification);
@@ -603,6 +601,8 @@ MadBoyPrakashAudioProcessorEditor::MadBoyPrakashAudioProcessorEditor(MadBoyPraka
     mbp::writeUiStartupDiagnostic("Editor: StudioPage allocation completed");
     addAndMakeVisible(*page);
     mbp::writeUiStartupDiagnostic("Editor: StudioPage added to component tree");
+    setSize(1180, 760);
+    mbp::writeUiStartupDiagnostic("Editor: setSize completed after component setup");
     showPage(0);
     mbp::writeUiStartupDiagnostic("Editor: initial page selected");
     startTimerHz(4); // Office work runs on the message thread, never in processBlock().
