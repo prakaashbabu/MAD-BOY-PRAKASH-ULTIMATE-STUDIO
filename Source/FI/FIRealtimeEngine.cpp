@@ -120,7 +120,7 @@ void FIRealtimeEngine::flushOwnedVoiceEvents(juce::MidiBuffer& output)
     voiceEventCount = 0;
 }
 
-void FIRealtimeEngine::generateSnapshotMidi(juce::MidiBuffer& out, int samples)
+void FIRealtimeEngine::generateSnapshotMidi(int samples)
 {
     snapshotReadSucceeded = false;
     snapshotTrackHasNotes.fill(false);
