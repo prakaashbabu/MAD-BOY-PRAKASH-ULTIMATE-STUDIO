@@ -74,7 +74,6 @@ ArrangementComposer::Arrangement ArrangementComposer::compose(const Settings& in
     Track chords { Role::Chords, "Harmony", 3, {} };
     Track rhythm { Role::Rhythm, "Percussion Guide", 10, {} };
     const int totalBars = s.barsPerSection * s.sectionCount;
-    const double totalBeats = totalBars * beatsPerBar;
 
     for (int bar = 0; bar < totalBars; ++bar)
     {
