@@ -78,6 +78,6 @@ private:
     std::size_t pendingNoteOffCount = 0;
     std::array<bool, maximumTracks> snapshotTrackHasNotes {};
     bool snapshotReadSucceeded = false;
-    void generateSnapshotMidi(juce::MidiBuffer& output, int numSamples);
+    void generateSnapshotMidi(int numSamples);
 };
 }
