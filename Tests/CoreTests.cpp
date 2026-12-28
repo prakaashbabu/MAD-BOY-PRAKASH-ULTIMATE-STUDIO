@@ -7,6 +7,7 @@
 #include "../Source/Office/OfficeCore.h"
 #include "../Source/Office/Boss2IntelligentCore.h"
 #include "../Source/FI/FITrackOffice.h"
+#include "../Source/FI/FIRealtimeEngine.h"
 #include <iostream>
 
 class CoreTests final : public juce::UnitTest
@@ -303,6 +304,32 @@ public:
         expectEquals(restoredPads.getPercussionPad(0).velocity, 112);
         expectEquals(static_cast<int>(restoredPads.getPercussionPad(0).stepMask), 0x8421);
         expectEquals(restoredPads.totalUsedSlots(), mbp::fi::FITrackOffice::maximumTracks);
+
+        beginTest("FI realtime section patterns and bar lengths survive save and restore");
+        mbp::fi::FIRealtimeEngine realtimeSections;
+        auto introPattern = realtimeSections.getParameters(0);
+        introPattern.stepMask = 0x0001;
+        realtimeSections.setTrack(0, introPattern, true, false, false, 1.0f, 0.0f);
+        realtimeSections.setActiveSection(1);
+        auto chorusPattern = realtimeSections.getParameters(0);
+        chorusPattern.stepMask = 0x00f0;
+        realtimeSections.setTrack(0, chorusPattern, true, false, false, 1.0f, 0.0f);
+        realtimeSections.setSectionBars(0, 4);
+        realtimeSections.setSectionBars(1, 12);
+        realtimeSections.setActiveSection(0);
+        expectEquals(static_cast<int>(realtimeSections.getParameters(0).stepMask), 0x0001);
+        realtimeSections.setActiveSection(1);
+        expectEquals(static_cast<int>(realtimeSections.getParameters(0).stepMask), 0x00f0);
+        mbp::ConfigService realtimeConfig;
+        realtimeSections.saveToConfig(realtimeConfig);
+        mbp::fi::FIRealtimeEngine restoredRealtimeSections;
+        restoredRealtimeSections.loadFromConfig(realtimeConfig);
+        expectEquals(restoredRealtimeSections.getActiveSection(), 1);
+        expectEquals(restoredRealtimeSections.getSectionBars(0), 4);
+        expectEquals(restoredRealtimeSections.getSectionBars(1), 12);
+        expectEquals(static_cast<int>(restoredRealtimeSections.getParameters(0).stepMask), 0x00f0);
+        restoredRealtimeSections.setActiveSection(0);
+        expectEquals(static_cast<int>(restoredRealtimeSections.getParameters(0).stepMask), 0x0001);
 
         beginTest("Song section names and bar lengths are safely bounded");
         expectEquals(mbp::MultiTrackArrangement::getSectionName(0), juce::String("Intro"));
