@@ -284,14 +284,19 @@ public:
                 if (sequence != nullptr)
                 {
                     bool foundPadZero = false;
+                    bool foundPercussionName = false;
                     for (int event = 0; event < sequence->getNumEvents(); ++event)
                     {
                         const auto& message = sequence->getEventPointer(event)->message;
                         if (message.isNoteOn() && message.getChannel() == 10
                             && message.getNoteNumber() == 36 && message.getVelocity() == 40)
                             foundPadZero = true;
+                        if (message.isMetaEvent() && message.getMetaEventType() == 0x03)
+                            foundPercussionName = message.getTextFromTextMetaEvent()
+                                == "FI Percussion (GM Channel 10)";
                     }
                     expect(foundPadZero);
+                    expect(foundPercussionName);
                 }
             }
         }
