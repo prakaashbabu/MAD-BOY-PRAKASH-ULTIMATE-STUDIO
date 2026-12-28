@@ -11,6 +11,7 @@ public:
     void runTest() override
     {
         juce::Logger::writeToLog("OfficeRuntimeTests: entered runTest");
+        beginTest("Creates isolated Office Runtime test fixture");
         using namespace mbp::office;
         juce::Logger::writeToLog("OfficeRuntimeTests: before temp directory lookup");
         const auto root = juce::File::getSpecialLocation(
