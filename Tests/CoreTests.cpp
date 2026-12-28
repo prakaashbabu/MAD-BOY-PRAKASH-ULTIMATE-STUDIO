@@ -265,6 +265,45 @@ public:
         expectEquals(fiRestored.getTrack(fiLead).notes[0].note, 67);
         expectEquals(fiRestored.getTrack(fiLead).notes[1].velocity, 106);
 
+        beginTest("FI enforces the 20-slot composition limit independently of its 40 percussion pads");
+        mbp::office::OfficeCore capacityOfficeCore;
+        mbp::office::Boss2IntelligentCore capacityBoss2(capacityOfficeCore);
+        mbp::fi::FITrackOffice capacityOffice(capacityBoss2);
+        for (int slot = 0; slot < mbp::fi::FITrackOffice::maximumTracks; ++slot)
+            expectEquals(capacityOffice.createTrack("Composition " + juce::String(slot + 1), (slot % 16) + 1), slot);
+        expectEquals(capacityOffice.activeTrackCount(), mbp::fi::FITrackOffice::maximumTracks);
+        expectEquals(capacityOffice.totalUsedSlots(), mbp::fi::FITrackOffice::maximumTracks);
+        expectEquals(capacityOffice.createTrack("Overflow"), -1);
+        expectEquals(capacityOffice.percussionTrackId(), -1);
+        for (int padIndex = 0; padIndex < mbp::fi::FITrackOffice::percussionPadCount; ++padIndex)
+        {
+            const auto expectedLayer = padIndex < 10 ? mbp::fi::FITrackOffice::PadLayer::Low
+                : (padIndex < 20 ? mbp::fi::FITrackOffice::PadLayer::Mid
+                : (padIndex < 30 ? mbp::fi::FITrackOffice::PadLayer::High
+                                 : mbp::fi::FITrackOffice::PadLayer::FX));
+            expect(!capacityOffice.getPercussionPad(padIndex).enabled);
+            expect(capacityOffice.getPercussionPad(padIndex).layer == expectedLayer);
+        }
+        auto kickPad = capacityOffice.getPercussionPad(0);
+        kickPad.enabled = true;
+        kickPad.velocity = 112;
+        kickPad.stepMask = 0x8421;
+        expect(capacityOffice.setPercussionPad(0, kickPad));
+        expect(capacityOffice.setPercussionPadLock(0, true));
+        auto attemptedPadEdit = kickPad;
+        attemptedPadEdit.velocity = 40;
+        expect(!capacityOffice.setPercussionPad(0, attemptedPadEdit));
+        expectEquals(capacityOffice.getPercussionPad(0).velocity, 112);
+        mbp::ConfigService padConfig;
+        capacityOffice.saveToConfig(padConfig);
+        mbp::fi::FITrackOffice restoredPads(capacityBoss2);
+        expect(restoredPads.loadFromConfig(padConfig));
+        expect(restoredPads.getPercussionPad(0).enabled);
+        expect(restoredPads.getPercussionPad(0).locked);
+        expectEquals(restoredPads.getPercussionPad(0).velocity, 112);
+        expectEquals(static_cast<int>(restoredPads.getPercussionPad(0).stepMask), 0x8421);
+        expectEquals(restoredPads.totalUsedSlots(), mbp::fi::FITrackOffice::maximumTracks);
+
         beginTest("Song section names and bar lengths are safely bounded");
         expectEquals(mbp::MultiTrackArrangement::getSectionName(0), juce::String("Intro"));
         expectEquals(mbp::MultiTrackArrangement::getSectionName(7), juce::String("Outro"));
