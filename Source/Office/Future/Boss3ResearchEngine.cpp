@@ -164,6 +164,8 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
                 finding.limitation = "OCR supplied by provider; verify page references and language accuracy.";
                 extractionMethod = "PDF OCR provider: " + provider;
             }
+            else
+                finding.limitation << "\nConfigured local PDF extraction provider did not return usable text.";
         }
     }
     else if (request.startsWithIgnoreCase("INGEST_AUDIO:"))
@@ -180,6 +182,8 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
                 finding.limitation = "Transcription supplied by provider; verify names, lyrics and specialist terms.";
                 extractionMethod = "Audio speech-to-text provider: " + provider + " (" + language + ")";
             }
+            else
+                finding.limitation << "\nConfigured local audio transcription provider did not return a usable transcript.";
         }
     }
     else finding = prepareResearch(request);
@@ -202,6 +206,6 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
 }
 juce::String Boss3ResearchEngine::reportSubject(const OfficeMessage& command) const
 {
-    return "Research intake completed: " + command.subject;
+    return "Research intake result: " + command.subject;
 }
 }
