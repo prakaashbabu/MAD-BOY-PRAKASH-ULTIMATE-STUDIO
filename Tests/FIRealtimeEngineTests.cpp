@@ -448,6 +448,33 @@ public:
                 seekNoteOn = position;
         expectEquals(seekNoteOn, 0);
 
+        beginTest("FI section snapshot replacement releases notes held from the previous section");
+        FIRealtimeEngine sectionReleaseEngine;
+        sectionReleaseEngine.prepare(48000.0);
+        auto sectionReleasePublisher = std::make_unique<FINoteSnapshot>();
+        const FINoteSnapshot::Note longIntroNote[] { { 72, 100, 0.0, 2.0 } };
+        const FINoteSnapshot::Note laterVerseNote[] { { 67, 96, 4.0, 0.5 } };
+        expect(sectionReleasePublisher->publishTrack(0, longIntroNote, 1, 3, true, false, false));
+        sectionReleaseEngine.setNoteSnapshot(sectionReleasePublisher.get());
+        sectionReleaseEngine.setHostTransport(true, true, 120.0, 0.0, true);
+        juce::MidiBuffer introHeld;
+        sectionReleaseEngine.generateMidi(introHeld, 1000);
+        bool introStarted = false;
+        juce::MidiBuffer::Iterator introHeldIt(introHeld);
+        while (introHeldIt.getNextEvent(message, position))
+            introStarted = introStarted || (message.isNoteOn() && message.getNoteNumber() == 72);
+        expect(introStarted);
+        expect(sectionReleasePublisher->publishTrack(0, laterVerseNote, 1, 3, true, false, false));
+        sectionReleaseEngine.setHostTransport(true, true, 120.0, 0.05, true);
+        juce::MidiBuffer verseChanged;
+        sectionReleaseEngine.generateMidi(verseChanged, 1000);
+        bool oldIntroReleased = false;
+        juce::MidiBuffer::Iterator verseChangedIt(verseChanged);
+        while (verseChangedIt.getNextEvent(message, position))
+            oldIntroReleased = oldIntroReleased
+                || (message.isNoteOff() && message.getNoteNumber() == 72 && position == 0);
+        expect(oldIntroReleased);
+
         beginTest("FI song sections preserve independent patterns and bar lengths across twenty slots");
         FIRealtimeEngine sections;
         auto sectionTrack = sections.getParameters(19);
