@@ -23,10 +23,10 @@ bool FINoteSnapshot::publishTrack(int trackId, const Note* notes, std::size_t co
             || !std::isfinite(notes[i].lengthBeats) || notes[i].lengthBeats <= 0.0)
             return false;
 
-    const int current = publishedIndex.load(std::memory_order_acquire);
+    const int current = publishedIndex.load(std::memory_order_seq_cst);
     int target = -1;
     for (int i = 0; i < 3; ++i)
-        if (i != current && readerCounts[static_cast<std::size_t>(i)].load(std::memory_order_acquire) == 0)
+        if (i != current && readerCounts[static_cast<std::size_t>(i)].load(std::memory_order_seq_cst) == 0)
         {
             target = i;
             break;
@@ -47,7 +47,7 @@ bool FINoteSnapshot::publishTrack(int trackId, const Note* notes, std::size_t co
 
     snapshots[static_cast<std::size_t>(target)].generation =
         snapshots[static_cast<std::size_t>(current)].generation + 1;
-    publishedIndex.store(target, std::memory_order_release);
+    publishedIndex.store(target, std::memory_order_seq_cst);
     return true;
 }
 
@@ -56,20 +56,20 @@ const FINoteSnapshot::Snapshot* FINoteSnapshot::acquireRead(int& token) noexcept
     token = -1;
     for (int attempt = 0; attempt < 4; ++attempt)
     {
-        const int candidate = publishedIndex.load(std::memory_order_acquire);
+        const int candidate = publishedIndex.load(std::memory_order_seq_cst);
         auto& readers = readerCounts[static_cast<std::size_t>(candidate)];
-        readers.fetch_add(1, std::memory_order_acq_rel);
+        readers.fetch_add(1, std::memory_order_seq_cst);
 
         // Do not inspect the candidate until its publication is revalidated.
         // A writer may have started reusing this formerly-published buffer
         // before our lease was registered; the recheck makes that attempt fail.
-        if (publishedIndex.load(std::memory_order_acquire) == candidate)
+        if (publishedIndex.load(std::memory_order_seq_cst) == candidate)
         {
             token = candidate;
             return &(*buffers)[static_cast<std::size_t>(candidate)];
         }
 
-        readers.fetch_sub(1, std::memory_order_release);
+        readers.fetch_sub(1, std::memory_order_seq_cst);
     }
     return nullptr;
 }
@@ -77,6 +77,6 @@ const FINoteSnapshot::Snapshot* FINoteSnapshot::acquireRead(int& token) noexcept
 void FINoteSnapshot::releaseRead(int token) noexcept
 {
     if (token >= 0 && token < 3)
-        readerCounts[static_cast<std::size_t>(token)].fetch_sub(1, std::memory_order_release);
+        readerCounts[static_cast<std::size_t>(token)].fetch_sub(1, std::memory_order_seq_cst);
 }
 }
