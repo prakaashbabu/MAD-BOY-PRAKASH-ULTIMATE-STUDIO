@@ -221,6 +221,24 @@ public:
         expectEquals(sectionFi.getTrack(sectionTrack).notes[0].note, 60);
         expect(sectionFi.setActiveSection(3));
         expectEquals(static_cast<int>(sectionFi.getTrack(sectionTrack).notes.size()), 2);
+        const auto verseMidiPath = root.getChildFile("section-verse.mid");
+        expect(sectionFi.exportTrackMidiFile(sectionTrack, verseMidiPath));
+        juce::MidiFile verseMidi;
+        juce::FileInputStream verseInput(verseMidiPath);
+        expect(verseMidi.readFrom(verseInput));
+        expect(verseMidi.getNumTracks() > 0);
+        if (verseMidi.getNumTracks() > 0 && verseMidi.getTrack(0)->getNumEvents() > 0)
+            expectEquals(verseMidi.getTrack(0)->getEventPointer(0)->message.getNoteNumber(), 67);
+        expect(sectionFi.setActiveSection(0));
+        const auto introMidiPath = root.getChildFile("section-intro.mid");
+        expect(sectionFi.exportTrackMidiFile(sectionTrack, introMidiPath));
+        juce::MidiFile introMidi;
+        juce::FileInputStream introInput(introMidiPath);
+        expect(introMidi.readFrom(introInput));
+        expect(introMidi.getNumTracks() > 0);
+        if (introMidi.getNumTracks() > 0 && introMidi.getTrack(0)->getNumEvents() > 0)
+            expectEquals(introMidi.getTrack(0)->getEventPointer(0)->message.getNoteNumber(), 60);
+        expect(sectionFi.setActiveSection(3));
         expect(sectionFi.undoTrack(sectionTrack));
         expectEquals(sectionFi.getTrack(sectionTrack).notes[0].note, 60);
         expect(sectionFi.setTrackNotes(sectionTrack, {{69, 104, 4.0, 0.5}}));
