@@ -13,7 +13,6 @@ public:
     FIPianoRollComponent(FITrackOffice& owner, int& track) : fi(owner), selectedTrack(track)
     {
         setMouseCursor(juce::MouseCursor::CrosshairCursor);
-        setTooltip("Click empty space to add a note; drag a note to move it; drag its right edge to resize; use the mouse wheel to change selected-note velocity; right-click a note to delete it.");
     }
 
     void paint(juce::Graphics& g) override
