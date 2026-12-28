@@ -109,3 +109,6 @@ The import action now reports the actual selected source-track number in its sta
 - This workflow is the supported fallback until a host-supported live communication mechanism is implemented and verified in FL Studio 20.7.2. AUTO SYNC and SYNC NOW are not implemented by the current controller script.
 - The controller script still only performs the separately documented Channel Rack-to-Mixer helper operation. It does not read or write Piano Roll notes and does not create Patcher Map cables.
 
+
+
+The FI MIDI exporter writes each composition track's name as Standard MIDI track-name metadata; the percussion lane is labelled `FI Percussion (GM Channel 10)`. This keeps the exported multi-track file easier to identify after import into a DAW. Automated tests verify the metadata names as well as the separate composition-track count.
