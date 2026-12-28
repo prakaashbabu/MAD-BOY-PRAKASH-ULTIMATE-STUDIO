@@ -167,7 +167,9 @@ void FIRealtimeEngine::generateSnapshotMidi(int samples)
     const double start=hostPpqAvailable?hostPpq:internalBeatPosition;
     // Resolve section-local note positions against the current host timeline.
     // The reset is consumed only on the audio thread, avoiding a UI/audio data race.
-    if (!sectionPpqOriginInitialised
+    const bool rewoundBeforeSection = sectionPpqOriginInitialised
+        && start + 0.0005 < sectionPpqOrigin;
+    if (!sectionPpqOriginInitialised || rewoundBeforeSection
         || pendingSectionOriginReset.exchange(false, std::memory_order_acq_rel))
     {
         sectionPpqOrigin = start;

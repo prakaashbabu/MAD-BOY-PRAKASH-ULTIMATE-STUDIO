@@ -521,6 +521,18 @@ public:
         expect(chorusLocalStartedAtSectionBoundary);
         expect(introVoiceReleasedAtSectionBoundary);
 
+        // Rewinding the host before the selected section's origin starts that
+        // section from its local beginning again.
+        sectionTimelineEngine.setHostTransport(true, true, 120.0, 0.0, true);
+        juce::MidiBuffer rewoundSectionEvents;
+        sectionTimelineEngine.generateMidi(rewoundSectionEvents, 1000);
+        bool chorusRestartedAfterRewind = false;
+        juce::MidiBuffer::Iterator rewoundSectionIt(rewoundSectionEvents);
+        while (rewoundSectionIt.getNextEvent(message, position))
+            chorusRestartedAfterRewind = chorusRestartedAfterRewind
+                || (message.isNoteOn() && message.getNoteNumber() == 67 && position == 0);
+        expect(chorusRestartedAfterRewind);
+
         beginTest("FI song sections preserve independent patterns and bar lengths across twenty slots");
         FIRealtimeEngine sections;
         auto sectionTrack = sections.getParameters(19);
