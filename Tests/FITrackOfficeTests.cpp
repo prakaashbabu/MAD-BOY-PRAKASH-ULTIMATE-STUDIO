@@ -464,6 +464,36 @@ public:
         expect(fi->requestTrackWork(1, FITrackOffice::Operation::Recreate).isEmpty());
         expect(fi->setTrackLock(1, false));
 
+        beginTest("BOSS-1 generates FI MIDI events, BOSS-2 reviews them, and FI applies the approved result");
+        {
+            const auto flowRoot = root.getChildFile("boss1-midi-flow");
+            flowRoot.createDirectory();
+            office::OfficeRuntime flowRuntime(flowRoot, flowRoot.getChildFile("events.jsonl"));
+            FITrackOffice flowFi(flowRuntime.boss2());
+            const int bassTrack = flowFi.createTrack("Bass", 2);
+            expectEquals(bassTrack, 0);
+            const auto flowTask = flowFi.requestTrackWork(bassTrack, FITrackOffice::Operation::Regenerate,
+                "Tempo BPM: 110\nMeter: 4/4\nRoot MIDI note: 60\n"
+                "Scale: MAJOR\nStyle: ODIA / SAMBALPURI FOLK");
+            expect(flowTask.isNotEmpty());
+            expect(flowRuntime.tick() > 0);
+            const auto* generatedTask = flowRuntime.boss2().findTask(flowTask);
+            expect(generatedTask != nullptr);
+            if (generatedTask != nullptr)
+            {
+                expect(generatedTask->status == office::TaskStatus::AwaitingReview);
+                expect(generatedTask->latestReport.contains("MIDI_NOTE_DATA_V1"));
+            }
+            expect(flowFi.approveAndApplyComposerResult(flowTask, "BOSS-2 reviewed the generated FI MIDI proposal."));
+            expectEquals(static_cast<int>(flowFi.getTrack(bassTrack).notes.size()), 32);
+            if (!flowFi.getTrack(bassTrack).notes.empty())
+            {
+                expectEquals(flowFi.getTrack(bassTrack).notes[0].note, 36);
+                expectEquals(flowFi.getTrack(bassTrack).notes[0].velocity, 96);
+            }
+            flowRoot.deleteRecursively();
+        }
+
         beginTest("Approved result application preserves versions and supports undo");
         // BOSS-2 can only review a delivered report, not a task that is still dispatched.
         expect(runtime.transport().send(office::MemberId::Boss1Composer,
