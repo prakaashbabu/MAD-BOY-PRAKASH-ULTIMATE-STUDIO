@@ -244,14 +244,48 @@ bool FITrackOffice::replaceTrack(int targetId, int sourceId)
         || tracks[static_cast<size_t>(targetId)].percussion
         || tracks[static_cast<size_t>(sourceId)].percussion)
         return false;
-    pushHistory(targetId);
-    const auto oldId = targetId;
-    auto replacement = tracks[static_cast<size_t>(sourceId)];
-    replacement.id = oldId;
-    replacement.name = tracks[static_cast<size_t>(targetId)].name;
-    tracks[static_cast<size_t>(targetId)] = std::move(replacement);
+
+    const auto previousTrack = tracks[static_cast<size_t>(targetId)];
+    const auto previousSections = sectionNotes;
+    const auto previousHistory = history;
+    auto nextSections = sectionNotes;
+    auto nextHistory = history;
+    auto nextTrack = tracks[static_cast<size_t>(sourceId)];
+    nextTrack.id = targetId;
+    nextTrack.name = previousTrack.name;
+
+    for (int section = 0; section < sectionCount; ++section)
+    {
+        const auto sectionIndex = static_cast<size_t>(section);
+        const auto targetIndex = static_cast<size_t>(targetId);
+        const auto sourceIndex = static_cast<size_t>(sourceId);
+        auto oldVersion = previousTrack;
+        oldVersion.notes = section == activeSection
+            ? previousTrack.notes : previousSections[sectionIndex][targetIndex];
+        auto& versions = nextHistory[sectionIndex][targetIndex];
+        versions.push_back(std::move(oldVersion));
+        if (static_cast<int>(versions.size()) > maximumHistory)
+            versions.erase(versions.begin());
+
+        nextSections[sectionIndex][targetIndex] = sectionInitialized[sectionIndex]
+            ? sectionNotes[sectionIndex][sourceIndex]
+            : tracks[sourceIndex].notes;
+    }
+
+    nextTrack.notes = nextSections[static_cast<size_t>(activeSection)]
+                                  [static_cast<size_t>(targetId)];
+    tracks[static_cast<size_t>(targetId)] = std::move(nextTrack);
+    sectionNotes = std::move(nextSections);
+    history = std::move(nextHistory);
+
+    if (publishTrackSnapshot(targetId))
+        return true;
+
+    tracks[static_cast<size_t>(targetId)] = previousTrack;
+    sectionNotes = previousSections;
+    history = previousHistory;
     publishTrackSnapshot(targetId);
-    return true;
+    return false;
 }
 
 bool FITrackOffice::setTrackMute(int id, bool value) noexcept
