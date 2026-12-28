@@ -56,6 +56,13 @@ public:
         return true;
     }
 };
+
+class FailingExtractionProvider final : public mbp::office::EvidenceExtractionProvider
+{
+public:
+    bool extractPdfText(const juce::File&, juce::String&, juce::String&) override { return false; }
+    bool transcribeAudio(const juce::File&, juce::String&, juce::String&, juce::String&) override { return false; }
+};
 }
 
 class Boss3EvidenceProviderTests final : public juce::UnitTest
@@ -159,6 +166,23 @@ public:
         expect(transcript.contains("Sambalpuri folk rhythm"));
         expectEquals(language, juce::String("en"));
         expectEquals(asrProvider, juce::String("test-asr-provider"));
+
+        beginTest("Configured extraction failure is disclosed instead of implying successful transcription");
+        FailingExtractionProvider failingProvider;
+        boss3.setExtractionProvider(&failingProvider);
+        const auto failedAsrTask = boss2.delegateTask(MemberId::Boss3Research,
+            "Transcription provider failure", "INGEST_AUDIO:" + wave.getFullPathName());
+        expect(failedAsrTask.isNotEmpty());
+        expect(runtime.tick() > 0);
+        const auto* failedAsrReport = boss2.findTask(failedAsrTask);
+        expect(failedAsrReport != nullptr);
+        if (failedAsrReport != nullptr)
+        {
+            expect(failedAsrReport->latestReport.contains(
+                "Configured local audio transcription provider did not return a usable transcript."));
+            expect(failedAsrReport->latestReport.contains("Audio metadata"));
+            expect(!failedAsrReport->latestReport.contains("ASR transcript ("));
+        }
 
         root.deleteRecursively();
     }
