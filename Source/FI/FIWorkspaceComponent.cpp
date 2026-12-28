@@ -335,7 +335,7 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngin
         const int sourceTrack = midiSourceTrackChoice.getSelectedId() - 1;
         const bool imported = sourceTrack >= 0 && fi.importExternalMidiToTrack(selectedTrack, sourceTrack, true);
         status.setText(imported
-            ? "Imported external MIDI track 1 into " + fi.getTrack(selectedTrack).name
+            ? "Imported external MIDI track " + juce::String(sourceTrack + 1) + " into " + fi.getTrack(selectedTrack).name
             : "MIDI import failed: choose an external MIDI reference and a valid unlocked track.",
             juce::dontSendNotification);
         refresh();
