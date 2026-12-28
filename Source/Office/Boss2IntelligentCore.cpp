@@ -933,9 +933,46 @@ bool Boss2IntelligentCore::reassignTask(const juce::String& taskId, MemberId new
 
 bool Boss2IntelligentCore::cancelTask(const juce::String& taskId, const juce::String& reason)
 {
-    auto it = std::find_if(officeTasks.begin(), officeTasks.end(), [&taskId](const OfficeTask& task) { return task.taskId == taskId; });
-    if (it == officeTasks.end() || reason.trim().isEmpty() || it->status == TaskStatus::Approved || it->status == TaskStatus::Cancelled) return false;
-    it->status = TaskStatus::Cancelled; recordDecision(taskId, DecisionEventType::TaskCancelled, reason); return true;
+    auto root = std::find_if(officeTasks.begin(), officeTasks.end(),
+        [&taskId](const OfficeTask& task) { return task.taskId == taskId; });
+    if (root == officeTasks.end() || reason.trim().isEmpty()
+        || root->status == TaskStatus::Approved || root->status == TaskStatus::Cancelled)
+        return false;
+
+    // A prerequisite is part of the task's execution contract. Once it is
+    // cancelled, every blocked descendant becomes permanently un-runnable;
+    // leaving those descendants Blocked would make the task graph misleading
+    // and could strand work indefinitely.
+    juce::StringArray cancelledIds;
+    cancelledIds.add(root->taskId);
+    root->status = TaskStatus::Cancelled;
+
+    bool foundDescendant = true;
+    while (foundDescendant)
+    {
+        foundDescendant = false;
+        for (auto& task : officeTasks)
+        {
+            if (task.status != TaskStatus::Blocked
+                || task.prerequisiteTaskId.isEmpty()
+                || cancelledIds.contains(task.taskId)
+                || !cancelledIds.contains(task.prerequisiteTaskId))
+                continue;
+
+            task.status = TaskStatus::Cancelled;
+            cancelledIds.add(task.taskId);
+            foundDescendant = true;
+        }
+    }
+
+    // Record each transition only after the graph has been updated. The
+    // observer therefore journals the final status for every affected task.
+    recordDecision(taskId, DecisionEventType::TaskCancelled, reason.trim());
+    for (int i = 1; i < cancelledIds.size(); ++i)
+        recordDecision(cancelledIds[i], DecisionEventType::TaskCancelled,
+            "Cancelled because prerequisite chain " + taskId + " was withdrawn.");
+
+    return true;
 }
 
 int Boss2IntelligentCore::dispatchReadyTasks()
