@@ -38,10 +38,39 @@ jobs:
         run: cmake --build build --config Release --parallel
 
       - name: Smoke-test Standalone application startup
+        id: standalone_smoke
+        continue-on-error: true
         shell: pwsh
         run: ./Tests/smoke_test_standalone.ps1 -BuildRoot build -StartupWaitSeconds 10 -CloseWaitSeconds 5
 
+      - name: Preserve Standalone startup diagnostics
+        if: always()
+        shell: pwsh
+        run: |
+          $diagnostic = Join-Path $env:APPDATA "MAD BOY PRAKASH\Ultimate Studio\startup-diagnostics.log"
+          $reportDir = Join-Path $env:RUNNER_TEMP "standalone-reports"
+          New-Item -ItemType Directory -Force -Path $reportDir | Out-Null
+          if (Test-Path $diagnostic) {
+            Copy-Item $diagnostic (Join-Path $reportDir "startup-diagnostics.log") -Force
+          } else {
+            "Standalone did not create startup-diagnostics.log before exiting." |
+              Out-File (Join-Path $reportDir "startup-diagnostics-missing.txt") -Encoding utf8
+          }
+          "Standalone smoke outcome: ${{ steps.standalone_smoke.outcome }}" |
+            Out-File (Join-Path $reportDir "smoke-outcome.txt") -Encoding utf8
+
+      - name: Upload Standalone startup reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MAD-BOY-PRAKASH-Standalone-Startup-Reports
+          path: ${{ runner.temp }}/standalone-reports/
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Validate VST3 host loading and editor startup
+        id: vst3_validation
+        continue-on-error: true
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -106,6 +135,8 @@ jobs:
           retention-days: 14
 
       - name: Test
+        id: core_tests
+        continue-on-error: true
         run: ctest --test-dir build -C Release --output-on-failure
 
       - name: Package VST3 and Standalone
@@ -147,3 +178,16 @@ jobs:
           path: ${{ runner.temp }}/MAD-BOY-PRAKASH-ULTIMATE-STUDIO-Windows-x64.zip
           if-no-files-found: error
           retention-days: 14
+
+      - name: Final validation gate
+        if: always()
+        shell: pwsh
+        run: |
+          $failed = @()
+          if ("${{ steps.standalone_smoke.outcome }}" -ne "success") { $failed += "Standalone startup smoke test" }
+          if ("${{ steps.vst3_validation.outcome }}" -ne "success") { $failed += "VST3 host/editor validation" }
+          if ("${{ steps.core_tests.outcome }}" -ne "success") { $failed += "Core tests" }
+          if ($failed.Count -gt 0) {
+            throw ("Validation incomplete or failed: " + ($failed -join ", ") + ". Review uploaded reports.")
+          }
+          Write-Host "All startup, host, and core validations passed."
