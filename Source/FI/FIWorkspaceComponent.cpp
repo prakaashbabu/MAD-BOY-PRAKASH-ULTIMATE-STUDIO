@@ -4,6 +4,7 @@
 #include <memory>
 #include <algorithm>
 #include <cmath>
+#include <utility>
 namespace mbp::fi
 {
 class FIPianoRollComponent final : public juce::Component
@@ -52,7 +53,7 @@ public:
                 area.getY() + y + 1.0f,
                 juce::jmin(area.getRight() - (area.getX() + x), width - 2.0f),
                 cellH - 2.0f);
-            g.setColour(static_cast<int>(i) == selectedNote ? Theme::gold : Theme::sky.withAlpha(0.82f));
+            g.setColour(static_cast<int>(i) == selectedNote ? Theme::warning : Theme::sky.withAlpha(0.82f));
             g.fillRoundedRectangle(noteBounds, 3.0f);
             if (static_cast<int>(i) == selectedNote)
             {
