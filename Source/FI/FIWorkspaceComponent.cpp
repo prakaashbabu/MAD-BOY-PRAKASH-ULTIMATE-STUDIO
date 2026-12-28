@@ -9,47 +9,202 @@ namespace mbp::fi
 class FIPianoRollComponent final : public juce::Component
 {
 public:
-    FIPianoRollComponent(FITrackOffice& owner, int& track) : fi(owner), selectedTrack(track) {}
+    FIPianoRollComponent(FITrackOffice& owner, int& track) : fi(owner), selectedTrack(track)
+    {
+        setMouseCursor(juce::MouseCursor::CrosshairCursor);
+        setTooltip("Click empty space to add a note; drag a note to move it; drag its right edge to resize; use the mouse wheel to change selected-note velocity; right-click a note to delete it.");
+    }
+
     void paint(juce::Graphics& g) override
     {
-        auto area=getLocalBounds().toFloat();
+        auto bounds = getLocalBounds();
         g.fillAll(Theme::panel);
-        g.setColour(Theme::panelEdge); g.drawRect(area,1.0f);
-        const float cellW=area.getWidth()/32.0f, cellH=area.getHeight()/24.0f;
-        for(int x=0;x<=32;++x){g.setColour(x%4==0?Theme::panelEdge:Theme::panelEdge.withAlpha(0.35f));g.drawVerticalLine((int)(x*cellW),0.0f,area.getHeight());}
-        for(int y=0;y<=24;++y){g.setColour(y%12==0?Theme::panelEdge:Theme::panelEdge.withAlpha(0.25f));g.drawHorizontalLine((int)(y*cellH),0.0f,area.getWidth());}
-        const auto& track=fi.getTrack(selectedTrack);
-        for(const auto& note:track.notes)
+        g.setColour(Theme::panelEdge);
+        g.drawRect(bounds, 1.0f);
+
+        auto area = bounds.toFloat();
+        const float headerHeight = 18.0f;
+        area.removeFromTop(headerHeight);
+        const float cellW = area.getWidth() / 32.0f;
+        const float cellH = area.getHeight() / 24.0f;
+
+        for (int x = 0; x <= 32; ++x)
         {
-            if(note.note<48||note.note>71) continue;
-            const int x=juce::jlimit(0,31,(int)std::floor(note.startBeat*2.0));
-            const int y=71-note.note;
-            const int width=juce::jmax(1,(int)std::ceil(note.lengthBeats*2.0));
-            g.setColour(Theme::sky.withAlpha(0.82f));
-            g.fillRoundedRectangle((float)x*cellW+1.0f,(float)y*cellH+1.0f,
-                juce::jmin(area.getWidth()-((float)x*cellW),(float)width*cellW-2.0f),cellH-2.0f,3.0f);
+            g.setColour(x % 4 == 0 ? Theme::panelEdge : Theme::panelEdge.withAlpha(0.35f));
+            g.drawVerticalLine(juce::roundToInt(area.getX() + x * cellW), area.getY(), area.getBottom());
         }
-        g.setColour(Theme::muted); g.setFont(10.0f);
-        g.drawText("PIANO ROLL  •  16 BEATS  •  C3–B4 RANGE  •  CLICK TO ADD / REMOVE  •  1/8 GRID",
-            getLocalBounds().removeFromTop(18),juce::Justification::centredLeft);
+        for (int y = 0; y <= 24; ++y)
+        {
+            g.setColour(y % 12 == 0 ? Theme::panelEdge : Theme::panelEdge.withAlpha(0.25f));
+            g.drawHorizontalLine(juce::roundToInt(area.getY() + y * cellH), area.getX(), area.getRight());
+        }
+
+        const auto& notes = fi.getTrack(selectedTrack).notes;
+        for (size_t i = 0; i < notes.size(); ++i)
+        {
+            const auto& note = notes[i];
+            if (note.note < 48 || note.note > 71 || note.lengthBeats <= 0.0)
+                continue;
+            const float x = static_cast<float>(note.startBeat * 2.0) * cellW;
+            const float y = static_cast<float>(71 - note.note) * cellH;
+            const float width = juce::jmax(2.0f, static_cast<float>(note.lengthBeats * 2.0) * cellW);
+            const auto noteBounds = juce::Rectangle<float>(area.getX() + x + 1.0f,
+                area.getY() + y + 1.0f,
+                juce::jmin(area.getRight() - (area.getX() + x), width - 2.0f),
+                cellH - 2.0f);
+            g.setColour(static_cast<int>(i) == selectedNote ? Theme::gold : Theme::sky.withAlpha(0.82f));
+            g.fillRoundedRectangle(noteBounds, 3.0f);
+            if (static_cast<int>(i) == selectedNote)
+            {
+                g.setColour(Theme::text);
+                g.drawVerticalLine(juce::roundToInt(noteBounds.getRight() - 2.0f),
+                    noteBounds.getY(), noteBounds.getBottom());
+            }
+        }
+
+        g.setColour(Theme::muted);
+        g.setFont(10.0f);
+        g.drawText("PIANO ROLL  •  16 BEATS  •  C3–B4  •  DRAG TO MOVE  •  DRAG RIGHT EDGE TO RESIZE  •  WHEEL = VELOCITY",
+            bounds.removeFromTop(18), juce::Justification::centredLeft);
     }
+
     void mouseDown(const juce::MouseEvent& e) override
     {
-        if(fi.getTrack(selectedTrack).locked) return;
-        const float w=juce::jmax(1.0f,(float)getWidth());
-        const float h=juce::jmax(1.0f,(float)getHeight()-18.0f);
-        const int step=juce::jlimit(0,31,(int)(e.x/(w/32.0f)));
-        const int pitch=juce::jlimit(48,71,71-(int)((e.y-18.0f)/(h/24.0f)));
-        auto notes=fi.getTrack(selectedTrack).notes;
-        const double beat=step*0.5;
-        auto found=std::find_if(notes.begin(),notes.end(),[&](const FITrackOffice::NoteEvent& n){return n.note==pitch&&std::abs(n.startBeat-beat)<0.001;});
-        if(found!=notes.end()) notes.erase(found);
-        else if(notes.size()<FINoteSnapshot::maximumNotesPerTrack) notes.push_back({pitch,96,beat,0.5});
-        fi.setTrackNotes(selectedTrack,notes);
+        if (fi.getTrack(selectedTrack).locked)
+            return;
+
+        const auto point = toGrid(e.position);
+        if (point.second < 0)
+            return;
+
+        workingNotes = fi.getTrack(selectedTrack).notes;
+        selectedNote = findNoteAt(point.first, point.second);
+        if (e.mods.isRightButtonDown())
+        {
+            if (selectedNote >= 0)
+            {
+                workingNotes.erase(workingNotes.begin() + selectedNote);
+                fi.setTrackNotes(selectedTrack, workingNotes);
+                selectedNote = -1;
+                repaint();
+            }
+            return;
+        }
+
+        if (selectedNote < 0)
+        {
+            if (workingNotes.size() >= FINoteSnapshot::maximumNotesPerTrack)
+                return;
+            workingNotes.push_back({ point.second, 96, point.first * 0.5, 0.5 });
+            selectedNote = static_cast<int>(workingNotes.size()) - 1;
+            fi.setTrackNotes(selectedTrack, workingNotes);
+            dragging = false;
+            resizing = false;
+            repaint();
+            return;
+        }
+
+        const auto& note = workingNotes[static_cast<size_t>(selectedNote)];
+        const float noteEndX = static_cast<float>((note.startBeat + note.lengthBeats) * 2.0)
+            * getGridCellWidth();
+        resizing = e.position.x >= noteEndX - 9.0f;
+        dragging = !resizing;
+        dragStart = e.position;
+        originalStartBeat = note.startBeat;
+        originalLengthBeats = note.lengthBeats;
+        originalPitch = note.note;
         repaint();
     }
+
+    void mouseDrag(const juce::MouseEvent& e) override
+    {
+        if ((!dragging && !resizing) || selectedNote < 0
+            || selectedNote >= static_cast<int>(workingNotes.size()))
+            return;
+        auto& note = workingNotes[static_cast<size_t>(selectedNote)];
+        const float cellW = getGridCellWidth();
+        const float cellH = getGridCellHeight();
+        const int deltaSteps = juce::roundToInt((e.position.x - dragStart.x) / juce::jmax(1.0f, cellW));
+        if (resizing)
+        {
+            const int originalSteps = juce::jmax(1, juce::roundToInt(originalLengthBeats * 2.0));
+            const int maxSteps = juce::jmax(1, 32 - juce::roundToInt(originalStartBeat * 2.0));
+            note.lengthBeats = juce::jlimit(0.5, 16.0,
+                juce::jlimit(1, maxSteps, originalSteps + deltaSteps) * 0.5);
+        }
+        else
+        {
+            const int deltaPitch = -juce::roundToInt((e.position.y - dragStart.y) / juce::jmax(1.0f, cellH));
+            const int startStep = juce::jlimit(0, 31,
+                juce::roundToInt(originalStartBeat * 2.0) + deltaSteps);
+            note.startBeat = startStep * 0.5;
+            note.note = juce::jlimit(48, 71, originalPitch + deltaPitch);
+        }
+        repaint();
+    }
+
+    void mouseUp(const juce::MouseEvent&) override
+    {
+        if (dragging || resizing)
+            fi.setTrackNotes(selectedTrack, workingNotes);
+        dragging = false;
+        resizing = false;
+        repaint();
+    }
+
+    void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails& wheel) override
+    {
+        if (fi.getTrack(selectedTrack).locked || selectedNote < 0)
+            return;
+        auto notes = fi.getTrack(selectedTrack).notes;
+        if (selectedNote >= static_cast<int>(notes.size()))
+            return;
+        auto& note = notes[static_cast<size_t>(selectedNote)];
+        note.velocity = juce::jlimit(1, 127,
+            note.velocity + (wheel.deltaY > 0.0f ? 4 : (wheel.deltaY < 0.0f ? -4 : 0)));
+        if (fi.setTrackNotes(selectedTrack, notes))
+            repaint();
+    }
+
 private:
-    FITrackOffice& fi; int& selectedTrack;
+    std::pair<double, int> toGrid(juce::Point<float> point) const
+    {
+        const float cellW = getGridCellWidth();
+        const float cellH = getGridCellHeight();
+        const float y = point.y - 18.0f;
+        if (point.x < 0.0f || point.x >= getWidth() || y < 0.0f || y >= getHeight() - 18.0f)
+            return { 0.0, -1 };
+        const int step = juce::jlimit(0, 31, static_cast<int>(point.x / cellW));
+        const int pitch = juce::jlimit(48, 71, 71 - static_cast<int>(y / cellH));
+        return { step * 0.5, pitch };
+    }
+
+    float getGridCellWidth() const noexcept { return juce::jmax(1.0f, getWidth() / 32.0f); }
+    float getGridCellHeight() const noexcept { return juce::jmax(1.0f, (getHeight() - 18.0f) / 24.0f); }
+
+    int findNoteAt(double beat, int pitch) const
+    {
+        const auto& notes = fi.getTrack(selectedTrack).notes;
+        for (int i = static_cast<int>(notes.size()) - 1; i >= 0; --i)
+        {
+            const auto& note = notes[static_cast<size_t>(i)];
+            if (note.note == pitch && beat >= note.startBeat
+                && beat < note.startBeat + note.lengthBeats)
+                return i;
+        }
+        return -1;
+    }
+
+    FITrackOffice& fi;
+    int& selectedTrack;
+    std::vector<FITrackOffice::NoteEvent> workingNotes;
+    int selectedNote = -1;
+    bool dragging = false;
+    bool resizing = false;
+    juce::Point<float> dragStart;
+    double originalStartBeat = 0.0;
+    double originalLengthBeats = 0.5;
+    int originalPitch = 60;
 };
 
 
