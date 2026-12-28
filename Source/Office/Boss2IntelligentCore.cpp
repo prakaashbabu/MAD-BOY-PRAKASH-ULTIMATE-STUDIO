@@ -205,18 +205,55 @@ bool Boss2IntelligentCore::reassignTask(const juce::String& taskId, MemberId new
 bool Boss2IntelligentCore::cancelTask(const juce::String& taskId, const juce::String& reason)
 {
     auto it = std::find_if(officeTasks.begin(), officeTasks.end(), [&taskId](const OfficeTask& task) { return task.taskId == taskId; });
-    if (it == officeTasks.end() || reason.trim().isEmpty() || it->status == TaskStatus::Approved || it->status == TaskStatus::Cancelled) return false;
-    it->status = TaskStatus::Cancelled; recordDecision(taskId, DecisionEventType::TaskCancelled, reason); return true;
+    if (it == officeTasks.end() || reason.trim().isEmpty()
+        || it->status == TaskStatus::Approved || it->status == TaskStatus::Cancelled)
+        return false;
+
+    it->status = TaskStatus::Cancelled;
+    recordDecision(taskId, DecisionEventType::TaskCancelled, reason);
+
+    // A cancelled prerequisite can never release its dependants. Cancel the
+    // entire blocked descendant chain instead of leaving work permanently stuck.
+    std::unordered_set<juce::String> cancelledIds { taskId };
+    bool addedDescendant = true;
+    while (addedDescendant)
+    {
+        addedDescendant = false;
+        for (auto& dependent : officeTasks)
+        {
+            if (dependent.status != TaskStatus::Blocked
+                || cancelledIds.find(dependent.prerequisiteTaskId) == cancelledIds.end())
+                continue;
+
+            dependent.status = TaskStatus::Cancelled;
+            const auto note = "Prerequisite task was cancelled: " + dependent.prerequisiteTaskId;
+            recordDecision(dependent.taskId, DecisionEventType::TaskCancelled, note);
+            cancelledIds.insert(dependent.taskId);
+            addedDescendant = true;
+        }
+    }
+    return true;
 }
 
 int Boss2IntelligentCore::dispatchReadyTasks()
 {
     int dispatched = 0;
-    for (auto& task : officeTasks) {
-        if (task.status != TaskStatus::Blocked || task.prerequisiteTaskId.isEmpty()) continue;
+    for (auto& task : officeTasks)
+    {
+        if (task.status != TaskStatus::Blocked || task.prerequisiteTaskId.isEmpty())
+            continue;
+
         const auto* prerequisite = findTask(task.prerequisiteTaskId);
-        if (prerequisite != nullptr && prerequisite->status == TaskStatus::Approved && dispatchTask(task)) {
-            recordDecision(task.taskId, DecisionEventType::TaskDispatched, "Prerequisite approved; command sent to assigned Office member.");
+        if (prerequisite == nullptr)
+            continue;
+
+        // A failed prerequisite may still be retried and approved later, so
+        // retain the dependant in Blocked. Cancellation is terminal and is
+        // handled by cancelTask() for the complete descendant chain.
+        if (prerequisite->status == TaskStatus::Approved && dispatchTask(task))
+        {
+            recordDecision(task.taskId, DecisionEventType::TaskDispatched,
+                           "Prerequisite approved; command sent to assigned Office member.");
             ++dispatched;
         }
     }
