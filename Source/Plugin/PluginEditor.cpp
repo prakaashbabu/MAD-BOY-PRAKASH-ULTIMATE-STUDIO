@@ -572,13 +572,20 @@ MadBoyPrakashAudioProcessorEditor::MadBoyPrakashAudioProcessorEditor(MadBoyPraka
     mbp::writeUiStartupDiagnostic("Editor: constructor entered");
     setLookAndFeel(studioLookAndFeel.get());
     mbp::writeUiStartupDiagnostic("Editor: LookAndFeel assigned");
-    // Use JUCE's native AudioProcessorEditor resize path so VST3 hosts and
-    // Standalone share the same constraints and sizing behavior.
+    // Establish a valid initial component size before applying JUCE's bounds
+    // constrainer. AudioProcessorEditor::setResizeLimits() immediately constrains
+    // the current bounds, so calling it while the editor is still 0x0 is unsafe
+    // in some host/editor creation paths.
+    mbp::writeUiStartupDiagnostic("Editor: before initial setSize");
+    setSize(1180, 760);
+    mbp::writeUiStartupDiagnostic("Editor: initial setSize completed");
+    mbp::writeUiStartupDiagnostic("Editor: before setResizeLimits");
+    setResizeLimits(980, 680, 1600, 1100);
+    mbp::writeUiStartupDiagnostic("Editor: setResizeLimits completed");
+    // Attach the corner resizer only after the initial bounds and limits exist.
     mbp::writeUiStartupDiagnostic("Editor: before setResizable");
     setResizable(true, true);
     mbp::writeUiStartupDiagnostic("Editor: setResizable completed");
-    setResizeLimits(980, 680, 1600, 1100);
-    mbp::writeUiStartupDiagnostic("Editor: setResizeLimits completed");
 
     mbp::writeUiStartupDiagnostic("Editor: before brand label setup");
     brand.setText("MAD BOY PRAKASH", juce::dontSendNotification);
@@ -629,8 +636,7 @@ MadBoyPrakashAudioProcessorEditor::MadBoyPrakashAudioProcessorEditor(MadBoyPraka
     mbp::writeUiStartupDiagnostic("Editor: StudioPage allocation completed");
     addAndMakeVisible(*page);
     mbp::writeUiStartupDiagnostic("Editor: StudioPage added to component tree");
-    setSize(1180, 760);
-    mbp::writeUiStartupDiagnostic("Editor: setSize completed after component setup");
+    mbp::writeUiStartupDiagnostic("Editor: initial bounds retained after component setup");
     showPage(0);
     mbp::writeUiStartupDiagnostic("Editor: initial page selected");
     startTimerHz(4); // Office work runs on the message thread, never in processBlock().
