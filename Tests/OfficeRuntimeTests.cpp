@@ -1,5 +1,6 @@
 #include <JuceHeader.h>
 #include "../Source/Office/Future/OfficeRuntime.h"
+#include "../Source/Core/ConfigService.h"
 
 class OfficeRuntimeTests final : public juce::UnitTest
 {
@@ -118,7 +119,7 @@ public:
         expect(status == EvidenceReviewStatus::Accepted);
 
         beginTest("Changing Chamber root relocates the Office audit journal and snapshot");
-        ConfigService chamberSettings;
+        mbp::ConfigService chamberSettings;
         expect(restored.coordinator().assistant().saveRootToSettings(chamberSettings));
         const auto selectedRoot = root.getChildFile("user-selected-storage");
         expect(restored.setAssistantRoot(selectedRoot));
