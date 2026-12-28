@@ -20,6 +20,7 @@ public:
 
         const auto journal = root.getChildFile("office-events.jsonl");
         OfficeRuntime runtime(assistantRoot, journal);
+        runtime.boss2().setReviewerIdentityProvider([] { return juce::String("runtime-test-reviewer"); });
         expect(runtime.isPersistenceReady());
         expect(runtime.startupRestoreSucceeded());
 
@@ -80,16 +81,25 @@ public:
         if (unsafe != nullptr) expect(unsafe->latestReport.contains("Rejected"));
 
         beginTest("BOSS-2 approval and snapshot restore re-dispatch unfinished work");
-        for (const auto* taskId : { &composerTask, &researchTask, &assistantTask,
-                                    &makeFolderTask, &writeTask, &readTask,
-                                    &overwriteTask, &unsafeTask })
+        for (const auto* taskId : { &composerTask, &assistantTask, &makeFolderTask, &writeTask,
+                                    &readTask, &overwriteTask, &unsafeTask })
             expect(runtime.boss2().reviewTask(*taskId, true, "Office task validated."));
+
+        const auto researchEvidenceFile = root.getChildFile("research-plan-evidence.txt");
+        expect(researchEvidenceFile.replaceWithText("Synthetic evidence fixture for BOSS-3 approval."));
+        mbp::office::ResearchEvidenceRecord runtimeResearchEvidence;
+        expect(runtime.evidenceLedger().recordSource(researchEvidenceFile, "text", "unit-test",
+            "Synthetic evidence fixture for BOSS-3 approval.",
+            "Test-only evidence; not a verified research claim.", &runtimeResearchEvidence));
+        expect(runtime.boss2().reviewTaskWithEvidence(researchTask, runtimeResearchEvidence.evidenceId,
+            true, "BOSS-2 reviewed the evidence integrity and approved the research task."));
         const auto resumeTask = runtime.boss2().delegateTask(
             MemberId::Boss3Research, "Resume pending research", "Continue the research after restart.");
         expect(resumeTask.isNotEmpty());
         expect(runtime.saveOfficeSnapshot());
 
         OfficeRuntime restored(assistantRoot, journal);
+        restored.boss2().setReviewerIdentityProvider([] { return juce::String("runtime-test-reviewer"); });
         expect(restored.startupRestoreSucceeded());
         expect(restored.startupRecoveryMessage().isEmpty());
         expectEquals(static_cast<int>(restored.boss2().taskCount()), 9);
