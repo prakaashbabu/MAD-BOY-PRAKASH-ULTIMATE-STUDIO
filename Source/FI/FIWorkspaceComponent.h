@@ -31,7 +31,7 @@ private:
     juce::ComboBox scaleChoice;
     juce::TextButton generatorEnabled { "MIDI OUTPUT" };
     StepMidiGenerator::Parameters selectedParameters;
-    juce::ComboBox trackChoice, referenceChoice;
+    juce::ComboBox trackChoice, referenceChoice, midiSourceTrackChoice;
     std::unique_ptr<juce::FileChooser> midiChooser;
     juce::TextButton importExternalMidi { "IMPORT MIDI → TRACK" };
     juce::TextButton addTrack { "ADD TRACK" }, duplicate { "DUPLICATE" },
