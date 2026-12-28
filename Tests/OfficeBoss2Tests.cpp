@@ -245,6 +245,57 @@ public:
         expect(auditBoss.findDecision(999999) == nullptr);
         expectEquals(auditBoss.findDecision(auditBoss.decisionCount())->note,
                      juce::String("Task priority changed to 2"));
+
+        beginTest("Snapshot restore rejects cyclic task prerequisites");
+        juce::Array<juce::var> cyclicTasks;
+        for (int i = 0; i < 2; ++i)
+        {
+            auto* task = new juce::DynamicObject();
+            task->setProperty("taskId", i == 0 ? "cycle-a" : "cycle-b");
+            task->setProperty("assignee", static_cast<int>(MemberId::Boss1Composer));
+            task->setProperty("status", static_cast<int>(TaskStatus::Blocked));
+            task->setProperty("priority", static_cast<int>(TaskPriority::Normal));
+            task->setProperty("title", "Cyclic task");
+            task->setProperty("instructions", "Must not be restored.");
+            task->setProperty("prerequisiteTaskId", i == 0 ? "cycle-b" : "cycle-a");
+            cyclicTasks.add(juce::var(task));
+        }
+        auto* cyclicSnapshotObject = new juce::DynamicObject();
+        cyclicSnapshotObject->setProperty("schemaVersion", 1);
+        cyclicSnapshotObject->setProperty("tasks", juce::var(cyclicTasks));
+        cyclicSnapshotObject->setProperty("decisions", juce::var(juce::Array<juce::var>()));
+        OfficeCore cyclicOffice;
+        Boss2IntelligentCore cyclicBoss(cyclicOffice);
+        expect(!cyclicBoss.restoreFromSnapshot(juce::var(cyclicSnapshotObject)));
+        expectEquals(static_cast<int>(cyclicBoss.taskCount()), 0);
+
+        beginTest("Snapshot restore rejects decision records for unknown tasks");
+        juce::Array<juce::var> validTasks;
+        auto* validTask = new juce::DynamicObject();
+        validTask->setProperty("taskId", "known-task");
+        validTask->setProperty("assignee", static_cast<int>(MemberId::Boss1Composer));
+        validTask->setProperty("status", static_cast<int>(TaskStatus::Dispatched));
+        validTask->setProperty("priority", static_cast<int>(TaskPriority::Normal));
+        validTask->setProperty("title", "Known task");
+        validTask->setProperty("instructions", "A valid task.");
+        validTasks.add(juce::var(validTask));
+        juce::Array<juce::var> orphanedDecisions;
+        auto* orphanedDecision = new juce::DynamicObject();
+        orphanedDecision->setProperty("sequence", 1);
+        orphanedDecision->setProperty("actor", static_cast<int>(MemberId::Boss2IntelligentCore));
+        orphanedDecision->setProperty("event", static_cast<int>(DecisionEventType::TaskDelegated));
+        orphanedDecision->setProperty("timestamp", "2026-12-28T00:00:00Z");
+        orphanedDecision->setProperty("taskId", "missing-task");
+        orphanedDecision->setProperty("note", "Orphaned audit event.");
+        orphanedDecisions.add(juce::var(orphanedDecision));
+        auto* orphanedSnapshotObject = new juce::DynamicObject();
+        orphanedSnapshotObject->setProperty("schemaVersion", 1);
+        orphanedSnapshotObject->setProperty("tasks", juce::var(validTasks));
+        orphanedSnapshotObject->setProperty("decisions", juce::var(orphanedDecisions));
+        OfficeCore orphanedOffice;
+        Boss2IntelligentCore orphanedBoss(orphanedOffice);
+        expect(!orphanedBoss.restoreFromSnapshot(juce::var(orphanedSnapshotObject)));
+        expectEquals(static_cast<int>(orphanedBoss.taskCount()), 0);
     }
 };
 
