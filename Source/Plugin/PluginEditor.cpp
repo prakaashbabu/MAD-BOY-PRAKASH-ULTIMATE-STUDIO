@@ -574,8 +574,11 @@ MadBoyPrakashAudioProcessorEditor::MadBoyPrakashAudioProcessorEditor(MadBoyPraka
     mbp::writeUiStartupDiagnostic("Editor: LookAndFeel assigned");
     // Use JUCE's native AudioProcessorEditor resize path so VST3 hosts and
     // Standalone share the same constraints and sizing behavior.
+    mbp::writeUiStartupDiagnostic("Editor: before setResizable");
     setResizable(true, true);
+    mbp::writeUiStartupDiagnostic("Editor: setResizable completed");
     setResizeLimits(980, 680, 1600, 1100);
+    mbp::writeUiStartupDiagnostic("Editor: setResizeLimits completed");
 
     mbp::writeUiStartupDiagnostic("Editor: before brand label setup");
     brand.setText("MAD BOY PRAKASH", juce::dontSendNotification);
