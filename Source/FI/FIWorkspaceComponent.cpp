@@ -495,7 +495,12 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngin
         {
             selectedPad = i;
             auto pad = fi.getPercussionPad(i);
-            if (pad.locked) { status.setText("Pad is locked.", juce::dontSendNotification); return; }
+            if (pad.locked)
+            {
+                refresh();
+                status.setText("Pad is locked. Unlock it to edit or toggle playback.", juce::dontSendNotification);
+                return;
+            }
             pad.enabled = !pad.enabled;
             fi.setPercussionPad(i, pad);
             realtime.setPad(i, pad.enabled, false, pad.locked, pad.velocity, pad.stepMask);
@@ -840,7 +845,8 @@ void FIWorkspaceComponent::refresh()
         realtime.setPad(i, pad.enabled, false, pad.locked, pad.velocity, pad.stepMask);
         auto& button = padButtons[static_cast<size_t>(i)];
         button.setToggleState(pad.enabled, juce::dontSendNotification);
-        button.setEnabled(!pad.locked);
+        // Keep locked pads selectable so the user can reach the UNLOCK PAD control.
+        button.setEnabled(true);
         button.setVisible(!pianoRollVisible);
         button.setColour(juce::TextButton::buttonColourId,
             pad.enabled ? Theme::sky.withAlpha(0.18f) : Theme::panelRaised);
