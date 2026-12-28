@@ -274,9 +274,31 @@ public:
             { "%", "%", "%", "" }
         }};
 
+        // Give each parameter a control shape that matches its job instead of
+        // presenting every value as the same rotary knob.
+        const std::array<std::array<juce::Slider::SliderStyle, 4>, pageCount> controlStyles {{
+            { juce::Slider::LinearHorizontal, juce::Slider::RotaryHorizontalVerticalDrag,
+              juce::Slider::LinearHorizontal, juce::Slider::LinearHorizontal },
+            { juce::Slider::IncDecButtons, juce::Slider::IncDecButtons,
+              juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::RotaryHorizontalVerticalDrag },
+            { juce::Slider::LinearVertical, juce::Slider::LinearVertical,
+              juce::Slider::LinearVertical, juce::Slider::RotaryHorizontalVerticalDrag },
+            { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::LinearHorizontal,
+              juce::Slider::LinearHorizontal, juce::Slider::LinearVertical },
+            { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::IncDecButtons,
+              juce::Slider::LinearHorizontal, juce::Slider::LinearVertical },
+            { juce::Slider::LinearHorizontal, juce::Slider::LinearHorizontal,
+              juce::Slider::LinearHorizontal, juce::Slider::LinearHorizontal },
+            { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::RotaryHorizontalVerticalDrag,
+              juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::RotaryHorizontalVerticalDrag },
+            { juce::Slider::LinearHorizontal, juce::Slider::RotaryHorizontalVerticalDrag,
+              juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::IncDecButtons }
+        }};
+
         for (int i = 0; i < 4; ++i)
         {
             const auto slot = (size_t)i;
+            sliders[slot].setSliderStyle(controlStyles[(size_t)current][slot]);
             labels[slot].setText(captions[(size_t)current][slot], juce::dontSendNotification);
             sliders[slot].setRange(minimums[(size_t)current][slot],
                                    maximums[(size_t)current][slot], 1.0);
@@ -550,7 +572,10 @@ MadBoyPrakashAudioProcessorEditor::MadBoyPrakashAudioProcessorEditor(MadBoyPraka
     mbp::writeUiStartupDiagnostic("Editor: constructor entered");
     setLookAndFeel(studioLookAndFeel.get());
     mbp::writeUiStartupDiagnostic("Editor: LookAndFeel assigned");
-    // Keep the editor fixed-size until the host-specific resize crash is resolved.
+    // Use JUCE's native AudioProcessorEditor resize path so VST3 hosts and
+    // Standalone share the same constraints and sizing behavior.
+    setResizable(true, true);
+    setResizeLimits(980, 680, 1600, 1100);
 
     mbp::writeUiStartupDiagnostic("Editor: before brand label setup");
     brand.setText("MAD BOY PRAKASH", juce::dontSendNotification);
