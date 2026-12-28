@@ -117,7 +117,7 @@ public:
         OfficeMessage resumedCommand;
         expect(restored->transport().tryReceive(MemberId::Boss3Research, resumedCommand));
         expectEquals(resumedCommand.correlationId, resumeTask);
-        expectEquals(resumedCommand.subject, juce::String("Resume: Resume pending research"));
+        expectEquals(resumedCommand.subject, juce::String("Resume pending research"));
         const auto* restoredPending = restored->boss2().findTask(resumeTask);
         expect(restoredPending != nullptr);
         if (restoredPending != nullptr) expect(restoredPending->status == TaskStatus::Dispatched);

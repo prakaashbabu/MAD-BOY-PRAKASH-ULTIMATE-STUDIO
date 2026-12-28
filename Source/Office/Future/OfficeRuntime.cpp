@@ -67,6 +67,12 @@ OfficeRuntime::OfficeRuntime(juce::File assistantRoot, juce::File persistenceFil
    learning(assistantRoot.getParentDirectory().getChildFile("OfficeData")
        .getChildFile("Music Vidya")) {
  juce::Logger::writeToLog("OfficeRuntime: member construction complete");
+ // Activate the selected Chamber workspace before BOSS-2 can dispatch file tasks.
+ // Construction of the service itself remains side-effect free; initialization is explicit here.
+ if (!workers.assistant().initializeWorkspace(workers.assistant().permittedRoot())) {
+  startupRestoreOk = false;
+  startupRestoreMessage = "Chamber Assistant workspace initialization failed; Office processing is paused.";
+ }
  intelligentCore.setResearchEvidenceLedger(&evidence);
  juce::String learningError;
  if (!learning.initialise(learningError))
