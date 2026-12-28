@@ -734,22 +734,24 @@ bool FITrackOffice::importExternalMidiToTrack(int targetTrackId, int sourceMidiT
     if (ticksPerQuarter <= 0)
         return false;
 
-    auto* sequence = midi.getTrack(sourceMidiTrack);
-    if (sequence == nullptr)
+    const auto* sourceSequence = midi.getTrack(sourceMidiTrack);
+    if (sourceSequence == nullptr)
         return false;
-    sequence->updateMatchedPairs();
+    auto sequence = *sourceSequence;
+    sequence.updateMatchedPairs();
 
     std::vector<NoteEvent> imported;
-    imported.reserve(static_cast<size_t>(juce::jmin(sequence->getNumEvents(), FINoteSnapshot::maximumNotesPerTrack)));
-    for (int eventIndex = 0; eventIndex < sequence->getNumEvents(); ++eventIndex)
+    imported.reserve(std::min(static_cast<size_t>(sequence.getNumEvents()),
+                              static_cast<size_t>(FINoteSnapshot::maximumNotesPerTrack)));
+    for (int eventIndex = 0; eventIndex < sequence.getNumEvents(); ++eventIndex)
     {
-        const auto* event = sequence->getEventPointer(eventIndex);
+        const auto* event = sequence.getEventPointer(eventIndex);
         if (event == nullptr || !event->message.isNoteOn())
             continue;
-        const int noteOffIndex = sequence->getIndexOfMatchingKeyUp(eventIndex);
+        const int noteOffIndex = sequence.getIndexOfMatchingKeyUp(eventIndex);
         if (noteOffIndex < 0)
             continue;
-        const auto* noteOffEvent = sequence->getEventPointer(noteOffIndex);
+        const auto* noteOffEvent = sequence.getEventPointer(noteOffIndex);
         if (noteOffEvent == nullptr)
             continue;
         const double startBeat = event->message.getTimeStamp() / static_cast<double>(ticksPerQuarter);
