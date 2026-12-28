@@ -15,7 +15,8 @@ ChamberAssistantService::ChamberAssistantService(OfficeCore& office, juce::File 
     : OfficeWorker(office, MemberId::ChamberAssistant) { setPermittedRoot(permittedRoot); }
 bool ChamberAssistantService::setPermittedRoot(const juce::File& root)
 {
-    if (root == juce::File() || (!root.isDirectory() && !root.createDirectory())) return false;
+    if (root == juce::File() || root.isSymbolicLink()
+        || (!root.isDirectory() && !root.createDirectory())) return false;
     const auto canonical=root.getFullPathName();
     if (canonical.isEmpty()) return false;
     // Build and validate the candidate root before changing the active root.
@@ -43,7 +44,19 @@ bool ChamberAssistantService::resolveSafePath(const juce::String& relativePath,j
     if (rootDirectory==juce::File()||relativePath.isEmpty()||juce::File::isAbsolutePath(relativePath)) return false;
     juce::StringArray parts; parts.addTokens(relativePath.replaceCharacter('\\','/'),"/","");
     for(const auto& part:parts) if(part==".."||part=="."||part.isEmpty()) return false;
-    result=rootDirectory.getChildFile(relativePath);
+    // Lexical containment alone is insufficient: an in-root symlink can
+    // redirect reads or writes outside the user's selected Chamber folder.
+    // Walk every existing component and reject links before using the path.
+    auto candidate = rootDirectory;
+    for (const auto& part : parts)
+    {
+        candidate = candidate.getChildFile(part);
+        if (candidate.isSymbolicLink())
+            return false;
+        if (candidate.exists() && !candidate.isAChildOf(rootDirectory))
+            return false;
+    }
+    result = candidate;
     return result.isAChildOf(rootDirectory);
 }
 bool ChamberAssistantService::importFile(const juce::File& source,const juce::String& relative)
