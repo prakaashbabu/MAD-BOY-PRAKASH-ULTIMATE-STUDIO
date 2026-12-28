@@ -62,7 +62,7 @@ OfficeRuntime::OfficeRuntime(juce::File assistantRoot, juce::File persistenceFil
  // configured workspaces from sharing mutable user-profile files accidentally.
  : evidence(assistantRoot.getParentDirectory().getChildFile("OfficeData")
        .getChildFile("research-evidence.jsonl")),
-   intelligentCore(office, &knowledge), workers(office, std::move(assistantRoot), &knowledge),
+   intelligentCore(office, &knowledge), workers(office, assistantRoot, &knowledge),
    store(std::move(persistenceFile)),
    learning(assistantRoot.getParentDirectory().getChildFile("OfficeData")
        .getChildFile("Music Vidya")) {
