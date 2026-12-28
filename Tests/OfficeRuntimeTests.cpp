@@ -1,4 +1,5 @@
 #include <JuceHeader.h>
+#include <memory>
 #include "../Source/Office/Future/OfficeRuntime.h"
 #include "../Source/Core/ConfigService.h"
 
@@ -19,98 +20,98 @@ public:
         expect(assistantRoot.getChildFile("welcome.txt").replaceWithText("Office assistant test file."));
 
         const auto journal = root.getChildFile("office-events.jsonl");
-        OfficeRuntime runtime(assistantRoot, journal);
-        runtime.boss2().setReviewerIdentityProvider([] { return juce::String("runtime-test-reviewer"); });
-        expect(runtime.isPersistenceReady());
-        expect(runtime.startupRestoreSucceeded());
+        auto runtime = std::make_unique<OfficeRuntime>(assistantRoot, journal);
+        runtime->boss2().setReviewerIdentityProvider([] { return juce::String("runtime-test-reviewer"); });
+        expect(runtime->isPersistenceReady());
+        expect(runtime->startupRestoreSucceeded());
 
         beginTest("All three worker seats accept and report work through BOSS-2");
-        const auto composerTask = runtime.boss2().delegateTask(
+        const auto composerTask = runtime->boss2().delegateTask(
             MemberId::Boss1Composer, "Prepare composition brief",
             "Create an Odia folk arrangement brief at 108 BPM.");
-        const auto researchTask = runtime.boss2().delegateTask(
+        const auto researchTask = runtime->boss2().delegateTask(
             MemberId::Boss3Research, "Research rhythm",
             "Identify evidence needed to validate a Sambalpuri rhythm.");
-        const auto assistantTask = runtime.boss2().delegateTask(
+        const auto assistantTask = runtime->boss2().delegateTask(
             MemberId::ChamberAssistant, "List assistant files", "LIST");
         expect(composerTask.isNotEmpty() && researchTask.isNotEmpty() && assistantTask.isNotEmpty());
-        expectEquals(runtime.tick(), 3);
+        expectEquals(runtime->tick(), 3);
         for (const auto* taskId : { &composerTask, &researchTask, &assistantTask })
         {
-            const auto* task = runtime.boss2().findTask(*taskId);
+            const auto* task = runtime->boss2().findTask(*taskId);
             expect(task != nullptr);
             if (task != nullptr) expect(task->status == TaskStatus::AwaitingReview);
         }
-        const auto* composer = runtime.boss2().findTask(composerTask);
-        const auto* research = runtime.boss2().findTask(researchTask);
-        const auto* assistant = runtime.boss2().findTask(assistantTask);
+        const auto* composer = runtime->boss2().findTask(composerTask);
+        const auto* research = runtime->boss2().findTask(researchTask);
+        const auto* assistant = runtime->boss2().findTask(assistantTask);
         if (composer != nullptr) expect(composer->latestReport.contains("BOSS-1 COMPOSITION RESULT"));
         if (research != nullptr) expect(research->latestReport.contains("BOSS-3 RESEARCH PLAN"));
         if (assistant != nullptr) expect(assistant->latestReport.contains("welcome.txt"));
 
         beginTest("Chamber Assistant creates, reads and protects Office files");
-        const auto makeFolderTask = runtime.boss2().delegateTask(
+        const auto makeFolderTask = runtime->boss2().delegateTask(
             MemberId::ChamberAssistant, "Create Composer briefs folder", "CREATE_DIR:BOSS1/briefs");
-        const auto writeTask = runtime.boss2().delegateTask(
+        const auto writeTask = runtime->boss2().delegateTask(
             MemberId::ChamberAssistant, "Write Composer brief",
             "WRITE:BOSS1/briefs/smoke.md\nFirst generated Office brief.");
-        const auto readTask = runtime.boss2().delegateTask(
+        const auto readTask = runtime->boss2().delegateTask(
             MemberId::ChamberAssistant, "Read Composer brief", "READ:BOSS1/briefs/smoke.md");
-        const auto overwriteTask = runtime.boss2().delegateTask(
+        const auto overwriteTask = runtime->boss2().delegateTask(
             MemberId::ChamberAssistant, "Protect existing brief",
             "WRITE:BOSS1/briefs/smoke.md\nReplacement must be refused.");
         expect(makeFolderTask.isNotEmpty() && writeTask.isNotEmpty()
             && readTask.isNotEmpty() && overwriteTask.isNotEmpty());
-        expectEquals(runtime.tick(), 4);
-        const auto* makeFolder = runtime.boss2().findTask(makeFolderTask);
-        const auto* written = runtime.boss2().findTask(writeTask);
-        const auto* read = runtime.boss2().findTask(readTask);
-        const auto* overwrite = runtime.boss2().findTask(overwriteTask);
+        expectEquals(runtime->tick(), 4);
+        const auto* makeFolder = runtime->boss2().findTask(makeFolderTask);
+        const auto* written = runtime->boss2().findTask(writeTask);
+        const auto* read = runtime->boss2().findTask(readTask);
+        const auto* overwrite = runtime->boss2().findTask(overwriteTask);
         if (makeFolder != nullptr) expect(makeFolder->latestReport.contains("Directory created"));
         if (written != nullptr) expect(written->latestReport.contains("File created"));
         if (read != nullptr) expect(read->latestReport.contains("First generated Office brief."));
         if (overwrite != nullptr) expect(overwrite->latestReport.contains("never overwritten"));
 
         beginTest("Chamber Assistant rejects parent traversal");
-        const auto unsafeTask = runtime.boss2().delegateTask(
+        const auto unsafeTask = runtime->boss2().delegateTask(
             MemberId::ChamberAssistant, "Reject unsafe path", "READ:../outside.txt");
         expect(unsafeTask.isNotEmpty());
-        expectEquals(runtime.tick(), 1);
-        const auto* unsafe = runtime.boss2().findTask(unsafeTask);
+        expectEquals(runtime->tick(), 1);
+        const auto* unsafe = runtime->boss2().findTask(unsafeTask);
         expect(unsafe != nullptr);
         if (unsafe != nullptr) expect(unsafe->latestReport.contains("Rejected"));
 
         beginTest("BOSS-2 approval and snapshot restore re-dispatch unfinished work");
         for (const auto* taskId : { &composerTask, &assistantTask, &makeFolderTask, &writeTask,
                                     &readTask, &overwriteTask, &unsafeTask })
-            expect(runtime.boss2().reviewTask(*taskId, true, "Office task validated."));
+            expect(runtime->boss2().reviewTask(*taskId, true, "Office task validated."));
 
         const auto researchEvidenceFile = root.getChildFile("research-plan-evidence.txt");
         expect(researchEvidenceFile.replaceWithText("Synthetic evidence fixture for BOSS-3 approval."));
         mbp::office::ResearchEvidenceRecord runtimeResearchEvidence;
-        expect(runtime.evidenceLedger().recordSource(researchEvidenceFile, "text", "unit-test",
+        expect(runtime->evidenceLedger().recordSource(researchEvidenceFile, "text", "unit-test",
             "Synthetic evidence fixture for BOSS-3 approval.",
             "Test-only evidence; not a verified research claim.", &runtimeResearchEvidence));
-        expect(runtime.boss2().reviewTaskWithEvidence(researchTask, runtimeResearchEvidence.evidenceId,
+        expect(runtime->boss2().reviewTaskWithEvidence(researchTask, runtimeResearchEvidence.evidenceId,
             true, "BOSS-2 reviewed the evidence integrity and approved the research task."));
-        const auto resumeTask = runtime.boss2().delegateTask(
+        const auto resumeTask = runtime->boss2().delegateTask(
             MemberId::Boss3Research, "Resume pending research", "Continue the research after restart.");
         expect(resumeTask.isNotEmpty());
-        expect(runtime.saveOfficeSnapshot());
+        expect(runtime->saveOfficeSnapshot());
 
-        OfficeRuntime restored(assistantRoot, journal);
-        restored.boss2().setReviewerIdentityProvider([] { return juce::String("runtime-test-reviewer"); });
-        expect(restored.startupRestoreSucceeded());
-        expect(restored.startupRecoveryMessage().isEmpty());
-        expectEquals(static_cast<int>(restored.boss2().taskCount()), 9);
+        auto restored = std::make_unique<OfficeRuntime>(assistantRoot, journal);
+        restored->boss2().setReviewerIdentityProvider([] { return juce::String("runtime-test-reviewer"); });
+        expect(restored->startupRestoreSucceeded());
+        expect(restored->startupRecoveryMessage().isEmpty());
+        expectEquals(static_cast<int>(restored->boss2().taskCount()), 9);
         OfficeMessage resumedCommand;
-        expect(restored.transport().tryReceive(MemberId::Boss3Research, resumedCommand));
+        expect(restored->transport().tryReceive(MemberId::Boss3Research, resumedCommand));
         expectEquals(resumedCommand.correlationId, resumeTask);
         expectEquals(resumedCommand.subject, juce::String("Resume: Resume pending research"));
-        const auto* restoredPending = restored.boss2().findTask(resumeTask);
+        const auto* restoredPending = restored->boss2().findTask(resumeTask);
         expect(restoredPending != nullptr);
         if (restoredPending != nullptr) expect(restoredPending->status == TaskStatus::Dispatched);
-        const auto* restoredComposer = restored.boss2().findTask(composerTask);
+        const auto* restoredComposer = restored->boss2().findTask(composerTask);
         expect(restoredComposer != nullptr);
         if (restoredComposer != nullptr) expect(restoredComposer->status == TaskStatus::Approved);
 
@@ -118,38 +119,38 @@ public:
         const auto evidenceSource = root.getChildFile("evidence-source.txt");
         expect(evidenceSource.replaceWithText("Sambalpuri rhythm source evidence."));
         ResearchEvidenceRecord capturedEvidence;
-        expect(restored.evidenceLedger().recordSource(evidenceSource, "text", "unit-test",
+        expect(restored->evidenceLedger().recordSource(evidenceSource, "text", "unit-test",
             "Sambalpuri rhythm source evidence.", {}, &capturedEvidence));
         expect(capturedEvidence.evidenceId.isNotEmpty());
-        expect(restored.evidenceLedger().setReviewStatus(capturedEvidence.evidenceId,
+        expect(restored->evidenceLedger().setReviewStatus(capturedEvidence.evidenceId,
             EvidenceReviewStatus::Accepted, "Reviewed for persistence test."));
         EvidenceReviewStatus status = EvidenceReviewStatus::Unreviewed;
         juce::String reviewNote;
-        expect(restored.evidenceLedger().latestReviewStatus(capturedEvidence.evidenceId, status, reviewNote));
+        expect(restored->evidenceLedger().latestReviewStatus(capturedEvidence.evidenceId, status, reviewNote));
         expect(status == EvidenceReviewStatus::Accepted);
 
         beginTest("Changing Chamber root relocates the Office audit journal and snapshot");
         mbp::ConfigService chamberSettings;
-        expect(restored.coordinator().assistant().saveRootToSettings(chamberSettings));
+        expect(restored->coordinator().assistant().saveRootToSettings(chamberSettings));
         const auto selectedRoot = root.getChildFile("user-selected-storage");
-        expect(restored.setAssistantRoot(selectedRoot));
+        expect(restored->setAssistantRoot(selectedRoot));
         const auto selectedJournal = selectedRoot.getChildFile("BOSS-2")
             .getChildFile("History").getChildFile("boss2-audit.jsonl");
         expect(selectedJournal.existsAsFile());
-        expect(restored.persistence().file() == selectedJournal);
-        expect(restored.saveOfficeSnapshot());
+        expect(restored->persistence().file() == selectedJournal);
+        expect(restored->saveOfficeSnapshot());
         expect(selectedJournal.getSiblingFile("boss2-audit.snapshot.json").existsAsFile());
-        expect(restored.coordinator().assistant().saveRootToSettings(chamberSettings));
+        expect(restored->coordinator().assistant().saveRootToSettings(chamberSettings));
 
         beginTest("Failed Chamber root switch preserves the previous active root and persistence store");
         const auto invalidRoot = root.getChildFile("partially-created-root");
         expect(invalidRoot.createDirectory().wasOk());
         expect(invalidRoot.getChildFile("BOSS-1").createDirectory().wasOk());
         expect(invalidRoot.getChildFile("BOSS-2").replaceWithText("not a directory"));
-        expect(!restored.setAssistantRoot(invalidRoot));
-        expectEquals(restored.coordinator().assistant().permittedRoot().getFullPathName(),
+        expect(!restored->setAssistantRoot(invalidRoot));
+        expectEquals(restored->coordinator().assistant().permittedRoot().getFullPathName(),
                      selectedRoot.getFullPathName());
-        expect(restored.persistence().file() == selectedJournal);
+        expect(restored->persistence().file() == selectedJournal);
         expect(selectedJournal.existsAsFile());
 
         beginTest("Corrupt snapshot is rejected and recovery reason is explicit");
@@ -159,9 +160,9 @@ public:
         const auto corruptJournal = corruptRoot.getChildFile("office-events.jsonl");
         const auto corruptSnapshot = corruptJournal.getSiblingFile("office-events.snapshot.json");
         expect(corruptSnapshot.replaceWithText("{ this is not valid JSON"));
-        OfficeRuntime corruptRuntime(corruptAssistant, corruptJournal);
-        expect(!corruptRuntime.startupRestoreSucceeded());
-        expect(corruptRuntime.startupRecoveryMessage().containsIgnoreCase("invalid JSON"));
+        auto corruptRuntime = std::make_unique<OfficeRuntime>(corruptAssistant, corruptJournal);
+        expect(!corruptRuntime->startupRestoreSucceeded());
+        expect(corruptRuntime->startupRecoveryMessage().containsIgnoreCase("invalid JSON"));
 
         root.deleteRecursively();
     }
