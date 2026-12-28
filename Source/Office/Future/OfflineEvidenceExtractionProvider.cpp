@@ -164,6 +164,9 @@ bool OfflineEvidenceExtractionProvider::extractPdfText(const juce::File& source,
     rasterArgs.add("-f"); rasterArgs.add("1");
     rasterArgs.add("-l"); rasterArgs.add("40");
     rasterArgs.add("-r"); rasterArgs.add("180");
+    // Bound raster dimensions as well as page count: a single unusually large
+    // page must not expand into an unbounded temporary image during OCR.
+    rasterArgs.add("-scale-to"); rasterArgs.add("2200");
     rasterArgs.add("-png");
     rasterArgs.add(source.getFullPathName());
     rasterArgs.add(prefix.getFullPathName());
