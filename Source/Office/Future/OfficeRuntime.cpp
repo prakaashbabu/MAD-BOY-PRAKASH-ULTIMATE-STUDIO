@@ -57,14 +57,15 @@ juce::var makeTaskTransitionEvent(const OfficeTask& task, const OfficeDecisionRe
 }
 }
 OfficeRuntime::OfficeRuntime(juce::File assistantRoot, juce::File persistenceFile)
- : evidence(juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
-       .getChildFile("MAD BOY PRAKASH").getChildFile("Ultimate Studio")
-       .getChildFile("Office").getChildFile("research-evidence.jsonl")),
+ // Keep each Office runtime's evidence and learning state beside its configured
+ // assistant workspace. This prevents tests, portable installs and separately
+ // configured workspaces from sharing mutable user-profile files accidentally.
+ : evidence(assistantRoot.getParentDirectory().getChildFile("OfficeData")
+       .getChildFile("research-evidence.jsonl")),
    intelligentCore(office, &knowledge), workers(office, std::move(assistantRoot), &knowledge),
    store(std::move(persistenceFile)),
-   learning(juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
-       .getChildFile("MAD BOY PRAKASH").getChildFile("Ultimate Studio")
-       .getChildFile("Office").getChildFile("Music Vidya")) {
+   learning(assistantRoot.getParentDirectory().getChildFile("OfficeData")
+       .getChildFile("Music Vidya")) {
  intelligentCore.setResearchEvidenceLedger(&evidence);
  juce::String learningError;
  if (!learning.initialise(learningError))
