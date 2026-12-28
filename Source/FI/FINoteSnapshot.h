@@ -14,7 +14,7 @@ namespace mbp::fi
     The three fixed-capacity snapshots are allocated once when the channel is
     constructed. This keeps large buffers off the plug-in/test thread stack;
     publishTrack() and the audio-thread read path remain allocation-free.
-    A single writer and a single reader are supported.
+    A single writer and multiple concurrent readers are supported.
 */
 class FINoteSnapshot final
 {
@@ -57,6 +57,6 @@ public:
 private:
     std::unique_ptr<std::array<Snapshot, 3>> buffers;
     std::atomic<int> publishedIndex { 0 };
-    std::atomic<int> readerIndex { -1 };
+    std::array<std::atomic<unsigned int>, 3> readerCounts {};
 };
 }
