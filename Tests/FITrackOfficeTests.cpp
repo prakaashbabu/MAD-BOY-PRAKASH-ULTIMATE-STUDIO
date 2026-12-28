@@ -58,6 +58,58 @@ public:
         expectEquals(fi->compositionTrackCount(), 20);
         expectEquals(fi->createTrack("Overflow"), -1);
 
+        beginTest("Selected and all-track MIDI exports preserve FI track names");
+        {
+            office::OfficeRuntime namedRuntime(root, root.getChildFile("named-midi-events.jsonl"));
+            FITrackOffice namedFi(namedRuntime.boss2());
+            const int lead = namedFi.createTrack("Lead Synth", 1);
+            const int bass = namedFi.createTrack("Electric Bass", 2);
+            expect(lead >= 0 && bass >= 0);
+            expect(namedFi.setTrackNotes(lead, {{72, 104, 0.0, 0.5}}));
+            expect(namedFi.setTrackNotes(bass, {{36, 96, 0.0, 1.0}}));
+
+            const auto selectedPath = root.getChildFile("named-selected.mid");
+            expect(namedFi.exportTrackMidiFile(lead, selectedPath));
+            juce::MidiFile selectedMidi;
+            juce::FileInputStream selectedInput(selectedPath);
+            expect(selectedInput.openedOk() && selectedMidi.readFrom(selectedInput));
+            expectEquals(selectedMidi.getNumTracks(), 1);
+            if (selectedMidi.getNumTracks() == 1)
+            {
+                bool foundLeadName = false;
+                const auto* sequence = selectedMidi.getTrack(0);
+                for (int i = 0; sequence != nullptr && i < sequence->getNumEvents(); ++i)
+                {
+                    const auto& message = sequence->getEventPointer(i)->message;
+                    if (message.isMetaEvent() && message.getMetaEventType() == 0x03)
+                        foundLeadName = true;
+                }
+                expect(foundLeadName);
+            }
+
+            const auto allPath = root.getChildFile("named-all.mid");
+            expect(namedFi.exportAllTracksMidiFile(allPath));
+            juce::MidiFile allMidi;
+            juce::FileInputStream allInput(allPath);
+            expect(allInput.openedOk() && allMidi.readFrom(allInput));
+            expectEquals(allMidi.getNumTracks(), 2);
+            bool foundLead = false, foundBass = false;
+            for (int trackIndex = 0; trackIndex < allMidi.getNumTracks(); ++trackIndex)
+            {
+                const auto* sequence = allMidi.getTrack(trackIndex);
+                for (int i = 0; sequence != nullptr && i < sequence->getNumEvents(); ++i)
+                {
+                    const auto& message = sequence->getEventPointer(i)->message;
+                    if (message.isMetaEvent() && message.getMetaEventType() == 0x03)
+                    {
+                        foundLead = foundLead || trackIndex == 0;
+                        foundBass = foundBass || trackIndex == 1;
+                    }
+                }
+            }
+            expect(foundLead && foundBass);
+        }
+
         beginTest("External MIDI imports note events into FI as beat-aligned notes");
         {
             office::OfficeRuntime importRuntime(root, root.getChildFile("import-events.jsonl"));
