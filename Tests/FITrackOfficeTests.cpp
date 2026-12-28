@@ -276,11 +276,13 @@ public:
                 const auto* sequence = exportedMidi.getTrack(0);
                 expect(sequence != nullptr);
                 if (sequence != nullptr)
+                {
                     int percussionNoteEvents = 0;
                     for (int event = 0; event < sequence->getNumEvents(); ++event)
                         if (sequence->getEventPointer(event)->message.isNoteOnOrOff())
                             ++percussionNoteEvents;
                     expectEquals(percussionNoteEvents, 160);
+                }
                 if (sequence != nullptr)
                 {
                     bool foundPadZero = false;
