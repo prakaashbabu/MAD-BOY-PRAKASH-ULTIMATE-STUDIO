@@ -4,7 +4,7 @@ BOSS-3 now wires a local command-line evidence provider into the Office coordina
 
 ## Bounded large-file handling
 
-PDF and audio lecture sources are accepted up to **400 MiB**. They are passed to local Poppler/Tesseract or whisper.cpp by file path; the application does not load the full source into a `MemoryBlock`. Large PDFs skip the small-file literal-text fallback and require the configured local Poppler/Tesseract provider. MIDI structural parsing remains capped at 16 MiB, while text ingestion and companion transcripts remain capped at 2 MiB to keep their in-memory parsing bounded. The 400 MiB ceiling is a file-size limit, not a promise that every machine can process a file within available time or temporary-disk capacity.
+PDF and audio lecture sources are accepted up to **400 MiB**. They are passed to local Poppler/Tesseract or whisper.cpp by file path; the application does not load the full source into a `MemoryBlock`. Large PDFs skip the small-file literal-text fallback and require the configured local Poppler/Tesseract provider. MIDI structural parsing remains capped at 16 MiB, while text ingestion and companion transcripts remain capped at 2 MiB to keep their in-memory parsing bounded. The 400 MiB ceiling is inclusive: sources larger than 400 MiB are rejected before extraction. It is a file-size limit, not a promise that every machine can process a file within available time or temporary-disk capacity.
 
 ## PDF text extraction
 Install Poppler and make `pdftotext` available on PATH. BOSS-3 invokes it with layout preservation. For scanned PDFs, install `pdftoppm` and Tesseract OCR, including the language data files required by the lecture.
