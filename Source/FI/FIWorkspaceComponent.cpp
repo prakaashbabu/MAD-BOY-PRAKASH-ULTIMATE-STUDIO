@@ -268,6 +268,14 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngin
     sectionBars.setTooltip("Section length in bars");
     sectionBars.onValueChange=[this]{realtime.setSectionBars(realtime.getActiveSection(),(int)sectionBars.getValue());};
     addAndMakeVisible(sectionBars);
+    styleChoice.addItem("ODIA / SAMBALPURI FOLK", 1);
+    styleChoice.addItem("INDIAN CLASSICAL", 2);
+    styleChoice.addItem("GENERAL", 3);
+    styleChoice.addItem("ROCK", 4);
+    styleChoice.addItem("ELECTRONIC", 5);
+    styleChoice.setSelectedId(1, juce::dontSendNotification);
+    styleChoice.setTooltip("BOSS-1 draft composition style; regional patterns remain subject to practitioner review.");
+    addAndMakeVisible(styleChoice);
     tempo.setSliderStyle(juce::Slider::LinearHorizontal);
     tempo.setRange(30.0, 300.0, 1.0);
     tempo.setTextBoxStyle(juce::Slider::TextBoxRight, false, 58, 22);
@@ -345,16 +353,27 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngin
         const int id = fi.duplicateTrack(selectedTrack);
         if (id >= 0) { selectedTrack = id; refresh(); }
     };
-    recreate.onClick = [this]
+    auto buildComposerContext = [this]
     {
-        const auto task = fi.requestTrackWork(selectedTrack, FITrackOffice::Operation::Recreate);
-        status.setText(task.isNotEmpty() ? "BOSS-2 assigned RE-CREATE to BOSS-1. Awaiting BOSS-2 review." :
+        juce::String context;
+        context << "Tempo BPM: " << juce::roundToInt(tempo.getValue()) << "\n"
+                << "Meter: 4/4\n"
+                << "Root MIDI note: " << juce::roundToInt(rootNote.getValue()) << "\n"
+                << "Scale: " << scaleChoice.getText() << "\n"
+                << "Style: " << styleChoice.getText() << "\n"
+                << "Generate editable MIDI note events for this FI track; do not write directly to a file.";
+        return context;
+    };
+    recreate.onClick = [this, buildComposerContext]
+    {
+        const auto task = fi.requestTrackWork(selectedTrack, FITrackOffice::Operation::Recreate, buildComposerContext());
+        status.setText(task.isNotEmpty() ? "BOSS-2 assigned RE-CREATE to BOSS-1. MIDI proposal will await review." :
             "Request rejected: track is inactive or locked.", juce::dontSendNotification);
     };
-    regenerate.onClick = [this]
+    regenerate.onClick = [this, buildComposerContext]
     {
-        const auto task = fi.requestTrackWork(selectedTrack, FITrackOffice::Operation::Regenerate);
-        status.setText(task.isNotEmpty() ? "BOSS-2 assigned RE-GENERATE to BOSS-1. Awaiting BOSS-2 review." :
+        const auto task = fi.requestTrackWork(selectedTrack, FITrackOffice::Operation::Regenerate, buildComposerContext());
+        status.setText(task.isNotEmpty() ? "BOSS-2 assigned RE-GENERATE to BOSS-1. MIDI proposal will await review." :
             "Request rejected: track is inactive or locked.", juce::dontSendNotification);
     };
     approveApply.onClick = [this]
@@ -909,8 +928,9 @@ void FIWorkspaceComponent::resized()
     for (size_t i=0;i<7;++i) { controls[i]->setBounds(actions.removeFromLeft(widths[i]).reduced(2)); actions.removeFromLeft(4); }
     area.removeFromTop(5);
     auto sectionRow = area.removeFromTop(28);
-    sectionChoice.setBounds(sectionRow.removeFromLeft(180)); sectionRow.removeFromLeft(8);
-    sectionBars.setBounds(sectionRow.removeFromLeft(180));
+    sectionChoice.setBounds(sectionRow.removeFromLeft(160)); sectionRow.removeFromLeft(6);
+    sectionBars.setBounds(sectionRow.removeFromLeft(160)); sectionRow.removeFromLeft(6);
+    styleChoice.setBounds(sectionRow.removeFromLeft(190));
     area.removeFromTop(4);
     auto generatorRow = area.removeFromTop(28);
     tempo.setBounds(generatorRow.removeFromLeft(170)); generatorRow.removeFromLeft(5);
