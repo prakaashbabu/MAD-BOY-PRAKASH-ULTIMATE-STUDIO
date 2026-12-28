@@ -210,6 +210,30 @@ public:
             expect(fi->setPercussionPad(i, editablePad));
         }
 
+        beginTest("All-track MIDI export includes enabled percussion pads on MIDI channel 10");
+        {
+            const auto padMidiFile = root.getChildFile("pads-and-tracks.mid");
+            expect(fi->exportAllTracksMidiFile(padMidiFile));
+            juce::FileInputStream input(padMidiFile);
+            juce::MidiFile exportedMidi;
+            expect(input.openedOk());
+            expect(exportedMidi.readFrom(input));
+            expectEquals(exportedMidi.getNumTracks(), 1);
+            if (exportedMidi.getNumTracks() == 1)
+            {
+                const auto* sequence = exportedMidi.getTrack(0);
+                expect(sequence != nullptr);
+                if (sequence != nullptr && sequence->getNumEvents() > 0)
+                {
+                    const auto& firstMessage = sequence->getEventPointer(0)->message;
+                    expect(firstMessage.isNoteOn());
+                    expectEquals(firstMessage.getChannel(), 10);
+                    expectEquals(firstMessage.getNoteNumber(), 36);
+                    expectEquals(firstMessage.getVelocity(), 40);
+                }
+            }
+        }
+
         beginTest("Schema 2 round-trip preserves stable slot IDs and all 40 pads");
         ConfigService savedConfig;
         fi->saveToConfig(savedConfig);
