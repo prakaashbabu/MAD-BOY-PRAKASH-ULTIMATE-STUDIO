@@ -152,7 +152,16 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngin
         };
         addAndMakeVisible(b);
     }
-        addAndMakeVisible(addTrack); addAndMakeVisible(duplicate);
+        addAndMakeVisible(addTrack); addAndMakeVisible(duplicate); addAndMakeVisible(importExternalMidi);
+    importExternalMidi.onClick = [this]
+    {
+        const bool imported = fi.importExternalMidiToTrack(selectedTrack, 0, true);
+        status.setText(imported
+            ? "Imported external MIDI track 1 into " + fi.getTrack(selectedTrack).name
+            : "MIDI import failed: choose an external MIDI reference and a valid unlocked track.",
+            juce::dontSendNotification);
+        refresh();
+    };
     addAndMakeVisible(recreate); addAndMakeVisible(regenerate); addAndMakeVisible(approveApply);
     addAndMakeVisible(mute); addAndMakeVisible(solo); addAndMakeVisible(lock); addAndMakeVisible(undo);
     addTrack.onClick = [this]
@@ -436,7 +445,7 @@ FIWorkspaceComponent::~FIWorkspaceComponent() = default;
 void FIWorkspaceComponent::setDashboardVisibility()
 {
     const bool showComposition = !boss2DashboardVisible;
-    juce::Component* compositionComponents[] = { &trackChoice, &referenceChoice, &addTrack,
+    juce::Component* compositionComponents[] = { &trackChoice, &referenceChoice, &addTrack, &importExternalMidi,
         &duplicate, &recreate, &regenerate, &approveApply, &mute, &solo, &lock, &undo,
         &sectionChoice, &sectionBars, &tempo, &rootNote, &velocity, &gate, &divisionChoice,
         &volume, &pan, &scaleChoice, &generatorEnabled, &pianoRollToggle, &exportMidi,
@@ -600,6 +609,8 @@ void FIWorkspaceComponent::refresh()
     solo.setButtonText(selected.solo ? "UNSOLO" : "SOLO");
     lock.setButtonText(selected.locked ? "UNLOCK" : "LOCK");
     duplicate.setEnabled(selected.active && fi.activeTrackCount() < fi.availableCompositionTrackCapacity());
+    importExternalMidi.setEnabled(selected.active && !selected.locked
+        && fi.referenceMode() == FITrackOffice::ReferenceMode::ExternalMidi);
     addTrack.setEnabled(fi.activeTrackCount() < fi.availableCompositionTrackCapacity());
     undo.setEnabled(fi.historyDepth(selectedTrack) > 0 && !selected.locked);
     approveApply.setEnabled(!fi.pendingRequests().empty());
@@ -704,7 +715,8 @@ void FIWorkspaceComponent::resized()
     trackChoice.setBounds(row.removeFromLeft(220)); row.removeFromLeft(8);
     referenceChoice.setBounds(row.removeFromLeft(190)); row.removeFromLeft(8);
     addTrack.setBounds(row.removeFromLeft(100)); row.removeFromLeft(5);
-    duplicate.setBounds(row.removeFromLeft(100));
+    duplicate.setBounds(row.removeFromLeft(100)); row.removeFromLeft(5);
+    importExternalMidi.setBounds(row.removeFromLeft(154));
     area.removeFromTop(6);
     auto actions = area.removeFromTop(34);
     juce::Component* controls[] = { &recreate, &regenerate, &approveApply, &mute, &solo, &lock, &undo };
