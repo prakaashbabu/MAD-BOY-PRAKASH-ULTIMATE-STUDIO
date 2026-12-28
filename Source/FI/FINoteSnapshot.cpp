@@ -24,10 +24,13 @@ bool FINoteSnapshot::publishTrack(int trackId, const Note* notes, std::size_t co
             return false;
 
     const int current = publishedIndex.load(std::memory_order_acquire);
-    const int reading = readerIndex.load(std::memory_order_acquire);
     int target = -1;
     for (int i = 0; i < 3; ++i)
-        if (i != current && i != reading) { target = i; break; }
+        if (i != current && readerCounts[static_cast<std::size_t>(i)].load(std::memory_order_acquire) == 0)
+        {
+            target = i;
+            break;
+        }
     if (target < 0)
         return false;
 
@@ -51,22 +54,29 @@ bool FINoteSnapshot::publishTrack(int trackId, const Note* notes, std::size_t co
 const FINoteSnapshot::Snapshot* FINoteSnapshot::acquireRead(int& token) noexcept
 {
     token = -1;
-    const int candidate = publishedIndex.load(std::memory_order_acquire);
-    readerIndex.store(candidate, std::memory_order_release);
-
-    if (publishedIndex.load(std::memory_order_acquire) != candidate)
+    for (int attempt = 0; attempt < 4; ++attempt)
     {
-        readerIndex.store(-1, std::memory_order_release);
-        return nullptr;
-    }
+        const int candidate = publishedIndex.load(std::memory_order_acquire);
+        auto& readers = readerCounts[static_cast<std::size_t>(candidate)];
+        readers.fetch_add(1, std::memory_order_acq_rel);
 
-    token = candidate;
-    return &(*buffers)[static_cast<std::size_t>(candidate)];
+        // Do not inspect the candidate until its publication is revalidated.
+        // A writer may have started reusing this formerly-published buffer
+        // before our lease was registered; the recheck makes that attempt fail.
+        if (publishedIndex.load(std::memory_order_acquire) == candidate)
+        {
+            token = candidate;
+            return &(*buffers)[static_cast<std::size_t>(candidate)];
+        }
+
+        readers.fetch_sub(1, std::memory_order_release);
+    }
+    return nullptr;
 }
 
 void FINoteSnapshot::releaseRead(int token) noexcept
 {
     if (token >= 0 && token < 3)
-        readerIndex.store(-1, std::memory_order_release);
+        readerCounts[static_cast<std::size_t>(token)].fetch_sub(1, std::memory_order_release);
 }
 }
