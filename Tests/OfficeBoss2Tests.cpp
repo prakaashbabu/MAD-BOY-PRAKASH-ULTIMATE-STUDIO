@@ -96,7 +96,7 @@ public:
         // Priority changes do not outrank an unapproved Critical task. Complete
         // BOSS-2 review first, then verify that the High task becomes next.
         expect(priorityOffice.send(MemberId::Boss3Research, MemberId::Boss2IntelligentCore,
-            MessageKind::Report, "Critical research complete", "Research report ready.", urgentId));
+            MessageKind::Report, "Critical research complete", makeBoss3TestReport("Research report ready."), urgentId));
         expectEquals(priorityBoss.collectReports(), 1);
         expect(priorityBoss.reviewTask(urgentId, true, "Critical research approved."));
         expect(priorityBoss.setTaskPriority(lowId, TaskPriority::High));
