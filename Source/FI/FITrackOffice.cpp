@@ -111,6 +111,7 @@ bool FITrackOffice::applyApprovedCompositionPlan(const juce::String& approvedTas
     // Work on a copy first. Only commit after every precondition has passed.
     auto nextTracks = tracks;
     auto nextHistory = history;
+    auto nextSections = sectionNotes;
     int nextChannel = 1;
     for (int i = 0; i < desiredCount; ++i)
     {
@@ -122,9 +123,15 @@ bool FITrackOffice::applyApprovedCompositionPlan(const juce::String& approvedTas
             track.active = true;
             track.midiChannel = nextChannel;
             track.instrumentLabel = "Assign in FL Studio";
-            Track initial; initial.id = i;
-            nextHistory[static_cast<size_t>(activeSection)][static_cast<size_t>(i)].clear();
-            nextHistory[static_cast<size_t>(activeSection)][static_cast<size_t>(i)].push_back(std::move(initial));
+            // A reused slot is a new musical identity: never inherit notes from
+            // an earlier Track in any of the eight song sections.
+            for (int section = 0; section < sectionCount; ++section)
+            {
+                nextSections[static_cast<size_t>(section)][static_cast<size_t>(i)].clear();
+                nextHistory[static_cast<size_t>(section)][static_cast<size_t>(i)].clear();
+                Track initial; initial.id = i;
+                nextHistory[static_cast<size_t>(section)][static_cast<size_t>(i)].push_back(std::move(initial));
+            }
         }
         else if (track.locked)
         {
@@ -139,19 +146,26 @@ bool FITrackOffice::applyApprovedCompositionPlan(const juce::String& approvedTas
     {
         nextTracks[static_cast<size_t>(i)] = {};
         nextTracks[static_cast<size_t>(i)].id = i;
-        nextHistory[static_cast<size_t>(activeSection)][static_cast<size_t>(i)].clear();
+        for (int section = 0; section < sectionCount; ++section)
+        {
+            nextSections[static_cast<size_t>(section)][static_cast<size_t>(i)].clear();
+            nextHistory[static_cast<size_t>(section)][static_cast<size_t>(i)].clear();
+        }
     }
 
     const auto previousTracks = tracks;
     const auto previousHistory = history;
+    const auto previousSections = sectionNotes;
     tracks = std::move(nextTracks);
     history = std::move(nextHistory);
+    sectionNotes = std::move(nextSections);
     storeActiveSectionNotes();
     for (int i = 0; i < maximumTracks; ++i)
         if (!publishTrackSnapshot(i))
         {
             tracks = previousTracks;
             history = previousHistory;
+            sectionNotes = previousSections;
             storeActiveSectionNotes();
             for (int restore = 0; restore < maximumTracks; ++restore)
                 publishTrackSnapshot(restore);
@@ -175,9 +189,13 @@ int FITrackOffice::createTrack(const juce::String& name, int midiChannel)
         track.instrumentLabel = "Assign in FL Studio";
         track.midiChannel = juce::jlimit(1, 16, midiChannel);
         track.active = true;
-        history[static_cast<size_t>(activeSection)][static_cast<size_t>(i)].clear();
-        Track previous; previous.id = i;
-        history[static_cast<size_t>(activeSection)][static_cast<size_t>(i)].push_back(std::move(previous));
+        for (int section = 0; section < sectionCount; ++section)
+        {
+            sectionNotes[static_cast<size_t>(section)][static_cast<size_t>(i)].clear();
+            history[static_cast<size_t>(section)][static_cast<size_t>(i)].clear();
+            Track previous; previous.id = i;
+            history[static_cast<size_t>(section)][static_cast<size_t>(i)].push_back(std::move(previous));
+        }
         publishTrackSnapshot(i);
         return i;
     }
@@ -199,9 +217,20 @@ int FITrackOffice::duplicateTrack(int id)
         copy.name = copy.name.substring(0, 64);
         copy.locked = false;
         tracks[static_cast<size_t>(i)] = std::move(copy);
-        history[static_cast<size_t>(activeSection)][static_cast<size_t>(i)].clear();
-        Track previous; previous.id = i;
-        history[static_cast<size_t>(activeSection)][static_cast<size_t>(i)].push_back(std::move(previous));
+        for (int section = 0; section < sectionCount; ++section)
+        {
+            // Initialized sections have their own arrangement; uninitialized
+            // sections inherit the current arrangement when first visited.
+            if (sectionInitialized[static_cast<size_t>(section)])
+                sectionNotes[static_cast<size_t>(section)][static_cast<size_t>(i)] =
+                    sectionNotes[static_cast<size_t>(section)][static_cast<size_t>(id)];
+            else
+                sectionNotes[static_cast<size_t>(section)][static_cast<size_t>(i)] =
+                    tracks[static_cast<size_t>(i)].notes;
+            history[static_cast<size_t>(section)][static_cast<size_t>(i)].clear();
+            Track previous; previous.id = i;
+            history[static_cast<size_t>(section)][static_cast<size_t>(i)].push_back(std::move(previous));
+        }
         publishTrackSnapshot(i);
         return i;
     }
