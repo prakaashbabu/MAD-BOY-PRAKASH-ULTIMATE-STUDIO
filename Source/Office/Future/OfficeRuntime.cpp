@@ -69,7 +69,8 @@ OfficeRuntime::OfficeRuntime(juce::File assistantRoot, juce::File persistenceFil
  juce::Logger::writeToLog("OfficeRuntime: member construction complete");
  // Activate the selected Chamber workspace before BOSS-2 can dispatch file tasks.
  // Construction of the service itself remains side-effect free; initialization is explicit here.
- if (!workers.assistant().initializeWorkspace(workers.assistant().permittedRoot())) {
+ const bool workspaceReady = workers.assistant().initializeWorkspace(workers.assistant().permittedRoot());
+ if (!workspaceReady) {
   startupRestoreOk = false;
   startupRestoreMessage = "Chamber Assistant workspace initialization failed; Office processing is paused.";
  }
@@ -94,7 +95,10 @@ OfficeRuntime::OfficeRuntime(juce::File assistantRoot, juce::File persistenceFil
  // A missing snapshot is a clean first launch; a corrupt snapshot is reported
  // by restoreOfficeSnapshot() and does not prevent the host plug-in from loading.
  juce::Logger::writeToLog("OfficeRuntime: starting snapshot restore");
- startupRestoreOk = restoreOfficeSnapshot();
+ const bool snapshotRestored = restoreOfficeSnapshot();
+ startupRestoreOk = workspaceReady && snapshotRestored;
+ if (!workspaceReady)
+  startupRestoreMessage = "Chamber Assistant workspace initialization failed; Office processing is paused.";
  juce::Logger::writeToLog("OfficeRuntime: snapshot restore complete");
 }
 bool OfficeRuntime::setAssistantRoot(const juce::File& root) {

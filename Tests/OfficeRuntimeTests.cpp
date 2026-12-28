@@ -61,15 +61,15 @@ public:
 
         beginTest("Chamber Assistant creates, reads and protects Office files");
         const auto makeFolderTask = runtime->boss2().delegateTask(
-            MemberId::ChamberAssistant, "Create Composer briefs folder", "CREATE_DIR:BOSS1/briefs");
+            MemberId::ChamberAssistant, "Create Composer briefs folder", "MKDIR:BOSS1/briefs");
         const auto writeTask = runtime->boss2().delegateTask(
             MemberId::ChamberAssistant, "Write Composer brief",
-            "WRITE:BOSS1/briefs/smoke.md\nFirst generated Office brief.");
+            "CREATE:BOSS1/briefs/smoke.md|First generated Office brief.");
         const auto readTask = runtime->boss2().delegateTask(
             MemberId::ChamberAssistant, "Read Composer brief", "READ:BOSS1/briefs/smoke.md");
         const auto overwriteTask = runtime->boss2().delegateTask(
             MemberId::ChamberAssistant, "Protect existing brief",
-            "WRITE:BOSS1/briefs/smoke.md\nReplacement must be refused.");
+            "CREATE:BOSS1/briefs/smoke.md|Replacement must be refused.");
         expect(makeFolderTask.isNotEmpty() && writeTask.isNotEmpty()
             && readTask.isNotEmpty() && overwriteTask.isNotEmpty());
         expectEquals(runtime->tick(), 4);
@@ -77,10 +77,10 @@ public:
         const auto* written = runtime->boss2().findTask(writeTask);
         const auto* read = runtime->boss2().findTask(readTask);
         const auto* overwrite = runtime->boss2().findTask(overwriteTask);
-        if (makeFolder != nullptr) expect(makeFolder->latestReport.contains("Directory created"));
-        if (written != nullptr) expect(written->latestReport.contains("File created"));
+        if (makeFolder != nullptr) expect(makeFolder->latestReport.contains("Created folder:"));
+        if (written != nullptr) expect(written->latestReport.contains("Created:"));
         if (read != nullptr) expect(read->latestReport.contains("First generated Office brief."));
-        if (overwrite != nullptr) expect(overwrite->latestReport.contains("never overwritten"));
+        if (overwrite != nullptr) expect(overwrite->latestReport.contains("refusing to overwrite"));
 
         beginTest("Chamber Assistant rejects parent traversal");
         const auto unsafeTask = runtime->boss2().delegateTask(
