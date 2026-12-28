@@ -77,10 +77,14 @@ public:
         const auto* written = runtime->boss2().findTask(writeTask);
         const auto* read = runtime->boss2().findTask(readTask);
         const auto* overwrite = runtime->boss2().findTask(overwriteTask);
-        if (makeFolder != nullptr) expect(makeFolder->latestReport.contains("Created folder:"));
-        if (written != nullptr) expect(written->latestReport.contains("Created:"));
-        if (read != nullptr) expect(read->latestReport.contains("First generated Office brief."));
-        if (overwrite != nullptr) expect(overwrite->latestReport.containsIgnoreCase("overwrite"));
+        juce::Logger::writeToLog("OfficeRuntimeTests: MKDIR report: " + (makeFolder != nullptr ? makeFolder->latestReport : juce::String("<missing task>")));
+        juce::Logger::writeToLog("OfficeRuntimeTests: CREATE report: " + (written != nullptr ? written->latestReport : juce::String("<missing task>")));
+        juce::Logger::writeToLog("OfficeRuntimeTests: READ report: " + (read != nullptr ? read->latestReport : juce::String("<missing task>")));
+        juce::Logger::writeToLog("OfficeRuntimeTests: OVERWRITE report: " + (overwrite != nullptr ? overwrite->latestReport : juce::String("<missing task>")));
+        if (makeFolder != nullptr) expect(makeFolder->latestReport.contains("Created folder:"), "MKDIR report: " + makeFolder->latestReport);
+        if (written != nullptr) expect(written->latestReport.contains("Created:"), "CREATE report: " + written->latestReport);
+        if (read != nullptr) expect(read->latestReport.contains("First generated Office brief."), "READ report: " + read->latestReport);
+        if (overwrite != nullptr) expect(overwrite->latestReport.containsIgnoreCase("overwrite"), "OVERWRITE report: " + overwrite->latestReport);
 
         beginTest("Chamber Assistant rejects parent traversal");
         const auto unsafeTask = runtime->boss2().delegateTask(
