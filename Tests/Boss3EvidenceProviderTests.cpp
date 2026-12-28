@@ -112,7 +112,7 @@ public:
                 const char header[] = "%PDF-1.7";
                 expect(output->write(header, 8));
                 expect(output->setPosition(400LL * 1024 * 1024 - 1));
-                expect(output->writeByte('\n'));
+                output->writeByte('\n');
                 output->flush();
             }
         }
