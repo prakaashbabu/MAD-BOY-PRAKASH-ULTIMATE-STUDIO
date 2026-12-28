@@ -40,13 +40,31 @@ public:
         expectEquals(knownRecord.sha256,
                      juce::String("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
 
+        beginTest("Evidence larger than the former 64 MiB cap is hashed as a stream");
+        auto largeSource = root.getChildFile("large-evidence.bin");
+        {
+            juce::FileOutputStream largeOutput(largeSource);
+            expect(largeOutput.openedOk());
+            constexpr juce::int64 largeSize = 65LL * 1024 * 1024;
+            expect(largeOutput.setPosition(largeSize - 1));
+            expect(largeOutput.writeByte(0x5a));
+            largeOutput.flush();
+            expect(largeOutput.getStatus().wasOk());
+        }
+        ResearchEvidenceRecord largeRecord;
+        expect(ledger.recordSource(largeSource, "binary", "streaming SHA-256",
+                                   "Large source metadata only.",
+                                   "No extracted content supplied.", &largeRecord));
+        expectEquals(largeRecord.byteSize, 65LL * 1024 * 1024);
+        expectEquals(largeRecord.sha256.length(), 64);
+
         beginTest("BOSS-2 review is appended without mutating source evidence");
         expect(ledger.setReviewStatus(record.evidenceId, EvidenceReviewStatus::Accepted,
                                       "BOSS-2 reviewed."));
         const auto rows = ledger.loadRecords();
-        expectEquals(rows.size(), 3);
+        expectEquals(rows.size(), 4);
         expectEquals(rows[0].getProperty("sha256", {}).toString(), record.sha256);
-        expectEquals(static_cast<int>(rows[2].getProperty("reviewStatus", -1)),
+        expectEquals(static_cast<int>(rows[3].getProperty("reviewStatus", -1)),
                      static_cast<int>(EvidenceReviewStatus::Accepted));
         expect(!ledger.setReviewStatus(record.evidenceId,
                                        EvidenceReviewStatus::Accepted, {}));
