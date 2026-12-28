@@ -600,6 +600,9 @@ bool FITrackOffice::exportTrackMidiFile(int id, const juce::File& destination) c
     if (track.notes.empty() || track.notes.size() > FINoteSnapshot::maximumNotesPerTrack) return false;
     juce::MidiMessageSequence sequence;
     constexpr int ppq = 960;
+    auto trackNameEvent = juce::MidiMessage::textMetaEvent(0x03, track.name);
+    trackNameEvent.setTimeStamp(0.0);
+    sequence.addEvent(trackNameEvent);
     for (const auto& note : track.notes)
     {
         if (note.note < 0 || note.note > 127 || note.velocity < 1 || note.velocity > 127
@@ -629,6 +632,9 @@ bool FITrackOffice::exportAllTracksMidiFile(const juce::File& destination) const
     {
         if (!track.active || track.notes.empty()) continue;
         juce::MidiMessageSequence sequence;
+        auto trackNameEvent = juce::MidiMessage::textMetaEvent(0x03, track.name);
+        trackNameEvent.setTimeStamp(0.0);
+        sequence.addEvent(trackNameEvent);
         for (const auto& note : track.notes)
         {
             if (note.note < 0 || note.note > 127 || note.velocity < 1 || note.velocity > 127
@@ -671,6 +677,9 @@ bool FITrackOffice::exportAllTracksMidiFile(const juce::File& destination) const
     }
     if (percussionSequence.getNumEvents() > 0)
     {
+        auto percussionNameEvent = juce::MidiMessage::textMetaEvent(0x03, "FI Percussion (GM Channel 10)");
+        percussionNameEvent.setTimeStamp(0.0);
+        percussionSequence.addEvent(percussionNameEvent);
         percussionSequence.updateMatchedPairs();
         midi.addTrack(percussionSequence);
         ++exportedTracks;
