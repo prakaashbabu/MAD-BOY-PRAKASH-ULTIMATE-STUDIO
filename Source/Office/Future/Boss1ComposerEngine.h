@@ -27,6 +27,8 @@ class Boss1ComposerEngine final : public OfficeWorker
 public:
     explicit Boss1ComposerEngine(OfficeCore& office, const MusicVidyaKnowledgeBase* knowledge = nullptr) noexcept;
     static CompositionBrief analyseBrief(const juce::String& instructions);
+    // Builds an editable FI MIDI proposal; the caller still requires BOSS-2 approval.
+    static juce::String buildFiTrackMidiProposal(const juce::String& instructions);
 
 protected:
     juce::String handleCommand(const OfficeMessage& command) override;
