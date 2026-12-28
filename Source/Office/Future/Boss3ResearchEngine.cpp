@@ -269,9 +269,13 @@ ResearchToolchainStatus Boss3ResearchEngine::detectLocalToolchain()
     return status;
 }
 
-Boss3ResearchEngine::Boss3ResearchEngine(OfficeCore& office, const MusicVidyaKnowledgeBase* knowledge) noexcept
-    : OfficeWorker(office, MemberId::Boss3Research), knowledgeBase(knowledge), boss3Core(defaultBoss3Root()),
-      inputManager(boss3Core.config().stagingDirectory), processingPipeline(boss3Core.speedController()), knowledgeMemory(defaultBoss3Root().getChildFile("Knowledge"))
+Boss3ResearchEngine::Boss3ResearchEngine(OfficeCore& office, const MusicVidyaKnowledgeBase* knowledge,
+                                                     juce::File dataRoot) noexcept
+    : OfficeWorker(office, MemberId::Boss3Research), knowledgeBase(knowledge),
+      boss3Core(dataRoot == juce::File() ? defaultBoss3Root() : dataRoot),
+      inputManager(boss3Core.config().stagingDirectory),
+      processingPipeline(boss3Core.speedController()),
+      knowledgeMemory((dataRoot == juce::File() ? defaultBoss3Root() : dataRoot).getChildFile("Knowledge"))
 {
     juce::String error;
     coreReady = boss3Core.initialise(error);
