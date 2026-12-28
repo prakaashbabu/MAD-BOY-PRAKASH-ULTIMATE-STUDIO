@@ -10,14 +10,21 @@ public:
 
     void runTest() override
     {
+        juce::Logger::writeToLog("OfficeRuntimeTests: entered runTest");
         using namespace mbp::office;
+        juce::Logger::writeToLog("OfficeRuntimeTests: before temp directory lookup");
         const auto root = juce::File::getSpecialLocation(
             juce::File::tempDirectory).getChildFile("MBP_OfficeRuntimeTests");
+        juce::Logger::writeToLog("OfficeRuntimeTests: before temp cleanup");
         root.deleteRecursively();
+        juce::Logger::writeToLog("OfficeRuntimeTests: after temp cleanup");
         expect(root.createDirectory().wasOk());
+        juce::Logger::writeToLog("OfficeRuntimeTests: after root creation");
         const auto assistantRoot = root.getChildFile("assistant");
         expect(assistantRoot.createDirectory().wasOk());
+        juce::Logger::writeToLog("OfficeRuntimeTests: after assistant directory creation");
         expect(assistantRoot.getChildFile("welcome.txt").replaceWithText("Office assistant test file."));
+        juce::Logger::writeToLog("OfficeRuntimeTests: after welcome file creation");
 
         const auto journal = root.getChildFile("office-events.jsonl");
         juce::Logger::writeToLog("OfficeRuntimeTests: before first OfficeRuntime construction");
