@@ -526,24 +526,66 @@ bool FITrackOffice::applyApprovedArrangementReport(const juce::String& taskId)
     for (const auto& role : roles) if (role.name.isEmpty() || !validateNotes(role.notes)) return false;
     for (const auto& track : tracks) if (track.active && track.locked) return false;
 
-    auto nextTracks = tracks; auto nextHistory = history;
+    // The report replaces the active section's four-role arrangement only.
+    // Other song sections keep their own notes, while removed slots are cleared
+    // in every section so stale arrangements cannot reappear after section changes.
+    auto nextTracks = tracks;
+    auto nextHistory = history;
+    auto nextSections = sectionNotes;
+    auto nextInitialized = sectionInitialized;
     for (int i = 0; i < 4; ++i)
     {
-        auto& versions = nextHistory[static_cast<size_t>(activeSection)][static_cast<size_t>(i)];
-        versions.push_back(tracks[static_cast<size_t>(i)]);
-        if (static_cast<int>(versions.size()) > maximumHistory) versions.erase(versions.begin());
-        Track replacement; replacement.id = i; replacement.name = roles[static_cast<size_t>(i)].name;
-        replacement.instrumentLabel = "Assign in FL Studio"; replacement.midiChannel = roles[static_cast<size_t>(i)].channel;
-        replacement.active = true; replacement.notes = roles[static_cast<size_t>(i)].notes;
+        for (int section = 0; section < sectionCount; ++section)
+        {
+            auto& versions = nextHistory[static_cast<size_t>(section)][static_cast<size_t>(i)];
+            Track previousVersion = tracks[static_cast<size_t>(i)];
+            previousVersion.notes = section == activeSection
+                ? tracks[static_cast<size_t>(i)].notes
+                : sectionNotes[static_cast<size_t>(section)][static_cast<size_t>(i)];
+            versions.push_back(std::move(previousVersion));
+            if (static_cast<int>(versions.size()) > maximumHistory) versions.erase(versions.begin());
+        }
+        Track replacement;
+        replacement.id = i;
+        replacement.name = roles[static_cast<size_t>(i)].name;
+        replacement.instrumentLabel = "Assign in FL Studio";
+        replacement.midiChannel = roles[static_cast<size_t>(i)].channel;
+        replacement.active = true;
+        replacement.notes = roles[static_cast<size_t>(i)].notes;
         nextTracks[static_cast<size_t>(i)] = std::move(replacement);
+        nextSections[static_cast<size_t>(activeSection)][static_cast<size_t>(i)] = roles[static_cast<size_t>(i)].notes;
     }
-    for (int i = 4; i < maximumTracks; ++i) { Track empty; empty.id = i; nextTracks[static_cast<size_t>(i)] = std::move(empty); nextHistory[static_cast<size_t>(activeSection)][static_cast<size_t>(i)].clear(); }
-    const auto previousTracks = tracks; const auto previousHistory = history;
-    tracks = std::move(nextTracks); history = std::move(nextHistory); storeActiveSectionNotes();
+    for (int i = 4; i < maximumTracks; ++i)
+    {
+        Track empty;
+        empty.id = i;
+        nextTracks[static_cast<size_t>(i)] = std::move(empty);
+        for (int section = 0; section < sectionCount; ++section)
+        {
+            nextSections[static_cast<size_t>(section)][static_cast<size_t>(i)].clear();
+            nextHistory[static_cast<size_t>(section)][static_cast<size_t>(i)].clear();
+        }
+    }
+    nextInitialized[static_cast<size_t>(activeSection)] = true;
+
+    const auto previousTracks = tracks;
+    const auto previousHistory = history;
+    const auto previousSections = sectionNotes;
+    const auto previousInitialized = sectionInitialized;
+    tracks = std::move(nextTracks);
+    history = std::move(nextHistory);
+    sectionNotes = std::move(nextSections);
+    sectionInitialized = nextInitialized;
+    for (int i = 0; i < maximumTracks; ++i)
+        tracks[static_cast<size_t>(i)].notes =
+            sectionNotes[static_cast<size_t>(activeSection)][static_cast<size_t>(i)];
     for (int i = 0; i < maximumTracks; ++i)
         if (!publishTrackSnapshot(i))
         {
-            tracks = previousTracks; history = previousHistory; storeActiveSectionNotes();
+            tracks = previousTracks;
+            history = previousHistory;
+            sectionNotes = previousSections;
+            sectionInitialized = previousInitialized;
             for (int restore = 0; restore < maximumTracks; ++restore) publishTrackSnapshot(restore);
             return false;
         }
