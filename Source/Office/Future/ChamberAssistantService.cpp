@@ -3,6 +3,57 @@
 #include <algorithm>
 #include <vector>
 #include <utility>
+#if JUCE_WINDOWS
+ #define NOMINMAX
+ #include <windows.h>
+#else
+ #include <fcntl.h>
+ #include <unistd.h>
+#endif
+
+namespace
+{
+bool writeNewFileExclusive(const juce::File& file, const juce::String& contents)
+{
+    const auto utf8 = contents.toUTF8();
+    const auto* data = utf8.getAddress();
+    const auto byteCount = static_cast<DWORD>(utf8.sizeInBytes() - 1);
+#if JUCE_WINDOWS
+    const auto handle = CreateFileW(file.getFullPathName().toWideCharPointer(), GENERIC_WRITE,
+        0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (handle == INVALID_HANDLE_VALUE)
+        return false;
+    DWORD written = 0;
+    const bool ok = (byteCount == 0 || (WriteFile(handle, data, byteCount, &written, nullptr)
+        && written == byteCount));
+    const bool closed = CloseHandle(handle) != 0;
+    if (!ok || !closed)
+        file.deleteFile();
+    return ok && closed;
+#else
+    const auto handle = ::open(file.getFullPathName().toRawUTF8(), O_WRONLY | O_CREAT | O_EXCL, 0600);
+    if (handle < 0)
+        return false;
+    std::size_t offset = 0;
+    const auto total = static_cast<std::size_t>(utf8.sizeInBytes() - 1);
+    while (offset < total)
+    {
+        const auto written = ::write(handle, data + offset, total - offset);
+        if (written <= 0)
+        {
+            ::close(handle);
+            ::unlink(file.getFullPathName().toRawUTF8());
+            return false;
+        }
+        offset += static_cast<std::size_t>(written);
+    }
+    const bool ok = ::close(handle) == 0;
+    if (!ok)
+        ::unlink(file.getFullPathName().toRawUTF8());
+    return ok;
+#endif
+}
+}
 
 namespace mbp::office
 {
@@ -156,17 +207,10 @@ juce::String ChamberAssistantService::createTextFile(const juce::String& relativ
     if ((parent != rootDirectory && !parent.isAChildOf(rootDirectory))
         || !parent.createDirectory().wasOk())
         return "Rejected: could not create a safe parent folder.";
-    // File::create() is the filesystem's exclusive-create operation: it
-    // atomically reserves a new path and fails if any file already occupies it.
-    // Avoid a separate exists()/getSize() preflight: those checks are subject
-    // to filesystem races, and getSize() may return zero for a missing path.
-    if (!file.create().wasOk())
+    // Reserve and write in one OS-level exclusive-create operation. Unlike
+    // JUCE File::create(), CREATE_NEW/O_EXCL fails when the path already exists.
+    if (!writeNewFileExclusive(file, contents))
         return "Rejected: refusing to overwrite an existing file or create the requested file.";
-    if (!file.replaceWithText(contents))
-    {
-        file.deleteFile();
-        return "Failed: file write did not complete.";
-    }
     return "Created: " + file.getRelativePathFrom(rootDirectory);
 }
 
@@ -208,13 +252,8 @@ juce::String ChamberAssistantService::createAutoNamedTextFile(const juce::String
         juce::File file;
         if (!resolveSafePath(relativePath, file))
             return "Rejected: generated file path is outside the permitted Office folder.";
-        if (!file.create().wasOk())
+        if (!writeNewFileExclusive(file, contents))
             continue;
-        if (!file.replaceWithText(contents))
-        {
-            file.deleteFile();
-            return "Failed: auto-named file write did not complete.";
-        }
         return "Created: " + file.getRelativePathFrom(rootDirectory);
     }
     return "Failed: could not reserve a unique auto-generated filename.";
