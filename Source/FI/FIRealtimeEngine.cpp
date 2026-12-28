@@ -129,6 +129,19 @@ void FIRealtimeEngine::generateSnapshotMidi(int samples)
     const auto* snapshot = noteSnapshot->acquireRead(token);
     if (snapshot == nullptr) return;
     snapshotReadSucceeded = true;
+    if (haveSnapshotGeneration && snapshot->generation != lastSnapshotGeneration)
+    {
+        // A note edit, project restore, or section switch replaced the immutable
+        // note set. Release voices scheduled from the previous generation now,
+        // rather than allowing long notes from the old section to overlap.
+        for (std::size_t i = 0; i < pendingNoteOffCount; ++i)
+            queueVoiceEvent(FIMidiVoiceOwnership::snapshotTrackOwner(
+                static_cast<std::size_t>(pendingNoteOffs[i].track)), false,
+                pendingNoteOffs[i].channel, pendingNoteOffs[i].note, 0, 0);
+        pendingNoteOffCount = 0;
+    }
+    lastSnapshotGeneration = snapshot->generation;
+    haveSnapshotGeneration = true;
     for (int i = 0; i < maximumTracks; ++i)
     {
         const auto& track = snapshot->tracks[static_cast<std::size_t>(i)];
