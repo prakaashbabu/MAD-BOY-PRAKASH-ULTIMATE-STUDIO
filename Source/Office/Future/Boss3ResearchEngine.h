@@ -37,7 +37,8 @@ struct ResearchFinding
 class Boss3ResearchEngine final : public OfficeWorker
 {
 public:
-    explicit Boss3ResearchEngine(OfficeCore& office, const MusicVidyaKnowledgeBase* knowledge = nullptr) noexcept;
+    explicit Boss3ResearchEngine(OfficeCore& office, const MusicVidyaKnowledgeBase* knowledge = nullptr,
+                                juce::File dataRoot = {}) noexcept;
     static ResearchFinding prepareResearch(const juce::String& question);
     static ResearchToolchainStatus detectLocalToolchain();
     Boss3Core& core() noexcept { return boss3Core; }
