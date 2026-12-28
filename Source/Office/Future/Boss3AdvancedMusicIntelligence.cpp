@@ -16,14 +16,32 @@ const char* noteNames[] = {"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"}
 struct FrameFeatures { std::array<double,12> chroma{}; std::array<bool,128> notes{}; double rms=0.0; int melody=-1; };
 
 std::vector<float> makeMono(const juce::AudioBuffer<float>& audio) {
-    std::vector<float> mono((size_t)audio.getNumSamples(),0.0f);
-    if(audio.getNumChannels()<=0)return mono;
-    const float gain=1.0f/(float)audio.getNumChannels();
-    for(int ch=0;ch<audio.getNumChannels();++ch) {
-        const auto* p=audio.getReadPointer(ch);
-        for(int i=0;i<audio.getNumSamples();++i)
-            if(std::isfinite(p[i])) mono[(size_t)i]+=p[i]*gain;
+    std::vector<float> mono((size_t)audio.getNumSamples(), 0.0f);
+    if (audio.getNumChannels() <= 0 || audio.getNumSamples() <= 0)
+        return mono;
+
+    // A simple arithmetic stereo average can erase perfectly valid material
+    // when the channels are polarity-inverted. Select the channel with the
+    // strongest finite-sample energy so analysis never silently sees digital
+    // silence solely because of stereo phase cancellation.
+    int selectedChannel = 0;
+    double strongestEnergy = -1.0;
+    for (int channel = 0; channel < audio.getNumChannels(); ++channel) {
+        const auto* samples = audio.getReadPointer(channel);
+        double energy = 0.0;
+        for (int i = 0; i < audio.getNumSamples(); ++i) {
+            const double value = std::isfinite(samples[i]) ? samples[i] : 0.0;
+            energy += value * value;
+        }
+        if (energy > strongestEnergy) {
+            strongestEnergy = energy;
+            selectedChannel = channel;
+        }
     }
+
+    const auto* selected = audio.getReadPointer(selectedChannel);
+    for (int i = 0; i < audio.getNumSamples(); ++i)
+        mono[(size_t)i] = std::isfinite(selected[i]) ? selected[i] : 0.0f;
     return mono;
 }
 std::vector<FrameFeatures> extractFrames(const std::vector<float>& mono,double sampleRate,int maxNotes=5) {
