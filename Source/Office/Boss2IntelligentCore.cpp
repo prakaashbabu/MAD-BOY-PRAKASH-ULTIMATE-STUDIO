@@ -316,10 +316,38 @@ bool Boss2IntelligentCore::restoreFromSnapshot(const juce::var& snapshot)
         record.actor = static_cast<MemberId>(actor); record.event = static_cast<DecisionEventType>(event);
         record.note = item.getProperty("note", {}).toString(); restoredDecisions.push_back(std::move(record));
     }
+    std::unordered_map<juce::String, const OfficeTask*> taskById;
+    taskById.reserve(restoredTasks.size());
     for (const auto& task : restoredTasks)
-        if (task.prerequisiteTaskId.isNotEmpty() && (task.prerequisiteTaskId == task.taskId || ids.find(task.prerequisiteTaskId) == ids.end())) return false;
+        taskById.emplace(task.taskId, &task);
+
+    // A task has at most one prerequisite. Walk each dependency chain and
+    // reject cycles so a restored blocked task can never wait on itself.
+    for (const auto& task : restoredTasks)
+    {
+        std::unordered_set<juce::String> visited;
+        const OfficeTask* current = &task;
+        while (current != nullptr && current->prerequisiteTaskId.isNotEmpty())
+        {
+            if (!visited.insert(current->taskId).second)
+                return false;
+            const auto prerequisite = taskById.find(current->prerequisiteTaskId);
+            if (prerequisite == taskById.end())
+                return false;
+            current = prerequisite->second;
+        }
+        if (current != nullptr && !visited.insert(current->taskId).second)
+            return false;
+    }
+
     std::uint64_t previousSequence = 0;
-    for (const auto& record : restoredDecisions) { if (record.sequence <= previousSequence) return false; previousSequence = record.sequence; }
+    for (const auto& record : restoredDecisions)
+    {
+        if (record.sequence == 0 || record.sequence <= previousSequence
+            || record.taskId.isEmpty() || ids.find(record.taskId) == ids.end())
+            return false;
+        previousSequence = record.sequence;
+    }
     officeTasks = std::move(restoredTasks); decisions = std::move(restoredDecisions);
     nextDecisionSequence = decisions.empty() ? 1 : decisions.back().sequence + 1;
     return true;
