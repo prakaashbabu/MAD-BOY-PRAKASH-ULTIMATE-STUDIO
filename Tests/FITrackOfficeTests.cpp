@@ -427,8 +427,14 @@ public:
         juce::FileInputStream verseInput(verseMidiPath);
         expect(verseMidi.readFrom(verseInput));
         expect(verseMidi.getNumTracks() > 0);
-        if (verseMidi.getNumTracks() > 0 && verseMidi.getTrack(0)->getNumEvents() > 0)
-            expectEquals(verseMidi.getTrack(0)->getEventPointer(0)->message.getNoteNumber(), 67);
+        bool foundVerseNote = false;
+        if (verseMidi.getNumTracks() > 0)
+            for (int event = 0; event < verseMidi.getTrack(0)->getNumEvents(); ++event)
+            {
+                const auto& message = verseMidi.getTrack(0)->getEventPointer(event)->message;
+                if (message.isNoteOn() && message.getNoteNumber() == 67) foundVerseNote = true;
+            }
+        expect(foundVerseNote);
         expect(sectionFi.setActiveSection(0));
         const auto introMidiPath = root.getChildFile("section-intro.mid");
         expect(sectionFi.exportTrackMidiFile(sectionTrack, introMidiPath));
@@ -436,8 +442,14 @@ public:
         juce::FileInputStream introInput(introMidiPath);
         expect(introMidi.readFrom(introInput));
         expect(introMidi.getNumTracks() > 0);
-        if (introMidi.getNumTracks() > 0 && introMidi.getTrack(0)->getNumEvents() > 0)
-            expectEquals(introMidi.getTrack(0)->getEventPointer(0)->message.getNoteNumber(), 60);
+        bool foundIntroNote = false;
+        if (introMidi.getNumTracks() > 0)
+            for (int event = 0; event < introMidi.getTrack(0)->getNumEvents(); ++event)
+            {
+                const auto& message = introMidi.getTrack(0)->getEventPointer(event)->message;
+                if (message.isNoteOn() && message.getNoteNumber() == 60) foundIntroNote = true;
+            }
+        expect(foundIntroNote);
         expect(sectionFi.setActiveSection(3));
         expect(sectionFi.undoTrack(sectionTrack));
         expectEquals(sectionFi.getTrack(sectionTrack).notes[0].note, 60);
@@ -542,6 +554,7 @@ public:
             const auto flowRoot = root.getChildFile("boss1-midi-flow");
             flowRoot.createDirectory();
             office::OfficeRuntime flowRuntime(flowRoot, flowRoot.getChildFile("events.jsonl"));
+            flowRuntime.boss2().setReviewerIdentityProvider([] { return juce::String("fi-flow-test-reviewer"); });
             FITrackOffice flowFi(flowRuntime.boss2());
             const int bassTrack = flowFi.createTrack("Bass", 2);
             expectEquals(bassTrack, 0);
