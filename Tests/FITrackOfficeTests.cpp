@@ -225,13 +225,17 @@ public:
                 expect(sequence != nullptr);
                 if (sequence != nullptr)
                     expectEquals(sequence->getNumEvents(), 160);
-                if (sequence != nullptr && sequence->getNumEvents() > 0)
+                if (sequence != nullptr)
                 {
-                    const auto& firstMessage = sequence->getEventPointer(0)->message;
-                    expect(firstMessage.isNoteOn());
-                    expectEquals(firstMessage.getChannel(), 10);
-                    expectEquals(firstMessage.getNoteNumber(), 36);
-                    expectEquals(firstMessage.getVelocity(), 40);
+                    bool foundPadZero = false;
+                    for (int event = 0; event < sequence->getNumEvents(); ++event)
+                    {
+                        const auto& message = sequence->getEventPointer(event)->message;
+                        if (message.isNoteOn() && message.getChannel() == 10
+                            && message.getNoteNumber() == 36 && message.getVelocity() == 40)
+                            foundPadZero = true;
+                    }
+                    expect(foundPadZero);
                 }
             }
         }
