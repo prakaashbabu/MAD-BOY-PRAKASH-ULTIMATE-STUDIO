@@ -119,6 +119,29 @@ public:
         expectEquals(static_cast<int>(duplicateFi.getTrack(duplicateTarget).notes.size()), 1);
         expectEquals(duplicateFi.getTrack(duplicateTarget).notes[0].note, 67);
 
+        beginTest("Replacing a Track updates every song section and keeps section-specific undo");
+        FITrackOffice replaceFi(runtime.boss2());
+        const int replaceTarget = replaceFi.createTrack("Target Role", 1);
+        const int replaceSource = replaceFi.createTrack("Source Role", 2);
+        expectEquals(replaceTarget, 0);
+        expectEquals(replaceSource, 1);
+        expect(replaceFi.setTrackNotes(replaceTarget, {{48, 80, 0.0, 0.5}}));
+        expect(replaceFi.setTrackNotes(replaceSource, {{60, 100, 0.0, 0.5}}));
+        expect(replaceFi.setActiveSection(3));
+        expect(replaceFi.setTrackNotes(replaceTarget, {{50, 82, 1.0, 0.5}}));
+        expect(replaceFi.setTrackNotes(replaceSource, {{67, 112, 2.0, 1.0}}));
+        expect(replaceFi.setActiveSection(0));
+        expect(replaceFi.replaceTrack(replaceTarget, replaceSource));
+        expectEquals(replaceFi.getTrack(replaceTarget).name, juce::String("Target Role"));
+        expectEquals(replaceFi.getTrack(replaceTarget).notes[0].note, 60);
+        expect(replaceFi.setActiveSection(3));
+        expectEquals(replaceFi.getTrack(replaceTarget).notes[0].note, 67);
+        expect(replaceFi.undoTrack(replaceTarget));
+        expectEquals(replaceFi.getTrack(replaceTarget).notes[0].note, 50);
+        expect(replaceFi.setActiveSection(0));
+        expect(replaceFi.undoTrack(replaceTarget));
+        expectEquals(replaceFi.getTrack(replaceTarget).notes[0].note, 48);
+
         beginTest("Legacy reserved percussion slot migrates to composition-only FI slots");
         auto* legacyRoot = new juce::DynamicObject();
         juce::Array<juce::var> legacyTracks;
