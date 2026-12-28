@@ -45,10 +45,26 @@ public:
         expectEquals(exported.loadFileAsString(), source.loadFileAsString());
         expect(!assistant.exportFile("Shared/source file.txt", exported));
 
-        beginTest("Traversal and invalid root paths are rejected");
+        beginTest("Traversal, symbolic-link escapes and invalid root paths are rejected");
         expect(!assistant.importFile(source, "../outside.txt"));
         expect(!assistant.exportFile("../outside.txt", base.getChildFile("escape.txt")));
         expect(!assistant.setPermittedRoot(juce::File()));
+
+        // Where the runner permits symlink creation, verify that a path which
+        // looks in-root but resolves outside the selected root is rejected.
+        const auto externalFolder = base.getChildFile("external-folder");
+        expect(externalFolder.createDirectory().wasOk());
+        const auto linkedFolder = assistant.permittedRoot()
+            .getChildFile("Shared").getChildFile("linked-outside");
+        if (externalFolder.createSymbolicLink(linkedFolder, false))
+        {
+            expect(linkedFolder.isSymbolicLink());
+            expect(!assistant.importFile(source, "Shared/linked-outside/escape.txt"));
+            expect(!assistant.exportFile("Shared/source file.txt",
+                                         linkedFolder.getChildFile("escaped-export.txt")));
+            expect(!assistant.setPermittedRoot(linkedFolder));
+            expect(!externalFolder.getChildFile("escape.txt").exists());
+        }
 
         base.deleteRecursively();
     }
