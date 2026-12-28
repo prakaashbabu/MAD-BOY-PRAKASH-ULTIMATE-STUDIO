@@ -289,6 +289,10 @@ void FIRealtimeEngine::loadFromConfig(const ConfigService& c) noexcept
   p.enabled=c.getInt(k+"enabled",p.enabled?1:0)!=0;p.tempoBpm=juce::jlimit(30.0f,300.0f,c.getInt(k+"tempo",11000)/100.0f);
   p.stepDivision=c.getInt(k+"division",p.stepDivision);p.gate=juce::jlimit(0.1f,1.0f,c.getInt(k+"gate",780)/1000.0f);tracks[(size_t)i].generator.setParameters(p);}
  for(int section=0;section<sectionCount;++section){const auto prefix="fi.realtime.section."+juce::String(section)+".";sectionBars[(size_t)section]=juce::jlimit(1,64,c.getInt(prefix+"bars",sectionBars[(size_t)section]));for(int track=0;track<maximumTracks;++track){const auto key=prefix+"track."+juce::String(track)+".mask";sectionMasks[(size_t)section][(size_t)track]=static_cast<std::uint16_t>(c.getInt(key,sectionMasks[(size_t)section][(size_t)track]));}}
- activeSection=0;setActiveSection(juce::jlimit(0,sectionCount-1,c.getInt("fi.realtime.activeSection",0)));
+ activeSection=juce::jlimit(0,sectionCount-1,c.getInt("fi.realtime.activeSection",0));
+ // Always apply the selected section's saved masks, including section zero.
+ // setActiveSection() intentionally no-ops when the requested section is already active,
+ // which is not sufficient during restoration after generator parameters were loaded.
+ for(int track=0;track<maximumTracks;++track){auto p=getParameters(track);p.stepMask=sectionMasks[(size_t)activeSection][(size_t)track];tracks[(size_t)track].generator.setParameters(p);}
 }
 }
