@@ -51,19 +51,59 @@ ResearchFinding Boss3ResearchEngine::inspectMidiFile(const juce::File& file)
     if (!input.openedOk() || !midi.readFrom(input) || midi.getNumTracks() <= 0)
         return rejected(file.getFileName(), "invalid Standard MIDI File");
     int noteOns=0, noteOffs=0, controllers=0, programs=0;
+    std::array<int, 12> pitchClasses {};
+    int lowestPitch = 128, highestPitch = -1;
     for (int t=0;t<midi.getNumTracks();++t) if (auto* seq=midi.getTrack(t))
         for (int e=0;e<seq->getNumEvents();++e) if (auto* event=seq->getEventPointer(e))
         {
             const auto& m=event->message;
-            if (m.isNoteOn()) ++noteOns; else if (m.isNoteOff()) ++noteOffs;
-            else if (m.isController()) ++controllers; else if (m.isProgramChange()) ++programs;
+            if (m.isNoteOn())
+            {
+                ++noteOns;
+                const int pitch = m.getNoteNumber();
+                ++pitchClasses[static_cast<size_t>(pitch % 12)];
+                lowestPitch = juce::jmin(lowestPitch, pitch);
+                highestPitch = juce::jmax(highestPitch, pitch);
+            }
+            else if (m.isNoteOff()) ++noteOffs;
+            else if (m.isController()) ++controllers;
+            else if (m.isProgramChange()) ++programs;
         }
+
+    static const std::array<const char*, 12> pitchNames {
+        "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"
+    };
+    juce::String pitchProfile;
+    int dominantPitchClass = -1, dominantCount = 0;
+    for (int pitchClass = 0; pitchClass < 12; ++pitchClass)
+    {
+        if (pitchClasses[static_cast<size_t>(pitchClass)] > 0)
+        {
+            if (pitchProfile.isNotEmpty()) pitchProfile << ", ";
+            pitchProfile << pitchNames[static_cast<size_t>(pitchClass)] << "="
+                         << pitchClasses[static_cast<size_t>(pitchClass)];
+        }
+        if (pitchClasses[static_cast<size_t>(pitchClass)] > dominantCount)
+        {
+            dominantCount = pitchClasses[static_cast<size_t>(pitchClass)];
+            dominantPitchClass = pitchClass;
+        }
+    }
+    const auto pitchRange = noteOns > 0
+        ? juce::String(lowestPitch) + "–" + juce::String(highestPitch)
+        : juce::String("no note events");
+    const auto dominantPitch = dominantPitchClass >= 0
+        ? juce::String(pitchNames[static_cast<size_t>(dominantPitchClass)])
+        : juce::String("undetermined");
     return { "Inspect MIDI: " + file.getFileName(),
         "Parsed tracks=" + juce::String(midi.getNumTracks()) + ", note-ons=" + juce::String(noteOns)
         + ", note-offs=" + juce::String(noteOffs) + ", controllers=" + juce::String(controllers)
-        + ", program changes=" + juce::String(programs),
+        + ", program changes=" + juce::String(programs)
+        + "\nPitch range (MIDI note numbers)=" + pitchRange
+        + "\nPitch-class distribution=" + (pitchProfile.isNotEmpty() ? pitchProfile : juce::String("none"))
+        + "\nMost frequent pitch class=" + dominantPitch + " (" + juce::String(dominantCount) + " note-ons)",
         "Local source: " + file.getFullPathName() + "; " + juce::String(file.getSize()) + " bytes.",
-        "Structural counts only; no genre, key, tempo or performance inference." };
+        "Pitch statistics are descriptive only. A dominant pitch class is not a detected key or raga; tala, tempo, note durations and stylistic identity are not inferred." };
 }
 ResearchFinding Boss3ResearchEngine::ingestTextFile(const juce::File& file)
 {
