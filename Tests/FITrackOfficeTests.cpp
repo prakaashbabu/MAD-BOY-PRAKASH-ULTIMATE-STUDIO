@@ -30,43 +30,6 @@ public:
         using namespace mbp::fi;
         juce::File root = juce::File::getSpecialLocation(juce::File::tempDirectory)
             .getChildFile("MBP-FI-Office-Test");
-        beginTest("Approved arrangement report updates only the active section and clears removed slots everywhere");
-        FITrackOffice arrangementFi(runtime.boss2());
-        for (int i = 0; i < 5; ++i)
-            expectEquals(arrangementFi.createTrack("Existing " + juce::String(i + 1)), i);
-        expect(arrangementFi.setTrackNotes(0, {{50, 90, 0.0, 1.0}}));
-        expect(arrangementFi.setTrackNotes(4, {{90, 100, 0.0, 1.0}}));
-        expect(arrangementFi.setActiveSection(3));
-        expect(arrangementFi.setTrackNotes(0, {{70, 95, 2.0, 1.0}}));
-        expect(arrangementFi.setTrackNotes(4, {{96, 105, 2.0, 1.0}}));
-        expect(arrangementFi.setActiveSection(0));
-        const auto arrangementTask = runtime.boss2().delegateTask(office::MemberId::Boss1Composer,
-            "Prepare four-role arrangement", "Create four roles for the selected song section.");
-        expect(arrangementTask.isNotEmpty());
-        const juce::String arrangementReport =
-            "ARRANGEMENT_ROLE_DATA_V1\\n"
-            "ROLE,0,1,Lead\\nNOTE,60,100,0.0,1.0\\nROLE_END\\n"
-            "ROLE,1,2,Bass\\nNOTE,36,96,0.0,1.0\\nROLE_END\\n"
-            "ROLE,2,3,Drums\\nNOTE,48,110,0.0,0.5\\nROLE_END\\n"
-            "ROLE,3,4,Keys\\nNOTE,64,88,1.0,1.0\\nROLE_END\\n"
-            "ARRANGEMENT_ROLE_DATA_END";
-        expect(runtime.transport().send(office::MemberId::Boss1Composer,
-            office::MemberId::Boss2IntelligentCore, office::MessageKind::Report,
-            "Four-role arrangement", arrangementReport, arrangementTask));
-        expectEquals(runtime.boss2().collectReports(), 1);
-        expect(runtime.boss2().reviewTask(arrangementTask, true, "Approved four-role arrangement."));
-        expect(arrangementFi.applyApprovedArrangementReport(arrangementTask));
-        expectEquals(arrangementFi.getTrack(0).notes[0].note, 60);
-        expect(arrangementFi.getTrack(4).notes.empty());
-        expect(arrangementFi.setActiveSection(3));
-        expectEquals(arrangementFi.getTrack(0).notes[0].note, 70);
-        expect(arrangementFi.getTrack(4).notes.empty());
-        expect(arrangementFi.setActiveSection(0));
-        expect(arrangementFi.undoTrack(0));
-        expectEquals(arrangementFi.getTrack(0).notes[0].note, 50);
-        expect(arrangementFi.setActiveSection(3));
-        expectEquals(arrangementFi.getTrack(0).notes[0].note, 70);
-
         root.deleteRecursively();
         root.createDirectory();
         office::OfficeRuntime runtime(root, root.getChildFile("events.jsonl"));
@@ -456,6 +419,43 @@ public:
         expectEquals(static_cast<int>(fi->getTrack(1).notes.size()), 2);
         expect(fi->undoTrack(1));
         expect(fi->getTrack(1).notes.empty());
+        beginTest("Approved arrangement report updates only the active section and clears removed slots everywhere");
+        FITrackOffice arrangementFi(runtime.boss2());
+        for (int i = 0; i < 5; ++i)
+            expectEquals(arrangementFi.createTrack("Existing " + juce::String(i + 1)), i);
+        expect(arrangementFi.setTrackNotes(0, {{50, 90, 0.0, 1.0}}));
+        expect(arrangementFi.setTrackNotes(4, {{90, 100, 0.0, 1.0}}));
+        expect(arrangementFi.setActiveSection(3));
+        expect(arrangementFi.setTrackNotes(0, {{70, 95, 2.0, 1.0}}));
+        expect(arrangementFi.setTrackNotes(4, {{96, 105, 2.0, 1.0}}));
+        expect(arrangementFi.setActiveSection(0));
+        const auto arrangementTask = runtime.boss2().delegateTask(office::MemberId::Boss1Composer,
+            "Prepare four-role arrangement", "Create four roles for the selected song section.");
+        expect(arrangementTask.isNotEmpty());
+        const juce::String arrangementReport =
+            "ARRANGEMENT_ROLE_DATA_V1\n"
+            "ROLE,0,1,Lead\nNOTE,60,100,0.0,1.0\nROLE_END\n"
+            "ROLE,1,2,Bass\nNOTE,36,96,0.0,1.0\nROLE_END\n"
+            "ROLE,2,3,Drums\nNOTE,48,110,0.0,0.5\nROLE_END\n"
+            "ROLE,3,4,Keys\nNOTE,64,88,1.0,1.0\nROLE_END\n"
+            "ARRANGEMENT_ROLE_DATA_END";
+        expect(runtime.transport().send(office::MemberId::Boss1Composer,
+            office::MemberId::Boss2IntelligentCore, office::MessageKind::Report,
+            "Four-role arrangement", arrangementReport, arrangementTask));
+        expectEquals(runtime.boss2().collectReports(), 1);
+        expect(runtime.boss2().reviewTask(arrangementTask, true, "Approved four-role arrangement."));
+        expect(arrangementFi.applyApprovedArrangementReport(arrangementTask));
+        expectEquals(arrangementFi.getTrack(0).notes[0].note, 60);
+        expect(arrangementFi.getTrack(4).notes.empty());
+        expect(arrangementFi.setActiveSection(3));
+        expectEquals(arrangementFi.getTrack(0).notes[0].note, 70);
+        expect(arrangementFi.getTrack(4).notes.empty());
+        expect(arrangementFi.setActiveSection(0));
+        expect(arrangementFi.undoTrack(0));
+        expectEquals(arrangementFi.getTrack(0).notes[0].note, 50);
+        expect(arrangementFi.setActiveSection(3));
+        expectEquals(arrangementFi.getTrack(0).notes[0].note, 70);
+
         root.deleteRecursively();
     }
 };
