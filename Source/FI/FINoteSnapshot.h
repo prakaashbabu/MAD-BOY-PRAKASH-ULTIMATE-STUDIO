@@ -57,6 +57,6 @@ public:
 private:
     std::unique_ptr<std::array<Snapshot, 3>> buffers;
     std::atomic<int> publishedIndex { 0 };
-    std::array<std::atomic<unsigned int>, 3> readerCounts {};
+    std::array<std::atomic<unsigned int>, 3> readerCounts { std::atomic<unsigned int>{0}, std::atomic<unsigned int>{0}, std::atomic<unsigned int>{0} };
 };
 }
