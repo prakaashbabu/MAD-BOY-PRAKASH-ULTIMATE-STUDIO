@@ -90,7 +90,7 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngin
     for (int section=0; section<FIRealtimeEngine::sectionCount; ++section)
         sectionChoice.addItem(FIRealtimeEngine::getSectionName(section), section+1);
     sectionChoice.setSelectedId(1);
-    sectionChoice.onChange=[this]{realtime.setActiveSection(sectionChoice.getSelectedId()-1);refresh();};
+    sectionChoice.onChange=[this]{const int section=sectionChoice.getSelectedId()-1;if(fi.setActiveSection(section))realtime.setActiveSection(section);refresh();};
     addAndMakeVisible(sectionChoice);
     sectionBars.setSliderStyle(juce::Slider::LinearHorizontal);
     sectionBars.setRange(1,64,1);

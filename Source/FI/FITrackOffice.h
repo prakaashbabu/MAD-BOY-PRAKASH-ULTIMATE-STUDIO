@@ -14,6 +14,7 @@ public:
     static constexpr int maximumTracks = 20;
     static constexpr int percussionPadCount = 40;
     static constexpr int maximumHistory = 32;
+    static constexpr int sectionCount = 8;
 
     enum class Operation { Recreate, Regenerate };
     enum class ReferenceMode { None, ExternalMidi, VocalMainMelody };
@@ -62,6 +63,8 @@ public:
     explicit FITrackOffice(office::Boss2IntelligentCore& boss2);
 
     const Track& getTrack(int trackId) const noexcept;
+    bool setActiveSection(int section) noexcept;
+    int getActiveSection() const noexcept { return activeSection; }
     FINoteSnapshot& noteSnapshot() noexcept { return noteSnapshotPublisher; }
     const FINoteSnapshot& noteSnapshot() const noexcept { return noteSnapshotPublisher; }
     int activeTrackCount() const noexcept;
@@ -119,7 +122,11 @@ private:
     FINoteSnapshot noteSnapshotPublisher;
     std::array<Track, maximumTracks> tracks {};
     std::array<Pad, percussionPadCount> pads {};
-    std::array<std::vector<Track>, maximumTracks> history;
+    std::array<std::array<std::vector<Track>, maximumTracks>, sectionCount> history;
+    std::array<std::array<std::vector<NoteEvent>, maximumTracks>, sectionCount> sectionNotes;
+    std::array<bool, sectionCount> sectionInitialized {};
+    int activeSection = 0;
+    void storeActiveSectionNotes() noexcept;
     std::vector<WorkRequest> requests;
     ReferenceMode reference = ReferenceMode::VocalMainMelody;
     juce::String externalMidiPath;

@@ -38,6 +38,41 @@ const FITrackOffice::Track& FITrackOffice::getTrack(int id) const noexcept
     return isValidTrack(id) ? tracks[static_cast<size_t>(id)] : invalid;
 }
 
+void FITrackOffice::storeActiveSectionNotes() noexcept
+{
+    for (int i = 0; i < maximumTracks; ++i)
+        sectionNotes[static_cast<size_t>(activeSection)][static_cast<size_t>(i)] = tracks[static_cast<size_t>(i)].notes;
+    sectionInitialized[static_cast<size_t>(activeSection)] = true;
+}
+
+bool FITrackOffice::setActiveSection(int section) noexcept
+{
+    if (section < 0 || section >= sectionCount) return false;
+    if (section == activeSection) return true;
+    storeActiveSectionNotes();
+    const int previousSection = activeSection;
+    const auto previousTracks = tracks;
+    activeSection = section;
+    auto& destination = sectionNotes[static_cast<size_t>(section)];
+    if (!sectionInitialized[static_cast<size_t>(section)])
+    {
+        for (int i = 0; i < maximumTracks; ++i)
+            destination[static_cast<size_t>(i)] = tracks[static_cast<size_t>(i)].notes;
+        sectionInitialized[static_cast<size_t>(section)] = true;
+    }
+    for (int i = 0; i < maximumTracks; ++i)
+        tracks[static_cast<size_t>(i)].notes = destination[static_cast<size_t>(i)];
+    for (int i = 0; i < maximumTracks; ++i)
+        if (!publishTrackSnapshot(i))
+        {
+            tracks = previousTracks;
+            activeSection = previousSection;
+            for (int restore = 0; restore < maximumTracks; ++restore) publishTrackSnapshot(restore);
+            return false;
+        }
+    return true;
+}
+
 int FITrackOffice::activeTrackCount() const noexcept
 {
     return static_cast<int>(std::count_if(tracks.begin(), tracks.end(),
@@ -88,8 +123,8 @@ bool FITrackOffice::applyApprovedCompositionPlan(const juce::String& approvedTas
             track.midiChannel = nextChannel;
             track.instrumentLabel = "Assign in FL Studio";
             Track initial; initial.id = i;
-            nextHistory[static_cast<size_t>(i)].clear();
-            nextHistory[static_cast<size_t>(i)].push_back(std::move(initial));
+            nextHistory[static_cast<size_t>(activeSection)][static_cast<size_t>(i)].clear();
+            nextHistory[static_cast<size_t>(activeSection)][static_cast<size_t>(i)].push_back(std::move(initial));
         }
         else if (track.locked)
         {
@@ -104,13 +139,14 @@ bool FITrackOffice::applyApprovedCompositionPlan(const juce::String& approvedTas
     {
         nextTracks[static_cast<size_t>(i)] = {};
         nextTracks[static_cast<size_t>(i)].id = i;
-        nextHistory[static_cast<size_t>(i)].clear();
+        nextHistory[static_cast<size_t>(activeSection)][static_cast<size_t>(i)].clear();
     }
 
     const auto previousTracks = tracks;
     const auto previousHistory = history;
     tracks = std::move(nextTracks);
     history = std::move(nextHistory);
+    storeActiveSectionNotes();
     for (int i = 0; i < maximumTracks; ++i)
         if (!publishTrackSnapshot(i))
         {
@@ -138,9 +174,9 @@ int FITrackOffice::createTrack(const juce::String& name, int midiChannel)
         track.instrumentLabel = "Assign in FL Studio";
         track.midiChannel = juce::jlimit(1, 16, midiChannel);
         track.active = true;
-        history[static_cast<size_t>(i)].clear();
+        history[static_cast<size_t>(activeSection)][static_cast<size_t>(i)].clear();
         Track previous; previous.id = i;
-        history[static_cast<size_t>(i)].push_back(std::move(previous));
+        history[static_cast<size_t>(activeSection)][static_cast<size_t>(i)].push_back(std::move(previous));
         publishTrackSnapshot(i);
         return i;
     }
@@ -162,9 +198,9 @@ int FITrackOffice::duplicateTrack(int id)
         copy.name = copy.name.substring(0, 64);
         copy.locked = false;
         tracks[static_cast<size_t>(i)] = std::move(copy);
-        history[static_cast<size_t>(i)].clear();
+        history[static_cast<size_t>(activeSection)][static_cast<size_t>(i)].clear();
         Track previous; previous.id = i;
-        history[static_cast<size_t>(i)].push_back(std::move(previous));
+        history[static_cast<size_t>(activeSection)][static_cast<size_t>(i)].push_back(std::move(previous));
         publishTrackSnapshot(i);
         return i;
     }
@@ -290,7 +326,7 @@ bool FITrackOffice::validateNotes(const std::vector<NoteEvent>& notes) noexcept
 void FITrackOffice::pushHistory(int id)
 {
     if (!isValidTrack(id)) return;
-    auto& versions = history[static_cast<size_t>(id)];
+    auto& versions = history[static_cast<size_t>(activeSection)][static_cast<size_t>(id)];
     versions.push_back(tracks[static_cast<size_t>(id)]);
     if (static_cast<int>(versions.size()) > maximumHistory)
         versions.erase(versions.begin());
@@ -300,13 +336,15 @@ bool FITrackOffice::setTrackNotes(int id, const std::vector<NoteEvent>& notes)
 {
     if (!isValidTrack(id) || tracks[static_cast<size_t>(id)].locked || notes.size() > FINoteSnapshot::maximumNotesPerTrack || (!notes.empty() && !validateNotes(notes))) return false;
     const auto previousTrack = tracks[static_cast<size_t>(id)];
-    const auto previousHistory = history[static_cast<size_t>(id)];
+    const auto previousHistory = history[static_cast<size_t>(activeSection)][static_cast<size_t>(id)];
     pushHistory(id);
     tracks[static_cast<size_t>(id)].notes = notes;
+    sectionNotes[static_cast<size_t>(activeSection)][static_cast<size_t>(id)] = notes;
     if (publishTrackSnapshot(id))
         return true;
     tracks[static_cast<size_t>(id)] = previousTrack;
-    history[static_cast<size_t>(id)] = previousHistory;
+    sectionNotes[static_cast<size_t>(activeSection)][static_cast<size_t>(id)] = previousTrack.notes;
+    history[static_cast<size_t>(activeSection)][static_cast<size_t>(id)] = previousHistory;
     publishTrackSnapshot(id);
     return false;
 }
@@ -326,13 +364,15 @@ bool FITrackOffice::applyApprovedResult(const juce::String& taskId,
 
     const int trackId = request->trackId;
     const auto previousTrack = tracks[static_cast<size_t>(trackId)];
-    const auto previousHistory = history[static_cast<size_t>(trackId)];
+    const auto previousHistory = history[static_cast<size_t>(activeSection)][static_cast<size_t>(trackId)];
     pushHistory(trackId);
     tracks[static_cast<size_t>(trackId)].notes = notes;
+    sectionNotes[static_cast<size_t>(activeSection)][static_cast<size_t>(trackId)] = notes;
     if (!publishTrackSnapshot(trackId))
     {
         tracks[static_cast<size_t>(trackId)] = previousTrack;
-        history[static_cast<size_t>(trackId)] = previousHistory;
+        sectionNotes[static_cast<size_t>(activeSection)][static_cast<size_t>(trackId)] = previousTrack.notes;
+        history[static_cast<size_t>(activeSection)][static_cast<size_t>(trackId)] = previousHistory;
         publishTrackSnapshot(trackId);
         return false;
     }
@@ -420,7 +460,7 @@ bool FITrackOffice::applyApprovedArrangementReport(const juce::String& taskId)
     auto nextTracks = tracks; auto nextHistory = history;
     for (int i = 0; i < 4; ++i)
     {
-        auto& versions = nextHistory[static_cast<size_t>(i)];
+        auto& versions = nextHistory[static_cast<size_t>(activeSection)][static_cast<size_t>(i)];
         versions.push_back(tracks[static_cast<size_t>(i)]);
         if (static_cast<int>(versions.size()) > maximumHistory) versions.erase(versions.begin());
         Track replacement; replacement.id = i; replacement.name = roles[static_cast<size_t>(i)].name;
@@ -428,9 +468,9 @@ bool FITrackOffice::applyApprovedArrangementReport(const juce::String& taskId)
         replacement.active = true; replacement.notes = roles[static_cast<size_t>(i)].notes;
         nextTracks[static_cast<size_t>(i)] = std::move(replacement);
     }
-    for (int i = 4; i < maximumTracks; ++i) { Track empty; empty.id = i; nextTracks[static_cast<size_t>(i)] = std::move(empty); nextHistory[static_cast<size_t>(i)].clear(); }
+    for (int i = 4; i < maximumTracks; ++i) { Track empty; empty.id = i; nextTracks[static_cast<size_t>(i)] = std::move(empty); nextHistory[static_cast<size_t>(activeSection)][static_cast<size_t>(i)].clear(); }
     const auto previousTracks = tracks; const auto previousHistory = history;
-    tracks = std::move(nextTracks); history = std::move(nextHistory);
+    tracks = std::move(nextTracks); history = std::move(nextHistory); storeActiveSectionNotes();
     for (int i = 0; i < maximumTracks; ++i)
         if (!publishTrackSnapshot(i))
         {
@@ -517,17 +557,18 @@ bool FITrackOffice::undoTrack(int id)
 {
     if (!isValidTrack(id) || tracks[static_cast<size_t>(id)].locked)
         return false;
-    auto& versions = history[static_cast<size_t>(id)];
+    auto& versions = history[static_cast<size_t>(activeSection)][static_cast<size_t>(id)];
     if (versions.empty()) return false;
     tracks[static_cast<size_t>(id)] = versions.back();
     versions.pop_back();
+    sectionNotes[static_cast<size_t>(activeSection)][static_cast<size_t>(id)] = tracks[static_cast<size_t>(id)].notes;
     publishTrackSnapshot(id);
     return true;
 }
 
 int FITrackOffice::historyDepth(int id) const noexcept
 {
-    return isValidTrack(id) ? static_cast<int>(history[static_cast<size_t>(id)].size()) : 0;
+    return isValidTrack(id) ? static_cast<int>(history[static_cast<size_t>(activeSection)][static_cast<size_t>(id)].size()) : 0;
 }
 
 bool FITrackOffice::setExternalMidiReference(const juce::File& file)
@@ -643,6 +684,33 @@ void FITrackOffice::saveToConfig(ConfigService& config) const
     }
     root->setProperty("pads", padArray);
     config.setString("fi.office.state", juce::JSON::toString(juce::var(root), false));
+    auto* sectionRoot = new juce::DynamicObject();
+    sectionRoot->setProperty("schemaVersion", 1);
+    sectionRoot->setProperty("activeSection", activeSection);
+    juce::Array<juce::var> sectionArray;
+    for (int section = 0; section < sectionCount; ++section)
+    {
+        auto* sectionObject = new juce::DynamicObject();
+        juce::Array<juce::var> sectionTracks;
+        for (int slot = 0; slot < maximumTracks; ++slot)
+        {
+            const auto& notes = section == activeSection ? tracks[static_cast<size_t>(slot)].notes
+                : sectionNotes[static_cast<size_t>(section)][static_cast<size_t>(slot)];
+            juce::Array<juce::var> noteArray;
+            for (const auto& note : notes)
+            {
+                auto* n = new juce::DynamicObject();
+                n->setProperty("note", note.note); n->setProperty("velocity", note.velocity);
+                n->setProperty("start", note.startBeat); n->setProperty("length", note.lengthBeats);
+                noteArray.add(juce::var(n));
+            }
+            sectionTracks.add(juce::var(noteArray));
+        }
+        sectionObject->setProperty("tracks", sectionTracks);
+        sectionArray.add(juce::var(sectionObject));
+    }
+    sectionRoot->setProperty("sections", sectionArray);
+    config.setString("fi.office.sections", juce::JSON::toString(juce::var(sectionRoot), false));
 }
 
 bool FITrackOffice::loadFromConfig(const ConfigService& config)
@@ -775,12 +843,61 @@ bool FITrackOffice::loadFromConfig(const ConfigService& config)
     pads = std::move(loadedPads);
     reference = static_cast<ReferenceMode>(mode);
     externalMidiPath = loadedExternalPath;
-    for (auto& versions : history)
-        versions.clear();
+    for (auto& section : history)
+        for (auto& versions : section) versions.clear();
     requests.clear();
     for (int i = 0; i < maximumTracks; ++i)
-        if (!publishTrackSnapshot(i))
-            return false;
+        if (!publishTrackSnapshot(i)) return false;
+
+    const auto sectionState = juce::JSON::parse(config.getString("fi.office.sections"));
+    if (sectionState.isObject())
+    {
+        if (static_cast<int>(sectionState.getProperty("schemaVersion", 0)) != 1) return false;
+        const auto sectionArray = sectionState.getProperty("sections", {});
+        if (!sectionArray.isArray() || sectionArray.getArray() == nullptr
+            || sectionArray.getArray()->size() != sectionCount) return false;
+        std::array<std::array<std::vector<NoteEvent>, maximumTracks>, sectionCount> loadedSections;
+        for (int section = 0; section < sectionCount; ++section)
+        {
+            const auto sectionObject = (*sectionArray.getArray())[section];
+            const auto sectionTracks = sectionObject.getProperty("tracks", {});
+            if (!sectionObject.isObject() || !sectionTracks.isArray()
+                || sectionTracks.getArray() == nullptr || sectionTracks.getArray()->size() != maximumTracks) return false;
+            for (int slot = 0; slot < maximumTracks; ++slot)
+            {
+                const auto noteArray = (*sectionTracks.getArray())[slot];
+                if (!noteArray.isArray() || noteArray.getArray() == nullptr
+                    || noteArray.getArray()->size() > FINoteSnapshot::maximumNotesPerTrack) return false;
+                auto& notes = loadedSections[static_cast<size_t>(section)][static_cast<size_t>(slot)];
+                for (const auto& n : *noteArray.getArray())
+                {
+                    if (!n.isObject()) return false;
+                    notes.push_back({ static_cast<int>(n.getProperty("note", 60)),
+                        static_cast<int>(n.getProperty("velocity", 96)),
+                        static_cast<double>(n.getProperty("start", 0.0)),
+                        static_cast<double>(n.getProperty("length", 1.0)) });
+                }
+                if (!notes.empty() && !validateNotes(notes)) return false;
+            }
+        }
+        const int loadedActive = static_cast<int>(sectionState.getProperty("activeSection", 0));
+        if (loadedActive < 0 || loadedActive >= sectionCount) return false;
+        sectionNotes = std::move(loadedSections);
+        sectionInitialized.fill(true);
+        activeSection = loadedActive;
+        for (int slot = 0; slot < maximumTracks; ++slot)
+            tracks[static_cast<size_t>(slot)].notes = sectionNotes[static_cast<size_t>(activeSection)][static_cast<size_t>(slot)];
+    }
+    else
+    {
+        activeSection = 0;
+        for (int section = 0; section < sectionCount; ++section)
+            for (int slot = 0; slot < maximumTracks; ++slot)
+                sectionNotes[static_cast<size_t>(section)][static_cast<size_t>(slot)] = tracks[static_cast<size_t>(slot)].notes;
+        sectionInitialized.fill(true);
+    }
+    for (int i = 0; i < maximumTracks; ++i)
+        if (!publishTrackSnapshot(i)) return false;
     return true;
 }
 }

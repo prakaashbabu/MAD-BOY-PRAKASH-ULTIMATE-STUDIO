@@ -208,6 +208,32 @@ public:
         expect(fi->setTrackNotes(0, {}));
         expect(fi->getTrack(0).notes.empty());
 
+        beginTest("Eight song sections preserve independent note arrangements and round-trip");
+        FITrackOffice sectionFi(runtime.boss2());
+        const int sectionTrack = sectionFi.createTrack("Section Lead", 1);
+        expectEquals(sectionTrack, 0);
+        expect(sectionFi.setTrackNotes(sectionTrack, {{60, 100, 0.0, 0.5}}));
+        expect(sectionFi.setActiveSection(3));
+        expectEquals(sectionFi.getTrack(sectionTrack).notes[0].note, 60);
+        expect(sectionFi.setTrackNotes(sectionTrack, {{67, 112, 2.0, 1.0}, {71, 96, 3.0, 0.5}}));
+        expect(sectionFi.setActiveSection(0));
+        expectEquals(sectionFi.getTrack(sectionTrack).notes[0].note, 60);
+        expect(sectionFi.setActiveSection(3));
+        expectEquals(static_cast<int>(sectionFi.getTrack(sectionTrack).notes.size()), 2);
+        expect(sectionFi.undoTrack(sectionTrack));
+        expectEquals(sectionFi.getTrack(sectionTrack).notes[0].note, 60);
+        expect(sectionFi.setTrackNotes(sectionTrack, {{69, 104, 4.0, 0.5}}));
+        ConfigService sectionProject;
+        sectionFi.saveToConfig(sectionProject);
+        FITrackOffice sectionRestored(runtime.boss2());
+        expect(sectionRestored.loadFromConfig(sectionProject));
+        expectEquals(sectionRestored.getActiveSection(), 3);
+        expectEquals(sectionRestored.getTrack(sectionTrack).notes[0].note, 69);
+        expect(sectionRestored.setActiveSection(0));
+        expectEquals(sectionRestored.getTrack(sectionTrack).notes[0].note, 60);
+        expect(sectionRestored.setActiveSection(3));
+        expectEquals(sectionRestored.getTrack(sectionTrack).notes[0].note, 69);
+
         beginTest("Forty pads are individually configurable and lock protected");
         expect(!fi->setPercussionPad(40, {}));
         expect(fi->setPercussionPadLock(0, false)); // Unlock the round-trip fixture before testing a new lock transition.
