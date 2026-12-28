@@ -634,18 +634,53 @@ bool FITrackOffice::exportAllTracksMidiFile(const juce::File& destination) const
             if (note.note < 0 || note.note > 127 || note.velocity < 1 || note.velocity > 127
                 || !std::isfinite(note.startBeat) || !std::isfinite(note.lengthBeats)
                 || note.startBeat < 0.0 || note.lengthBeats <= 0.0) return false;
-            auto on=juce::MidiMessage::noteOn(track.midiChannel,note.note,static_cast<juce::uint8>(note.velocity));
-            auto off=juce::MidiMessage::noteOff(track.midiChannel,note.note);
-            on.setTimeStamp(note.startBeat*960.0); off.setTimeStamp((note.startBeat+note.lengthBeats)*960.0);
-            sequence.addEvent(on); sequence.addEvent(off);
+            auto on = juce::MidiMessage::noteOn(track.midiChannel, note.note,
+                static_cast<juce::uint8>(note.velocity));
+            auto off = juce::MidiMessage::noteOff(track.midiChannel, note.note);
+            on.setTimeStamp(note.startBeat * 960.0);
+            off.setTimeStamp((note.startBeat + note.lengthBeats) * 960.0);
+            sequence.addEvent(on);
+            sequence.addEvent(off);
         }
-        sequence.updateMatchedPairs(); midi.addTrack(sequence); ++exportedTracks;
+        sequence.updateMatchedPairs();
+        midi.addTrack(sequence);
+        ++exportedTracks;
     }
+
+    // The 40 dedicated FI pads map in order to the General MIDI percussion note range
+    // 36..75 on channel 10. Each 16-step mask represents one 4/4 bar (sixteenth notes).
+    juce::MidiMessageSequence percussionSequence;
+    for (int padIndex = 0; padIndex < percussionPadCount; ++padIndex)
+    {
+        const auto& pad = pads[static_cast<size_t>(padIndex)];
+        if (!pad.enabled) continue;
+        const int midiNote = 36 + padIndex;
+        for (int step = 0; step < 16; ++step)
+        {
+            if ((pad.stepMask & static_cast<std::uint16_t>(1u << step)) == 0)
+                continue;
+            const double startTick = step * 240.0;
+            auto on = juce::MidiMessage::noteOn(10, midiNote,
+                static_cast<juce::uint8>(juce::jlimit(1, 127, pad.velocity)));
+            auto off = juce::MidiMessage::noteOff(10, midiNote);
+            on.setTimeStamp(startTick);
+            off.setTimeStamp(startTick + 120.0);
+            percussionSequence.addEvent(on);
+            percussionSequence.addEvent(off);
+        }
+    }
+    if (percussionSequence.getNumEvents() > 0)
+    {
+        percussionSequence.updateMatchedPairs();
+        midi.addTrack(percussionSequence);
+        ++exportedTracks;
+    }
+
     if (exportedTracks == 0) return false;
-    auto output=destination.createOutputStream();
-    if (output == nullptr || !midi.writeTo(*output,1)) return false;
+    auto output = destination.createOutputStream();
+    if (output == nullptr || !midi.writeTo(*output, 1)) return false;
     output->flush();
-    return true;
+    return output->getStatus().wasOk();
 }
 
 bool FITrackOffice::rejectResult(const juce::String& taskId, const juce::String& reason)
