@@ -194,11 +194,16 @@ bool OfflineEvidenceExtractionProvider::extractPdfText(const juce::File& source,
         ocrArgs.add(tesseractLanguages);
         juce::String pageText;
         success = runTool(ocrArgs, pageText, 90000);
-        if (!success && tesseractLanguages == "eng+hin+ori")
+        // Tesseract can exit successfully while producing no usable text (for
+        // example, when the combined language data is incomplete or the page
+        // contains no recognized glyphs). Treat empty output like a failed
+        // combined-language attempt so installed individual packs can still help.
+        if ((!success || pageText.trim().isEmpty()) && tesseractLanguages == "eng+hin+ori")
         {
             // A machine may have only a subset of the language packs installed.
             // Retry individually so an absent Odia/Hindi pack does not block English OCR.
             success = false;
+            pageText.clear();
             for (int languageIndex = 0; languageIndex < 3; ++languageIndex)
             {
                 const char* language = languageIndex == 0 ? "eng" : (languageIndex == 1 ? "hin" : "ori");
