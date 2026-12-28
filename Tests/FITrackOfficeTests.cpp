@@ -248,6 +248,27 @@ public:
         expectEquals(referenceFi->totalUsedSlots(), 1);
         expect(!referenceFi->setExternalMidiReference(root.getChildFile("missing.mid")));
         expect(referenceFi->referenceMode() == FITrackOffice::ReferenceMode::VocalMainMelody);
+
+        expect(referenceFi->setExternalMidiReference(fakeMidi));
+        ConfigService referenceProject;
+        referenceFi->saveToConfig(referenceProject);
+        FITrackOffice referenceRestored(runtime.boss2());
+        expect(referenceRestored.loadFromConfig(referenceProject));
+        expect(referenceRestored.referenceMode() == FITrackOffice::ReferenceMode::ExternalMidi);
+        expect(referenceRestored.referenceDescription().contains(fakeMidi.getFullPathName()));
+
+        const auto staleReference = root.getChildFile("stale-reference.mid");
+        expect(writeValidReferenceMidi(staleReference));
+        FITrackOffice staleReferenceSource(runtime.boss2());
+        expect(staleReferenceSource.setExternalMidiReference(staleReference));
+        ConfigService staleReferenceProject;
+        staleReferenceSource.saveToConfig(staleReferenceProject);
+        expect(staleReference.deleteFile());
+        FITrackOffice staleReferenceTarget(runtime.boss2());
+        expect(!staleReferenceTarget.loadFromConfig(staleReferenceProject));
+        expect(staleReferenceTarget.referenceMode() == FITrackOffice::ReferenceMode::VocalMainMelody);
+        expectEquals(staleReferenceTarget.compositionTrackCount(), 0);
+
         FITrackOffice fullReferenceFi(runtime.boss2());
         for (int i = 0; i < FITrackOffice::maximumTracks; ++i)
             expectEquals(fullReferenceFi.createTrack("Full slot " + juce::String(i + 1)), i);
