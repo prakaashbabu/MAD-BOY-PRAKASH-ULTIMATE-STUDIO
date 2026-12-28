@@ -34,7 +34,7 @@ juce_add_plugin(MadBoyPrakash
     BUNDLE_ID "in.madboyprakash.ultimatestudio"
     PLUGIN_MANUFACTURER_CODE MbPk
     PLUGIN_CODE MbU1
-    FORMATS VST3
+    FORMATS VST3 Standalone
     PRODUCT_NAME "MAD BOY PRAKASH - ULTIMATE STUDIO"
     DESCRIPTION "Modular music composition instrument"
     IS_SYNTH TRUE
