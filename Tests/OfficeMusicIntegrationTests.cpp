@@ -28,6 +28,7 @@ public:
         root.deleteRecursively();
         expect(root.createDirectory().wasOk());
         OfficeRuntime runtime(root.getChildFile("Assistant"), root.getChildFile("office-events.jsonl"));
+        runtime.boss2().setReviewerIdentityProvider([] { return juce::String("music-test-reviewer"); });
 
         beginTest("BOSS-3 research request is delivered through BOSS-2 for review");
         const auto researchId = runtime.boss2().delegateTask(MemberId::Boss3Research,
@@ -39,10 +40,17 @@ public:
         if (researchTask != nullptr)
         {
             expect(researchTask->status == TaskStatus::AwaitingReview);
-            expect(researchTask->latestReport.containsIgnoreCase("BOSS-3 RESEARCH INTAKE"));
+            expect(researchTask->latestReport.containsIgnoreCase("BOSS-3 RESEARCH PLAN"));
         }
-        expect(runtime.boss2().reviewTask(researchId, true,
-            "BOSS-2 accepts the research intake protocol for downstream composition."));
+        const auto researchSource = root.getChildFile("research-plan-evidence.txt");
+        expect(researchSource.replaceWithText("Local research plan fixture; source provenance test."));
+        ResearchEvidenceRecord researchEvidence;
+        expect(runtime.evidenceLedger().recordSource(researchSource, "text", "unit-test",
+            "Local research plan fixture; source provenance test.",
+            "Synthetic test evidence; not a verified regional claim.", &researchEvidence));
+        expect(researchEvidence.evidenceId.isNotEmpty());
+        expect(runtime.boss2().reviewTaskWithEvidence(researchId, researchEvidence.evidenceId, true,
+            "BOSS-2 accepts the research intake protocol after evidence integrity review."));
 
         beginTest("BOSS-1 FI proposal is reviewed by BOSS-2 before atomic application");
         FITrackOffice fi(runtime.boss2());
