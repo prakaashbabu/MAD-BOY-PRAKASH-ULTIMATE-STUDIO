@@ -1,6 +1,25 @@
 #include <JuceHeader.h>
 #include "../Source/Office/Boss2IntelligentCore.h"
 
+namespace
+{
+void configureTestReviewer(mbp::office::Boss2IntelligentCore& boss)
+{
+    boss.setReviewerIdentityProvider([] { return juce::String("unit-test-reviewer"); });
+}
+
+juce::String makeBoss3TestReport(const juce::String& reportText)
+{
+    auto* envelope = new juce::DynamicObject();
+    envelope->setProperty("schemaVersion", 1);
+    envelope->setProperty("component", "BOSS-3/PRO VIDYA");
+    envelope->setProperty("success", true);
+    envelope->setProperty("reviewRequired", true);
+    envelope->setProperty("reportText", reportText);
+    return juce::JSON::toString(juce::var(envelope), true);
+}
+}
+
 class Boss2IntelligentCoreTests final : public juce::UnitTest
 {
 public:
@@ -13,6 +32,7 @@ public:
         beginTest("BOSS-2 delegates work to approved Office members");
         OfficeCore office;
         Boss2IntelligentCore boss2(office);
+        configureTestReviewer(boss2);
         const auto taskId = boss2.delegateTask(MemberId::Boss1Composer,
                                                "Compose motif",
                                                "Create an eight-bar melodic motif.");
@@ -65,6 +85,7 @@ public:
         beginTest("BOSS-2 prioritises urgent work and skips approved tasks");
         OfficeCore priorityOffice;
         Boss2IntelligentCore priorityBoss(priorityOffice);
+        configureTestReviewer(priorityBoss);
         const auto lowId = priorityBoss.delegateTask(MemberId::Boss1Composer,
             "Low priority", "Do this later.", TaskPriority::Low);
         const auto urgentId = priorityBoss.delegateTask(MemberId::Boss3Research,
@@ -87,6 +108,7 @@ public:
         beginTest("Dependent tasks stay blocked until prerequisite approval");
         OfficeCore dependencyOffice;
         Boss2IntelligentCore dependencyBoss(dependencyOffice);
+        configureTestReviewer(dependencyBoss);
         const auto researchId = dependencyBoss.delegateTask(MemberId::Boss3Research,
             "Research instrument", "Confirm the instrument range.");
         const auto composeId = dependencyBoss.delegateTask(MemberId::Boss1Composer,
@@ -104,7 +126,7 @@ public:
         expect(dependencyOffice.tryReceive(MemberId::Boss3Research, dependencyCommand));
         expect(!dependencyOffice.tryReceive(MemberId::Boss1Composer, dependencyCommand));
         expect(dependencyOffice.send(MemberId::Boss3Research, MemberId::Boss2IntelligentCore,
-            MessageKind::Report, "Research complete", "Confirmed range: C2-C6.", researchId));
+            MessageKind::Report, "Research complete", makeBoss3TestReport("Confirmed range: C2-C6."), researchId));
         expectEquals(dependencyBoss.collectReports(), 1);
         expect(dependencyBoss.reviewTask(researchId, true, "Research approved."));
         expectEquals(static_cast<int>(dependencyBoss.findTask(composeId)->status),
@@ -122,6 +144,7 @@ public:
         beginTest("Task lifecycle: failure, retry, reassignment and cancellation");
         OfficeCore lifecycleOffice;
         Boss2IntelligentCore lifecycleBoss(lifecycleOffice);
+        configureTestReviewer(lifecycleBoss);
         const auto failedId = lifecycleBoss.delegateTask(MemberId::Boss1Composer,
             "Lifecycle retry", "Complete the composition.");
         expect(failedId.isNotEmpty());
@@ -183,6 +206,7 @@ public:
         beginTest("Cancelling a prerequisite cancels every blocked descendant");
         OfficeCore cancellationOffice;
         Boss2IntelligentCore cancellationBoss(cancellationOffice);
+        configureTestReviewer(cancellationBoss);
         const auto rootTask = cancellationBoss.delegateTask(MemberId::Boss3Research,
             "Root research", "Establish the initial research result.");
         const auto childTask = cancellationBoss.delegateTask(MemberId::Boss1Composer,
@@ -202,6 +226,7 @@ public:
         beginTest("BOSS-2 requests progress and separates status updates from final reports");
         OfficeCore statusOffice;
         Boss2IntelligentCore statusBoss(statusOffice);
+        configureTestReviewer(statusBoss);
         const auto statusTask = statusBoss.delegateTask(MemberId::Boss3Research,
             "Progress monitored task", "Research the plugin architecture.");
         expect(statusTask.isNotEmpty());
@@ -222,7 +247,7 @@ public:
         expect(statusBoss.taskCountForMember(MemberId::Boss3Research) == 1);
         expect(statusBoss.taskCountByStatus(TaskStatus::Dispatched) == 1);
         expect(statusOffice.send(MemberId::Boss3Research, MemberId::Boss2IntelligentCore,
-            MessageKind::Report, "Research finished", "Architecture report attached.",
+            MessageKind::Report, "Research finished", makeBoss3TestReport("Architecture report attached."),
             statusTask));
         expectEquals(statusBoss.collectReports(), 1);
         expectEquals(static_cast<int>(statusBoss.findTask(statusTask)->status),
@@ -234,6 +259,7 @@ public:
         beginTest("BOSS-2 validates member assignments and priority values");
         OfficeCore validationOffice;
         Boss2IntelligentCore validationBoss(validationOffice);
+        configureTestReviewer(validationBoss);
         const auto invalidPriority = static_cast<TaskPriority>(99);
         expect(validationBoss.delegateTask(MemberId::Boss1Composer, "Bad priority",
             "Must be rejected.", invalidPriority).isEmpty());
@@ -244,6 +270,7 @@ public:
         beginTest("Decision log records a sequenced audit trail");
         OfficeCore auditOffice;
         Boss2IntelligentCore auditBoss(auditOffice);
+        configureTestReviewer(auditBoss);
         const auto auditTask = auditBoss.delegateTask(MemberId::Boss1Composer,
             "Audit task", "Perform an auditable task.");
         expect(auditTask.isNotEmpty());
@@ -284,6 +311,7 @@ public:
         cyclicSnapshotObject->setProperty("decisions", juce::var(juce::Array<juce::var>()));
         OfficeCore cyclicOffice;
         Boss2IntelligentCore cyclicBoss(cyclicOffice);
+        configureTestReviewer(cyclicBoss);
         expect(!cyclicBoss.restoreFromSnapshot(juce::var(cyclicSnapshotObject)));
         expectEquals(static_cast<int>(cyclicBoss.taskCount()), 0);
 
@@ -312,6 +340,7 @@ public:
         orphanedSnapshotObject->setProperty("decisions", juce::var(orphanedDecisions));
         OfficeCore orphanedOffice;
         Boss2IntelligentCore orphanedBoss(orphanedOffice);
+        configureTestReviewer(orphanedBoss);
         expect(!orphanedBoss.restoreFromSnapshot(juce::var(orphanedSnapshotObject)));
         expectEquals(static_cast<int>(orphanedBoss.taskCount()), 0);
     }
