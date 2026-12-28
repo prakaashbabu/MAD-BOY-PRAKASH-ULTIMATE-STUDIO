@@ -20,7 +20,9 @@ public:
         expect(assistantRoot.getChildFile("welcome.txt").replaceWithText("Office assistant test file."));
 
         const auto journal = root.getChildFile("office-events.jsonl");
+        juce::Logger::writeToLog("OfficeRuntimeTests: before first OfficeRuntime construction");
         auto runtime = std::make_unique<OfficeRuntime>(assistantRoot, journal);
+        juce::Logger::writeToLog("OfficeRuntimeTests: after first OfficeRuntime construction");
         runtime->boss2().setReviewerIdentityProvider([] { return juce::String("runtime-test-reviewer"); });
         expect(runtime->isPersistenceReady());
         expect(runtime->startupRestoreSucceeded());

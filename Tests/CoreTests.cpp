@@ -354,12 +354,13 @@ public:
 
         beginTest("Muted tracks do not emit note events while other tracks continue");
         mbp::MultiTrackArrangement muteMix;
-        auto audible = muteMix.getTrack(0);
-        auto muted = muteMix.getTrack(1);
-        audible.generator.stepMask = 1;
-        muted.generator.stepMask = 1;
-        muteMix.setTrack(0, audible);
-        muteMix.setTrack(1, muted);
+        for (int trackIndex = 0; trackIndex < mbp::MultiTrackArrangement::trackCount; ++trackIndex)
+        {
+            auto track = muteMix.getTrack(trackIndex);
+            track.generator.enabled = trackIndex < 2;
+            track.generator.stepMask = trackIndex < 2 ? 1 : 0;
+            muteMix.setTrack(trackIndex, track);
+        }
         muteMix.prepare(48000.0);
         muteMix.setMute(1, true);
         juce::MidiBuffer muteEvents;

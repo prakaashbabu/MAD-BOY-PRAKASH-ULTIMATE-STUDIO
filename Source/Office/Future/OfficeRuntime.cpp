@@ -66,10 +66,12 @@ OfficeRuntime::OfficeRuntime(juce::File assistantRoot, juce::File persistenceFil
    store(std::move(persistenceFile)),
    learning(assistantRoot.getParentDirectory().getChildFile("OfficeData")
        .getChildFile("Music Vidya")) {
+ juce::Logger::writeToLog("OfficeRuntime: member construction complete");
  intelligentCore.setResearchEvidenceLedger(&evidence);
  juce::String learningError;
  if (!learning.initialise(learningError))
   juce::Logger::writeToLog("Music Vidya initialisation failed: " + learningError);
+ juce::Logger::writeToLog("OfficeRuntime: learning initialisation complete");
  intelligentCore.setDecisionObserver([this](const OfficeDecisionRecord& decision) {
   const auto* task = intelligentCore.findTask(decision.taskId);
   const bool appended = task != nullptr
@@ -85,7 +87,9 @@ OfficeRuntime::OfficeRuntime(juce::File assistantRoot, juce::File persistenceFil
  // Restore the last committed office state before the runtime accepts new work.
  // A missing snapshot is a clean first launch; a corrupt snapshot is reported
  // by restoreOfficeSnapshot() and does not prevent the host plug-in from loading.
+ juce::Logger::writeToLog("OfficeRuntime: starting snapshot restore");
  startupRestoreOk = restoreOfficeSnapshot();
+ juce::Logger::writeToLog("OfficeRuntime: snapshot restore complete");
 }
 bool OfficeRuntime::setAssistantRoot(const juce::File& root) {
     if (root == juce::File())

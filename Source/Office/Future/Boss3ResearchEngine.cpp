@@ -277,8 +277,10 @@ Boss3ResearchEngine::Boss3ResearchEngine(OfficeCore& office, const MusicVidyaKno
       processingPipeline(boss3Core.speedController()),
       knowledgeMemory((dataRoot == juce::File() ? defaultBoss3Root() : dataRoot).getChildFile("Knowledge"))
 {
+    juce::Logger::writeToLog("Boss3ResearchEngine: member construction complete");
     juce::String error;
     coreReady = boss3Core.initialise(error);
+    juce::Logger::writeToLog("Boss3ResearchEngine: core initialisation complete");
     if (coreReady)
     {
         // Settings may override the default staging directory during core

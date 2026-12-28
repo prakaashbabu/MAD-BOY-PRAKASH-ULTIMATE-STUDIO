@@ -7,7 +7,9 @@ OfficeCoordinator::OfficeCoordinator(OfficeCore& office, juce::File assistantRoo
                                      const MusicVidyaKnowledgeBase* knowledge)
  : composer(office, knowledge),
    research(office, knowledge, assistantRoot.getParentDirectory().getChildFile("OfficeData").getChildFile("BOSS-3")),
-   chamberAssistant(office, std::move(assistantRoot)) {}
+   chamberAssistant(office, std::move(assistantRoot)) {
+ juce::Logger::writeToLog("OfficeCoordinator: all worker members constructed");
+}
 int OfficeCoordinator::tick(int maximumPerMember) {
  if (maximumPerMember <= 0) return 0;
  std::array<OfficeWorker*, 3> members {{ &composer, &research, &chamberAssistant }};
