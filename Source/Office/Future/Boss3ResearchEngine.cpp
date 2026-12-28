@@ -130,7 +130,8 @@ ResearchFinding Boss3ResearchEngine::inspectMidiFile(const juce::File& file)
         + ", program changes=" + juce::String(programs)
         + "\nPitch range (MIDI note numbers)=" + pitchRange
         + "\nPitch-class distribution=" + (pitchProfile.isNotEmpty() ? pitchProfile : juce::String("none"))
-        + "\nMost frequent pitch class=" + dominantPitch + " (" + juce::String(dominantCount) + " note-ons)",
+        + "\nMost frequent pitch class=" + dominantPitch + " (" + juce::String(dominantCount) + " note-ons)"
+        + "\nRhythm profile=" + rhythmProfile,
         "Local source: " + file.getFullPathName() + "; " + juce::String(file.getSize()) + " bytes.",
         "Pitch and onset statistics are descriptive only. A dominant pitch class is not a detected key or raga; an onset interval is not a tala or tempo estimate, and stylistic identity is not inferred." };
 }
