@@ -37,10 +37,6 @@ jobs:
       - name: Build
         run: cmake --build build --config Release --parallel
 
-      - name: Smoke-test Standalone application startup
-        shell: pwsh
-        run: ./Tests/smoke_test_standalone.ps1 -BuildRoot build -StartupWaitSeconds 10 -CloseWaitSeconds 5
-
       - name: Validate VST3 host loading and editor startup
         shell: pwsh
         run: |
@@ -108,14 +104,13 @@ jobs:
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
 
-      - name: Package VST3 and Standalone
+      - name: Package VST3 only
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           $stage = Join-Path $env:RUNNER_TEMP "MBP-Package"
           $vst3Out = Join-Path $stage "VST3"
-          $standaloneOut = Join-Path $stage "Standalone"
-          New-Item -ItemType Directory -Force -Path $vst3Out, $standaloneOut | Out-Null
+          New-Item -ItemType Directory -Force -Path $vst3Out | Out-Null
 
           $vst3 = Get-ChildItem -Path build -Directory -Filter "*.vst3" -Recurse |
             Where-Object { $_.FullName -match "MadBoyPrakash_artefacts" } |
@@ -124,14 +119,6 @@ jobs:
             throw "VST3 bundle was not found under the JUCE build artefacts."
           }
           Copy-Item -Path $vst3.FullName -Destination $vst3Out -Recurse
-
-          $standalone = Get-ChildItem -Path build -File -Filter "*.exe" -Recurse |
-            Where-Object { $_.FullName -match "MadBoyPrakash_artefacts.*Standalone" } |
-            Select-Object -First 1
-          if (-not $standalone) {
-            throw "Standalone application was not found under the JUCE build artefacts."
-          }
-          Copy-Item -Path $standalone.FullName -Destination $standaloneOut
 
           $zip = Join-Path $env:RUNNER_TEMP "MAD-BOY-PRAKASH-ULTIMATE-STUDIO-Windows-x64.zip"
           Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zip -CompressionLevel Optimal
