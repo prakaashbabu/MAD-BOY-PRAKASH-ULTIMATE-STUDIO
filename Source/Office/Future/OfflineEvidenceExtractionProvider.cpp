@@ -133,7 +133,7 @@ bool OfflineEvidenceExtractionProvider::extractPdfText(const juce::File& source,
 {
     text.clear();
     if (!source.existsAsFile() || !source.hasFileExtension(".pdf")
-        || source.getSize() < 8 || source.getSize() > 16 * 1024 * 1024)
+        || source.getSize() < 8 || source.getSize() > 400LL * 1024 * 1024)
         return false;
 
     juce::String toolOutput;
@@ -232,7 +232,7 @@ bool OfflineEvidenceExtractionProvider::transcribeAudio(const juce::File& source
     juce::String& transcript, juce::String& language, juce::String& provider)
 {
     transcript.clear();
-    if (!source.existsAsFile() || source.getSize() <= 0 || source.getSize() > 64 * 1024 * 1024
+    if (!source.existsAsFile() || source.getSize() <= 0 || source.getSize() > 400LL * 1024 * 1024
         || !isAudioTranscriptionConfigured())
         return false;
 

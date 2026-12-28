@@ -102,6 +102,33 @@ public:
                 pdfEvidenceAccepted = true;
         expect(pdfEvidenceAccepted);
 
+        beginTest("A 400 MiB PDF is accepted without loading the full source into memory");
+        const auto largePdf = root.getChildFile("large-lecture.pdf");
+        {
+            auto output = largePdf.createOutputStream();
+            expect(output != nullptr);
+            if (output != nullptr)
+            {
+                const char header[] = "%PDF-1.7";
+                expect(output->write(header, 8));
+                expect(output->setPosition(400LL * 1024 * 1024 - 1));
+                expect(output->writeByte('\n'));
+                output->flush();
+            }
+        }
+        expectEquals(largePdf.getSize(), static_cast<juce::int64>(400LL * 1024 * 1024));
+        const auto largePdfTask = boss2.delegateTask(MemberId::Boss3Research,
+            "Ingest large PDF lecture", "INGEST_PDF:" + largePdf.getFullPathName());
+        expect(largePdfTask.isNotEmpty());
+        expect(runtime.tick() > 0);
+        const auto* largePdfReport = boss2.findTask(largePdfTask);
+        expect(largePdfReport != nullptr);
+        if (largePdfReport != nullptr)
+        {
+            expect(largePdfReport->latestReport.contains("test-pdf-extractor"));
+            expect(largePdfReport->latestReport.contains("Large PDF accepted"));
+        }
+
         beginTest("Audio lecture reaches ASR provider and attaches transcript to BOSS-2 report");
         const auto wave = root.getChildFile("lecture.wav");
         expect(writeSilentWave(wave));

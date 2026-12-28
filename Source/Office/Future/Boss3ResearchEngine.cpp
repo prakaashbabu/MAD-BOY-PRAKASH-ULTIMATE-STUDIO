@@ -8,7 +8,8 @@ namespace mbp::office
 {
 namespace
 {
-constexpr juce::int64 maximumSourceBytes = 16 * 1024 * 1024;
+constexpr juce::int64 maximumMidiBytes = 16 * 1024 * 1024;
+constexpr juce::int64 maximumStreamedSourceBytes = 400LL * 1024 * 1024;
 ResearchFinding rejected(const juce::String& name, const juce::String& why)
 {
     return { "Inspect source: " + name, "Source rejected: " + why, "Provide a supported local source.", "No content was interpreted." };
@@ -44,7 +45,7 @@ ResearchFinding Boss3ResearchEngine::inspectMidiFile(const juce::File& file)
 {
     if (!file.existsAsFile() || !(file.hasFileExtension(".mid") || file.hasFileExtension(".midi")))
         return rejected(file.getFileName(), "expected .mid or .midi");
-    if (file.getSize() <= 0 || file.getSize() > maximumSourceBytes)
+    if (file.getSize() <= 0 || file.getSize() > maximumMidiBytes)
         return rejected(file.getFileName(), "file must be between 1 byte and 16 MiB");
     juce::FileInputStream input(file); juce::MidiFile midi;
     if (!input.openedOk() || !midi.readFrom(input) || midi.getNumTracks() <= 0)
@@ -83,11 +84,28 @@ ResearchFinding Boss3ResearchEngine::ingestTextFile(const juce::File& file)
 }
 ResearchFinding Boss3ResearchEngine::inspectPdfFile(const juce::File& file)
 {
-    if (!file.existsAsFile() || !file.hasFileExtension(".pdf") || file.getSize() < 8 || file.getSize() > maximumSourceBytes)
-        return rejected(file.getFileName(), "PDF must be 8 bytes to 16 MiB");
-    juce::MemoryBlock raw;
-    if (!file.loadFileAsData(raw) || raw.getSize() < 5 || std::memcmp(raw.getData(), "%PDF-", 5) != 0)
+    if (!file.existsAsFile() || !file.hasFileExtension(".pdf")
+        || file.getSize() < 8 || file.getSize() > maximumStreamedSourceBytes)
+        return rejected(file.getFileName(), "PDF must be 8 bytes to 400 MiB");
+
+    // Validate the signature with a tiny read. Large PDFs are never copied into
+    // RAM: Poppler/Tesseract receives the original path and processes it locally.
+    juce::FileInputStream input(file);
+    char signature[5] {};
+    if (!input.openedOk() || input.read(signature, 5) != 5
+        || std::memcmp(signature, "%PDF-", 5) != 0)
         return rejected(file.getFileName(), "PDF signature is invalid");
+
+    if (file.getSize() > maximumMidiBytes)
+        return { "Inspect PDF: " + file.getFileName(),
+                 "Large PDF accepted for bounded, local streaming extraction. Raw in-memory literal scanning was skipped.",
+                 "Source: " + file.getFullPathName() + "; bytes=" + juce::String(file.getSize())
+                     + "; maximum=" + juce::String(maximumStreamedSourceBytes),
+                 "Text/OCR extraction requires the configured local Poppler/Tesseract provider; no full-file memory copy is made." };
+
+    juce::MemoryBlock raw;
+    if (!file.loadFileAsData(raw))
+        return rejected(file.getFileName(), "PDF could not be read");
     const auto bytes=juce::String::fromUTF8(static_cast<const char*>(raw.getData()), static_cast<int>(raw.getSize()));
     const auto extracted=pdfLiteralText(bytes);
     if (extracted.isEmpty())
@@ -100,8 +118,8 @@ ResearchFinding Boss3ResearchEngine::inspectPdfFile(const juce::File& file)
 }
 ResearchFinding Boss3ResearchEngine::inspectAudioLecture(const juce::File& file)
 {
-    if (!file.existsAsFile() || file.getSize() <= 0 || file.getSize() > 64 * 1024 * 1024)
-        return rejected(file.getFileName(), "audio must be 1 byte to 64 MiB");
+    if (!file.existsAsFile() || file.getSize() <= 0 || file.getSize() > maximumStreamedSourceBytes)
+        return rejected(file.getFileName(), "audio must be 1 byte to 400 MiB");
     juce::AudioFormatManager formats; formats.registerBasicFormats();
     std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(file));
     if (!reader) return rejected(file.getFileName(), "unsupported or invalid audio format");
