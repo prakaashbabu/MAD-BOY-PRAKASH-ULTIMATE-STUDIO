@@ -61,15 +61,15 @@ public:
 
         beginTest("Chamber Assistant creates, reads and protects Office files");
         const auto makeFolderTask = runtime->boss2().delegateTask(
-            MemberId::ChamberAssistant, "Create Composer briefs folder", "MKDIR:BOSS1/briefs");
+            MemberId::ChamberAssistant, "Create Composer briefs folder", "BOSS-1|MKDIR:briefs");
         const auto writeTask = runtime->boss2().delegateTask(
             MemberId::ChamberAssistant, "Write Composer brief",
-            "CREATE:BOSS1/briefs/smoke.md|First generated Office brief.");
+            "BOSS-1|CREATE:briefs/smoke.md|First generated Office brief.");
         const auto readTask = runtime->boss2().delegateTask(
-            MemberId::ChamberAssistant, "Read Composer brief", "READ:BOSS1/briefs/smoke.md");
+            MemberId::ChamberAssistant, "Read Composer brief", "BOSS-1|READ:briefs/smoke.md");
         const auto overwriteTask = runtime->boss2().delegateTask(
             MemberId::ChamberAssistant, "Protect existing brief",
-            "CREATE:BOSS1/briefs/smoke.md|Replacement must be refused.");
+            "BOSS-1|CREATE:briefs/smoke.md|Replacement must be refused.");
         expect(makeFolderTask.isNotEmpty() && writeTask.isNotEmpty()
             && readTask.isNotEmpty() && overwriteTask.isNotEmpty());
         expectEquals(runtime->tick(), 4);
