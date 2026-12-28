@@ -82,7 +82,7 @@ public:
                 {
                     const auto& message = sequence->getEventPointer(i)->message;
                     if (message.isMetaEvent() && message.getMetaEventType() == 0x03)
-                        foundLeadName = true;
+                        foundLeadName = message.getTextFromTextMetaEvent() == "Lead Synth";
                 }
                 expect(foundLeadName);
             }
@@ -276,7 +276,11 @@ public:
                 const auto* sequence = exportedMidi.getTrack(0);
                 expect(sequence != nullptr);
                 if (sequence != nullptr)
-                    expectEquals(sequence->getNumEvents(), 160);
+                    int percussionNoteEvents = 0;
+                    for (int event = 0; event < sequence->getNumEvents(); ++event)
+                        if (sequence->getEventPointer(event)->message.isNoteOnOrOff())
+                            ++percussionNoteEvents;
+                    expectEquals(percussionNoteEvents, 160);
                 if (sequence != nullptr)
                 {
                     bool foundPadZero = false;
