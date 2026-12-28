@@ -690,6 +690,15 @@ int FITrackOffice::historyDepth(int id) const noexcept
     return isValidTrack(id) ? static_cast<int>(history[static_cast<size_t>(activeSection)][static_cast<size_t>(id)].size()) : 0;
 }
 
+int FITrackOffice::externalMidiTrackCount() const noexcept
+{
+    if (reference != ReferenceMode::ExternalMidi || externalMidiPath.isEmpty())
+        return 0;
+    juce::FileInputStream input { juce::File(externalMidiPath) };
+    juce::MidiFile midi;
+    return input.openedOk() && midi.readFrom(input) ? midi.getNumTracks() : 0;
+}
+
 bool FITrackOffice::setExternalMidiReference(const juce::File& file)
 {
     // An external reference occupies one of the twenty shared slots.
