@@ -127,6 +127,10 @@ public:
         const auto midiOutput = tempRoot.getChildFile("boss1-proposal.mid");
         expect(Boss1ComposerEngine::writeMidiFile(midiOutput, Boss1ComposerEngine::composeNotes("root 60 bars 2")));
         expect(midiOutput.existsAsFile() && midiOutput.getSize() > 32);
+        const midiFinding = Boss3ResearchEngine::inspectMidiFile(midiOutput);
+        expect(midiFinding.methodology.contains("Pitch-class distribution="));
+        expect(midiFinding.methodology.contains("Most frequent pitch class="));
+        expect(midiFinding.limitation.contains("not a detected key or raga"));
 
         beginTest("BOSS-3 ingests bounded text and text-based PDF sources");
         const auto textSource = tempRoot.getChildFile("lecture-notes.txt");
