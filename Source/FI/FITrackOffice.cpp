@@ -38,14 +38,14 @@ const FITrackOffice::Track& FITrackOffice::getTrack(int id) const noexcept
     return isValidTrack(id) ? tracks[static_cast<size_t>(id)] : invalid;
 }
 
-void FITrackOffice::storeActiveSectionNotes() noexcept
+void FITrackOffice::storeActiveSectionNotes()
 {
     for (int i = 0; i < maximumTracks; ++i)
         sectionNotes[static_cast<size_t>(activeSection)][static_cast<size_t>(i)] = tracks[static_cast<size_t>(i)].notes;
     sectionInitialized[static_cast<size_t>(activeSection)] = true;
 }
 
-bool FITrackOffice::setActiveSection(int section) noexcept
+bool FITrackOffice::setActiveSection(int section)
 {
     if (section < 0 || section >= sectionCount) return false;
     if (section == activeSection) return true;
@@ -838,31 +838,24 @@ bool FITrackOffice::loadFromConfig(const ConfigService& config)
             return false;
     }
 
-    // Commit only after the complete candidate state has passed validation.
-    tracks = std::move(loadedTracks);
-    pads = std::move(loadedPads);
-    reference = static_cast<ReferenceMode>(mode);
-    externalMidiPath = loadedExternalPath;
-    for (auto& section : history)
-        for (auto& versions : section) versions.clear();
-    requests.clear();
-    for (int i = 0; i < maximumTracks; ++i)
-        if (!publishTrackSnapshot(i)) return false;
-
-    const auto sectionState = juce::JSON::parse(config.getString("fi.office.sections"));
-    if (sectionState.isObject())
+    const auto sectionJson = config.getString("fi.office.sections");
+    const auto sectionState = juce::JSON::parse(sectionJson);
+    std::array<std::array<std::vector<NoteEvent>, maximumTracks>, sectionCount> loadedSections;
+    int loadedActiveSection = 0;
+    if (sectionJson.isNotEmpty())
     {
-        if (static_cast<int>(sectionState.getProperty("schemaVersion", 0)) != 1) return false;
+        if (!sectionState.isObject() || static_cast<int>(sectionState.getProperty("schemaVersion", 0)) != 1)
+            return false;
         const auto sectionArray = sectionState.getProperty("sections", {});
         if (!sectionArray.isArray() || sectionArray.getArray() == nullptr
             || sectionArray.getArray()->size() != sectionCount) return false;
-        std::array<std::array<std::vector<NoteEvent>, maximumTracks>, sectionCount> loadedSections;
         for (int section = 0; section < sectionCount; ++section)
         {
             const auto sectionObject = (*sectionArray.getArray())[section];
+            if (!sectionObject.isObject()) return false;
             const auto sectionTracks = sectionObject.getProperty("tracks", {});
-            if (!sectionObject.isObject() || !sectionTracks.isArray()
-                || sectionTracks.getArray() == nullptr || sectionTracks.getArray()->size() != maximumTracks) return false;
+            if (!sectionTracks.isArray() || sectionTracks.getArray() == nullptr
+                || sectionTracks.getArray()->size() != maximumTracks) return false;
             for (int slot = 0; slot < maximumTracks; ++slot)
             {
                 const auto noteArray = (*sectionTracks.getArray())[slot];
@@ -880,22 +873,35 @@ bool FITrackOffice::loadFromConfig(const ConfigService& config)
                 if (!notes.empty() && !validateNotes(notes)) return false;
             }
         }
-        const int loadedActive = static_cast<int>(sectionState.getProperty("activeSection", 0));
-        if (loadedActive < 0 || loadedActive >= sectionCount) return false;
-        sectionNotes = std::move(loadedSections);
-        sectionInitialized.fill(true);
-        activeSection = loadedActive;
-        for (int slot = 0; slot < maximumTracks; ++slot)
-            tracks[static_cast<size_t>(slot)].notes = sectionNotes[static_cast<size_t>(activeSection)][static_cast<size_t>(slot)];
+        loadedActiveSection = static_cast<int>(sectionState.getProperty("activeSection", 0));
+        if (loadedActiveSection < 0 || loadedActiveSection >= sectionCount) return false;
     }
     else
     {
-        activeSection = 0;
+        // Migration for schema-1/2 projects: retain their existing arrangement in all sections.
         for (int section = 0; section < sectionCount; ++section)
             for (int slot = 0; slot < maximumTracks; ++slot)
-                sectionNotes[static_cast<size_t>(section)][static_cast<size_t>(slot)] = tracks[static_cast<size_t>(slot)].notes;
-        sectionInitialized.fill(true);
+                loadedSections[static_cast<size_t>(section)][static_cast<size_t>(slot)] =
+                    loadedTracks[static_cast<size_t>(slot)].notes;
     }
+
+    // Commit only after the complete candidate state has passed validation.
+    tracks = std::move(loadedTracks);
+    sectionNotes = std::move(loadedSections);
+    sectionInitialized.fill(true);
+    activeSection = loadedActiveSection;
+    for (int slot = 0; slot < maximumTracks; ++slot)
+        tracks[static_cast<size_t>(slot)].notes =
+            sectionNotes[static_cast<size_t>(activeSection)][static_cast<size_t>(slot)];
+    pads = std::move(loadedPads);
+    reference = static_cast<ReferenceMode>(mode);
+    externalMidiPath = loadedExternalPath;
+    for (auto& section : history)
+        for (auto& versions : section) versions.clear();
+    requests.clear();
+    for (int i = 0; i < maximumTracks; ++i)
+        if (!publishTrackSnapshot(i)) return false;
+
     for (int i = 0; i < maximumTracks; ++i)
         if (!publishTrackSnapshot(i)) return false;
     return true;

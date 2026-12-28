@@ -63,7 +63,7 @@ public:
     explicit FITrackOffice(office::Boss2IntelligentCore& boss2);
 
     const Track& getTrack(int trackId) const noexcept;
-    bool setActiveSection(int section) noexcept;
+    bool setActiveSection(int section);
     int getActiveSection() const noexcept { return activeSection; }
     FINoteSnapshot& noteSnapshot() noexcept { return noteSnapshotPublisher; }
     const FINoteSnapshot& noteSnapshot() const noexcept { return noteSnapshotPublisher; }
@@ -126,7 +126,7 @@ private:
     std::array<std::array<std::vector<NoteEvent>, maximumTracks>, sectionCount> sectionNotes;
     std::array<bool, sectionCount> sectionInitialized {};
     int activeSection = 0;
-    void storeActiveSectionNotes() noexcept;
+    void storeActiveSectionNotes();
     std::vector<WorkRequest> requests;
     ReferenceMode reference = ReferenceMode::VocalMainMelody;
     juce::String externalMidiPath;
