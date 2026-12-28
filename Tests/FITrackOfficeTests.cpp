@@ -80,6 +80,44 @@ public:
         expectEquals(fi->getTrack(2).name, juce::String("Drums"));
         expectEquals(fi->totalUsedSlots(), 3);
 
+        beginTest("Composition-plan slot reuse clears every old section arrangement");
+        FITrackOffice slotReuseFi(runtime.boss2());
+        expectEquals(slotReuseFi.createTrack("Keep"), 0);
+        expectEquals(slotReuseFi.createTrack("Old Track"), 1);
+        expect(slotReuseFi.setTrackNotes(1, {{62, 100, 0.0, 1.0}}));
+        expect(slotReuseFi.setActiveSection(4));
+        expect(slotReuseFi.setTrackNotes(1, {{74, 110, 2.0, 1.0}}));
+        const auto shrinkTask = runtime.boss2().delegateTask(office::MemberId::Boss1Composer,
+            "Approve FI track reduction", "Reduce the composition to one track.");
+        expect(shrinkTask.isNotEmpty());
+        expect(runtime.transport().send(office::MemberId::Boss1Composer,
+            office::MemberId::Boss2IntelligentCore, office::MessageKind::Report,
+            "One-track plan", "Keep only the first track.", shrinkTask));
+        expectEquals(runtime.boss2().collectReports(), 1);
+        expect(runtime.boss2().reviewTask(shrinkTask, true, "BOSS-2 approves the reduction."));
+        expect(slotReuseFi.applyApprovedCompositionPlan(shrinkTask, { "Keep" }));
+        expectEquals(slotReuseFi.createTrack("Fresh Track"), 1);
+        expect(slotReuseFi.getTrack(1).notes.empty());
+        expect(slotReuseFi.setActiveSection(4));
+        expect(slotReuseFi.getTrack(1).notes.empty());
+        expect(slotReuseFi.setActiveSection(0));
+        expect(slotReuseFi.getTrack(1).notes.empty());
+
+        beginTest("Duplicating a Track copies its independent notes across initialized sections");
+        FITrackOffice duplicateFi(runtime.boss2());
+        const int duplicateSource = duplicateFi.createTrack("Source", 1);
+        expectEquals(duplicateSource, 0);
+        expect(duplicateFi.setTrackNotes(duplicateSource, {{60, 100, 0.0, 0.5}}));
+        expect(duplicateFi.setActiveSection(3));
+        expect(duplicateFi.setTrackNotes(duplicateSource, {{67, 112, 2.0, 1.0}}));
+        expect(duplicateFi.setActiveSection(0));
+        const int duplicateTarget = duplicateFi.duplicateTrack(duplicateSource);
+        expectEquals(duplicateTarget, 1);
+        expectEquals(static_cast<int>(duplicateFi.getTrack(duplicateTarget).notes.size()), 1);
+        expectEquals(duplicateFi.getTrack(duplicateTarget).notes[0].note, 60);
+        expect(duplicateFi.setActiveSection(3));
+        expectEquals(static_cast<int>(duplicateFi.getTrack(duplicateTarget).notes.size()), 1);
+        expectEquals(duplicateFi.getTrack(duplicateTarget).notes[0].note, 67);
 
         beginTest("Legacy reserved percussion slot migrates to composition-only FI slots");
         auto* legacyRoot = new juce::DynamicObject();
