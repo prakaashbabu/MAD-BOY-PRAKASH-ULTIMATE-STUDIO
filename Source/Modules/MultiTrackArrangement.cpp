@@ -213,17 +213,13 @@ void MultiTrackArrangement::generateMidi(juce::MidiBuffer& output, int numSample
         if (track.lastPanCC.exchange(pan) != pan)
             output.addEvent(juce::MidiMessage::controllerEvent(channel, 10, pan), 0);
 
-        auto parameters = track.generator.getParameters();
-        const bool wasEnabled = parameters.enabled;
-        parameters.enabled = wasEnabled && !track.muted.load()
-            && (!anySolo || track.solo.load());
-        track.generator.setParameters(parameters);
+        // Keep the user's enabled setting intact. Muting/solo suppression is
+        // runtime state and must release any held note without rewriting the
+        // generator parameters (which can race with UI updates).
+        const bool suppressed = track.muted.load(std::memory_order_relaxed)
+            || (anySolo && !track.solo.load(std::memory_order_relaxed));
+        track.generator.setRuntimeSuppressed(suppressed);
         track.generator.generateMidi(output, numSamples);
-        if (parameters.enabled != wasEnabled)
-        {
-            parameters.enabled = wasEnabled;
-            track.generator.setParameters(parameters);
-        }
     }
 }
 
