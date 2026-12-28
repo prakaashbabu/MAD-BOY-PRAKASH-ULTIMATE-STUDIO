@@ -86,3 +86,26 @@ This phase is not Patcher Map graph editing. It can reduce repetitive host setup
 
 - MIDI Scripting API: https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/midi_scripting.htm
 - Patcher manual: https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/plugins/Patcher.htm
+
+
+## Available file-based MIDI round-trip
+
+The current FI workspace already provides a practical, manual route to the native FL Studio Piano Roll without pretending that the VST3 can control the host editor directly:
+
+1. In FI, select the composition track and choose **EXPORT MIDI**. Use **EXPORT ALL** when a multi-track handoff is needed.
+2. Import the resulting Standard MIDI file into FL Studio and edit the notes in FL Studio's native Piano Roll.
+3. Export the edited MIDI from FL Studio as a Standard MIDI file.
+4. Back in FI, change the reference selector to **EXTERNAL MIDI**, choose the edited file, and select the intended source track in the MIDI source-track selector.
+5. Select the FI destination track and choose **IMPORT MIDI → TRACK**. The current action replaces that FI track's note content; the target track must be unlocked. Repeat for other source tracks when returning a multi-track arrangement.
+
+The import action now reports the actual selected source-track number in its status message rather than always displaying “track 1”.
+
+### Important behavior and limits
+
+- This is a file-based, user-triggered round-trip. It is not live sync, automatic polling, or a direct “send to native Piano Roll” command from inside the VST3.
+- The FI importer reads one MIDI source track per import action. A multi-track file can be reused to import each source track into its matching FI destination.
+- Import replaces the selected FI track's notes in the current section. Save a project version or use FI history before replacing valuable work.
+- FI converts PPQ-timed MIDI note positions into beat-based notes. SMPTE-timed MIDI files are rejected; tempo inference, audio time-stretching, and automatic tempo-map reconciliation are not performed by this import path.
+- This workflow is the supported fallback until a host-supported live communication mechanism is implemented and verified in FL Studio 20.7.2. AUTO SYNC and SYNC NOW are not implemented by the current controller script.
+- The controller script still only performs the separately documented Channel Rack-to-Mixer helper operation. It does not read or write Piano Roll notes and does not create Patcher Map cables.
+
