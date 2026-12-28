@@ -64,12 +64,17 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngin
     mbp::writeUiStartupDiagnostic("FIWorkspace: track selector ready");
 
     referenceChoice.addItem("VOCAL / MAIN MELODY", 1);
+    midiSourceTrackChoice.setTooltip("Source track inside the selected Standard MIDI file");
+    addAndMakeVisible(midiSourceTrackChoice);
     referenceChoice.addItem("EXTERNAL MIDI", 2);
     referenceChoice.setSelectedId(1);
     referenceChoice.onChange = [this]
     {
         if (referenceChoice.getSelectedId() == 1)
+        {
             fi.useVocalMainMelodyReference();
+            midiSourceTrackChoice.clear(juce::dontSendNotification);
+        }
         else
         {
             midiChooser = std::make_unique<juce::FileChooser>("Select external MIDI reference", juce::File{}, "*.mid;*.midi");
@@ -78,7 +83,16 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngin
                 {
                     const auto file = chooser.getResult();
                     if (file.existsAsFile() && fi.setExternalMidiReference(file))
-                        status.setText("External MIDI reference selected: " + file.getFileName(), juce::dontSendNotification);
+                    {
+                        midiSourceTrackChoice.clear(juce::dontSendNotification);
+                        const int sourceTracks = fi.externalMidiTrackCount();
+                        for (int track = 0; track < sourceTracks; ++track)
+                            midiSourceTrackChoice.addItem("MIDI TRACK " + juce::String(track + 1), track + 1);
+                        if (sourceTracks > 0)
+                            midiSourceTrackChoice.setSelectedId(1, juce::dontSendNotification);
+                        status.setText("External MIDI selected: " + file.getFileName()
+                            + " (" + juce::String(sourceTracks) + " source tracks)", juce::dontSendNotification);
+                    }
                     else
                         referenceChoice.setSelectedId(1, juce::dontSendNotification);
                     refresh();
@@ -155,7 +169,8 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngin
         addAndMakeVisible(addTrack); addAndMakeVisible(duplicate); addAndMakeVisible(importExternalMidi);
     importExternalMidi.onClick = [this]
     {
-        const bool imported = fi.importExternalMidiToTrack(selectedTrack, 0, true);
+        const int sourceTrack = midiSourceTrackChoice.getSelectedId() - 1;
+        const bool imported = sourceTrack >= 0 && fi.importExternalMidiToTrack(selectedTrack, sourceTrack, true);
         status.setText(imported
             ? "Imported external MIDI track 1 into " + fi.getTrack(selectedTrack).name
             : "MIDI import failed: choose an external MIDI reference and a valid unlocked track.",
@@ -445,7 +460,7 @@ FIWorkspaceComponent::~FIWorkspaceComponent() = default;
 void FIWorkspaceComponent::setDashboardVisibility()
 {
     const bool showComposition = !boss2DashboardVisible;
-    juce::Component* compositionComponents[] = { &trackChoice, &referenceChoice, &addTrack, &importExternalMidi,
+    juce::Component* compositionComponents[] = { &trackChoice, &referenceChoice, &midiSourceTrackChoice, &addTrack, &importExternalMidi,
         &duplicate, &recreate, &regenerate, &approveApply, &mute, &solo, &lock, &undo,
         &sectionChoice, &sectionBars, &tempo, &rootNote, &velocity, &gate, &divisionChoice,
         &volume, &pan, &scaleChoice, &generatorEnabled, &pianoRollToggle, &exportMidi,
@@ -610,7 +625,8 @@ void FIWorkspaceComponent::refresh()
     lock.setButtonText(selected.locked ? "UNLOCK" : "LOCK");
     duplicate.setEnabled(selected.active && fi.activeTrackCount() < fi.availableCompositionTrackCapacity());
     importExternalMidi.setEnabled(selected.active && !selected.locked
-        && fi.referenceMode() == FITrackOffice::ReferenceMode::ExternalMidi);
+        && fi.referenceMode() == FITrackOffice::ReferenceMode::ExternalMidi
+        && midiSourceTrackChoice.getSelectedId() > 0);
     addTrack.setEnabled(fi.activeTrackCount() < fi.availableCompositionTrackCapacity());
     undo.setEnabled(fi.historyDepth(selectedTrack) > 0 && !selected.locked);
     approveApply.setEnabled(!fi.pendingRequests().empty());
@@ -716,7 +732,8 @@ void FIWorkspaceComponent::resized()
     referenceChoice.setBounds(row.removeFromLeft(190)); row.removeFromLeft(8);
     addTrack.setBounds(row.removeFromLeft(100)); row.removeFromLeft(5);
     duplicate.setBounds(row.removeFromLeft(100)); row.removeFromLeft(5);
-    importExternalMidi.setBounds(row.removeFromLeft(154));
+    importExternalMidi.setBounds(row.removeFromLeft(154)); row.removeFromLeft(5);
+    midiSourceTrackChoice.setBounds(row.removeFromLeft(120));
     area.removeFromTop(6);
     auto actions = area.removeFromTop(34);
     juce::Component* controls[] = { &recreate, &regenerate, &approveApply, &mute, &solo, &lock, &undo };
