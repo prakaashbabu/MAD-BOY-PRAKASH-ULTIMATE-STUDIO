@@ -886,7 +886,18 @@ bool FITrackOffice::loadFromConfig(const ConfigService& config)
                     loadedTracks[static_cast<size_t>(slot)].notes;
     }
 
-    // Commit only after the complete candidate state has passed validation.
+    // Keep a complete rollback image until every realtime snapshot is published.
+    // Validation above is side-effect free; publication below is the only fallible commit step.
+    const auto previousTracks = tracks;
+    const auto previousSections = sectionNotes;
+    const auto previousSectionInitialized = sectionInitialized;
+    const int previousActiveSection = activeSection;
+    const auto previousPads = pads;
+    const auto previousReference = reference;
+    const auto previousExternalMidiPath = externalMidiPath;
+    const auto previousHistory = history;
+    const auto previousRequests = requests;
+
     tracks = std::move(loadedTracks);
     sectionNotes = std::move(loadedSections);
     sectionInitialized.fill(true);
@@ -900,8 +911,23 @@ bool FITrackOffice::loadFromConfig(const ConfigService& config)
     for (auto& section : history)
         for (auto& versions : section) versions.clear();
     requests.clear();
+
     for (int i = 0; i < maximumTracks; ++i)
-        if (!publishTrackSnapshot(i)) return false;
+        if (!publishTrackSnapshot(i))
+        {
+            tracks = previousTracks;
+            sectionNotes = previousSections;
+            sectionInitialized = previousSectionInitialized;
+            activeSection = previousActiveSection;
+            pads = previousPads;
+            reference = previousReference;
+            externalMidiPath = previousExternalMidiPath;
+            history = previousHistory;
+            requests = previousRequests;
+            for (int restore = 0; restore < maximumTracks; ++restore)
+                publishTrackSnapshot(restore);
+            return false;
+        }
     return true;
 }
 }
