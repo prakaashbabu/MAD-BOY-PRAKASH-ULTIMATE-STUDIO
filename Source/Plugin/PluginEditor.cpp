@@ -572,21 +572,6 @@ MadBoyPrakashAudioProcessorEditor::MadBoyPrakashAudioProcessorEditor(MadBoyPraka
     mbp::writeUiStartupDiagnostic("Editor: constructor entered");
     setLookAndFeel(studioLookAndFeel.get());
     mbp::writeUiStartupDiagnostic("Editor: LookAndFeel assigned");
-    // Establish a valid initial component size before applying JUCE's bounds
-    // constrainer. AudioProcessorEditor::setResizeLimits() immediately constrains
-    // the current bounds, so calling it while the editor is still 0x0 is unsafe
-    // in some host/editor creation paths.
-    mbp::writeUiStartupDiagnostic("Editor: before initial setSize");
-    setSize(1180, 760);
-    mbp::writeUiStartupDiagnostic("Editor: initial setSize completed");
-    mbp::writeUiStartupDiagnostic("Editor: before setResizeLimits");
-    setResizeLimits(980, 680, 1600, 1100);
-    mbp::writeUiStartupDiagnostic("Editor: setResizeLimits completed");
-    // Attach the corner resizer only after the initial bounds and limits exist.
-    mbp::writeUiStartupDiagnostic("Editor: before setResizable");
-    setResizable(true, true);
-    mbp::writeUiStartupDiagnostic("Editor: setResizable completed");
-
     mbp::writeUiStartupDiagnostic("Editor: before brand label setup");
     brand.setText("MAD BOY PRAKASH", juce::dontSendNotification);
     brand.setFont(juce::Font(juce::FontOptions(22.0f, juce::Font::bold)));
@@ -639,6 +624,20 @@ MadBoyPrakashAudioProcessorEditor::MadBoyPrakashAudioProcessorEditor(MadBoyPraka
     mbp::writeUiStartupDiagnostic("Editor: initial bounds retained after component setup");
     showPage(0);
     mbp::writeUiStartupDiagnostic("Editor: initial page selected");
+
+    // setSize() synchronously calls resized(). Defer it until navigation and
+    // StudioPage have been created, because resized() lays out those components.
+    mbp::writeUiStartupDiagnostic("Editor: before initial setSize");
+    setSize(1180, 760);
+    mbp::writeUiStartupDiagnostic("Editor: initial setSize completed");
+    mbp::writeUiStartupDiagnostic("Editor: before setResizeLimits");
+    setResizeLimits(980, 680, 1600, 1100);
+    mbp::writeUiStartupDiagnostic("Editor: setResizeLimits completed");
+    // Attach the corner resizer only after the initial bounds and limits exist.
+    mbp::writeUiStartupDiagnostic("Editor: before setResizable");
+    setResizable(true, true);
+    mbp::writeUiStartupDiagnostic("Editor: setResizable completed");
+
     startTimerHz(4); // Office work runs on the message thread, never in processBlock().
     mbp::writeUiStartupDiagnostic("Editor: constructor completed");
 }
