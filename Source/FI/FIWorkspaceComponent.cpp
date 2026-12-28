@@ -574,6 +574,8 @@ void FIWorkspaceComponent::refresh()
     selectedParameters = realtime.getParameters(selectedTrack);
     realtime.setTrack(selectedTrack, selectedParameters, selected.active, selected.muted, selected.solo, selected.volume, selected.pan);
     sectionChoice.setSelectedId(realtime.getActiveSection()+1,juce::dontSendNotification);
+    referenceChoice.setSelectedId(fi.referenceMode() == FITrackOffice::ReferenceMode::ExternalMidi
+        ? 2 : 1, juce::dontSendNotification);
     sectionBars.setValue(realtime.getSectionBars(realtime.getActiveSection()),juce::dontSendNotification);
     tempo.setValue(selectedParameters.tempoBpm, juce::dontSendNotification);
     rootNote.setValue(selectedParameters.rootNote,juce::dontSendNotification);
