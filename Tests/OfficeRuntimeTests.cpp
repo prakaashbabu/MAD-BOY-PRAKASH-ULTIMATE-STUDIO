@@ -90,7 +90,7 @@ public:
 
         OfficeRuntime restored(assistantRoot, journal);
         expect(restored.startupRestoreSucceeded());
-        expect(restored.startupRecoveryMessage().containsIgnoreCase("re-dispatched"));
+        expect(restored.startupRecoveryMessage().isEmpty());
         expectEquals(static_cast<int>(restored.boss2().taskCount()), 9);
         OfficeMessage resumedCommand;
         expect(restored.transport().tryReceive(MemberId::Boss3Research, resumedCommand));
