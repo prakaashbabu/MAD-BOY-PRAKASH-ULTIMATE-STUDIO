@@ -713,6 +713,70 @@ bool FITrackOffice::setExternalMidiReference(const juce::File& file)
     return true;
 }
 
+bool FITrackOffice::importExternalMidiToTrack(int targetTrackId, int sourceMidiTrack, bool replaceExisting)
+{
+    if (!isValidTrack(targetTrackId) || tracks[static_cast<size_t>(targetTrackId)].locked
+        || reference != ReferenceMode::ExternalMidi || sourceMidiTrack < 0)
+        return false;
+
+    const juce::File source(externalMidiPath);
+    if (!source.existsAsFile() || source.getSize() <= 0 || source.getSize() > 64 * 1024 * 1024)
+        return false;
+
+    juce::FileInputStream input(source);
+    juce::MidiFile midi;
+    if (!input.openedOk() || !midi.readFrom(input) || sourceMidiTrack >= midi.getNumTracks())
+        return false;
+
+    // FI stores musical beats, so SMPTE-timed files cannot be converted safely
+    // without a tempo map and are rejected rather than misinterpreted.
+    const int ticksPerQuarter = midi.getTimeFormat();
+    if (ticksPerQuarter <= 0)
+        return false;
+
+    auto* sequence = midi.getTrack(sourceMidiTrack);
+    if (sequence == nullptr)
+        return false;
+    sequence->updateMatchedPairs();
+
+    std::vector<NoteEvent> imported;
+    imported.reserve(static_cast<size_t>(juce::jmin(sequence->getNumEvents(), FINoteSnapshot::maximumNotesPerTrack)));
+    for (int eventIndex = 0; eventIndex < sequence->getNumEvents(); ++eventIndex)
+    {
+        const auto* event = sequence->getEventPointer(eventIndex);
+        if (event == nullptr || !event->message.isNoteOn())
+            continue;
+        const int noteOffIndex = sequence->getIndexOfMatchingKeyUp(eventIndex);
+        if (noteOffIndex < 0)
+            continue;
+        const auto* noteOffEvent = sequence->getEventPointer(noteOffIndex);
+        if (noteOffEvent == nullptr)
+            continue;
+        const double startBeat = event->message.getTimeStamp() / static_cast<double>(ticksPerQuarter);
+        const double endBeat = noteOffEvent->message.getTimeStamp() / static_cast<double>(ticksPerQuarter);
+        if (!std::isfinite(startBeat) || !std::isfinite(endBeat) || endBeat <= startBeat)
+            return false;
+        imported.push_back({ event->message.getNoteNumber(), event->message.getVelocity(),
+                             startBeat, endBeat - startBeat });
+        if (imported.size() > FINoteSnapshot::maximumNotesPerTrack)
+            return false;
+    }
+
+    if (imported.empty())
+        return false;
+
+    auto nextNotes = replaceExisting ? imported : tracks[static_cast<size_t>(targetTrackId)].notes;
+    if (!replaceExisting)
+    {
+        if (nextNotes.size() + imported.size() > FINoteSnapshot::maximumNotesPerTrack)
+            return false;
+        nextNotes.insert(nextNotes.end(), imported.begin(), imported.end());
+        std::stable_sort(nextNotes.begin(), nextNotes.end(),
+            [](const NoteEvent& a, const NoteEvent& b) { return a.startBeat < b.startBeat; });
+    }
+    return setTrackNotes(targetTrackId, nextNotes);
+}
+
 void FITrackOffice::useVocalMainMelodyReference() noexcept
 {
     externalMidiPath.clear();
