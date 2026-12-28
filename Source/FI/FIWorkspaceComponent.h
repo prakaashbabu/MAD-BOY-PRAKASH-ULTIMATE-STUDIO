@@ -26,7 +26,7 @@ private:
     office::Boss2IntelligentCore& boss2;
     std::array<juce::TextButton, 16> stepButtons;
     juce::Slider tempo, volume, pan, rootNote, velocity, gate;
-    juce::ComboBox divisionChoice, sectionChoice;
+    juce::ComboBox divisionChoice, sectionChoice, styleChoice;
     juce::Slider sectionBars;
     juce::ComboBox scaleChoice;
     juce::TextButton generatorEnabled { "MIDI OUTPUT" };
