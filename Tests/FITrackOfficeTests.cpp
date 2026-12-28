@@ -1,6 +1,7 @@
 #include <JuceHeader.h>
 #include <memory>
 #include "../Source/FI/FITrackOffice.h"
+#include "../Source/FI/FIRealtimeEngine.h"
 #include "../Source/Office/Future/OfficeRuntime.h"
 
 namespace
@@ -242,6 +243,52 @@ public:
         expect(!sectionRestored.loadFromConfig(invalidSectionProject));
         expectEquals(sectionRestored.getActiveSection(), 3);
         expectEquals(sectionRestored.getTrack(sectionTrack).notes[0].note, 69);
+
+        beginTest("FI section changes publish the matching Piano Roll notes to realtime MIDI");
+        FITrackOffice playbackFi(runtime.boss2());
+        const int playbackTrack = playbackFi.createTrack("Playback Lead", 1);
+        expectEquals(playbackTrack, 0);
+        expect(playbackFi.setTrackNotes(playbackTrack, {{60, 104, 0.0, 0.25}}));
+        FIRealtimeEngine playbackEngine;
+        playbackEngine.prepare(48000.0);
+        playbackEngine.setNoteSnapshot(&playbackFi.noteSnapshot());
+        auto silentPlaybackTrack = playbackEngine.getParameters(playbackTrack);
+        silentPlaybackTrack.enabled = true;
+        silentPlaybackTrack.stepMask = 0;
+        playbackEngine.setTrack(playbackTrack, silentPlaybackTrack, true, false, false, 0.8f, 0.0f);
+        playbackEngine.setHostTransport(true, true, 120.0, 0.0, true);
+        juce::MidiBuffer introPlayback;
+        playbackEngine.generateMidi(introPlayback, 6000);
+        bool introNoteOn = false;
+        juce::MidiMessage playbackMessage; int playbackPosition = 0;
+        juce::MidiBuffer::Iterator introIt(introPlayback);
+        while (introIt.getNextEvent(playbackMessage, playbackPosition))
+            introNoteOn = introNoteOn || (playbackMessage.isNoteOn() && playbackMessage.getNoteNumber() == 60);
+        expect(introNoteOn);
+
+        expect(playbackFi.setActiveSection(1));
+        expect(playbackFi.setTrackNotes(playbackTrack, {{67, 112, 0.0, 0.25}}));
+        playbackEngine.setActiveSection(1);
+        playbackEngine.setHostTransport(true, true, 120.0, 0.0, true); // Simulate a host loop back to the section start.
+        juce::MidiBuffer versePlayback;
+        playbackEngine.generateMidi(versePlayback, 6000);
+        bool verseNoteOn = false;
+        juce::MidiBuffer::Iterator verseIt(versePlayback);
+        while (verseIt.getNextEvent(playbackMessage, playbackPosition))
+            verseNoteOn = verseNoteOn || (playbackMessage.isNoteOn() && playbackMessage.getNoteNumber() == 67);
+        expect(verseNoteOn);
+
+        expect(playbackFi.setActiveSection(0));
+        playbackEngine.setActiveSection(0);
+        playbackEngine.setHostTransport(true, true, 120.0, 0.0, true);
+        juce::MidiBuffer returnedIntro;
+        playbackEngine.generateMidi(returnedIntro, 6000);
+        bool returnedIntroNoteOn = false;
+        juce::MidiBuffer::Iterator returnedIntroIt(returnedIntro);
+        while (returnedIntroIt.getNextEvent(playbackMessage, playbackPosition))
+            returnedIntroNoteOn = returnedIntroNoteOn
+                || (playbackMessage.isNoteOn() && playbackMessage.getNoteNumber() == 60);
+        expect(returnedIntroNoteOn);
 
         beginTest("Forty pads are individually configurable and lock protected");
         expect(!fi->setPercussionPad(40, {}));
