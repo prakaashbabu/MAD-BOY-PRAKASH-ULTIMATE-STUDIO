@@ -310,11 +310,16 @@ public:
         FITrackOffice restoredFi(runtime.boss2());
         expect(restoredFi.loadFromConfig(savedConfig));
         expectEquals(restoredFi.compositionTrackCount(), fi->compositionTrackCount());
+        // Verify persisted stable slot IDs from the serialized schema. getTrack()
+        // intentionally returns an invalid sentinel for inactive slots.
+        const auto roundTripState = juce::JSON::parse(savedConfig.getString("fi.office.state"));
+        const auto roundTripTracks = roundTripState.getProperty("tracks", {});
+        expect(roundTripTracks.isArray() && roundTripTracks.getArray() != nullptr);
+        if (roundTripTracks.isArray() && roundTripTracks.getArray() != nullptr)
+            for (int slot = 0; slot < FITrackOffice::maximumTracks; ++slot)
+                expectEquals(static_cast<int>((*roundTripTracks.getArray())[slot].getProperty("id", -1)), slot);
         for (int slot = 0; slot < FITrackOffice::maximumTracks; ++slot)
-        {
-            expectEquals(restoredFi.getTrack(slot).id, slot);
             expectEquals(restoredFi.getTrack(slot).name, fi->getTrack(slot).name);
-        }
         for (int padIndex = 0; padIndex < FITrackOffice::percussionPadCount; ++padIndex)
         {
             const auto& restoredPad = restoredFi.getPercussionPad(padIndex);
