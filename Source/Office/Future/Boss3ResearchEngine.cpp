@@ -3,6 +3,7 @@
 #include "ResearchEvidenceLedger.h"
 #include <algorithm>
 #include <cstring>
+#include <vector>
 
 namespace mbp::office
 {
