@@ -19,20 +19,15 @@ Per-track mute, solo, lock, MIDI channel and instrument metadata, volume/pan, du
 
 Legacy fixed 8-track projects must be migrated without silently losing track data, section patterns, instrument assignments or performance settings. Preserve a recoverable source backup and provide a migration report for unsupported or over-limit data. Migration must be versioned and idempotent; never delete legacy data until the FI state is validated and saved.
 
-## Implementation status (2026-12-09)
+## Implementation status (2026-12-28)
 
-The existing code has not yet completed this cutover:
-- FITrackOffice still models percussion as track ID 0 inside its 20-track array.
-- External MIDI is currently stored as a reference path/mode, not as a slot-counted reference lane.
-- The legacy MultiTrackArrangement still contains a fixed 8-track model and is still called by the audio callback and editor.
-- Legacy arrangement state is still serialized alongside FI state.
-- The current BOSS-1 worker does not yet produce a generated MIDI note sequence; external MIDI parsing/alignment is also incomplete.
+The FI composition model and active MIDI path have been cut over from the legacy fixed arrangement:
+- FI owns up to 20 composition slots; an external MIDI reference reserves one slot, leaving up to 19 composition tracks.
+- Percussion is separate: exactly 40 pads across LOW, MID, HIGH and FX; it does not consume composition slots.
+- The audio callback generates from FIRealtimeEngine/FI snapshots. MultiTrackArrangement is retained for legacy project-state compatibility and one-time migration when a saved project has no FI state; it is not the active audio generator.
+- Legacy arrangement state is still read and written as a compatibility snapshot. Removing that compatibility layer requires migration/restore coverage and a deliberate state-version transition; do not delete it prematurely.
+- BOSS-1 creates deterministic offline MIDI-note and arrangement-role proposals. FI parses the correlated report and applies it only after BOSS-2 approval.
+- External MIDI files can be enumerated by source track and imported into an unlocked FI composition track as beat-based notes. SMPTE-timed files and unmatched note events are rejected rather than guessed.
+- FI state persistence, eight-section note banks, track history/undo, MIDI export, and the 40-pad percussion subsystem have automated coverage.
 
-These are known replacement tasks, not completed features. Do not describe the new architecture as implemented until the data model, audio path, UI, migration, and tests have all been cut over.
-
-
-## Dynamic FI slot implementation status
-
-The first code cut-over now separates the 40 percussion pads from composition slots. Composition tracks use IDs 0–19 and are counted independently; selecting an external MIDI reference reserves one of the shared 20 slots, reducing composition capacity to 19. The FI workspace now labels composition slots and applies the same capacity rule. FI state schema version 2 is written, and the previous FI layout (percussion stored at track 0) is shifted into the new composition index range while preserving the 40-pad array.
-
-This is a partial implementation, not the final replacement: the legacy fixed 8-track MultiTrackArrangement is still connected to the audio callback and parts of the main editor. BOSS-2 composition planning, external MIDI parsing/alignment, and the full legacy-arrangement migration/removal remain pending. A Windows build/test run is required before treating this code cut-over as validated.
+Remaining product work is still material: broaden legacy migration/rollback coverage and retire compatibility serialization safely; finish comprehensive UI-to-engine wiring outside FI; deepen BOSS-3 beyond descriptive MIDI pitch/onset statistics into validated pitch/rhythm/tala analysis; and verify the supported FL Studio companion-script/Patcher workflow in FL Studio 20.7.2. The MIDI importer currently targets one selected source track per import operation. Windows CI is required for each integration batch, and user-PC/FL Studio validation remains a final consolidated test.
