@@ -953,7 +953,15 @@ bool FITrackOffice::loadFromConfig(const ConfigService& config)
     {
         const juce::File referenceFile(loadedExternalPath);
         if (!referenceFile.existsAsFile()
-            || !(referenceFile.hasFileExtension(".mid") || referenceFile.hasFileExtension(".midi")))
+            || !(referenceFile.hasFileExtension(".mid") || referenceFile.hasFileExtension(".midi"))
+            || referenceFile.getSize() <= 0 || referenceFile.getSize() > 64 * 1024 * 1024)
+            return false;
+        // A persisted path is only a reference, but it must still resolve to a
+        // readable MIDI document when the project is reopened.
+        juce::FileInputStream referenceInput(referenceFile);
+        juce::MidiFile parsedReference;
+        if (!referenceInput.openedOk() || !parsedReference.readFrom(referenceInput)
+            || parsedReference.getNumTracks() <= 0)
             return false;
     }
 
