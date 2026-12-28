@@ -33,6 +33,7 @@ public:
         root.deleteRecursively();
         root.createDirectory();
         office::OfficeRuntime runtime(root, root.getChildFile("events.jsonl"));
+        runtime.boss2().setReviewerIdentityProvider([] { return juce::String("fi-test-reviewer"); });
         auto fi = std::make_unique<FITrackOffice>(runtime.boss2());
 
         beginTest("Composition tracks and external reference share a twenty-slot ceiling");
