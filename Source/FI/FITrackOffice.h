@@ -100,6 +100,7 @@ public:
     const std::vector<WorkRequest>& pendingRequests() const noexcept { return requests; }
 
     bool setExternalMidiReference(const juce::File& midiFile);
+    int externalMidiTrackCount() const noexcept;
     // Imports one source MIDI track into a composition slot as beat-based FI notes.
     bool importExternalMidiToTrack(int targetTrackId, int sourceMidiTrack = 0, bool replaceExisting = true);
     void useVocalMainMelodyReference() noexcept;
