@@ -52,6 +52,7 @@ ResearchFinding Boss3ResearchEngine::inspectMidiFile(const juce::File& file)
         return rejected(file.getFileName(), "invalid Standard MIDI File");
     int noteOns=0, noteOffs=0, controllers=0, programs=0;
     std::array<int, 12> pitchClasses {};
+    std::vector<double> noteOnTicks;
     int lowestPitch = 128, highestPitch = -1;
     for (int t=0;t<midi.getNumTracks();++t) if (auto* seq=midi.getTrack(t))
         for (int e=0;e<seq->getNumEvents();++e) if (auto* event=seq->getEventPointer(e))
@@ -60,6 +61,7 @@ ResearchFinding Boss3ResearchEngine::inspectMidiFile(const juce::File& file)
             if (m.isNoteOn())
             {
                 ++noteOns;
+                noteOnTicks.push_back(m.getTimeStamp());
                 const int pitch = m.getNoteNumber();
                 ++pitchClasses[static_cast<size_t>(pitch % 12)];
                 lowestPitch = juce::jmin(lowestPitch, pitch);
@@ -89,6 +91,33 @@ ResearchFinding Boss3ResearchEngine::inspectMidiFile(const juce::File& file)
             dominantPitchClass = pitchClass;
         }
     }
+    juce::String rhythmProfile = "unavailable (SMPTE timing or fewer than two note onsets)";
+    if (midi.getTimeFormat() > 0 && noteOnTicks.size() > 1)
+    {
+        std::sort(noteOnTicks.begin(), noteOnTicks.end());
+        std::array<int, 129> intervalCounts {};
+        for (size_t i = 1; i < noteOnTicks.size(); ++i)
+        {
+            const double intervalBeats = (noteOnTicks[i] - noteOnTicks[i - 1])
+                / static_cast<double>(midi.getTimeFormat());
+            const int sixteenthUnits = juce::roundToInt(intervalBeats * 16.0);
+            if (sixteenthUnits >= 1 && sixteenthUnits < static_cast<int>(intervalCounts.size()))
+                ++intervalCounts[static_cast<size_t>(sixteenthUnits)];
+        }
+        int mostCommonUnits = 0, mostCommonCount = 0;
+        for (int units = 1; units < static_cast<int>(intervalCounts.size()); ++units)
+            if (intervalCounts[static_cast<size_t>(units)] > mostCommonCount)
+            {
+                mostCommonUnits = units;
+                mostCommonCount = intervalCounts[static_cast<size_t>(units)];
+            }
+        if (mostCommonCount > 0)
+            rhythmProfile = "most common inter-onset interval="
+                + juce::String(mostCommonUnits / 16.0, 3) + " beats ("
+                + juce::String(mostCommonCount) + " occurrences); grid resolution=1/16 beat";
+        else
+            rhythmProfile = "onset intervals did not fit the bounded 1/16-beat grid";
+    }
     const auto pitchRange = noteOns > 0
         ? juce::String(lowestPitch) + "–" + juce::String(highestPitch)
         : juce::String("no note events");
@@ -103,7 +132,7 @@ ResearchFinding Boss3ResearchEngine::inspectMidiFile(const juce::File& file)
         + "\nPitch-class distribution=" + (pitchProfile.isNotEmpty() ? pitchProfile : juce::String("none"))
         + "\nMost frequent pitch class=" + dominantPitch + " (" + juce::String(dominantCount) + " note-ons)",
         "Local source: " + file.getFullPathName() + "; " + juce::String(file.getSize()) + " bytes.",
-        "Pitch statistics are descriptive only. A dominant pitch class is not a detected key or raga; tala, tempo, note durations and stylistic identity are not inferred." };
+        "Pitch and onset statistics are descriptive only. A dominant pitch class is not a detected key or raga; an onset interval is not a tala or tempo estimate, and stylistic identity is not inferred." };
 }
 ResearchFinding Boss3ResearchEngine::ingestTextFile(const juce::File& file)
 {
