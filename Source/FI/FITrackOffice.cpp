@@ -739,6 +739,9 @@ bool FITrackOffice::setPercussionPad(int index, const Pad& value) noexcept
 {
     if (index < 0 || index >= percussionPadCount)
         return false;
+    const int layer = static_cast<int>(value.layer);
+    if (layer < static_cast<int>(PadLayer::Low) || layer > static_cast<int>(PadLayer::FX))
+        return false;
     auto& pad = pads[static_cast<size_t>(index)];
     if (pad.locked) return false;
     pad.enabled = value.enabled;
