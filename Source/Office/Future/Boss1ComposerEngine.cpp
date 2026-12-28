@@ -1,4 +1,6 @@
 #include "Boss1ComposerEngine.h"
+#include "ArrangementComposer.h"
+#include <algorithm>
 #include "MusicVidyaKnowledgeBase.h"
 #include "OfficeAdvancedServices.h"
 #include <cmath>
@@ -196,8 +198,92 @@ CompositionBrief Boss1ComposerEngine::analyseBrief(const juce::String& instructi
     return brief;
 }
 
+
+juce::String Boss1ComposerEngine::buildFiTrackMidiProposal(const juce::String& instructions)
+{
+    if (!instructions.startsWithIgnoreCase("FI TRACK REQUEST:"))
+        return "BOSS-1 FI MIDI proposal rejected: request header is missing.";
+
+    const auto trackIdText = valueAfter(instructions, "Track ID:");
+    const int trackId = trackIdText.getIntValue();
+    if (trackIdText.isEmpty() || trackId < 0 || trackId >= 20)
+        return "BOSS-1 FI MIDI proposal rejected: invalid FI track ID.";
+
+    const auto trackName = valueAfter(instructions, "Track:");
+    if (trackName.isEmpty())
+        return "BOSS-1 FI MIDI proposal rejected: track role/name is missing.";
+
+    const auto brief = analyseBrief(instructions);
+    ArrangementComposer::Settings settings;
+    settings.bpm = brief.tempoWasSpecified ? juce::roundToInt(brief.tempoBpm) : 105;
+    settings.meterNumerator = brief.meterWasSpecified ? brief.meterNumerator : 4;
+    settings.meterDenominator = brief.meterWasSpecified ? brief.meterDenominator : 4;
+    const auto rootText = valueAfter(instructions, "Root MIDI note:");
+    const int requestedRoot = rootText.getIntValue();
+    settings.rootNote = juce::jlimit(24, 96, requestedRoot > 0 ? requestedRoot : 60);
+    settings.minor = mentions(brief.requestedScale, "minor");
+    settings.barsPerSection = 4;
+    settings.sectionCount = 8;
+    settings.velocity = 96;
+
+    if (mentions(instructions, "sambalpuri") || mentions(instructions, "odia folk"))
+        settings.style = ArrangementComposer::Style::OdiaSambalpuriFolk;
+    else if (mentions(instructions, "indian classical") || mentions(instructions, "raga"))
+        settings.style = ArrangementComposer::Style::IndianClassical;
+    else if (mentions(instructions, "electronic"))
+        settings.style = ArrangementComposer::Style::Electronic;
+    else if (mentions(instructions, "rock"))
+        settings.style = ArrangementComposer::Style::Rock;
+    else
+        settings.style = ArrangementComposer::Style::General;
+
+    const auto arrangement = ArrangementComposer::compose(settings);
+    if (!arrangement.valid)
+        return "BOSS-1 FI MIDI proposal rejected: " + arrangement.validationMessage;
+
+    ArrangementComposer::Role requestedRole = ArrangementComposer::Role::Melody;
+    if (mentions(trackName, "bass"))
+        requestedRole = ArrangementComposer::Role::Bass;
+    else if (mentions(trackName, "percussion") || mentions(trackName, "drum")
+        || mentions(trackName, "dhol") || mentions(trackName, "madal")
+        || mentions(trackName, "nishan") || mentions(trackName, "tasha"))
+        requestedRole = ArrangementComposer::Role::Rhythm;
+    else if (mentions(trackName, "chord") || mentions(trackName, "harmony")
+        || mentions(trackName, "keys") || mentions(trackName, "piano")
+        || mentions(trackName, "pad") || mentions(trackName, "strings"))
+        requestedRole = ArrangementComposer::Role::Chords;
+
+    const auto selected = std::find_if(arrangement.tracks.begin(), arrangement.tracks.end(),
+        [requestedRole](const ArrangementComposer::Track& track) { return track.role == requestedRole; });
+    if (selected == arrangement.tracks.end() || selected->notes.empty()
+        || selected->notes.size() > 2048)
+        return "BOSS-1 FI MIDI proposal rejected: generated role is empty or exceeds the FI note limit.";
+
+    juce::String report;
+    report << "BOSS-1 FI TRACK MIDI PROPOSAL V1\n"
+           << "Track ID: " << trackId << "\n"
+           << "Track: " << trackName << "\n"
+           << "Generated role: " << selected->name << "\n"
+           << "Style: " << ArrangementComposer::styleName(settings.style) << "\n"
+           << "Tempo: " << settings.bpm << " BPM\n"
+           << "Meter: " << settings.meterNumerator << "/" << settings.meterDenominator << "\n"
+           << "Sections: " << settings.sectionCount << " × " << settings.barsPerSection << " bars\n"
+           << "Note count: " << static_cast<int>(selected->notes.size()) << "\n"
+           << "MIDI_NOTE_DATA_V1\n";
+    for (const auto& note : selected->notes)
+        report << note.pitch << "," << note.velocity << ","
+               << juce::String(note.startBeat, 3) << ","
+               << juce::String(note.lengthBeats, 3) << "\n";
+    report << "MIDI_NOTE_DATA_END\n"
+           << "Review boundary: deterministic editable draft; BOSS-2 approval is required before FI applies it. "
+           << "Regional authenticity is not certified by this generated pattern.";
+    return report;
+}
+
 juce::String Boss1ComposerEngine::handleCommand(const OfficeMessage& command)
 {
+    if (command.payload.startsWithIgnoreCase("FI TRACK REQUEST:"))
+        return buildFiTrackMidiProposal(command.payload);
     if (command.payload.startsWithIgnoreCase("LYRICS|"))
     {
         juce::StringArray fields;
