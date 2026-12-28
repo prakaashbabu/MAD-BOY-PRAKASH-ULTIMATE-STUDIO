@@ -42,6 +42,9 @@ void FIRealtimeEngine::prepare(double rate) noexcept
     internalBeatPosition = 0.0;
     havePreviousBlock = false;
     wasPlaying = false;
+    sectionPpqOrigin = 0.0;
+    sectionPpqOriginInitialised = false;
+    pendingSectionOriginReset.store(false, std::memory_order_release);
 }
 void FIRealtimeEngine::setHostTransport(bool available,bool playing,double bpm,double ppq,bool ppqAvailable) noexcept
 {
@@ -162,6 +165,14 @@ void FIRealtimeEngine::generateSnapshotMidi(int samples)
     bpm=juce::jlimit(30.0,300.0,bpm);
     const double beatPerSample=bpm/(60.0*sampleRateHz);
     const double start=hostPpqAvailable?hostPpq:internalBeatPosition;
+    // Resolve section-local note positions against the current host timeline.
+    // The reset is consumed only on the audio thread, avoiding a UI/audio data race.
+    if (!sectionPpqOriginInitialised
+        || pendingSectionOriginReset.exchange(false, std::memory_order_acq_rel))
+    {
+        sectionPpqOrigin = start;
+        sectionPpqOriginInitialised = true;
+    }
     const double end=start+beatPerSample*static_cast<double>(samples);
     const bool seek=havePreviousBlock && std::abs(start-expectedNextBeat)>juce::jmax(beatPerSample*4.0, 0.0005);
     const bool starting=!wasPlaying||seek;
@@ -201,12 +212,16 @@ void FIRealtimeEngine::generateSnapshotMidi(int samples)
         for (std::size_t n = 0; n < track.noteCount; ++n)
         {
             const auto& note = track.notes[n];
-            const double offBeat=note.startBeat+note.lengthBeats;
-            const bool startsHere=note.startBeat>=start&&note.startBeat<end;
-            const bool overlapsStart=starting&&note.startBeat<start&&offBeat>start;
-            if(!startsHere&&!overlapsStart) continue;
-            if(pendingNoteOffCount>=maximumPendingNoteOffs) continue;
-            const int on=startsHere?juce::jlimit(0,samples-1,static_cast<int>(std::llround((note.startBeat-start)/beatPerSample))):0;
+            const double noteStartBeat = sectionPpqOrigin + note.startBeat;
+            const double offBeat = noteStartBeat + note.lengthBeats;
+            const bool startsHere = noteStartBeat >= start && noteStartBeat < end;
+            const bool overlapsStart = starting && noteStartBeat < start && offBeat > start;
+            if (!startsHere && !overlapsStart) continue;
+            if (pendingNoteOffCount >= maximumPendingNoteOffs) continue;
+            const int on = startsHere
+                ? juce::jlimit(0, samples - 1,
+                    static_cast<int>(std::llround((noteStartBeat - start) / beatPerSample)))
+                : 0;
             queueVoiceEvent(FIMidiVoiceOwnership::snapshotTrackOwner(static_cast<std::size_t>(trackIndex)), true, track.midiChannel, note.note, note.velocity, on);
             if(offBeat<end)
             {
@@ -261,6 +276,7 @@ void FIRealtimeEngine::setActiveSection(int section) noexcept
  if(section<0||section>=sectionCount||section==activeSection)return;
  for(int i=0;i<maximumTracks;++i){auto p=getParameters(i);p.stepMask=sectionMasks[(size_t)section][(size_t)i];tracks[(size_t)i].generator.setParameters(p);}
  activeSection=section;
+ pendingSectionOriginReset.store(true, std::memory_order_release);
 }
 int FIRealtimeEngine::getSectionBars(int section) const noexcept
 {

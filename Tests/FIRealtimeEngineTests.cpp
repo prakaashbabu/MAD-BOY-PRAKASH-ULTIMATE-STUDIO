@@ -485,6 +485,42 @@ public:
                 || (message.isNoteOff() && message.getNoteNumber() == 72 && position == 0);
         expect(oldIntroReleased);
 
+        beginTest("FI section-local notes begin at the host PPQ where the section is selected");
+        FIRealtimeEngine sectionTimelineEngine;
+        sectionTimelineEngine.prepare(48000.0);
+        auto sectionTimelinePublisher = std::make_unique<FINoteSnapshot>();
+        const FINoteSnapshot::Note introLocal[] { { 60, 100, 0.0, 0.25 } };
+        const FINoteSnapshot::Note chorusLocal[] { { 67, 110, 0.0, 0.5 } };
+        expect(sectionTimelinePublisher->publishTrack(0, introLocal, 1, 3, true, false, false));
+        sectionTimelineEngine.setNoteSnapshot(sectionTimelinePublisher.get());
+        sectionTimelineEngine.setHostTransport(true, true, 120.0, 0.0, true);
+        juce::MidiBuffer sectionIntroEvents;
+        sectionTimelineEngine.generateMidi(sectionIntroEvents, 6000);
+        bool introLocalStarted = false;
+        juce::MidiBuffer::Iterator sectionIntroIt(sectionIntroEvents);
+        while (sectionIntroIt.getNextEvent(message, position))
+            introLocalStarted = introLocalStarted
+                || (message.isNoteOn() && message.getNoteNumber() == 60);
+        expect(introLocalStarted);
+
+        expect(sectionTimelinePublisher->publishTrack(0, chorusLocal, 1, 3, true, false, false));
+        sectionTimelineEngine.setActiveSection(3);
+        sectionTimelineEngine.setHostTransport(true, true, 120.0, 8.0, true);
+        juce::MidiBuffer sectionChorusEvents;
+        sectionTimelineEngine.generateMidi(sectionChorusEvents, 6000);
+        bool chorusLocalStartedAtSectionBoundary = false;
+        bool introVoiceReleasedAtSectionBoundary = false;
+        juce::MidiBuffer::Iterator sectionChorusIt(sectionChorusEvents);
+        while (sectionChorusIt.getNextEvent(message, position))
+        {
+            chorusLocalStartedAtSectionBoundary = chorusLocalStartedAtSectionBoundary
+                || (message.isNoteOn() && message.getNoteNumber() == 67 && position == 0);
+            introVoiceReleasedAtSectionBoundary = introVoiceReleasedAtSectionBoundary
+                || (message.isNoteOff() && message.getNoteNumber() == 60 && position == 0);
+        }
+        expect(chorusLocalStartedAtSectionBoundary);
+        expect(introVoiceReleasedAtSectionBoundary);
+
         beginTest("FI song sections preserve independent patterns and bar lengths across twenty slots");
         FIRealtimeEngine sections;
         auto sectionTrack = sections.getParameters(19);

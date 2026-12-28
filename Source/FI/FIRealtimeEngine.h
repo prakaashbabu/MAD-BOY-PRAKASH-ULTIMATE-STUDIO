@@ -53,6 +53,12 @@ private:
     std::array<std::array<std::uint16_t, maximumTracks>, sectionCount> sectionMasks {};
     std::array<int, sectionCount> sectionBars { 4, 8, 4, 8, 8, 4, 8, 4 };
     int activeSection = 0;
+    // FI notes are stored relative to each song section. Capture the host PPQ
+    // at the next audio-block boundary after a section change so local note
+    // positions are scheduled in the selected section's timeline.
+    std::atomic<bool> pendingSectionOriginReset { false };
+    double sectionPpqOrigin = 0.0;
+    bool sectionPpqOriginInitialised = false;
     FINoteSnapshot* noteSnapshot = nullptr;
     std::unique_ptr<FIMidiVoiceOwnership> voiceOwnership;
     struct VoiceEvent { std::size_t owner = 0; int channel = 1; int pitch = 0; int velocity = 0; int sampleOffset = 0; std::uint32_t order = 0; bool noteOn = false; };
