@@ -130,7 +130,10 @@ public:
         const midiFinding = Boss3ResearchEngine::inspectMidiFile(midiOutput);
         expect(midiFinding.methodology.contains("Pitch-class distribution="));
         expect(midiFinding.methodology.contains("Most frequent pitch class="));
+        expect(midiFinding.methodology.contains("Rhythm profile="));
+        expect(midiFinding.methodology.contains("most common inter-onset interval="));
         expect(midiFinding.limitation.contains("not a detected key or raga"));
+        expect(midiFinding.limitation.contains("not a tala or tempo estimate"));
 
         beginTest("BOSS-3 ingests bounded text and text-based PDF sources");
         const auto textSource = tempRoot.getChildFile("lecture-notes.txt");
