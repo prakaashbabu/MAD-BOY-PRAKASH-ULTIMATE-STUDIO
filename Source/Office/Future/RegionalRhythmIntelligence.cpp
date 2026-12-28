@@ -1,5 +1,6 @@
 #include "RegionalRhythmIntelligence.h"
 #include <juce_audio_formats/juce_audio_formats.h>
+#include <juce_dsp/juce_dsp.h>
 #include <algorithm>
 #include <array>
 #include <cmath>
