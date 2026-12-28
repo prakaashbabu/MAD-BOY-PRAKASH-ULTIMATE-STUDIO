@@ -78,6 +78,8 @@ private:
     std::size_t pendingNoteOffCount = 0;
     std::array<bool, maximumTracks> snapshotTrackHasNotes {};
     bool snapshotReadSucceeded = false;
+    std::uint64_t lastSnapshotGeneration = 0;
+    bool haveSnapshotGeneration = false;
     void generateSnapshotMidi(int numSamples);
 };
 }
