@@ -60,7 +60,7 @@ public:
 
         beginTest("External MIDI imports note events into FI as beat-aligned notes");
         {
-            OfficeRuntime importRuntime(root, root.getChildFile("import-events.jsonl"));
+            office::OfficeRuntime importRuntime(root, root.getChildFile("import-events.jsonl"));
             FITrackOffice importFi(importRuntime.boss2());
             const int target = importFi.createTrack("Imported melody", 3);
             expectEquals(target, 0);
