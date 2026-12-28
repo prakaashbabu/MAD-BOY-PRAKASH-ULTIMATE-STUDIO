@@ -5,6 +5,8 @@
 #include "../Source/Modules/StepMidiGenerator.h"
 #include "../Source/Modules/MultiTrackArrangement.h"
 #include "../Source/Office/OfficeCore.h"
+#include "../Source/Office/Boss2IntelligentCore.h"
+#include "../Source/FI/FITrackOffice.h"
 #include <iostream>
 
 class CoreTests final : public juce::UnitTest
@@ -231,6 +233,37 @@ public:
         expectEquals(static_cast<int>(songRestored.getTrack(0).generator.stepMask), 0x00f0);
         songRestored.setActiveSection(0);
         expectEquals(static_cast<int>(songRestored.getTrack(0).generator.stepMask), 0x0003);
+
+        beginTest("FI sections keep independent notes and survive save/restore");
+        mbp::office::OfficeCore fiOfficeCore;
+        mbp::office::Boss2IntelligentCore fiBoss2(fiOfficeCore);
+        mbp::fi::FITrackOffice fiOffice(fiBoss2);
+        const int fiLead = fiOffice.createTrack("FI Lead", 1);
+        expect(fiLead >= 0);
+        std::vector<mbp::fi::FITrackOffice::NoteEvent> introNotes {
+            { 60, 90, 0.0, 1.0 }, { 62, 92, 1.0, 1.0 }
+        };
+        std::vector<mbp::fi::FITrackOffice::NoteEvent> chorusNotes {
+            { 67, 104, 0.0, 2.0 }, { 69, 106, 2.0, 2.0 }
+        };
+        expect(fiOffice.setTrackNotes(fiLead, introNotes));
+        expect(fiOffice.setActiveSection(3));
+        expect(fiOffice.setTrackNotes(fiLead, chorusNotes));
+        expect(!fiOffice.setActiveSection(-1));
+        expect(!fiOffice.setActiveSection(mbp::fi::FITrackOffice::sectionCount));
+        expectEquals(fiOffice.getActiveSection(), 3);
+        expect(fiOffice.setActiveSection(0));
+        expectEquals(static_cast<int>(fiOffice.getTrack(fiLead).notes.size()), 2);
+        expectEquals(fiOffice.getTrack(fiLead).notes[0].note, 60);
+        mbp::ConfigService fiConfig;
+        fiOffice.saveToConfig(fiConfig);
+        mbp::fi::FITrackOffice fiRestored(fiBoss2);
+        expect(fiRestored.loadFromConfig(fiConfig));
+        expectEquals(fiRestored.getActiveSection(), 0);
+        expect(fiRestored.setActiveSection(3));
+        expectEquals(static_cast<int>(fiRestored.getTrack(fiLead).notes.size()), 2);
+        expectEquals(fiRestored.getTrack(fiLead).notes[0].note, 67);
+        expectEquals(fiRestored.getTrack(fiLead).notes[1].velocity, 106);
 
         beginTest("Song section names and bar lengths are safely bounded");
         expectEquals(mbp::MultiTrackArrangement::getSectionName(0), juce::String("Intro"));
