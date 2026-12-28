@@ -65,6 +65,9 @@ public:
             const int target = importFi.createTrack("Imported melody", 3);
             expectEquals(target, 0);
             expect(importFi.setExternalMidiReference(capacityMidi));
+            expectEquals(importFi.externalMidiTrackCount(), 1);
+            expect(!importFi.importExternalMidiToTrack(target, 1, true));
+            expect(importFi.getTrack(target).notes.empty());
             expect(importFi.importExternalMidiToTrack(target, 0, true));
             expectEquals(static_cast<int>(importFi.getTrack(target).notes.size()), 1);
             expectEquals(importFi.getTrack(target).notes[0].note, 60);
