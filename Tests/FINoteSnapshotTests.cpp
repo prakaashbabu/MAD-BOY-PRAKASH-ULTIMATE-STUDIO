@@ -77,7 +77,7 @@ public:
         }
 
 
-        beginTest("Multiple reader leases prevent reuse until every reader releases");
+        beginTest("Multiple reader leases keep a snapshot immutable until every reader releases");
         auto multiReaderPublisher = std::make_unique<FINoteSnapshot>();
         expect(multiReaderPublisher->publishTrack(0, first, 1, 1, true, false, false));
         int readerA = -1, readerB = -1;
@@ -87,14 +87,16 @@ public:
         expect(viewB != nullptr);
         if (viewA != nullptr && viewB != nullptr)
         {
-            expect(multiReaderPublisher->publishTrack(1, second, 1, 2, true, false, false));
-            expect(multiReaderPublisher->publishTrack(2, second, 1, 3, true, false, false));
-            expect(!multiReaderPublisher->publishTrack(3, second, 1, 4, true, false, false));
-            expectEquals(viewA->tracks[1].noteCount, static_cast<std::size_t>(0));
-            expectEquals(viewB->tracks[2].noteCount, static_cast<std::size_t>(0));
+            for (int track = 1; track < 12; ++track)
+                expect(multiReaderPublisher->publishTrack(track, second, 1, (track % 16) + 1, true, false, false));
+            expectEquals(viewA->tracks[0].notes[0].note, 60);
+            expectEquals(viewB->tracks[0].notes[0].note, 60);
+            expectEquals(viewB->tracks[1].noteCount, static_cast<std::size_t>(0));
             multiReaderPublisher->releaseRead(readerA);
-            expect(multiReaderPublisher->publishTrack(3, second, 1, 4, true, false, false));
-            expectEquals(viewB->tracks[3].noteCount, static_cast<std::size_t>(0));
+            for (int track = 12; track < 20; ++track)
+                expect(multiReaderPublisher->publishTrack(track, second, 1, (track % 16) + 1, true, false, false));
+            expectEquals(viewB->tracks[0].notes[0].note, 60);
+            expectEquals(viewB->tracks[11].noteCount, static_cast<std::size_t>(0));
             multiReaderPublisher->releaseRead(readerB);
         }
         else
