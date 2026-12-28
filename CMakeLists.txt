@@ -82,7 +82,8 @@ if(MBP_BUILD_TESTS)
         Source/MIDI/PianoRollModel.cpp)
     target_include_directories(MBP_CoreTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Source")
     target_link_libraries(MBP_CoreTests PRIVATE MBP_MusicVidyaData
-        juce::juce_cryptography juce::juce_core juce::juce_events juce::juce_audio_basics juce::juce_audio_formats juce::juce_data_structures)
+        juce::juce_cryptography juce::juce_core juce::juce_events juce::juce_audio_basics
+        juce::juce_audio_formats juce::juce_data_structures juce::juce_dsp)
     juce_generate_juce_header(MBP_CoreTests)
     add_test(NAME MBP_CoreTests COMMAND MBP_CoreTests)
 endif()
