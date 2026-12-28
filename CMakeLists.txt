@@ -27,7 +27,8 @@ juce_add_binary_data(MBP_MusicVidyaData SOURCES
     Source/Data/MusicVidya/music_vidya_manifest.json
     Source/Data/MusicVidya/hindi_music_curriculum.json
     Source/Data/MusicVidya/odia_music_curriculum.json
-    Source/Data/MusicVidya/sambalpuri_music_curriculum.json)
+    Source/Data/MusicVidya/sambalpuri_music_curriculum.json
+    Source/Data/MusicVidya/learning_system_policy.json)
 
 juce_add_plugin(MadBoyPrakash
     COMPANY_NAME "Mad Boy Prakash"
@@ -70,7 +71,15 @@ if(MBP_BUILD_TESTS)
         Source/Office/Future/OfficePersistenceStore.cpp Source/Office/Future/OfficeRuntime.cpp
         Source/Office/Future/ResearchEvidenceLedger.cpp
         Source/Office/Future/OfflineEvidenceExtractionProvider.cpp
-        Source/FI/FITrackOffice.cpp Source/FI/FIRealtimeEngine.cpp Source/FI/FINoteSnapshot.cpp)
+        Source/Office/Future/Boss3InputManager.cpp Source/Office/Future/Boss3Core.cpp
+        Source/Office/Future/Boss3ProcessingEngine.cpp Source/Office/Future/Boss3AdvancedMusicIntelligence.cpp
+        Source/Office/Future/Boss3IndianClassicalIntelligence.cpp Source/Office/Future/Boss3RegionalMusicIntelligence.cpp
+        Source/Office/Future/Boss3DocumentLearningIntelligence.cpp Source/Office/Future/Boss3ModelIntelligenceManager.cpp
+        Source/Office/Future/MusicVidyaLearningSystem.cpp Source/Office/Future/OfficeAdvancedServices.cpp
+        Source/Office/Future/Boss3EvidenceConfidenceValidator.cpp Source/Office/Future/Boss3MusicKnowledgeMemory.cpp
+        Source/Office/Future/RegionalArtistValidation.cpp Source/Office/Future/RegionalRhythmIntelligence.cpp
+        Source/FI/FITrackOffice.cpp Source/FI/FIRealtimeEngine.cpp Source/FI/FINoteSnapshot.cpp
+        Source/MIDI/PianoRollModel.cpp)
     target_include_directories(MBP_CoreTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Source")
     target_link_libraries(MBP_CoreTests PRIVATE MBP_MusicVidyaData
         juce::juce_cryptography juce::juce_core juce::juce_events juce::juce_audio_basics juce::juce_audio_formats juce::juce_data_structures)

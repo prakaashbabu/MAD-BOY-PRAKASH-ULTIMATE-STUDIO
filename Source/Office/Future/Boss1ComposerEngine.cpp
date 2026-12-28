@@ -1,25 +1,81 @@
 #include "Boss1ComposerEngine.h"
 #include "MusicVidyaKnowledgeBase.h"
-#include <algorithm>
+#include "OfficeAdvancedServices.h"
 #include <cmath>
 
 namespace mbp::office
 {
 namespace
 {
-bool mentions(const juce::String& text, const juce::String& term) { return text.containsIgnoreCase(term); }
-int readIntegerAfter(const juce::String& text, const juce::String& marker, int fallback)
+bool mentions(const juce::String& text, const juce::String& term)
 {
-    const int at = text.indexOfIgnoreCase(marker);
-    if (at < 0) return fallback;
-    int start = at + marker.length();
-    while (start < text.length() && !juce::CharacterFunctions::isDigit(text[start])) ++start;
-    int end = start;
-    while (end < text.length() && juce::CharacterFunctions::isDigit(text[end])) ++end;
-    return end > start ? text.substring(start, end).getIntValue() : fallback;
+    return text.containsIgnoreCase(term);
+}
+
+juce::String valueAfter(const juce::String& text, const juce::String& marker)
+{
+    const auto position = text.indexOfIgnoreCase(marker);
+    if (position < 0)
+        return {};
+    auto value = text.substring(position + marker.length()).trimStart();
+    if (value.startsWithChar(':') || value.startsWithChar('='))
+        value = value.substring(1).trimStart();
+    const auto end = value.indexOfAnyOf(";,\n\r");
+    if (end >= 0)
+        value = value.substring(0, end);
+    return value.trim();
+}
+
+juce::String numericBefore(const juce::String& text, const juce::String& marker)
+{
+    const auto position = text.indexOfIgnoreCase(marker);
+    if (position <= 0)
+        return {};
+    auto prefix = text.substring(0, position).trimEnd();
+    const auto space = prefix.lastIndexOfChar(' ');
+    const auto token = prefix.substring(space + 1).trim();
+
+    // Do not treat words such as "at" in "song at BPM 115" as a
+    // numeric value. Returning an empty token lets the caller parse after BPM.
+    if (token.isEmpty() || !token.containsOnly("0123456789."))
+        return {};
+    return token;
+}
+
+void addRole(juce::StringArray& roles, const juce::String& instrument,
+             const juce::String& role)
+{
+    if (roles.contains(instrument))
+        return;
+    roles.add(instrument + " — " + role);
+}
+
+void buildRegionalRoles(const juce::String& text, juce::StringArray& roles)
+{
+    if (mentions(text, "dhol")) addRole(roles, "Dhol", "primary pulse and section accents");
+    if (mentions(text, "madal")) addRole(roles, "Madal", "subdivision and rolling rhythmic response");
+    if (mentions(text, "nishan")) addRole(roles, "Nishan", "low ceremonial emphasis; verify local tuning and pattern");
+    if (mentions(text, "muhuri")) addRole(roles, "Muhuri", "melodic calls and phrase responses");
+    if (mentions(text, "tasha")) addRole(roles, "Tasha", "high-energy rhythmic punctuation");
+    if (mentions(text, "ghumura")) addRole(roles, "Ghumura", "rhythmic motif; confirm the selected regional variant");
+    if (mentions(text, "flute") || mentions(text, "bansi"))
+        addRole(roles, "Flute/Bansi", "secondary melodic response and breath-shaped fills");
+    if (mentions(text, "harmonium"))
+        addRole(roles, "Harmonium", "tonal support; keep voicing subordinate to the lead");
+    if (mentions(text, "bass"))
+        addRole(roles, "Bass", "root movement and low-frequency rhythmic support");
+    if (mentions(text, "strings") || mentions(text, "violin"))
+        addRole(roles, "Strings", "sustained harmonic colour and transitions");
+}
+
+juce::String listOrUnspecified(const juce::StringArray& values)
+{
+    return values.isEmpty() ? "Not specified; leave the part unassigned." : values.joinIntoString("\n  - ");
 }
 }
-Boss1ComposerEngine::Boss1ComposerEngine(OfficeCore& office, const MusicVidyaKnowledgeBase* knowledge) noexcept
+
+Boss1ComposerEngine::Boss1ComposerEngine(OfficeCore& office,
+                                         const MusicVidyaKnowledgeBase* knowledge) noexcept
     : OfficeWorker(office, MemberId::Boss1Composer), knowledgeBase(knowledge) {}
 
 CompositionBrief Boss1ComposerEngine::analyseBrief(const juce::String& instructions)
@@ -27,196 +83,197 @@ CompositionBrief Boss1ComposerEngine::analyseBrief(const juce::String& instructi
     CompositionBrief brief;
     const auto text = instructions.trim();
     brief.objective = text;
-    brief.style = "Not specified - classify the requested genre before arranging.";
-    brief.constraints = "Preserve stated BPM, key/scale, tala/meter, language, vocal range and instrument restrictions; do not invent missing facts.";
-    brief.deliverable = "Offline note phrase, MIDI file export, section map and instrument-role proposal.";
-    if (mentions(text, "sambalpuri") || mentions(text, "kosli") || mentions(text, "odia"))
-        brief.style = "Regional Odia/Sambalpuri folk context; preserve dialect, call-and-response and local variants.";
+    brief.style = "Custom / unclassified; request clarification or use a neutral draft.";
+    brief.constraints =
+        "Preserve every explicit user constraint. Missing key, scale, tala, meter, language or "
+        "instrument details remain unspecified; do not silently invent them.";
+    brief.deliverable =
+        "A structured composition brief with section plan, instrument-role map, groove direction, "
+        "vocal phrasing notes and independently editable MIDI-part requirements.";
+
+    // Keep the regional-variant review requirement in the constraints as well as
+    // the style label, so downstream planning and validation cannot overlook it.
+    if (mentions(text, "sambalpuri") || mentions(text, "kosli"))
+        brief.constraints = "Identify the requested regional variant before applying tradition-specific rules. "
+            + brief.constraints;
+
+    if (mentions(text, "sambalpuri") || mentions(text, "kosli"))
+        brief.style = "Sambalpuri/Kosli folk request; regional variant must be identified before tradition-specific claims are treated as rules.";
+    else if (mentions(text, "odia") || mentions(text, "odissi"))
+        brief.style = "Odia music request; distinguish Odissi classical, devotional and regional folk contexts.";
     else if (mentions(text, "classical") || mentions(text, "raga") || mentions(text, "raag"))
-        brief.style = "Indian classical context; identify raga grammar, tala and laya before composition.";
+        brief.style = "Indian classical request; raga grammar, pakad, chalan, tala and laya require explicit identification.";
+    else if (mentions(text, "bhajan") || mentions(text, "devotional"))
+        brief.style = "Devotional request; preserve the requested language, lyrical prosody and congregational phrasing.";
     else if (mentions(text, "rock") || mentions(text, "metal"))
-        brief.style = "Band-oriented context; define guitar, bass and drum roles.";
+        brief.style = "Band-oriented request; define guitar, bass, drum and vocal roles.";
     else if (mentions(text, "electronic") || mentions(text, "edm"))
-        brief.style = "Electronic context; define pulse, sound palette and transitions.";
+        brief.style = "Electronic request; define pulse, sound palette, bass design and transitions.";
+
+    if (mentions(text, "odia")) brief.language = "Odia";
+    else if (mentions(text, "sambalpuri") || mentions(text, "kosli")) brief.language = "Sambalpuri";
+    else if (mentions(text, "hindi")) brief.language = "Hindi";
+
+    auto bpmText = numericBefore(text, "bpm");
+    if (bpmText.isEmpty())
+        bpmText = valueAfter(text, "bpm");
+    if (bpmText.isEmpty())
+        bpmText = valueAfter(text, "tempo");
+
+    // Parse the first numeric token explicitly. This also handles the natural
+    // phrasing "at BPM 115" without treating the word "at" as the tempo.
+    if (bpmText.isNotEmpty())
+    {
+        const auto token = bpmText.trim().upToFirstOccurrenceOf(" ", false, false)
+                                      .upToFirstOccurrenceOf(",", false, false);
+        const auto bpm = token.getDoubleValue();
+        if (std::isfinite(bpm) && bpm >= 30.0 && bpm <= 300.0)
+        {
+            brief.tempoBpm = bpm;
+            brief.tempoWasSpecified = true;
+        }
+    }
+
+    const auto slash = text.indexOfChar('/');
+    if (slash > 0 && slash < text.length() - 1)
+    {
+        auto left = text.substring(juce::jmax(0, slash - 2), slash).trim();
+        auto right = text.substring(slash + 1, juce::jmin(text.length(), slash + 3)).trim();
+        const int numerator = left.getIntValue();
+        const int denominator = right.getIntValue();
+        if (numerator >= 1 && numerator <= 16
+            && (denominator == 2 || denominator == 4 || denominator == 8 || denominator == 16))
+        {
+            brief.meterNumerator = numerator;
+            brief.meterDenominator = denominator;
+            brief.meterWasSpecified = true;
+        }
+    }
+
+    brief.requestedKey = valueAfter(text, "key");
+    brief.requestedScale = valueAfter(text, "scale");
+    if (brief.requestedKey.isNotEmpty())
+        brief.constraints = "Requested key: " + brief.requestedKey + ". " + brief.constraints;
+    if (brief.requestedScale.isNotEmpty())
+        brief.constraints = "Requested scale: " + brief.requestedScale + ". " + brief.constraints;
+
+    if (mentions(text, "intro")) brief.sectionPlan.add("Intro — establish tonal centre and groove without crowding the lead.");
+    else brief.sectionPlan.add("Intro — establish the tonal centre and introduce the rhythmic identity.");
+    brief.sectionPlan.add("Main theme / hook — present a short, memorable motif.");
+    if (mentions(text, "verse") || mentions(text, "antara") || mentions(text, "lyrics"))
+        brief.sectionPlan.add("Verse / antara — fit melodic stresses to the supplied lyric prosody; leave singer breathing space.");
+    brief.sectionPlan.add("Interlude — use a distinct instrumental response; avoid duplicating the vocal hook.");
+    brief.sectionPlan.add("Return / variation — restate the hook with controlled melodic or rhythmic variation.");
+    brief.sectionPlan.add("Outro — resolve the phrase and release percussion deliberately.");
+
+    buildRegionalRoles(text, brief.instrumentRoles);
+    if (brief.instrumentRoles.isEmpty())
+    {
+        if (mentions(text, "folk"))
+        {
+            addRole(brief.instrumentRoles, "Lead instrument", "carry the main motif");
+            addRole(brief.instrumentRoles, "Percussion", "establish the selected folk groove; instrument not yet specified");
+            addRole(brief.instrumentRoles, "Bass / drone", "support the tonal centre without masking the lead");
+        }
+        else
+        {
+            addRole(brief.instrumentRoles, "Lead", "carry the main motif");
+            addRole(brief.instrumentRoles, "Rhythm", "support the requested meter and energy");
+            addRole(brief.instrumentRoles, "Bass / harmony", "support the tonal centre and section movement");
+        }
+    }
+
+    if (brief.tempoWasSpecified)
+        brief.constraints = "Tempo locked to user request: " + juce::String(brief.tempoBpm, 2) + " BPM. " + brief.constraints;
+    if (brief.meterWasSpecified)
+        brief.constraints = "Meter locked to user request: " + juce::String(brief.meterNumerator)
+            + "/" + juce::String(brief.meterDenominator) + ". " + brief.constraints;
+    if (mentions(text, "tala") || mentions(text, "jhaptal") || mentions(text, "dadra")
+        || mentions(text, "keherwa") || mentions(text, "kaharwa"))
+        brief.constraints = "Preserve the named tala cycle and verify its regional/performer-specific accent pattern. " + brief.constraints;
+    if (mentions(text, "midi"))
+        brief.constraints = "Keep instrument parts independently editable and assign separate MIDI channels. " + brief.constraints;
     return brief;
-}
-
-namespace
-{
-int readIntegerBefore(const juce::String& text, const juce::String& marker, int fallback)
-{
-    const int at = text.indexOfIgnoreCase(marker);
-    if (at < 0) return fallback;
-    int end = at;
-    while (end > 0 && !juce::CharacterFunctions::isDigit(text[end - 1])) --end;
-    int start = end;
-    while (start > 0 && juce::CharacterFunctions::isDigit(text[start - 1])) --start;
-    return end > start ? text.substring(start, end).getIntValue() : fallback;
-}
-}
-
-ArrangementComposer::Settings Boss1ComposerEngine::settingsFromInstructions(const juce::String& instructions)
-{
-    ArrangementComposer::Settings settings;
-    settings.bpm = readIntegerAfter(instructions, "bpm", readIntegerBefore(instructions, "bpm", 105));
-    settings.rootNote = readIntegerAfter(instructions, "root", 60);
-    settings.barsPerSection = readIntegerAfter(instructions, "bars", 4);
-    settings.sectionCount = readIntegerAfter(instructions, "sections", 8);
-    settings.meterNumerator = readIntegerAfter(instructions, "meter", 4);
-    settings.minor = mentions(instructions, "minor") || mentions(instructions, "raag")
-        || mentions(instructions, "raga");
-    if (mentions(instructions, "sambalpuri") || mentions(instructions, "kosli")
-        || mentions(instructions, "odia") || mentions(instructions, "folk"))
-        settings.style = ArrangementComposer::Style::OdiaSambalpuriFolk;
-    else if (mentions(instructions, "classical") || mentions(instructions, "raag")
-             || mentions(instructions, "raga"))
-        settings.style = ArrangementComposer::Style::IndianClassical;
-    else if (mentions(instructions, "rock") || mentions(instructions, "metal"))
-        settings.style = ArrangementComposer::Style::Rock;
-    else if (mentions(instructions, "electronic") || mentions(instructions, "edm")
-             || mentions(instructions, "dance"))
-        settings.style = ArrangementComposer::Style::Electronic;
-    return settings;
-}
-
-ArrangementComposer::Arrangement Boss1ComposerEngine::composeArrangement(const juce::String& instructions)
-{
-    return ArrangementComposer::compose(settingsFromInstructions(instructions));
-}
-
-std::vector<ComposerNote> Boss1ComposerEngine::composeNotes(const juce::String& instructions, int maximumNotes)
-{
-    const int count = juce::jlimit(1, 2048, maximumNotes);
-    const int root = juce::jlimit(0, 119, readIntegerAfter(instructions, "root", 60));
-    const int bars = juce::jlimit(1, 16, readIntegerAfter(instructions, "bars", 2));
-    const bool minor = mentions(instructions, "minor") || mentions(instructions, "raag")
-        || mentions(instructions, "raga");
-    const int majorScale[] = {0, 2, 4, 5, 7, 9, 11};
-    const int minorScale[] = {0, 2, 3, 5, 7, 8, 10};
-    const auto* scale = minor ? minorScale : majorScale;
-
-    // Distinct offline arrangement grammars. These are editable MIDI proposals,
-    // not claims of an authenticated raga, tala, or regional performance.
-    enum class Style { Folk, Classical, Rock, Electronic, General };
-    Style style = Style::General;
-    if (mentions(instructions, "sambalpuri") || mentions(instructions, "kosli")
-        || mentions(instructions, "odia") || mentions(instructions, "folk"))
-        style = Style::Folk;
-    else if (mentions(instructions, "classical") || mentions(instructions, "raag")
-             || mentions(instructions, "raga"))
-        style = Style::Classical;
-    else if (mentions(instructions, "rock") || mentions(instructions, "metal"))
-        style = Style::Rock;
-    else if (mentions(instructions, "edm") || mentions(instructions, "electronic")
-             || mentions(instructions, "dance"))
-        style = Style::Electronic;
-
-    static constexpr int folkDegrees[] = {0, 2, 4, 2, 1, 3, 5, 3, 0, 4, 5, 4, 2, 1, 3, 2};
-    static constexpr int classicalDegrees[] = {0, 1, 2, 4, 3, 2, 1, 0, 2, 3, 4, 5, 4, 2, 1, 0};
-    static constexpr int rockDegrees[] = {0, 0, 4, 4, 5, 5, 4, 4, 0, 0, 3, 3, 4, 4, 3, 3};
-    static constexpr int electronicDegrees[] = {0, 0, 4, 0, 5, 0, 4, 0, 0, 0, 3, 0, 5, 0, 4, 0};
-    static constexpr int generalDegrees[] = {0, 2, 4, 2, 1, 3, 5, 3};
-    const int* degrees = generalDegrees;
-    int patternLength = 8;
-    double stepBeats = 0.5;
-    double gate = 0.84;
-    switch (style)
-    {
-        case Style::Folk: degrees = folkDegrees; patternLength = 16; stepBeats = 0.5; gate = 0.78; break;
-        case Style::Classical: degrees = classicalDegrees; patternLength = 16; stepBeats = 0.5; gate = 0.92; break;
-        case Style::Rock: degrees = rockDegrees; patternLength = 16; stepBeats = 0.5; gate = 0.46; break;
-        case Style::Electronic: degrees = electronicDegrees; patternLength = 16; stepBeats = 0.5; gate = 0.92; break;
-        case Style::General: break;
-    }
-
-    std::vector<ComposerNote> notes;
-    notes.reserve(static_cast<size_t>(juce::jmin(count, bars * patternLength)));
-    for (int i = 0; i < bars * patternLength && static_cast<int>(notes.size()) < count; ++i)
-    {
-        const int degree = degrees[i % patternLength] % 7;
-        const int octave = (style == Style::Classical && (i % 16 == 7 || i % 16 == 15)) ? 12
-            : ((style == Style::Folk && i % 16 == 10) ? 12 : 0);
-        const double beat = static_cast<double>(i) * stepBeats;
-        const int velocity = (style == Style::Electronic && i % 2 != 0) ? 72
-            : ((i % 4 == 0) ? 108 : (style == Style::Rock ? 100 : 88));
-        const double duration = (style == Style::Classical && i % 4 == 3)
-            ? stepBeats * 1.8 : stepBeats * gate;
-        notes.push_back({juce::jlimit(0, 127, root + scale[degree] + octave),
-                         velocity, beat, duration});
-    }
-    return notes;
-}
-
-bool Boss1ComposerEngine::writeMidiFile(const juce::File& destination,
-    const std::vector<ComposerNote>& notes, int midiChannel, int ticksPerQuarterNote)
-{
-    if (notes.empty() || notes.size() > 2048 || destination == juce::File()
-        || ticksPerQuarterNote < 24 || ticksPerQuarterNote > 9600)
-        return false;
-    juce::MidiMessageSequence sequence;
-    const int channel = juce::jlimit(1,16,midiChannel);
-    for (const auto& note : notes)
-    {
-        if (note.pitch < 0 || note.pitch > 127 || note.velocity < 1 || note.velocity > 127
-            || !std::isfinite(note.startBeat) || !std::isfinite(note.lengthBeats)
-            || note.startBeat < 0.0 || note.lengthBeats <= 0.0) return false;
-        const double start = note.startBeat * ticksPerQuarterNote;
-        const double end = (note.startBeat + note.lengthBeats) * ticksPerQuarterNote;
-        auto on = juce::MidiMessage::noteOn(channel, note.pitch, static_cast<juce::uint8>(note.velocity));
-        auto off = juce::MidiMessage::noteOff(channel, note.pitch);
-        on.setTimeStamp(start); off.setTimeStamp(end);
-        sequence.addEvent(on); sequence.addEvent(off);
-    }
-    sequence.updateMatchedPairs();
-    juce::MidiFile midi;
-    midi.setTicksPerQuarterNote(ticksPerQuarterNote);
-    midi.addTrack(sequence);
-    auto output = destination.createOutputStream();
-    if (output == nullptr || !midi.writeTo(*output, 1)) return false;
-    output->flush();
-    return true;
 }
 
 juce::String Boss1ComposerEngine::handleCommand(const OfficeMessage& command)
 {
-    const auto brief = analyseBrief(command.payload);
-    const auto notes = composeNotes(command.payload);
-    juce::String result;
-    result << "BOSS-1 COMPOSITION RESULT\nObjective: " << brief.objective
-           << "\nStyle: " << brief.style << "\nConstraints: " << brief.constraints
-           << "\nMIDI_NOTE_DATA_V1\n";
-    for (const auto& note : notes)
-        result << note.pitch << "," << note.velocity << "," << juce::String(note.startBeat, 4)
-               << "," << juce::String(note.lengthBeats, 4) << "\n";
-    result << "MIDI_NOTE_DATA_END\nProposed notes: " << static_cast<int>(notes.size())
-           << ". This is an offline deterministic seed phrase, not a finished culturally verified arrangement. ";
-    const auto arrangement = composeArrangement(command.payload);
-    if (arrangement.valid)
+    if (command.payload.startsWithIgnoreCase("LYRICS|"))
     {
-        result << "\nARRANGEMENT_ROLE_DATA_V1\n";
-        for (const auto& track : arrangement.tracks)
+        juce::StringArray fields;
+        fields.addTokens(command.payload, "|", {});
+        if (fields.size() != 9)
+            return "LYRICS syntax: LYRICS|key|scale|BPM|meter|style|language|lyrics|output.mid";
+        CompositionBrief lyricBrief;
+        lyricBrief.requestedKey = fields[1].trim();
+        lyricBrief.requestedScale = fields[2].trim();
+        lyricBrief.tempoBpm = fields[3].getDoubleValue();
+        lyricBrief.tempoWasSpecified = lyricBrief.tempoBpm >= 30.0 && lyricBrief.tempoBpm <= 300.0;
+        const auto meter = fields[4].trim();
+        const auto slash = meter.indexOfChar('/');
+        if (slash > 0)
         {
-            result << "ROLE," << static_cast<int>(track.role) << "," << track.midiChannel
-                   << "," << track.name << "\n";
-            for (const auto& note : track.notes)
-                result << "NOTE," << note.pitch << "," << note.velocity << ","
-                       << juce::String(note.startBeat, 4) << ","
-                       << juce::String(note.lengthBeats, 4) << "\n";
-            result << "ROLE_END\n";
+            lyricBrief.meterNumerator = meter.substring(0, slash).getIntValue();
+            lyricBrief.meterDenominator = meter.substring(slash + 1).getIntValue();
+            lyricBrief.meterWasSpecified = lyricBrief.meterNumerator > 0 && lyricBrief.meterDenominator > 0;
         }
-        result << "ARRANGEMENT_ROLE_DATA_END\nSections: " << arrangement.sections.size()
-               << ", BPM: " << arrangement.settings.bpm << ", style: "
-               << ArrangementComposer::styleName(arrangement.settings.style) << ". ";
+        lyricBrief.style = fields[5].trim();
+        lyricBrief.language = fields[6].trim();
+        juce::String error;
+        const bool ok = Boss1MidiComposer::renderLyrics(lyricBrief, fields[7], lyricBrief.style,
+                                                        juce::File(fields[8].trim()), error);
+        return ok ? "BOSS-1 lyrics MIDI complete: " + error : "BOSS-1 lyrics MIDI failed: " + error;
     }
-    else result << "\nARRANGEMENT_ROLE_DATA_ERROR: " << arrangement.validationMessage << ". ";
+    if (command.payload.startsWithIgnoreCase("MIDI|"))
+    {
+        juce::StringArray fields;
+        fields.addTokens(command.payload, "|", {});
+        if (fields.size() != 6)
+            return "MIDI command syntax: MIDI|key|scale|BPM|numerator/denominator|output.mid";
+        CompositionBrief midiBrief;
+        midiBrief.requestedKey = fields[1].trim();
+        midiBrief.requestedScale = fields[2].trim();
+        midiBrief.tempoBpm = fields[3].getDoubleValue();
+        midiBrief.tempoWasSpecified = midiBrief.tempoBpm >= 30.0 && midiBrief.tempoBpm <= 300.0;
+        const auto meter = fields[4].trim();
+        const auto slash = meter.indexOfChar('/');
+        if (slash > 0)
+        {
+            midiBrief.meterNumerator = meter.substring(0, slash).getIntValue();
+            midiBrief.meterDenominator = meter.substring(slash + 1).getIntValue();
+            midiBrief.meterWasSpecified = midiBrief.meterNumerator > 0 && midiBrief.meterDenominator > 0;
+        }
+        juce::String error;
+        const auto destination = juce::File(fields[5].trim());
+        if (!Boss1MidiComposer::render(midiBrief, destination, error))
+            return "BOSS-1 MIDI render failed: " + error;
+        return "BOSS-1 MIDI render complete: " + destination.getFullPathName() + "\n" + error;
+    }
+    const auto brief = analyseBrief(command.payload);
+    juce::String result;
+    result << "BOSS-1 COMPOSITION PLAN\n"
+           << "Objective: " << brief.objective << "\n"
+           << "Style assessment: " << brief.style << "\n"
+           << "Language: " << (brief.language.isNotEmpty() ? brief.language : "Not specified") << "\n"
+           << "Tempo: " << (brief.tempoWasSpecified ? juce::String(brief.tempoBpm, 2) + " BPM" : "Not specified") << "\n"
+           << "Meter: " << (brief.meterWasSpecified ? juce::String(brief.meterNumerator) + "/" + juce::String(brief.meterDenominator) : "Not specified") << "\n"
+           << "Key: " << (brief.requestedKey.isNotEmpty() ? brief.requestedKey : "Not specified") << "\n"
+           << "Scale: " << (brief.requestedScale.isNotEmpty() ? brief.requestedScale : "Not specified") << "\n"
+           << "Constraints: " << brief.constraints << "\n"
+           << "Section plan:\n  - " << brief.sectionPlan.joinIntoString("\n  - ") << "\n"
+           << "Instrument-role map:\n  - " << listOrUnspecified(brief.instrumentRoles) << "\n"
+           << "Planned deliverable: " << brief.deliverable << "\n";
     if (knowledgeBase != nullptr && knowledgeBase->isReady())
         result << "MUSIC VIDYA CONTEXT USED\n" << knowledgeBase->contextFor(command.payload) << "\n";
-    else result << "MUSIC VIDYA: unavailable; regional claims remain unverified.\n";
-    result << "BOSS-2 approval is required before FI applies this note data.";
+    else
+        result << "MUSIC VIDYA: unavailable; regional claims remain unverified.\n";
+    result << "Execution boundary: this pass creates an explicit arrangement plan, not finished MIDI/audio. "
+              "Tradition-specific patterns require reviewed source performances before being promoted to hard rules.";
     return result;
 }
+
 juce::String Boss1ComposerEngine::reportSubject(const OfficeMessage& command) const
 {
-    return "Composer MIDI proposal prepared: " + command.subject;
+    return "Composer plan prepared: " + command.subject;
 }
 }

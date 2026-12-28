@@ -16,8 +16,32 @@ BOSS-2 owns Boss2MusicRuleEngine and exposes preset construction, melody evaluat
 - OfficeRuntime wires the decision observer, worker tick, report collection, snapshot save/restore and shared knowledge service.
 
 ## Boundaries
-- BOSS-1 and BOSS-3 are deterministic planning/research scaffolds, not generative-AI or automatic web-browsing services.
-- Chamber Assistant is restricted to its configured folder and supports bounded text LIST/READ/CREATE_DIR/WRITE commands plus explicit file import/export. Existing files are never overwritten; path traversal is rejected.
-- The user-selected Chamber root is coordinated with BOSS-3's evidence ledger. When the root changes or is restored from settings, the ledger follows the BOSS3 folder and its existing JSONL history is copied if the destination ledger does not yet exist.
+- BOSS-1 currently creates structured composition plans plus editable, rule-checked multitrack MIDI drafts from explicit key/scale/BPM/meter inputs and heuristic lyrics-to-MIDI drafts. These are deterministic drafts, not a trained generative-AI composer or a verified Odia/Sambalpuri performance model. BOSS-3 provides deterministic local audio/document/music-analysis tools and provenance-aware research workflows; it is not a generative-AI or automatic web-browsing service.
+- Chamber Assistant is restricted to its configured workspace and rejects absolute/traversal paths. It supports bounded text preview, exclusive text-file creation, folder creation, per-area history, workspace backup/restore, and collision-safe auto-named text files and validated batch creation (up to 50 files per request, 1 MiB per file and 10 MiB total content). Batch requests validate every record before creating files and report partial completion if a filesystem write fails. It is not a general-purpose arbitrary-file editor.
+- `EXTRACT_STAGED_DOCUMENT|<input-id>|<report.json>` accepts staged PDF and DOCX only, reloads the manifest, reassembles and SHA-256-verifies the original, invokes Poppler `pdftotext` or Pandoc through argument-separated local process calls (120-second timeout; 16 MiB extracted-text cap), then writes the bounded multilingual glossary/script-count evidence report. It refuses overwrites and reports missing tools instead of guessing. `REVIEW_STAGED_TEXT|<input-id>|<report.json>` remains the UTF-8 text-only route. `OCR_STAGED_IMAGE|<input-id>|<report.json>|<language>` and `TRANSCRIBE_STAGED_AUDIO|<input-id>|<whisper-model>|<report.json>` now reassemble and SHA-256-verify staged image/audio before invoking local Tesseract or whisper.cpp. OCR has a 120-second limit; transcription has a 10-minute limit; both cap extracted UTF-8 text at 16 MiB, refuse overwrites, and pass the result into the same bounded review report. Tesseract language data and a compatible whisper.cpp model must already be installed locally; missing tools/models produce explicit failure reports. These reports are navigation aids, not semantic understanding or automatic approval.
+- BOSS-3 processing uses a bounded shared CPU pool; each memory-heavy job is capped at half the configured worker count. `STAGE_INPUT|<absolute-file-path>` stages a supported file and returns its input ID. `REASSEMBLE_STAGED_INPUT|<input-id>` reconstructs the original file from overlapped segments and verifies the original source SHA-256. `VERIFY_STAGED_INPUT|<input-id>` schedules manifest-pinned SHA-256 verification for staged segments; `RESUME_STAGED_VERIFY|<input-id>` resumes that integrity job from its checkpoint after a restart, and `PROCESS_STATUS|<job-id>` reports progress. This verifies staging integrity; it is not a substitute for document extraction, audio transcription or AI inference.
 - The journal is an audit trail; recovery uses the latest validated snapshot, not journal replay.
 - Call OfficeRuntime::tick() and filesystem methods only from a controlled non-audio thread. Never use them in processBlock().
+
+
+## Persistent BOSS-3 music knowledge memory
+- The append-only `music-knowledge.jsonl` event log is guarded by a recursive JUCE critical section so fact writes, BOSS-2 approvals, snapshot imports/exports and searches cannot race within one service instance.
+- Recovery reads are bounded to 64 MiB total, 100,000 valid events and 256 KiB per event row. Oversized or malformed rows are skipped with a visible storage warning; a log above 64 MiB blocks writes rather than silently truncating or replacing knowledge.
+- Snapshot import/export retains append-only fact and approval events. A stored fact is still research-only until an explicit BOSS-2 approval event is present.
+- These limits are defensive local-storage bounds, not a knowledge-quality or semantic-understanding guarantee.
+
+
+### Approval trust boundary
+BOSS-3 knowledge intake and snapshot import treat all fact-level approval flags as untrusted data. A fact is always stored as research-only; only a separate append-only approval event created through the explicit BOSS-2 approval command can promote it. Snapshot imports cannot forge approval by embedding `boss2Approved` or `approvedBy` in a fact row, and duplicate approvals from the same reviewer are rejected even if an imported task ID differs.
+
+
+### Evidence-linked knowledge intake
+- Knowledge facts can only be appended through `addFactFromEvidence` / `KNOWLEDGE_ADD_FROM_EVIDENCE|fact.json|evidence-report.json|claim-id`.
+- The selected report claim must be marked acceptance-eligible, have a score >=0.85, no conflict, at least two independent sources, and matching evidence-ID arrays. The report file's SHA-256, claim ID, tier, and evidence IDs are stored on the fact event and survive snapshots.
+- The legacy direct `KNOWLEDGE_ADD` command is intentionally blocked. Evidence eligibility is only a deterministic structural gate; it does not prove that the supplied source flags are truthful or cryptographically independent. BOSS-2 must still review the source material before approval.
+
+
+BOSS-2 approval also rechecks that the target fact still carries the required evidence-report fingerprint, selected claim ID, eligible tier, and at least two independent evidence IDs. Snapshot import rejects facts without these provenance fields. Knowledge search exposes the report fingerprint and evidence IDs for human review.
+
+
+The `KNOWLEDGE_APPROVE` command now requires the original evidence-report file as a sixth field. BOSS-2 approval recomputes its SHA-256 and rechecks the pinned claim, tier, score, conflict flag, and evidence-ID sets against the report. An imported fact with copied or fabricated provenance cannot be approved without the exact report bytes.

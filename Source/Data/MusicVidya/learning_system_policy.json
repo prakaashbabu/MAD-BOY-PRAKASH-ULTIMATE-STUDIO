@@ -1,0 +1,13 @@
+{
+ "schemaVersion": 1,
+ "policy": {
+  "preliminaryClassificationOnIngest": true,
+  "deepResearchRequiresExplicitEnable": true,
+  "researchOffPausesQueue": true,
+  "resumeAfterRestartRequiresUserAction": true,
+  "boss2ValidationRequired": true,
+  "userApprovalRequiredForPresetPublication": true
+ },
+ "supportedExtensions": ["pdf","mp3","wav","flac","ogg","m4a","aiff","mid","midi","txt","md","csv","doc","docx","rtf","odt"],
+ "defaultCategories": ["indian-classical","odia-folk","sambalpuri-folk","instrument-techniques","rhythm-percussion","melody-raga","arrangement-orchestration","professional-instrumental","vocal-lyrics","music-theory"]
+}

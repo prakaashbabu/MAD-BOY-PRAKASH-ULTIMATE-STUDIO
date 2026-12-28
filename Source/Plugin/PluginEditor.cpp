@@ -1,13 +1,14 @@
 #include "PluginEditor.h"
 #include "../FI/FIWorkspaceComponent.h"
+#include "../Office/OfficeWorkspaceComponent.h"
 #include "../Core/UiStartupDiagnostics.h"
 
 namespace
 {
-constexpr int pageCount = 8;
+constexpr int pageCount = 9;
 const std::array<juce::String, pageCount> pageNames {
     "Studio Overview", "Song Composition", "Rhythm & Percussion", "Instrument Rack",
-    "FI MIDI Chamber", "Sound Library", "FI Office", "Preferences"
+    "FI MIDI Chamber", "Sound Library", "BOSS Office", "FI Office", "Preferences"
 };
 const std::array<juce::String, pageCount> pageDescriptions {
     "Your creative command centre. Choose a workspace and shape the next idea.",
@@ -16,7 +17,8 @@ const std::array<juce::String, pageCount> pageDescriptions {
     "Route generated MIDI to multiple FL Studio instruments through Patcher.",
     "Live MIDI generation is managed in the FI Chamber with the composition tracks and percussion pads.",
     "Organise the planned preset, kit and favourites browsing workflow.",
-    "FI Office: track execution, BOSS-2 controlled regeneration and dedicated percussion management.",
+    "BOSS Office: BOSS-2 assigns work, reviews evidence and controls the worker seats.",
+    "FI Office: manage composition slots, percussion pads, MIDI routing and approved regeneration.",
     "Interface, workflow, performance and project preferences."
 };
 }
@@ -126,11 +128,13 @@ public:
             "5. Save the Patcher preset, then reopen it to verify the routing is retained."
         };
         const bool isPatcherAssistantPage = current == 3;
-        const bool isFIOfficePage = current == 1 || current == 4 || current == 6;
+        const bool isBossOfficePage = current == 6;
+        const bool isFIOfficePage = current == 1 || current == 4 || current == 7;
         for (int i = 0; i < 4; ++i)
         {
-            labels[(size_t)i].setVisible(!isPatcherAssistantPage && !isFIOfficePage);
-            sliders[(size_t)i].setVisible(!isPatcherAssistantPage && !isFIOfficePage);
+            const bool showPreview = !isPatcherAssistantPage && !isBossOfficePage && !isFIOfficePage;
+            labels[(size_t)i].setVisible(showPreview);
+            sliders[(size_t)i].setVisible(showPreview);
         }
 
         for (int i = 0; i < static_cast<int>(patcherChecklist.size()); ++i)
@@ -199,11 +203,22 @@ public:
     {
         current = juce::jlimit(0, pageCount - 1, index);
         const bool isPatcherAssistantPage = current == 3;
-        const bool isFIOfficePage = current == 1 || current == 4 || current == 6;
+        const bool isBossOfficePage = current == 6;
+        const bool isFIOfficePage = current == 1 || current == 4 || current == 7;
+        if (isBossOfficePage)
+            ensureOfficeWorkspace();
+        if (officeWorkspace != nullptr)
+            officeWorkspace->setVisible(isBossOfficePage);
         if (isFIOfficePage)
             ensureFIWorkspace();
         if (fiWorkspace != nullptr)
             fiWorkspace->setVisible(isFIOfficePage);
+        for (int i = 0; i < 4; ++i)
+        {
+            const bool showPreview = !isPatcherAssistantPage && !isBossOfficePage && !isFIOfficePage;
+            labels[(size_t)i].setVisible(showPreview);
+            sliders[(size_t)i].setVisible(showPreview);
+        }
         const std::array<std::array<juce::String, 4>, pageCount> captions {{
             { "PROJECT", "TEMPO", "OUTPUT", "CPU" },
             { "SECTIONS", "HOOK", "MELODY", "VARIATION" },
@@ -211,6 +226,7 @@ public:
             { "TONE", "ATTACK", "RELEASE", "LEVEL" },
             { "TEMPO", "ROOT NOTE", "GATE", "VELOCITY" },
             { "PRESETS", "KITS", "FAVOURITES", "RECENT" },
+            { "TASKS", "PENDING", "APPROVED", "WORKERS" },
             { "STYLE", "CREATIVITY", "DETAIL", "ASSIST" },
             { "UI SCALE", "GLOW", "ANIMATION", "PERFORMANCE" }
         }};
@@ -228,6 +244,8 @@ public:
               "Note gate ratio from short to full step length.", "Velocity of generated MIDI notes." },
             { "Preset browser progress placeholder.", "Drum-kit browser progress placeholder.",
               "Favourite collection placeholder.", "Recent-items list placeholder." },
+            { "Total BOSS-2 managed Office tasks.", "Tasks awaiting a worker or prerequisite.",
+              "Tasks approved by BOSS-2.", "Worker seat and review status." },
             { "Composition style influence preview.", "Creative variation amount preview.",
               "Arrangement detail preview.", "Assistant activity preview; no AI request is sent." },
             { "Interface scale preview.", "Visual glow intensity preview.",
@@ -241,6 +259,7 @@ public:
             { 1.0, 1.0, 0.0, 1.0 },
             { 0.0, 0.0, 0.0, 0.0 },
             { 0.0, 0.0, 0.0, 0.0 },
+            { 0.0, 0.0, 0.0, 0.0 },
             { 75.0, 0.0, 0.0, 1.0 }
         }};
         const std::array<std::array<double, 4>, pageCount> maximums {{
@@ -249,6 +268,7 @@ public:
             { 100.0, 100.0, 100.0, 100.0 },
             { 100.0, 2000.0, 5000.0, 100.0 },
             { 32.0, 64.0, 100.0, 127.0 },
+            { 100.0, 100.0, 100.0, 100.0 },
             { 100.0, 100.0, 100.0, 100.0 },
             { 100.0, 100.0, 100.0, 100.0 },
             { 150.0, 100.0, 100.0, 4.0 }
@@ -260,6 +280,7 @@ public:
             { 50.0, 120.0, 900.0, 75.0 },
             { 8.0, 8.0, 12.0, 100.0 },
             { 50.0, 50.0, 20.0, 10.0 },
+            { 0.0, 0.0, 0.0, 0.0 },
             { 55.0, 50.0, 60.0, 50.0 },
             { 100.0, 35.0, 25.0, 2.0 }
         }};
@@ -270,6 +291,7 @@ public:
             { "%", " ms", " ms", "%" },
             { "", " bars", "%", "" },
             { "%", "%", "%", "%" },
+            { "", "", "", "" },
             { "%", "%", "%", "%" },
             { "%", "%", "%", "" }
         }};
@@ -287,6 +309,8 @@ public:
               juce::Slider::LinearHorizontal, juce::Slider::LinearVertical },
             { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::IncDecButtons,
               juce::Slider::LinearHorizontal, juce::Slider::LinearVertical },
+            { juce::Slider::LinearHorizontal, juce::Slider::LinearHorizontal,
+              juce::Slider::LinearHorizontal, juce::Slider::LinearHorizontal },
             { juce::Slider::LinearHorizontal, juce::Slider::LinearHorizontal,
               juce::Slider::LinearHorizontal, juce::Slider::LinearHorizontal },
             { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::RotaryHorizontalVerticalDrag,
@@ -328,7 +352,7 @@ public:
         patcherChecklistReset.setVisible(isPatcherAssistantPage);
         updatePatcherChecklistStatus();
 
-        const bool isSettingsPage = current == 7;
+        const bool isSettingsPage = current == 8;
         chamberRootStatus.setVisible(isSettingsPage);
         chamberChooseRoot.setVisible(isSettingsPage);
         chamberImport.setVisible(isSettingsPage);
@@ -426,13 +450,19 @@ public:
     {
         auto area = getLocalBounds().reduced(24);
         area.removeFromTop(112);
-        if (current == 1 || current == 4 || current == 6)
+        if (current == 6)
+        {
+            if (officeWorkspace != nullptr)
+                officeWorkspace->setBounds(area);
+            return;
+        }
+        if (current == 1 || current == 4 || current == 7)
         {
             if (fiWorkspace != nullptr)
                 fiWorkspace->setBounds(area);
             return;
         }
-        if (current == 7)
+        if (current == 8)
         {
             lowCpuModeButton.setBounds(getWidth() - 222, 72, 194, 28);
             auto settings = area.reduced(8);
@@ -485,6 +515,16 @@ private:
         fiWorkspace = std::move(workspace);
         addAndMakeVisible(*fiWorkspace);
         mbp::writeUiStartupDiagnostic("StudioPage: deferred FIWorkspace allocation completed");
+    }
+
+    void ensureOfficeWorkspace()
+    {
+        if (officeWorkspace != nullptr)
+            return;
+        auto workspace = std::make_unique<mbp::office::OfficeWorkspaceComponent>(
+            audioProcessor.getOfficeRuntime());
+        officeWorkspace = std::move(workspace);
+        addAndMakeVisible(*officeWorkspace);
     }
 
     void chooseChamberRoot()
@@ -555,6 +595,7 @@ private:
     juce::TextButton chamberChooseRoot, chamberImport, chamberExport;
     std::unique_ptr<juce::FileChooser> chamberChooser;
     std::unique_ptr<mbp::fi::FIWorkspaceComponent> fiWorkspace;
+    std::unique_ptr<mbp::office::OfficeWorkspaceComponent> officeWorkspace;
     juce::TextButton lowCpuModeButton { "LOW CPU MODE: OFF" };
     std::array<juce::ToggleButton, 5> patcherChecklist;
     juce::Label patcherAssistantStatus;
@@ -599,10 +640,10 @@ MadBoyPrakashAudioProcessorEditor::MadBoyPrakashAudioProcessorEditor(MadBoyPraka
     mbp::writeUiStartupDiagnostic("Editor: page title label added");
 
     navigation = { &homeButton, &compositionButton, &rhythmButton, &instrumentsButton,
-                   &midiButton, &libraryButton, &aiButton, &settingsButton };
+                   &midiButton, &libraryButton, &bossOfficeButton, &fiButton, &settingsButton };
     const std::array<juce::String, pageCount> navNames {
         "OVERVIEW", "COMPOSITION", "RHYTHM", "INSTRUMENTS",
-        "MIDI TOOLS", "LIBRARY", "FI OFFICE", "SETTINGS"
+        "MIDI TOOLS", "LIBRARY", "BOSS OFFICE", "FI OFFICE", "SETTINGS"
     };
     mbp::writeUiStartupDiagnostic("Editor: navigation array assigned");
     for (int i = 0; i < pageCount; ++i)
