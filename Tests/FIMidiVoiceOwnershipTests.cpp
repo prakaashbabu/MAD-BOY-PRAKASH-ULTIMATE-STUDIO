@@ -108,11 +108,11 @@ public:
         FIMidiVoiceOwnership::Note noReleasedKeys[1] {};
         expectEquals(static_cast<int>(ledger.releaseOwner(stepOwner, noReleasedKeys, 1)), 0);
         expect(ledger.isActive(10, 36));
-        expect(!ledger.noteOff(padOwner, 10, 36));
-        expect(ledger.noteOff(padOwner, 10, 36) == false);
-        expect(ledger.isActive(10, 36));
-        expect(ledger.noteOff(snapshotOwner, 10, 36));
+        // The snapshot owner was already released above. Once the step owner
+        // is released, the pad is the final owner and must emit the final Note-Off.
+        expect(ledger.noteOff(padOwner, 10, 36));
         expect(!ledger.isActive(10, 36));
+        expect(!ledger.noteOff(snapshotOwner, 10, 36));
 
         beginTest("Ownership accepts both MIDI key-space boundaries");
         ledger.reset();
