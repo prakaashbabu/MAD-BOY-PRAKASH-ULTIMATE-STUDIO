@@ -156,8 +156,12 @@ juce::String ChamberAssistantService::createTextFile(const juce::String& relativ
     if ((parent != rootDirectory && !parent.isAChildOf(rootDirectory))
         || !parent.createDirectory().wasOk())
         return "Rejected: could not create a safe parent folder.";
-    // File::create is the exclusive create attempt: an existing file is not opened
-    // or overwritten, so no separate exists() metadata probe is needed.
+    // JUCE File::create() may succeed for an already-existing path on some
+    // platforms. Check first so CREATE never reports success while replacing
+    // a file that the user already owns. The follow-up create/write still
+    // reports any filesystem failure without claiming the operation succeeded.
+    if (file.exists())
+        return "Rejected: refusing to overwrite an existing file.";
     if (!file.create().wasOk())
         return "Rejected: refusing to overwrite an existing file or create the requested file.";
     if (!file.replaceWithText(contents))
