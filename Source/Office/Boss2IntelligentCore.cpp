@@ -1,6 +1,7 @@
 #include "Boss2IntelligentCore.h"
 #include "Future/MusicVidyaKnowledgeBase.h"
 #include <algorithm>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 
