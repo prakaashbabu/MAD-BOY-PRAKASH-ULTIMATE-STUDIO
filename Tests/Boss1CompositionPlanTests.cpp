@@ -48,6 +48,25 @@ public:
         expect(minimal.requestedScale.isEmpty());
         expect(minimal.constraints.contains("do not silently invent"));
 
+        beginTest("FI track work order produces editable MIDI note data using the selected musical settings");
+        const auto bassProposal = Boss1ComposerEngine::buildFiTrackMidiProposal(
+            "FI TRACK REQUEST: REGENERATE\n"
+            "Track ID: 2\nTrack: Bass\n"
+            "Tempo BPM: 110\nMeter: 4/4\nRoot MIDI note: 60\n"
+            "Scale: MAJOR\nStyle: ODIA / SAMBALPURI FOLK\n");
+        expect(bassProposal.contains("MIDI_NOTE_DATA_V1"));
+        expect(bassProposal.contains("MIDI_NOTE_DATA_END"));
+        expect(bassProposal.contains("110 BPM"));
+        expect(bassProposal.contains("Odia/Sambalpuri Folk"));
+        expect(bassProposal.contains("Note count: 32"));
+        expect(bassProposal.contains("36,96,0.000,3.280"));
+        const auto melodyProposal = Boss1ComposerEngine::buildFiTrackMidiProposal(
+            "FI TRACK REQUEST: RE-CREATE\nTrack ID: 0\nTrack: Lead\nTempo BPM: 105\n");
+        expect(melodyProposal.contains("MIDI_NOTE_DATA_V1"));
+        expect(melodyProposal.contains("Note count: 512"));
+        expect(Boss1ComposerEngine::buildFiTrackMidiProposal("ordinary composition request")
+            .startsWith("BOSS-1 FI MIDI proposal rejected"));
+
         beginTest("Explicit key and scale are retained");
         const auto tonal = Boss1ComposerEngine::analyseBrief(
             "Odia devotional song, key: D, scale: Kafi");
