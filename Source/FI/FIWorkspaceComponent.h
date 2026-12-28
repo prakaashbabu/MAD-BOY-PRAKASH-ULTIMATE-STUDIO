@@ -33,6 +33,7 @@ private:
     StepMidiGenerator::Parameters selectedParameters;
     juce::ComboBox trackChoice, referenceChoice;
     std::unique_ptr<juce::FileChooser> midiChooser;
+    juce::TextButton importExternalMidi { "IMPORT MIDI → TRACK" };
     juce::TextButton addTrack { "ADD TRACK" }, duplicate { "DUPLICATE" },
         recreate { "RE-CREATE" }, regenerate { "RE-GENERATE" }, approveApply { "APPROVE / APPLY" },
         mute { "MUTE" }, solo { "SOLO" }, lock { "LOCK" }, undo { "UNDO" };
