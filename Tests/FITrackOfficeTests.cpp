@@ -58,6 +58,22 @@ public:
         expectEquals(fi->compositionTrackCount(), 20);
         expectEquals(fi->createTrack("Overflow"), -1);
 
+        beginTest("External MIDI imports note events into FI as beat-aligned notes");
+        {
+            OfficeRuntime importRuntime(root, root.getChildFile("import-events.jsonl"));
+            FITrackOffice importFi(importRuntime.boss2());
+            const int target = importFi.createTrack("Imported melody", 3);
+            expectEquals(target, 0);
+            expect(importFi.setExternalMidiReference(capacityMidi));
+            expect(importFi.importExternalMidiToTrack(target, 0, true));
+            expectEquals(static_cast<int>(importFi.getTrack(target).notes.size()), 1);
+            expectEquals(importFi.getTrack(target).notes[0].note, 60);
+            expectWithinAbsoluteError(importFi.getTrack(target).notes[0].startBeat, 0.0, 0.0001);
+            expectWithinAbsoluteError(importFi.getTrack(target).notes[0].lengthBeats, 0.5, 0.001);
+            expect(importFi.undoTrack(target));
+            expect(importFi.getTrack(target).notes.empty());
+        }
+
         beginTest("Composition plan requires BOSS-2 approval and applies atomically");
         const auto planTask = runtime.boss2().delegateTask(office::MemberId::Boss1Composer,
             "Approve FI composition layout", "Prepare a three-track composition plan.");
