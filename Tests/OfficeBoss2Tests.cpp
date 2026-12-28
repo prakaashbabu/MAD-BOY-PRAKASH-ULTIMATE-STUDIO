@@ -180,6 +180,24 @@ public:
                                           "Assistant will handle after prerequisite."));
         expect(lifecycleBoss.findTask(blockedId)->assignee == MemberId::ChamberAssistant);
 
+        beginTest("Cancelling a prerequisite cancels every blocked descendant");
+        OfficeCore cancellationOffice;
+        Boss2IntelligentCore cancellationBoss(cancellationOffice);
+        const auto rootTask = cancellationBoss.delegateTask(MemberId::Boss3Research,
+            "Root research", "Establish the initial research result.");
+        const auto childTask = cancellationBoss.delegateTask(MemberId::Boss1Composer,
+            "Dependent composition", "Wait for root research.", TaskPriority::Normal, rootTask);
+        const auto grandchildTask = cancellationBoss.delegateTask(MemberId::ChamberAssistant,
+            "Dependent archive", "Wait for composition.", TaskPriority::Normal, childTask);
+        expect(rootTask.isNotEmpty());
+        expect(childTask.isNotEmpty());
+        expect(grandchildTask.isNotEmpty());
+        expect(cancellationBoss.cancelTask(rootTask, "Research request withdrawn."));
+        expect(cancellationBoss.findTask(childTask)->status == TaskStatus::Cancelled);
+        expect(cancellationBoss.findTask(grandchildTask)->status == TaskStatus::Cancelled);
+        expectEquals(cancellationBoss.dispatchReadyTasks(), 0);
+        expect(cancellationBoss.decisionLog().back().event == DecisionEventType::TaskCancelled);
+        expect(!cancellationBoss.cancelTask(rootTask, "Duplicate cancellation."));
 
         beginTest("BOSS-2 requests progress and separates status updates from final reports");
         OfficeCore statusOffice;
