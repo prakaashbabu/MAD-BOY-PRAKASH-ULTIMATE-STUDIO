@@ -49,9 +49,11 @@ bool FITrackOffice::setActiveSection(int section)
 {
     if (section < 0 || section >= sectionCount) return false;
     if (section == activeSection) return true;
-    storeActiveSectionNotes();
+    const auto previousSections = sectionNotes;
+    const auto previousInitialized = sectionInitialized;
     const int previousSection = activeSection;
     const auto previousTracks = tracks;
+    storeActiveSectionNotes();
     activeSection = section;
     auto& destination = sectionNotes[static_cast<size_t>(section)];
     if (!sectionInitialized[static_cast<size_t>(section)])
@@ -66,6 +68,8 @@ bool FITrackOffice::setActiveSection(int section)
         if (!publishTrackSnapshot(i))
         {
             tracks = previousTracks;
+            sectionNotes = previousSections;
+            sectionInitialized = previousInitialized;
             activeSection = previousSection;
             for (int restore = 0; restore < maximumTracks; ++restore) publishTrackSnapshot(restore);
             return false;
@@ -156,6 +160,7 @@ bool FITrackOffice::applyApprovedCompositionPlan(const juce::String& approvedTas
     const auto previousTracks = tracks;
     const auto previousHistory = history;
     const auto previousSections = sectionNotes;
+    const auto previousSectionInitialized = sectionInitialized;
     tracks = std::move(nextTracks);
     history = std::move(nextHistory);
     sectionNotes = std::move(nextSections);
@@ -166,7 +171,7 @@ bool FITrackOffice::applyApprovedCompositionPlan(const juce::String& approvedTas
             tracks = previousTracks;
             history = previousHistory;
             sectionNotes = previousSections;
-            storeActiveSectionNotes();
+            sectionInitialized = previousSectionInitialized;
             for (int restore = 0; restore < maximumTracks; ++restore)
                 publishTrackSnapshot(restore);
             return false;
@@ -623,11 +628,19 @@ bool FITrackOffice::undoTrack(int id)
         return false;
     auto& versions = history[static_cast<size_t>(activeSection)][static_cast<size_t>(id)];
     if (versions.empty()) return false;
+    const auto previousTrack = tracks[static_cast<size_t>(id)];
+    const auto previousNotes = sectionNotes[static_cast<size_t>(activeSection)][static_cast<size_t>(id)];
+    const auto previousVersions = versions;
     tracks[static_cast<size_t>(id)] = versions.back();
     versions.pop_back();
     sectionNotes[static_cast<size_t>(activeSection)][static_cast<size_t>(id)] = tracks[static_cast<size_t>(id)].notes;
+    if (publishTrackSnapshot(id))
+        return true;
+    tracks[static_cast<size_t>(id)] = previousTrack;
+    sectionNotes[static_cast<size_t>(activeSection)][static_cast<size_t>(id)] = previousNotes;
+    versions = previousVersions;
     publishTrackSnapshot(id);
-    return true;
+    return false;
 }
 
 int FITrackOffice::historyDepth(int id) const noexcept
