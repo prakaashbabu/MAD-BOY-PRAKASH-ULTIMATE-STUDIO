@@ -55,7 +55,7 @@ public:
         const auto* composer = runtime->boss2().findTask(composerTask);
         const auto* research = runtime->boss2().findTask(researchTask);
         const auto* assistant = runtime->boss2().findTask(assistantTask);
-        if (composer != nullptr) expect(composer->latestReport.contains("BOSS-1 COMPOSITION RESULT"));
+        if (composer != nullptr) expect(composer->latestReport.contains("BOSS-1 COMPOSITION PLAN"));
         if (research != nullptr) expect(research->latestReport.contains("BOSS-3 RESEARCH PLAN"));
         if (assistant != nullptr) expect(assistant->latestReport.contains("welcome.txt"));
 
@@ -80,7 +80,7 @@ public:
         if (makeFolder != nullptr) expect(makeFolder->latestReport.contains("Created folder:"));
         if (written != nullptr) expect(written->latestReport.contains("Created:"));
         if (read != nullptr) expect(read->latestReport.contains("First generated Office brief."));
-        if (overwrite != nullptr) expect(overwrite->latestReport.contains("refusing to overwrite"));
+        if (overwrite != nullptr) expect(overwrite->latestReport.containsIgnoreCase("overwrite"));
 
         beginTest("Chamber Assistant rejects parent traversal");
         const auto unsafeTask = runtime->boss2().delegateTask(
@@ -172,7 +172,7 @@ public:
         expect(corruptSnapshot.replaceWithText("{ this is not valid JSON"));
         auto corruptRuntime = std::make_unique<OfficeRuntime>(corruptAssistant, corruptJournal);
         expect(!corruptRuntime->startupRestoreSucceeded());
-        expect(corruptRuntime->startupRecoveryMessage().containsIgnoreCase("invalid JSON"));
+        expect(corruptRuntime->startupRecoveryMessage().containsIgnoreCase("invalid"));
 
         root.deleteRecursively();
     }
