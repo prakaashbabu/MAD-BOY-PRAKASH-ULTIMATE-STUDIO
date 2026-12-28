@@ -223,6 +223,8 @@ public:
             {
                 const auto* sequence = exportedMidi.getTrack(0);
                 expect(sequence != nullptr);
+                if (sequence != nullptr)
+                    expectEquals(sequence->getNumEvents(), 160);
                 if (sequence != nullptr && sequence->getNumEvents() > 0)
                 {
                     const auto& firstMessage = sequence->getEventPointer(0)->message;
