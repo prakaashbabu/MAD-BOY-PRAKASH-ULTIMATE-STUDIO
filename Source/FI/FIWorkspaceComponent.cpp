@@ -600,6 +600,18 @@ void FIWorkspaceComponent::refresh()
     sectionChoice.setSelectedId(realtime.getActiveSection()+1,juce::dontSendNotification);
     referenceChoice.setSelectedId(fi.referenceMode() == FITrackOffice::ReferenceMode::ExternalMidi
         ? 2 : 1, juce::dontSendNotification);
+    if (fi.referenceMode() == FITrackOffice::ReferenceMode::ExternalMidi)
+    {
+        const int sourceTracks = fi.externalMidiTrackCount();
+        if (midiSourceTrackChoice.getNumItems() != sourceTracks)
+        {
+            midiSourceTrackChoice.clear(juce::dontSendNotification);
+            for (int track = 0; track < sourceTracks; ++track)
+                midiSourceTrackChoice.addItem("MIDI TRACK " + juce::String(track + 1), track + 1);
+            if (sourceTracks > 0)
+                midiSourceTrackChoice.setSelectedId(1, juce::dontSendNotification);
+        }
+    }
     sectionBars.setValue(realtime.getSectionBars(realtime.getActiveSection()),juce::dontSendNotification);
     tempo.setValue(selectedParameters.tempoBpm, juce::dontSendNotification);
     rootNote.setValue(selectedParameters.rootNote,juce::dontSendNotification);
