@@ -57,6 +57,16 @@ public:
         expectEquals(saved.velocity, 77);
         expectEquals(static_cast<int>(saved.tempoBpm), 97);
 
+        beginTest("Realtime restore applies section-zero masks even when legacy track masks differ");
+        ConfigService sectionZeroConfig;
+        sectionZeroConfig.setInt("fi.realtime.activeSection", 0);
+        sectionZeroConfig.setInt("fi.realtime.track.3.mask", 0x0000);
+        sectionZeroConfig.setInt("fi.realtime.section.0.track.3.mask", 0x0004);
+        FIRealtimeEngine sectionZeroRestored;
+        sectionZeroRestored.loadFromConfig(sectionZeroConfig);
+        expectEquals(static_cast<int>(sectionZeroRestored.getParameters(3).stepMask), 0x0004);
+        expectEquals(sectionZeroRestored.getActiveSection(), 0);
+
         beginTest("Forty FI percussion pads have independent MIDI voices and opt-in playback");
         FIRealtimeEngine drums;
         drums.prepare(48000.0);
