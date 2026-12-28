@@ -234,6 +234,15 @@ public:
         expect(sectionRestored.setActiveSection(3));
         expectEquals(sectionRestored.getTrack(sectionTrack).notes[0].note, 69);
 
+        ConfigService invalidSectionProject;
+        invalidSectionProject.fromValueTree(sectionProject.toValueTree());
+        auto* invalidSections = new juce::DynamicObject();
+        invalidSections->setProperty("schemaVersion", 99);
+        invalidSectionProject.setString("fi.office.sections", juce::JSON::toString(juce::var(invalidSections), false));
+        expect(!sectionRestored.loadFromConfig(invalidSectionProject));
+        expectEquals(sectionRestored.getActiveSection(), 3);
+        expectEquals(sectionRestored.getTrack(sectionTrack).notes[0].note, 69);
+
         beginTest("Forty pads are individually configurable and lock protected");
         expect(!fi->setPercussionPad(40, {}));
         expect(fi->setPercussionPadLock(0, false)); // Unlock the round-trip fixture before testing a new lock transition.

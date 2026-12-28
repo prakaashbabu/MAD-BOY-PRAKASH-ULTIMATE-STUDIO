@@ -152,6 +152,7 @@ bool FITrackOffice::applyApprovedCompositionPlan(const juce::String& approvedTas
         {
             tracks = previousTracks;
             history = previousHistory;
+            storeActiveSectionNotes();
             for (int restore = 0; restore < maximumTracks; ++restore)
                 publishTrackSnapshot(restore);
             return false;
@@ -474,7 +475,7 @@ bool FITrackOffice::applyApprovedArrangementReport(const juce::String& taskId)
     for (int i = 0; i < maximumTracks; ++i)
         if (!publishTrackSnapshot(i))
         {
-            tracks = previousTracks; history = previousHistory;
+            tracks = previousTracks; history = previousHistory; storeActiveSectionNotes();
             for (int restore = 0; restore < maximumTracks; ++restore) publishTrackSnapshot(restore);
             return false;
         }
@@ -899,9 +900,6 @@ bool FITrackOffice::loadFromConfig(const ConfigService& config)
     for (auto& section : history)
         for (auto& versions : section) versions.clear();
     requests.clear();
-    for (int i = 0; i < maximumTracks; ++i)
-        if (!publishTrackSnapshot(i)) return false;
-
     for (int i = 0; i < maximumTracks; ++i)
         if (!publishTrackSnapshot(i)) return false;
     return true;
