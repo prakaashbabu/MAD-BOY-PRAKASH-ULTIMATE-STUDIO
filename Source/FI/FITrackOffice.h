@@ -131,6 +131,8 @@ private:
     int activeSection = 0;
     void storeActiveSectionNotes();
     std::vector<WorkRequest> requests;
+    // Approved BOSS-1 results are single-use; retain their IDs with the project.
+    std::vector<juce::String> consumedApprovalTaskIds;
     ReferenceMode reference = ReferenceMode::VocalMainMelody;
     juce::String externalMidiPath;
 };

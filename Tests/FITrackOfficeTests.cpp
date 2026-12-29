@@ -151,6 +151,12 @@ public:
         expectEquals(fi->getTrack(1).name, juce::String("Bass"));
         expectEquals(fi->getTrack(2).name, juce::String("Drums"));
         expectEquals(fi->totalUsedSlots(), 3);
+        expect(!fi->applyApprovedCompositionPlan(planTask, { "Lead", "Bass", "Drums" }));
+        ConfigService consumedApprovalConfig;
+        fi->saveToConfig(consumedApprovalConfig);
+        FITrackOffice approvalRestoredFi(runtime.boss2());
+        expect(approvalRestoredFi.loadFromConfig(consumedApprovalConfig));
+        expect(!approvalRestoredFi.applyApprovedCompositionPlan(planTask, { "Lead", "Bass", "Drums" }));
 
         beginTest("Composition-plan slot reuse clears every old section arrangement");
         FITrackOffice slotReuseFi(runtime.boss2());
@@ -304,7 +310,7 @@ public:
             }
         }
 
-        beginTest("Schema 2 round-trip preserves stable slot IDs and all 40 pads");
+        beginTest("Schema 3 round-trip preserves stable slot IDs, all 40 pads and consumed approvals");
         ConfigService savedConfig;
         fi->saveToConfig(savedConfig);
         FITrackOffice restoredFi(runtime.boss2());
@@ -687,6 +693,7 @@ public:
         expectEquals(runtime.boss2().collectReports(), 1);
         expect(runtime.boss2().reviewTask(arrangementTask, true, "Approved four-role arrangement."));
         expect(arrangementFi.applyApprovedArrangementReport(arrangementTask));
+        expect(!arrangementFi.applyApprovedArrangementReport(arrangementTask));
         expectEquals(arrangementFi.getTrack(0).notes[0].note, 60);
         expect(arrangementFi.getTrack(4).notes.empty());
         expect(arrangementFi.setActiveSection(3));

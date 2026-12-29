@@ -88,7 +88,9 @@ bool FITrackOffice::applyApprovedCompositionPlan(const juce::String& approvedTas
 {
     const auto* task = boss2.findTask(approvedTaskId);
     if (task == nullptr || task->assignee != office::MemberId::Boss1Composer
-        || task->status != office::TaskStatus::Approved
+        || task->status != office::TaskStatus::Approved || approvedTaskId.trim().isEmpty()
+        || std::find(consumedApprovalTaskIds.begin(), consumedApprovalTaskIds.end(), approvedTaskId)
+            != consumedApprovalTaskIds.end()
         || roles.empty() || roles.size() > static_cast<size_t>(availableCompositionTrackCapacity()))
         return false;
 
@@ -176,6 +178,7 @@ bool FITrackOffice::applyApprovedCompositionPlan(const juce::String& approvedTas
                 publishTrackSnapshot(restore);
             return false;
         }
+    consumedApprovalTaskIds.push_back(approvedTaskId);
     return true;
 }
 
@@ -546,7 +549,9 @@ bool FITrackOffice::applyApprovedArrangementReport(const juce::String& taskId)
 {
     const auto* task = boss2.findTask(taskId);
     if (task == nullptr || task->assignee != office::MemberId::Boss1Composer
-        || task->status != office::TaskStatus::Approved
+        || task->status != office::TaskStatus::Approved || taskId.trim().isEmpty()
+        || std::find(consumedApprovalTaskIds.begin(), consumedApprovalTaskIds.end(), taskId)
+            != consumedApprovalTaskIds.end()
         || !task->latestReport.contains("ARRANGEMENT_ROLE_DATA_V1")
         || 4 > availableCompositionTrackCapacity())
         return false;
@@ -766,6 +771,7 @@ bool FITrackOffice::applyApprovedArrangementReport(const juce::String& taskId)
         }
     requests.erase(std::remove_if(requests.begin(), requests.end(),
         [&taskId](const WorkRequest& request) { return request.taskId == taskId; }), requests.end());
+    consumedApprovalTaskIds.push_back(taskId);
     return true;
 }
 
@@ -1058,7 +1064,11 @@ bool FITrackOffice::setPercussionPadLock(int index, bool locked) noexcept
 void FITrackOffice::saveToConfig(ConfigService& config) const
 {
     auto* root = new juce::DynamicObject();
-    root->setProperty("schemaVersion", 2);
+    root->setProperty("schemaVersion", 3);
+    juce::Array<juce::var> consumedApprovalArray;
+    for (const auto& taskId : consumedApprovalTaskIds)
+        consumedApprovalArray.add(taskId);
+    root->setProperty("consumedApprovalTaskIds", consumedApprovalArray);
     root->setProperty("referenceMode", static_cast<int>(reference));
     root->setProperty("externalMidiPath", externalMidiPath);
     juce::Array<juce::var> trackArray;
@@ -1144,8 +1154,27 @@ bool FITrackOffice::loadFromConfig(const ConfigService& config)
         return false;
 
     const int schemaVersion = static_cast<int>(parsed.getProperty("schemaVersion", 0));
-    if (schemaVersion != 1 && schemaVersion != 2)
+    if (schemaVersion != 1 && schemaVersion != 2 && schemaVersion != 3)
         return false; // Unknown schemas must never be interpreted as the current layout.
+
+    std::vector<juce::String> loadedConsumedApprovalTaskIds;
+    if (schemaVersion >= 3)
+    {
+        const auto consumedArray = parsed.getProperty("consumedApprovalTaskIds", {});
+        if (!consumedArray.isArray() || consumedArray.getArray() == nullptr
+            || consumedArray.getArray()->size() > 10000)
+            return false;
+        for (const auto& value : *consumedArray.getArray())
+        {
+            if (!value.isString()) return false;
+            const auto taskId = value.toString().trim();
+            if (taskId.isEmpty() || taskId.length() > 256
+                || std::find(loadedConsumedApprovalTaskIds.begin(), loadedConsumedApprovalTaskIds.end(), taskId)
+                    != loadedConsumedApprovalTaskIds.end())
+                return false;
+            loadedConsumedApprovalTaskIds.push_back(taskId);
+        }
+    }
 
     const auto trackArray = parsed.getProperty("tracks", {});
     const auto padArray = parsed.getProperty("pads", {});
@@ -1328,6 +1357,7 @@ bool FITrackOffice::loadFromConfig(const ConfigService& config)
     const auto previousExternalMidiPath = externalMidiPath;
     const auto previousHistory = history;
     const auto previousRequests = requests;
+    const auto previousConsumedApprovalTaskIds = consumedApprovalTaskIds;
 
     tracks = std::move(loadedTracks);
     sectionNotes = std::move(loadedSections);
@@ -1339,6 +1369,7 @@ bool FITrackOffice::loadFromConfig(const ConfigService& config)
     pads = std::move(loadedPads);
     reference = static_cast<ReferenceMode>(mode);
     externalMidiPath = loadedExternalPath;
+    consumedApprovalTaskIds = std::move(loadedConsumedApprovalTaskIds);
     for (auto& section : history)
         for (auto& versions : section) versions.clear();
     requests.clear();
@@ -1355,6 +1386,7 @@ bool FITrackOffice::loadFromConfig(const ConfigService& config)
             externalMidiPath = previousExternalMidiPath;
             history = previousHistory;
             requests = previousRequests;
+            consumedApprovalTaskIds = previousConsumedApprovalTaskIds;
             for (int restore = 0; restore < maximumTracks; ++restore)
                 publishTrackSnapshot(restore);
             return false;
