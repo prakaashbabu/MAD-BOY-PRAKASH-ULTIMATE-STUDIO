@@ -35,6 +35,7 @@ public:
         const auto result=Boss3RegionalMusicIntelligence::analyseAudio(tone,48000.0,none);
         expect(result.matches.isEmpty());
         expect(result.audio.spectralCentroidHz>0.0);
+        expect(result.summary().contains("reviewed profile matches: 0"));
     }
 };
 static ProVidyaRegionalMusicTests proVidyaRegionalMusicTests;
