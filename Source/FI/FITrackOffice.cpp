@@ -94,6 +94,30 @@ bool FITrackOffice::applyApprovedCompositionPlan(const juce::String& approvedTas
         || roles.empty() || roles.size() > static_cast<size_t>(availableCompositionTrackCapacity()))
         return false;
 
+    // The caller cannot substitute a different layout after BOSS-2 approval.
+    // Require exactly one explicit role declaration in the approved report.
+    juce::StringArray reportLines;
+    reportLines.addLines(task->latestReport);
+    juce::String approvedRoleLine;
+    int approvedRoleLineCount = 0;
+    for (const auto& rawLine : reportLines)
+    {
+        const auto line = rawLine.trim();
+        if (line.startsWith("Proposed roles:"))
+        {
+            approvedRoleLine = line.fromFirstOccurrenceOf(":", false, false).trim();
+            ++approvedRoleLineCount;
+        }
+    }
+    if (approvedRoleLineCount != 1 || approvedRoleLine.isEmpty())
+        return false;
+    juce::StringArray approvedRoles;
+    approvedRoles.addTokens(approvedRoleLine, ",", "");
+    approvedRoles.trim();
+    approvedRoles.removeEmptyStrings();
+    if (approvedRoles.isEmpty() || approvedRoles.size() != static_cast<int>(roles.size()))
+        return false;
+
     // Validate every role before touching project state.
     std::vector<juce::String> validated;
     validated.reserve(roles.size());

@@ -145,6 +145,8 @@ public:
         expectEquals(fi->compositionTrackCount(), 20);
         expect(!fi->applyApprovedCompositionPlan(planTask, { "Lead", "Bass", "Lead" }));
         expectEquals(fi->compositionTrackCount(), 20);
+        expect(!fi->applyApprovedCompositionPlan(planTask, { "Lead", "Bass", "Strings" }));
+        expectEquals(fi->compositionTrackCount(), 20);
         expect(fi->applyApprovedCompositionPlan(planTask, { "Lead", "Bass", "Drums" }));
         expectEquals(fi->compositionTrackCount(), 3);
         expectEquals(fi->getTrack(0).name, juce::String("Lead"));
@@ -170,7 +172,7 @@ public:
         expect(shrinkTask.isNotEmpty());
         expect(runtime.transport().send(office::MemberId::Boss1Composer,
             office::MemberId::Boss2IntelligentCore, office::MessageKind::Report,
-            "One-track plan", "Keep only the first track.", shrinkTask));
+            "One-track plan", "Proposed roles: Keep.", shrinkTask));
         expectEquals(runtime.boss2().collectReports(), 1);
         expect(runtime.boss2().reviewTask(shrinkTask, true, "BOSS-2 approves the reduction."));
         expect(slotReuseFi.applyApprovedCompositionPlan(shrinkTask, { "Keep" }));
