@@ -490,8 +490,13 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngin
     padLockToggle.onClick = [this]
     {
         if (selectedPad < 0) return;
-        const auto& pad = fi.getPercussionPad(selectedPad);
-        fi.setPercussionPadLock(selectedPad, !pad.locked);
+        auto pad = fi.getPercussionPad(selectedPad);
+        const bool nextLocked = !pad.locked;
+        if (fi.setPercussionPadLock(selectedPad, nextLocked))
+        {
+            pad = fi.getPercussionPad(selectedPad);
+            realtime.setPad(selectedPad, pad.enabled, false, pad.locked, pad.velocity, pad.stepMask);
+        }
         refresh();
     };
     addAndMakeVisible(padLockToggle);

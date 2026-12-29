@@ -44,7 +44,7 @@ private:
     struct PadVoice
     {
         StepMidiGenerator generator;
-        std::atomic<bool> enabled { true }, muted { false };
+        std::atomic<bool> enabled { true }, muted { false }, locked { false };
         std::atomic<int> velocity { 96 };
         std::atomic<std::uint16_t> stepMask { 0x1111 };
     };

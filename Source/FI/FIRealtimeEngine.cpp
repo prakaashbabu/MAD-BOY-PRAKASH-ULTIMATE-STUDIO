@@ -65,9 +65,11 @@ StepMidiGenerator::Parameters FIRealtimeEngine::getParameters(int i) const noexc
 StepMidiGenerator::Parameters FIRealtimeEngine::getPadParameters(int i) const noexcept { return i>=0&&i<40?percussionPads[(size_t)i].generator.getParameters():StepMidiGenerator::Parameters{}; }
 void FIRealtimeEngine::setPad(int index,bool enabled,bool muted,bool locked,int velocity,std::uint16_t mask) noexcept
 {
- juce::ignoreUnused(locked);
  if(index<0||index>=40)return;
  auto& pad=percussionPads[(size_t)index];
+ // A locked pad accepts only the explicit unlock transition; edits are rejected while it remains locked.
+ if(pad.locked.load(std::memory_order_acquire) && locked)return;
+ pad.locked.store(locked,std::memory_order_release);
  pad.enabled.store(enabled,std::memory_order_relaxed);
  pad.muted.store(muted,std::memory_order_relaxed);
  pad.velocity.store(juce::jlimit(1,127,velocity),std::memory_order_relaxed);

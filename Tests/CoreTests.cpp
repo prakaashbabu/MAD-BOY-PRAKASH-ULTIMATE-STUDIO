@@ -328,6 +328,18 @@ public:
         expectEquals(static_cast<int>(restoredPads.getPercussionPad(0).stepMask), 0x8421);
         expectEquals(restoredPads.totalUsedSlots(), mbp::fi::FITrackOffice::maximumTracks);
 
+        beginTest("FI realtime percussion lock rejects edits until explicitly unlocked");
+        mbp::fi::FIRealtimeEngine lockedPadEngine;
+        lockedPadEngine.setPad(0, true, false, true, 112, 0x8421);
+        lockedPadEngine.setPad(0, false, false, true, 40, 0x0001);
+        auto lockedParameters = lockedPadEngine.getPadParameters(0);
+        expectEquals(lockedParameters.velocity, 112);
+        expectEquals(static_cast<int>(lockedParameters.stepMask), 0x8421);
+        lockedPadEngine.setPad(0, true, false, false, 40, 0x0001);
+        auto unlockedParameters = lockedPadEngine.getPadParameters(0);
+        expectEquals(unlockedParameters.velocity, 40);
+        expectEquals(static_cast<int>(unlockedParameters.stepMask), 0x0001);
+
         beginTest("FI realtime section patterns and bar lengths survive save and restore");
         mbp::fi::FIRealtimeEngine realtimeSections;
         auto introPattern = realtimeSections.getParameters(0);
