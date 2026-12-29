@@ -17,6 +17,9 @@ public:
         beginTest("Ingest validates categories and detects exact duplicates");
         MusicVidyaLearningSystem learning(root.getChildFile("library"));
         expect(learning.initialise(error));
+        expect(learning.researchState() == ResearchQueueState::Off);
+        LearningMaterial notClaimed;
+        expect(!learning.claimNextResearchItem(notClaimed));
         expect(source.replaceWithText("Odia folk rhythm study notes.\n"));
         LearningMaterial material;
         expect(learning.ingest(source, "odia-folk", material, error));
@@ -35,6 +38,7 @@ public:
         expect(recovered.initialise(error));
         expect(recovered.researchState() == ResearchQueueState::Paused);
         expect(recovered.pendingResearchIds().contains(material.id));
+        expect(!recovered.claimNextResearchItem(claimed));
         recovered.setResearchEnabled(true);
         expect(recovered.claimNextResearchItem(claimed));
         expect(recovered.completeResearch(material.id, "Evidence-backed research report.", error));
