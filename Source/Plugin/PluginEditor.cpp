@@ -109,6 +109,33 @@ public:
         chamberExport.setButtonText("EXPORT FILE");
         chamberExport.onClick = [this] { exportChamberFile(); };
         addAndMakeVisible(chamberExport);
+
+        // Sound Library: local-first file index. This browser catalogs files only;
+        // it never loads or replaces a user's instruments, presets or samples.
+        libraryRoot.setColour(juce::Label::textColourId, mbp::Theme::sky);
+        libraryRoot.setJustificationType(juce::Justification::centredLeft);
+        libraryRoot.setText("LIBRARY FOLDER: " + config.getString("library.root",
+            juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getFullPathName()),
+            juce::dontSendNotification);
+        addAndMakeVisible(libraryRoot);
+        libraryChooseFolder.setButtonText("CHOOSE FOLDER");
+        libraryChooseFolder.onClick = [this] { chooseLibraryFolder(); };
+        addAndMakeVisible(libraryChooseFolder);
+        libraryRefresh.setButtonText("REFRESH INDEX");
+        libraryRefresh.onClick = [this] { refreshLibraryIndex(); };
+        addAndMakeVisible(libraryRefresh);
+        librarySearch.setTextToShowWhenEmpty("Search indexed files…", mbp::Theme::muted);
+        librarySearch.onTextChange = [this] { refreshLibraryIndex(); };
+        addAndMakeVisible(librarySearch);
+        libraryResults.setMultiLine(true);
+        libraryResults.setReadOnly(true);
+        libraryResults.setScrollbarsShown(true);
+        libraryResults.setCaretVisible(false);
+        libraryResults.setColour(juce::TextEditor::backgroundColourId, mbp::Theme::panelRaised);
+        libraryResults.setColour(juce::TextEditor::textColourId, mbp::Theme::ice);
+        libraryResults.setTooltip("Local file index only. Double-clicking or selecting an item does not load it into an instrument.");
+        addAndMakeVisible(libraryResults);
+        refreshLibraryIndex();
         // FIWorkspace is created on demand when the user opens a composition or FI page.
         lowCpuModeButton.setClickingTogglesState(true);
         lowCpuModeButton.onClick = [this]
@@ -424,6 +451,12 @@ public:
         patcherChecklistReset.setVisible(isPatcherAssistantPage);
         updatePatcherChecklistStatus();
 
+        const bool isLibraryPage = current == 5;
+        libraryRoot.setVisible(isLibraryPage);
+        libraryChooseFolder.setVisible(isLibraryPage);
+        libraryRefresh.setVisible(isLibraryPage);
+        librarySearch.setVisible(isLibraryPage);
+        libraryResults.setVisible(isLibraryPage);
         const bool isSettingsPage = current == 8;
         chamberRootStatus.setVisible(isSettingsPage);
         chamberChooseRoot.setVisible(isSettingsPage);
@@ -518,11 +551,11 @@ public:
             library.removeFromTop(112);
             g.setColour(mbp::Theme::ice);
             g.setFont(juce::Font(juce::FontOptions(15.0f, juce::Font::bold)));
-            g.drawText("SOUND LIBRARY", library.removeFromTop(28), juce::Justification::centredLeft);
+            g.drawText("LOCAL SOUND LIBRARY INDEX", library.removeFromTop(28), juce::Justification::centredLeft);
             g.setColour(mbp::Theme::muted);
-            g.setFont(13.0f);
-            g.drawFittedText("Preset, kit and favourite browsing is not connected to a library database yet. No sample or preset controls are shown as if they were functional.",
-                             library, juce::Justification::topLeft, 3);
+            g.setFont(12.0f);
+            g.drawFittedText("Indexes audio, MIDI and preset files in one selected folder tree. This is a catalog only; it does not load sounds or alter FL Studio instruments.",
+                             library, juce::Justification::topLeft, 2);
         }
 
         if (current == 3)
@@ -562,6 +595,20 @@ public:
         {
             if (fiWorkspace != nullptr)
                 fiWorkspace->setBounds(area);
+            return;
+        }
+        if (current == 5)
+        {
+            libraryRoot.setBounds(area.removeFromTop(28));
+            area.removeFromTop(6);
+            auto controls = area.removeFromTop(34);
+            libraryChooseFolder.setBounds(controls.removeFromLeft(150).reduced(1));
+            controls.removeFromLeft(6);
+            libraryRefresh.setBounds(controls.removeFromLeft(145).reduced(1));
+            controls.removeFromLeft(8);
+            librarySearch.setBounds(controls.reduced(1));
+            area.removeFromTop(8);
+            libraryResults.setBounds(area);
             return;
         }
         if (current == 8)
@@ -638,6 +685,83 @@ private:
         addAndMakeVisible(*officeWorkspace);
     }
 
+    static bool isLibraryFile(const juce::File& file)
+    {
+        const auto extension = file.getFileExtension().toLowerCase();
+        return extension == ".wav" || extension == ".aif" || extension == ".aiff"
+            || extension == ".flac" || extension == ".mp3" || extension == ".ogg"
+            || extension == ".mid" || extension == ".midi" || extension == ".sf2"
+            || extension == ".sfz" || extension == ".fst" || extension == ".fxp"
+            || extension == ".fxb" || extension == ".nki" || extension == ".nksf";
+    }
+
+    void chooseLibraryFolder()
+    {
+        const auto currentRoot = juce::File(config.getString("library.root",
+            juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getFullPathName()));
+        libraryChooser = std::make_unique<juce::FileChooser>("Choose a local sound-library folder",
+            currentRoot, juce::String());
+        juce::Component::SafePointer<StudioPage> safeThis(this);
+        libraryChooser->launchAsync(juce::FileBrowserComponent::openMode
+            | juce::FileBrowserComponent::canSelectDirectories,
+            [safeThis](const juce::FileChooser& chooser)
+            {
+                if (safeThis == nullptr)
+                    return;
+                const auto folder = chooser.getResult();
+                if (folder.isDirectory())
+                {
+                    safeThis->config.setString("library.root", folder.getFullPathName());
+                    safeThis->refreshLibraryIndex();
+                }
+            });
+    }
+
+    void refreshLibraryIndex()
+    {
+        const auto root = juce::File(config.getString("library.root",
+            juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getFullPathName()));
+        libraryRoot.setText("LIBRARY FOLDER: " + root.getFullPathName(), juce::dontSendNotification);
+        if (!root.isDirectory())
+        {
+            libraryResults.setText("The selected folder is unavailable. Choose another local folder.",
+                                   juce::dontSendNotification);
+            return;
+        }
+
+        const auto query = librarySearch.getText().trim().toLowerCase();
+        juce::StringArray lines;
+        int indexed = 0;
+        int matched = 0;
+        constexpr int maximumIndexedFiles = 5000;
+        juce::DirectoryIterator iterator(root, true, "*", juce::File::findFiles);
+        while (iterator.next() && indexed < maximumIndexedFiles)
+        {
+            const auto file = iterator.getFile();
+            if (!isLibraryFile(file))
+                continue;
+            ++indexed;
+            const auto name = file.getFileName();
+            if (query.isNotEmpty() && !name.toLowerCase().contains(query))
+                continue;
+            ++matched;
+            if (lines.size() < 500)
+                lines.add(name + "    •    " + juce::File::descriptionOfSizeInBytes(file.getSize())
+                    + "    •    " + file.getFullPathName());
+        }
+
+        juce::String report = "INDEXED FILES: " + juce::String(indexed)
+            + "    •    MATCHES: " + juce::String(matched);
+        if (indexed >= maximumIndexedFiles)
+            report += "    •    SCAN LIMIT REACHED (5000 FILES)";
+        report += "\n\n";
+        report += lines.isEmpty() ? "No matching audio, MIDI or preset files were found."
+                                  : lines.joinIntoString("\n");
+        if (matched > lines.size())
+            report += "\n\nShowing first " + juce::String(lines.size()) + " matches.";
+        libraryResults.setText(report, juce::dontSendNotification);
+    }
+
     void chooseChamberRoot()
     {
         chamberChooser = std::make_unique<juce::FileChooser>("Choose the Chamber Assistant storage folder",
@@ -709,6 +833,10 @@ private:
 
     mbp::ConfigService& config;
     MadBoyPrakashAudioProcessor& audioProcessor;
+    juce::Label libraryRoot;
+    juce::TextButton libraryChooseFolder, libraryRefresh;
+    juce::TextEditor librarySearch, libraryResults;
+    std::unique_ptr<juce::FileChooser> libraryChooser;
     juce::Label chamberRootStatus;
     juce::TextButton chamberChooseRoot, chamberImport, chamberExport;
     std::unique_ptr<juce::FileChooser> chamberChooser;
