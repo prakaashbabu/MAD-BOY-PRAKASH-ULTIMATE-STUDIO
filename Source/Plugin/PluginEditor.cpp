@@ -218,6 +218,11 @@ public:
                 routeStatus.setText("No free FI composition slots remain (maximum 20).", juce::dontSendNotification);
                 return;
             }
+            const auto& createdTrack = audioProcessor.getFIOffice().getTrack(slot);
+            auto createdParameters = audioProcessor.getFIRealtimeEngine().getParameters(slot);
+            createdParameters.midiChannel = createdTrack.midiChannel;
+            audioProcessor.getFIRealtimeEngine().setTrack(slot, createdParameters, createdTrack.active,
+                createdTrack.muted, createdTrack.solo, createdTrack.volume, createdTrack.pan);
             routeTrackChoice.setSelectedId(slot + 1, juce::sendNotification);
             routeStatus.setText("Created FI composition slot " + juce::String(slot + 1) + ".", juce::dontSendNotification);
         };
@@ -238,6 +243,11 @@ public:
                 routeStatus.setText("Routing not applied. Create/activate this FI slot first.", juce::dontSendNotification);
                 return;
             }
+            const auto& routedTrack = audioProcessor.getFIOffice().getTrack(slot);
+            auto routedParameters = audioProcessor.getFIRealtimeEngine().getParameters(slot);
+            routedParameters.midiChannel = routedTrack.midiChannel;
+            audioProcessor.getFIRealtimeEngine().setTrack(slot, routedParameters, routedTrack.active,
+                routedTrack.muted, routedTrack.solo, routedTrack.volume, routedTrack.pan);
             routeStatus.setText("Saved FI slot " + juce::String(slot + 1) + " → "
                 + destination + " • MIDI CH " + juce::String(channel)
                 + ". Host project state saves this routing.", juce::dontSendNotification);
