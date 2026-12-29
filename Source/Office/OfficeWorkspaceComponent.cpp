@@ -166,21 +166,23 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
     addMaterialButton.onClick = [this]
     {
         learningFileChooser = std::make_unique<juce::FileChooser>("Add Music Vidya source", juce::File(), "*");
+        juce::Component::SafePointer<OfficeWorkspaceComponent> safeThis(this);
         learningFileChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-            [this](const juce::FileChooser& chooser)
+            [safeThis](const juce::FileChooser& chooser)
             {
+                if (safeThis == nullptr) return;
                 const auto file = chooser.getResult();
                 if (!file.existsAsFile()) return;
-                const auto cats = officeRuntime.learningSystem().categories();
-                const int selectedId = learningCategory.getSelectedId();
+                const auto cats = safeThis->officeRuntime.learningSystem().categories();
+                const int selectedId = safeThis->learningCategory.getSelectedId();
                 const int index = selectedId == 1 ? -1 : selectedId - 2;
                 if (index >= cats.size()) return;
                 const auto categoryId = index < 0 ? juce::String() : cats.getReference(index).id;
                 LearningMaterial material; juce::String error;
-                if (officeRuntime.learningSystem().ingest(file, categoryId, material, error))
-                    learningStatusLabel.setText("Added: " + material.fileName, juce::dontSendNotification);
-                else learningStatusLabel.setText("Import failed: " + error, juce::dontSendNotification);
-                refreshLearning();
+                if (safeThis->officeRuntime.learningSystem().ingest(file, categoryId, material, error))
+                    safeThis->learningStatusLabel.setText("Added: " + material.fileName, juce::dontSendNotification);
+                else safeThis->learningStatusLabel.setText("Import failed: " + error, juce::dontSendNotification);
+                safeThis->refreshLearning();
             });
     };
     researchToggleButton.setClickingTogglesState(true);
@@ -210,8 +212,19 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
     chooseWhisperModelButton.onClick = [this]
     {
         learningFileChooser = std::make_unique<juce::FileChooser>("Choose local whisper.cpp model", juce::File(), "*.bin");
+        juce::Component::SafePointer<OfficeWorkspaceComponent> safeThis(this);
         learningFileChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-            [this](const juce::FileChooser& chooser) { const auto f = chooser.getResult(); if (f.existsAsFile()) { whisperModelFile = f; learningStatusLabel.setText("Whisper model: " + f.getFileName(), juce::dontSendNotification); } });
+            [safeThis](const juce::FileChooser& chooser)
+            {
+                if (safeThis == nullptr) return;
+                const auto file = chooser.getResult();
+                if (file.existsAsFile())
+                {
+                    safeThis->whisperModelFile = file;
+                    safeThis->learningStatusLabel.setText("Whisper model: " + file.getFileName(),
+                                                          juce::dontSendNotification);
+                }
+            });
     };
     addAndMakeVisible(chooseWhisperModelButton);
 
