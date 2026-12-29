@@ -53,6 +53,7 @@ public:
     int getOfficeTaskCount() const noexcept;
     bool isOfficeRuntimeReady() const noexcept;
     bool loadSoundLibraryPreview(const juce::File& file, juce::String& report);
+    bool loadSoundLibraryInstrument(const juce::File& file, juce::String& report);
     void stopSoundLibraryPreview() noexcept;
 
 private:
@@ -65,6 +66,17 @@ private:
     std::unique_ptr<mbp::office::OfficeRuntime> officeRuntime;
     std::unique_ptr<mbp::fi::FITrackOffice> fiOffice;
     struct SoundPreviewSlot { juce::AudioBuffer<float> samples; double sourceSampleRate = 0.0; };
+    struct SoundInstrumentVoice
+    {
+        bool active = false;
+        int midiNote = -1;
+        float velocity = 0.0f;
+        double position = 0.0;
+        int releaseSamples = 0;
+    };
+    std::array<SoundInstrumentVoice, 16> soundInstrumentVoices {};
+    std::atomic<bool> soundLibraryInstrumentMode { false };
+    std::uint64_t soundInstrumentGeneration = 0;
     juce::AudioFormatManager previewFormats;
     std::array<SoundPreviewSlot, 2> previewSlots;
     std::array<std::atomic<int>, 2> previewReaders {};
@@ -73,5 +85,6 @@ private:
     std::uint64_t audioPreviewGeneration = 0;
     double previewPosition = 0.0;
     void renderSoundLibraryPreview(juce::AudioBuffer<float>& output) noexcept;
+    void renderSoundLibraryInstrument(juce::AudioBuffer<float>& output, const juce::MidiBuffer& midi) noexcept;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MadBoyPrakashAudioProcessor)
 };

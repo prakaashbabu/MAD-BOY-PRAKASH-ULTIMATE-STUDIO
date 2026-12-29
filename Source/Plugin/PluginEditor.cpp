@@ -127,6 +127,10 @@ public:
         libraryPreviewButton.setButtonText("PREVIEW AUDIO");
         libraryPreviewButton.onClick = [this] { chooseLibraryPreview(); };
         addAndMakeVisible(libraryPreviewButton);
+        libraryInstrumentButton.setButtonText("LOAD SAMPLE INSTRUMENT");
+        libraryInstrumentButton.setTooltip("Load a WAV/AIFF/FLAC/MP3/OGG sample as a 16-voice MIDI-triggered instrument (root C4).");
+        libraryInstrumentButton.onClick = [this] { chooseLibraryInstrument(); };
+        addAndMakeVisible(libraryInstrumentButton);
         libraryStopButton.setButtonText("STOP");
         libraryStopButton.onClick = [this]
         {
@@ -146,7 +150,7 @@ public:
         libraryResults.setCaretVisible(false);
         libraryResults.setColour(juce::TextEditor::backgroundColourId, mbp::Theme::panelRaised);
         libraryResults.setColour(juce::TextEditor::textColourId, mbp::Theme::ice);
-        libraryResults.setTooltip("Local file catalog. Use PREVIEW AUDIO to audition a selected audio file through the plug-in output; instrument loading remains host-controlled.");
+        libraryResults.setTooltip("Local file catalog. PREVIEW AUDIO auditions a file; LOAD SAMPLE INSTRUMENT maps it to a MIDI-triggered 16-voice sample instrument at root C4.");
         addAndMakeVisible(libraryResults);
         refreshLibraryIndex();
         // FIWorkspace is created on demand when the user opens a composition or FI page.
@@ -647,9 +651,11 @@ public:
             controls.removeFromLeft(4);
             libraryRefresh.setBounds(controls.removeFromLeft(108).reduced(1));
             controls.removeFromLeft(4);
-            libraryPreviewButton.setBounds(controls.removeFromLeft(116).reduced(1));
+            libraryPreviewButton.setBounds(controls.removeFromLeft(104).reduced(1));
             controls.removeFromLeft(4);
-            libraryStopButton.setBounds(controls.removeFromLeft(62).reduced(1));
+            libraryInstrumentButton.setBounds(controls.removeFromLeft(146).reduced(1));
+            controls.removeFromLeft(4);
+            libraryStopButton.setBounds(controls.removeFromLeft(54).reduced(1));
             controls.removeFromLeft(6);
             librarySearch.setBounds(controls.reduced(1));
             area.removeFromTop(4);
@@ -751,6 +757,29 @@ private:
             || extension == ".mid" || extension == ".midi" || extension == ".sf2"
             || extension == ".sfz" || extension == ".fst" || extension == ".fxp"
             || extension == ".fxb" || extension == ".nki" || extension == ".nksf";
+    }
+
+    void chooseLibraryInstrument()
+    {
+        const auto root = juce::File(config.getString("library.root",
+            juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getFullPathName()));
+        libraryChooser = std::make_unique<juce::FileChooser>("Choose an audio sample to load as a MIDI instrument", root,
+            "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg");
+        juce::Component::SafePointer<StudioPage> safeThis(this);
+        libraryChooser->launchAsync(juce::FileBrowserComponent::openMode
+            | juce::FileBrowserComponent::canSelectFiles,
+            [safeThis](const juce::FileChooser& chooser)
+            {
+                if (safeThis == nullptr) return;
+                const auto file = chooser.getResult();
+                if (file.existsAsFile())
+                {
+                    juce::String report;
+                    if (!safeThis->audioProcessor.loadSoundLibraryInstrument(file, report))
+                        safeThis->audioProcessor.stopSoundLibraryPreview();
+                    safeThis->libraryPreviewStatus.setText(report, juce::dontSendNotification);
+                }
+            });
     }
 
     void chooseLibraryPreview()
@@ -930,7 +959,7 @@ private:
     mbp::ConfigService& config;
     MadBoyPrakashAudioProcessor& audioProcessor;
     juce::Label libraryRoot;
-    juce::TextButton libraryChooseFolder, libraryRefresh, libraryPreviewButton, libraryStopButton;
+    juce::TextButton libraryChooseFolder, libraryRefresh, libraryPreviewButton, libraryInstrumentButton, libraryStopButton;
     juce::Label libraryPreviewStatus;
     juce::TextEditor librarySearch, libraryResults;
     juce::StringArray libraryIndexedFiles;

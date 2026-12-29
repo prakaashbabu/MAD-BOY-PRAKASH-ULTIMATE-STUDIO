@@ -166,10 +166,13 @@ void MadBoyPrakashAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     fiRealtime.setHostTransport(hasHostTransport, hostIsPlaying, hostBpm,
                                 hostPpq, hasHostPpq);
 
-    renderSoundLibraryPreview(buffer);
     // Preserve incoming host MIDI and append generated events when enabled.
-    // Audio generation and independent audio mixer outputs remain separate work.
+    // The optional Sound Library instrument consumes the resulting MIDI stream.
     fiRealtime.generateMidi(midi, buffer.getNumSamples());
+    if (soundLibraryInstrumentMode.load(std::memory_order_acquire))
+        renderSoundLibraryInstrument(buffer, midi);
+    else
+        renderSoundLibraryPreview(buffer);
 }
 
 
@@ -216,6 +219,7 @@ bool MadBoyPrakashAudioProcessor::loadSoundLibraryPreview(const juce::File& file
     }
 
     slot.sourceSampleRate = reader->sampleRate;
+    soundLibraryInstrumentMode.store(false, std::memory_order_release);
     previewGeneration.fetch_add(1, std::memory_order_acq_rel);
     activePreviewSlot.store(slotIndex, std::memory_order_release);
     report = "Loaded for in-app audition: " + file.getFileName()
@@ -224,14 +228,150 @@ bool MadBoyPrakashAudioProcessor::loadSoundLibraryPreview(const juce::File& file
     return true;
 }
 
+bool MadBoyPrakashAudioProcessor::loadSoundLibraryInstrument(const juce::File& file, juce::String& report)
+{
+    if (!loadSoundLibraryPreview(file, report))
+        return false;
+    soundLibraryInstrumentMode.store(true, std::memory_order_release);
+    report = "Loaded MIDI-triggered sample instrument: " + file.getFileName()
+        + " • root C4 (MIDI 60) • 16-voice polyphony. Play MIDI notes to trigger it.";
+    return true;
+}
+
 void MadBoyPrakashAudioProcessor::stopSoundLibraryPreview() noexcept
 {
+    soundLibraryInstrumentMode.store(false, std::memory_order_release);
     activePreviewSlot.store(-1, std::memory_order_release);
     previewGeneration.fetch_add(1, std::memory_order_acq_rel);
 }
 
+
+void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
+    juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midi) noexcept
+{
+    const auto generation = previewGeneration.load(std::memory_order_acquire);
+    if (generation != soundInstrumentGeneration)
+    {
+        soundInstrumentVoices = {};
+        soundInstrumentGeneration = generation;
+    }
+
+    const int slotIndex = activePreviewSlot.load(std::memory_order_acquire);
+    if (slotIndex < 0 || slotIndex >= static_cast<int>(previewSlots.size()))
+        return;
+
+    auto& readers = previewReaders[static_cast<std::size_t>(slotIndex)];
+    readers.fetch_add(1, std::memory_order_acq_rel);
+    if (activePreviewSlot.load(std::memory_order_acquire) != slotIndex
+        || !soundLibraryInstrumentMode.load(std::memory_order_acquire))
+    {
+        readers.fetch_sub(1, std::memory_order_release);
+        return;
+    }
+
+    const auto& source = previewSlots[static_cast<std::size_t>(slotIndex)];
+    const int sourceChannels = source.samples.getNumChannels();
+    const int sourceLength = source.samples.getNumSamples();
+    const double outputRate = getSampleRate();
+    auto output = getBusBuffer(buffer, false, 0);
+    const int outputChannels = output.getNumChannels();
+    if (sourceChannels < 1 || sourceLength < 2 || outputChannels < 1
+        || source.sourceSampleRate <= 0.0 || outputRate <= 0.0)
+    {
+        readers.fetch_sub(1, std::memory_order_release);
+        return;
+    }
+
+    const auto renderRange = [&](int firstSample, int lastSample)
+    {
+        for (int sample = firstSample; sample < lastSample; ++sample)
+        {
+            for (auto& voice : soundInstrumentVoices)
+            {
+                if (!voice.active)
+                    continue;
+                if (voice.position >= static_cast<double>(sourceLength))
+                {
+                    voice.active = false;
+                    continue;
+                }
+
+                const int first = static_cast<int>(voice.position);
+                const int second = juce::jmin(first + 1, sourceLength - 1);
+                const float fraction = static_cast<float>(voice.position - first);
+                float mono = 0.0f;
+                for (int channel = 0; channel < sourceChannels; ++channel)
+                {
+                    const float a = source.samples.getSample(channel, first);
+                    const float b = source.samples.getSample(channel, second);
+                    mono += a + (b - a) * fraction;
+                }
+                mono /= static_cast<float>(sourceChannels);
+
+                float envelope = 1.0f;
+                if (voice.releaseSamples > 0)
+                {
+                    envelope = static_cast<float>(voice.releaseSamples) / 128.0f;
+                    --voice.releaseSamples;
+                    if (voice.releaseSamples == 0)
+                        voice.active = false;
+                }
+
+                const float value = mono * voice.velocity * envelope * 0.22f;
+                for (int channel = 0; channel < outputChannels; ++channel)
+                    output.addSample(channel, sample, value);
+
+                const double semitones = static_cast<double>(voice.midiNote - 60);
+                const double pitchRatio = std::pow(2.0, semitones / 12.0);
+                voice.position += (source.sourceSampleRate / outputRate) * pitchRatio;
+            }
+        }
+    };
+
+    juce::MidiBuffer::Iterator iterator(midi);
+    juce::MidiMessage message;
+    int eventSample = 0;
+    int renderedUntil = 0;
+    while (iterator.getNextEvent(message, eventSample))
+    {
+        const int boundedEventSample = juce::jlimit(0, buffer.getNumSamples(), eventSample);
+        renderRange(renderedUntil, boundedEventSample);
+        renderedUntil = boundedEventSample;
+
+        if (message.isNoteOn())
+        {
+            SoundInstrumentVoice* target = nullptr;
+            for (auto& voice : soundInstrumentVoices)
+                if (!voice.active) { target = &voice; break; }
+            if (target == nullptr)
+                target = &*std::min_element(soundInstrumentVoices.begin(), soundInstrumentVoices.end(),
+                    [](const auto& a, const auto& b) { return a.position < b.position; });
+            target->active = true;
+            target->midiNote = message.getNoteNumber();
+            target->velocity = message.getFloatVelocity();
+            target->position = 0.0;
+            target->releaseSamples = 0;
+        }
+        else if (message.isNoteOff())
+        {
+            for (auto& voice : soundInstrumentVoices)
+                if (voice.active && voice.midiNote == message.getNoteNumber())
+                    voice.releaseSamples = 128;
+        }
+        else if (message.isAllNotesOff() || message.isAllSoundOff())
+        {
+            for (auto& voice : soundInstrumentVoices)
+                voice.active = false;
+        }
+    }
+    renderRange(renderedUntil, buffer.getNumSamples());
+    readers.fetch_sub(1, std::memory_order_release);
+}
+
 void MadBoyPrakashAudioProcessor::renderSoundLibraryPreview(juce::AudioBuffer<float>& buffer) noexcept
 {
+    if (soundLibraryInstrumentMode.load(std::memory_order_acquire))
+        return;
     const auto generation = previewGeneration.load(std::memory_order_acquire);
     if (generation != audioPreviewGeneration)
     {
