@@ -1,5 +1,6 @@
 #include <JuceHeader.h>
 #include "../Source/Office/Future/Boss3Core.h"
+#include "../Source/Office/Future/OfflineEvidenceExtractionProvider.h"
 class ProVidyaCoreTests final : public juce::UnitTest {
 public:
  ProVidyaCoreTests() : UnitTest("PRO VIDYA Core Foundation", "Office-BOSS3") {}
@@ -50,6 +51,23 @@ public:
   expectEquals(liveRestored.config().maximumInputBytes,256LL*1024*1024);
   expect(liveRestored.config().researchMode==Boss3ResearchMode::Balanced);
   updateRoot.deleteRecursively();
+
+  beginTest("PRO VIDYA extraction failures clear stale result metadata");
+  OfflineEvidenceExtractionProvider extractor;
+  const auto wrongType = juce::File::createTempFile(".txt");
+  expect(wrongType.replaceWithText("not a PDF"));
+  juce::String extractedText = "stale text", extractionProvider = "stale provider";
+  expect(!extractor.extractPdfText(wrongType, extractedText, extractionProvider));
+  expect(extractedText.isEmpty());
+  expect(extractionProvider.isEmpty());
+  wrongType.deleteFile();
+  const auto missingAudio = juce::File::getSpecialLocation(juce::File::tempDirectory)
+      .getChildFile("mbp-missing-audio-" + juce::Uuid().toString() + ".wav");
+  juce::String transcript = "stale transcript", language = "stale language", asrProvider = "stale provider";
+  expect(!extractor.transcribeAudio(missingAudio, transcript, language, asrProvider));
+  expect(transcript.isEmpty());
+  expect(language.isEmpty());
+  expect(asrProvider.isEmpty());
 
   beginTest("Core persists validated offline-first settings and restores them on restart");
   const auto dataRoot=juce::File::createTempFile("pro-vidya-core").getSiblingFile("pro-vidya-core-"+juce::Uuid().toString().removeCharacters("{}-"));
