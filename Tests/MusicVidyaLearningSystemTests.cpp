@@ -45,11 +45,13 @@ public:
 
         beginTest("Library intake accepts files above the former 64 MiB cap up to the shared 400 MiB limit");
         const auto largeSource = root.getChildFile("large-odia-reference.txt");
-        juce::FileOutputStream largeOutput(largeSource);
-        expect(largeOutput.openedOk());
-        expect(largeOutput.setPosition(64LL * 1024 * 1024 + 1));
-        expect(largeOutput.writeByte(0x41));
-        largeOutput.flush();
+        {
+            juce::FileOutputStream largeOutput(largeSource);
+            expect(largeOutput.openedOk());
+            expect(largeOutput.setPosition(64LL * 1024 * 1024 + 1));
+            expect(largeOutput.writeByte(0x41));
+            largeOutput.flush();
+        }
         expectEquals(largeSource.getSize(), (juce::int64)(64LL * 1024 * 1024 + 2));
         LearningMaterial largeMaterial;
         expect(learning.ingest(largeSource, "odia-folk", largeMaterial, error), error);
