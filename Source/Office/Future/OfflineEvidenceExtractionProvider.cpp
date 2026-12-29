@@ -209,14 +209,17 @@ bool OfflineEvidenceExtractionProvider::extractPdfText(const juce::File& source,
         // example, when the combined language data is incomplete or the page
         // contains no recognized glyphs). Treat empty output like a failed
         // combined-language attempt so installed individual packs can still help.
-        if (!primaryHasText && tesseractLanguages == "eng+hin+ori")
+        juce::StringArray fallbackLanguages;
+        fallbackLanguages.addTokens(tesseractLanguages, "+", "\\\"");
+        fallbackLanguages.removeEmptyStrings();
+        fallbackLanguages.removeDuplicates(true);
+        if (!primaryHasText && fallbackLanguages.size() > 1)
         {
-            // A machine may have only a subset of the language packs installed.
-            // Retry individually; failure for one language/page is non-fatal.
+            // Retry configured language packs individually when the combined
+            // model is incomplete or produces no usable text for this page.
             pageText.clear();
-            for (int languageIndex = 0; languageIndex < 3; ++languageIndex)
+            for (const auto& language : fallbackLanguages)
             {
-                const char* language = languageIndex == 0 ? "eng" : (languageIndex == 1 ? "hin" : "ori");
                 juce::StringArray fallbackArgs;
                 fallbackArgs.add(tesseractExecutable);
                 fallbackArgs.add(pages[static_cast<size_t>(i)].getFullPathName());
