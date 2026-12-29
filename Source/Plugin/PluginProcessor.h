@@ -10,6 +10,9 @@
 #include "../Office/Future/OfficeRuntime.h"
 #include "../FI/FITrackOffice.h"
 #include "../FI/FIRealtimeEngine.h"
+#include <array>
+#include <atomic>
+#include <cstdint>
 
 class MadBoyPrakashAudioProcessor final : public juce::AudioProcessor
 {
@@ -49,6 +52,8 @@ public:
     bool saveOfficeRuntime();
     int getOfficeTaskCount() const noexcept;
     bool isOfficeRuntimeReady() const noexcept;
+    bool loadSoundLibraryPreview(const juce::File& file, juce::String& report);
+    void stopSoundLibraryPreview() noexcept;
 
 private:
     mbp::ModuleRegistry modules;
@@ -59,5 +64,14 @@ private:
     mbp::fi::FIRealtimeEngine fiRealtime;
     std::unique_ptr<mbp::office::OfficeRuntime> officeRuntime;
     std::unique_ptr<mbp::fi::FITrackOffice> fiOffice;
+    struct SoundPreviewSlot { juce::AudioBuffer<float> samples; double sourceSampleRate = 0.0; };
+    juce::AudioFormatManager previewFormats;
+    std::array<SoundPreviewSlot, 2> previewSlots;
+    std::array<std::atomic<int>, 2> previewReaders {};
+    std::atomic<int> activePreviewSlot { -1 };
+    std::atomic<std::uint64_t> previewGeneration { 0 };
+    std::uint64_t audioPreviewGeneration = 0;
+    double previewPosition = 0.0;
+    void renderSoundLibraryPreview(juce::AudioBuffer<float>& output) noexcept;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MadBoyPrakashAudioProcessor)
 };

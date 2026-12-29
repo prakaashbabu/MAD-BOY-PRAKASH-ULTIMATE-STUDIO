@@ -1,6 +1,8 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "../Modules/FoundationModule.h"
+#include <cmath>
+#include <limits>
 
 namespace
 {
@@ -33,6 +35,7 @@ MadBoyPrakashAudioProcessor::MadBoyPrakashAudioProcessor()
           .withOutput("Output 3", juce::AudioChannelSet::stereo(), false)
           .withOutput("Output 4", juce::AudioChannelSet::stereo(), false))
 {
+    previewFormats.registerBasicFormats();
     writeStartupDiagnostic("processor constructor: entered");
     writeStartupDiagnostic("processor constructor: before module registration");
     modules.registerModule(std::make_unique<mbp::FoundationModule>());
@@ -163,9 +166,135 @@ void MadBoyPrakashAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     fiRealtime.setHostTransport(hasHostTransport, hostIsPlaying, hostBpm,
                                 hostPpq, hasHostPpq);
 
+    renderSoundLibraryPreview(buffer);
     // Preserve incoming host MIDI and append generated events when enabled.
     // Audio generation and independent audio mixer outputs remain separate work.
     fiRealtime.generateMidi(midi, buffer.getNumSamples());
+}
+
+
+bool MadBoyPrakashAudioProcessor::loadSoundLibraryPreview(const juce::File& file, juce::String& report)
+{
+    constexpr std::int64_t maximumPreviewBytes = 256ll * 1024ll * 1024ll;
+    constexpr double maximumPreviewSeconds = 120.0;
+    if (!file.existsAsFile() || file.getSize() <= 0 || file.getSize() > maximumPreviewBytes)
+    {
+        report = "Preview rejected: choose an existing audio file no larger than 256 MiB.";
+        return false;
+    }
+
+    std::unique_ptr<juce::AudioFormatReader> reader(previewFormats.createReaderFor(file));
+    if (reader == nullptr || reader->numChannels < 1 || reader->numChannels > 2
+        || !std::isfinite(reader->sampleRate) || reader->sampleRate < 8000.0
+        || reader->sampleRate > 384000.0 || reader->lengthInSamples <= 0
+        || reader->lengthInSamples > static_cast<std::int64_t>(reader->sampleRate * maximumPreviewSeconds)
+        || reader->lengthInSamples > static_cast<std::int64_t>(std::numeric_limits<int>::max()))
+    {
+        report = "Preview rejected: unsupported format, channel count or duration (maximum 2 channels / 120 seconds).";
+        return false;
+    }
+
+    const int current = activePreviewSlot.load(std::memory_order_acquire);
+    const int slotIndex = current == 0 ? 1 : 0;
+    for (int attempt = 0; attempt < 2000
+         && previewReaders[static_cast<std::size_t>(slotIndex)].load(std::memory_order_acquire) > 0; ++attempt)
+        juce::Thread::sleep(1);
+    if (previewReaders[static_cast<std::size_t>(slotIndex)].load(std::memory_order_acquire) > 0)
+    {
+        report = "Preview is busy; stop the current preview and try again.";
+        return false;
+    }
+
+    auto& slot = previewSlots[static_cast<std::size_t>(slotIndex)];
+    const int sampleCount = static_cast<int>(reader->lengthInSamples);
+    slot.samples.setSize(static_cast<int>(reader->numChannels), sampleCount, false, true, false);
+    if (!reader->read(&slot.samples, 0, sampleCount, 0, true, true))
+    {
+        slot.samples.setSize(0, 0);
+        report = "The selected audio file could not be decoded.";
+        return false;
+    }
+
+    slot.sourceSampleRate = reader->sampleRate;
+    previewGeneration.fetch_add(1, std::memory_order_acq_rel);
+    activePreviewSlot.store(slotIndex, std::memory_order_release);
+    report = "Loaded for in-app audition: " + file.getFileName()
+        + " (" + juce::String(reader->sampleRate, 0) + " Hz, "
+        + juce::String(reader->numChannels) + " channel(s)).";
+    return true;
+}
+
+void MadBoyPrakashAudioProcessor::stopSoundLibraryPreview() noexcept
+{
+    activePreviewSlot.store(-1, std::memory_order_release);
+    previewGeneration.fetch_add(1, std::memory_order_acq_rel);
+}
+
+void MadBoyPrakashAudioProcessor::renderSoundLibraryPreview(juce::AudioBuffer<float>& buffer) noexcept
+{
+    const auto generation = previewGeneration.load(std::memory_order_acquire);
+    if (generation != audioPreviewGeneration)
+    {
+        previewPosition = 0.0;
+        audioPreviewGeneration = generation;
+    }
+
+    const int slotIndex = activePreviewSlot.load(std::memory_order_acquire);
+    if (slotIndex < 0 || slotIndex >= static_cast<int>(previewSlots.size()))
+        return;
+
+    auto& readers = previewReaders[static_cast<std::size_t>(slotIndex)];
+    readers.fetch_add(1, std::memory_order_acq_rel);
+    if (activePreviewSlot.load(std::memory_order_acquire) != slotIndex)
+    {
+        readers.fetch_sub(1, std::memory_order_release);
+        return;
+    }
+
+    const auto& source = previewSlots[static_cast<std::size_t>(slotIndex)];
+    auto output = getBusBuffer(buffer, false, 0);
+    const int outputChannels = output.getNumChannels();
+    const int sourceChannels = source.samples.getNumChannels();
+    const int sourceLength = source.samples.getNumSamples();
+    if (sourceChannels > 0 && sourceLength > 1 && outputChannels > 0
+        && source.sourceSampleRate > 0.0 && getSampleRate() > 0.0)
+    {
+        const double step = source.sourceSampleRate / getSampleRate();
+        for (int i = 0; i < output.getNumSamples(); ++i)
+        {
+            if (previewPosition >= static_cast<double>(sourceLength))
+            {
+                int expected = slotIndex;
+                activePreviewSlot.compare_exchange_strong(expected, -1, std::memory_order_acq_rel);
+                break;
+            }
+            const int first = static_cast<int>(previewPosition);
+            const int second = juce::jmin(first + 1, sourceLength - 1);
+            const float fraction = static_cast<float>(previewPosition - first);
+            for (int channel = 0; channel < outputChannels; ++channel)
+            {
+                float sample = 0.0f;
+                if (sourceChannels == 1)
+                    sample = source.samples.getSample(0, first) * (1.0f - fraction)
+                        + source.samples.getSample(0, second) * fraction;
+                else if (outputChannels == 1)
+                {
+                    const float a = 0.5f * (source.samples.getSample(0, first) + source.samples.getSample(1, first));
+                    const float b = 0.5f * (source.samples.getSample(0, second) + source.samples.getSample(1, second));
+                    sample = a * (1.0f - fraction) + b * fraction;
+                }
+                else
+                {
+                    const int sourceChannel = juce::jmin(channel, sourceChannels - 1);
+                    sample = source.samples.getSample(sourceChannel, first) * (1.0f - fraction)
+                        + source.samples.getSample(sourceChannel, second) * fraction;
+                }
+                output.addSample(channel, i, sample * 0.7f);
+            }
+            previewPosition += step;
+        }
+    }
+    readers.fetch_sub(1, std::memory_order_release);
 }
 
 juce::AudioProcessorEditor* MadBoyPrakashAudioProcessor::createEditor()

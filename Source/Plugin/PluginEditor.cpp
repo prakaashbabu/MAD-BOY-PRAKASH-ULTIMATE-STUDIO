@@ -124,6 +124,19 @@ public:
         libraryRefresh.setButtonText("REFRESH INDEX");
         libraryRefresh.onClick = [this] { refreshLibraryIndex(); };
         addAndMakeVisible(libraryRefresh);
+        libraryPreviewButton.setButtonText("PREVIEW AUDIO");
+        libraryPreviewButton.onClick = [this] { chooseLibraryPreview(); };
+        addAndMakeVisible(libraryPreviewButton);
+        libraryStopButton.setButtonText("STOP");
+        libraryStopButton.onClick = [this]
+        {
+            audioProcessor.stopSoundLibraryPreview();
+            libraryPreviewStatus.setText("Preview stopped.", juce::dontSendNotification);
+        };
+        addAndMakeVisible(libraryStopButton);
+        libraryPreviewStatus.setColour(juce::Label::textColourId, mbp::Theme::sky);
+        libraryPreviewStatus.setJustificationType(juce::Justification::centredLeft);
+        addAndMakeVisible(libraryPreviewStatus);
         librarySearch.setTextToShowWhenEmpty("Search indexed files…", mbp::Theme::muted);
         librarySearch.onTextChange = [this] { renderLibraryResults(); };
         addAndMakeVisible(librarySearch);
@@ -133,7 +146,7 @@ public:
         libraryResults.setCaretVisible(false);
         libraryResults.setColour(juce::TextEditor::backgroundColourId, mbp::Theme::panelRaised);
         libraryResults.setColour(juce::TextEditor::textColourId, mbp::Theme::ice);
-        libraryResults.setTooltip("Local file index only. Double-clicking or selecting an item does not load it into an instrument.");
+        libraryResults.setTooltip("Local file catalog. Use PREVIEW AUDIO to audition a selected audio file through the plug-in output; instrument loading remains host-controlled.");
         addAndMakeVisible(libraryResults);
         refreshLibraryIndex();
         // FIWorkspace is created on demand when the user opens a composition or FI page.
@@ -630,12 +643,18 @@ public:
             libraryRoot.setBounds(area.removeFromTop(28));
             area.removeFromTop(6);
             auto controls = area.removeFromTop(34);
-            libraryChooseFolder.setBounds(controls.removeFromLeft(150).reduced(1));
+            libraryChooseFolder.setBounds(controls.removeFromLeft(112).reduced(1));
+            controls.removeFromLeft(4);
+            libraryRefresh.setBounds(controls.removeFromLeft(108).reduced(1));
+            controls.removeFromLeft(4);
+            libraryPreviewButton.setBounds(controls.removeFromLeft(116).reduced(1));
+            controls.removeFromLeft(4);
+            libraryStopButton.setBounds(controls.removeFromLeft(62).reduced(1));
             controls.removeFromLeft(6);
-            libraryRefresh.setBounds(controls.removeFromLeft(145).reduced(1));
-            controls.removeFromLeft(8);
             librarySearch.setBounds(controls.reduced(1));
-            area.removeFromTop(8);
+            area.removeFromTop(4);
+            libraryPreviewStatus.setBounds(area.removeFromTop(24));
+            area.removeFromTop(4);
             libraryResults.setBounds(area);
             return;
         }
@@ -732,6 +751,29 @@ private:
             || extension == ".mid" || extension == ".midi" || extension == ".sf2"
             || extension == ".sfz" || extension == ".fst" || extension == ".fxp"
             || extension == ".fxb" || extension == ".nki" || extension == ".nksf";
+    }
+
+    void chooseLibraryPreview()
+    {
+        const auto root = juce::File(config.getString("library.root",
+            juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getFullPathName()));
+        libraryChooser = std::make_unique<juce::FileChooser>("Choose an audio file to audition", root,
+            "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg");
+        juce::Component::SafePointer<StudioPage> safeThis(this);
+        libraryChooser->launchAsync(juce::FileBrowserComponent::openMode
+            | juce::FileBrowserComponent::canSelectFiles,
+            [safeThis](const juce::FileChooser& chooser)
+            {
+                if (safeThis == nullptr) return;
+                const auto file = chooser.getResult();
+                if (file.existsAsFile())
+                {
+                    juce::String report;
+                    if (!safeThis->audioProcessor.loadSoundLibraryPreview(file, report))
+                        safeThis->audioProcessor.stopSoundLibraryPreview();
+                    safeThis->libraryPreviewStatus.setText(report, juce::dontSendNotification);
+                }
+            });
     }
 
     void chooseLibraryFolder()
@@ -888,7 +930,8 @@ private:
     mbp::ConfigService& config;
     MadBoyPrakashAudioProcessor& audioProcessor;
     juce::Label libraryRoot;
-    juce::TextButton libraryChooseFolder, libraryRefresh;
+    juce::TextButton libraryChooseFolder, libraryRefresh, libraryPreviewButton, libraryStopButton;
+    juce::Label libraryPreviewStatus;
     juce::TextEditor librarySearch, libraryResults;
     juce::StringArray libraryIndexedFiles;
     bool libraryScanLimitReached = false;
