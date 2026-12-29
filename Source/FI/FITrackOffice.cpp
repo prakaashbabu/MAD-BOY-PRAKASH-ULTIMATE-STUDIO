@@ -1056,6 +1056,128 @@ bool FITrackOffice::importExternalMidiToTrack(int targetTrackId, int sourceMidiT
     return setTrackNotes(targetTrackId, nextNotes);
 }
 
+bool FITrackOffice::importExternalMidiTracks(std::vector<int>& importedTrackIds, juce::String& report)
+{
+    importedTrackIds.clear();
+    report.clear();
+    if (reference != ReferenceMode::ExternalMidi)
+    {
+        report = "Select an external MIDI reference before importing all tracks.";
+        return false;
+    }
+
+    const juce::File source(externalMidiPath);
+    if (!source.existsAsFile() || source.getSize() <= 0 || source.getSize() > 64 * 1024 * 1024)
+    {
+        report = "The selected MIDI reference is missing or exceeds the 64 MiB import limit.";
+        return false;
+    }
+
+    juce::FileInputStream input(source);
+    juce::MidiFile midi;
+    if (!input.openedOk() || !midi.readFrom(input) || midi.getNumTracks() <= 0)
+    {
+        report = "The selected file is not a readable Standard MIDI file.";
+        return false;
+    }
+    const int ticksPerQuarter = midi.getTimeFormat();
+    if (ticksPerQuarter <= 0)
+    {
+        report = "SMPTE-timed MIDI is not imported because FI currently requires PPQ timing.";
+        return false;
+    }
+
+    struct SourceTrack
+    {
+        int index = -1;
+        int channel = 1;
+        juce::String name;
+    };
+    std::vector<SourceTrack> noteTracks;
+    for (int index = 0; index < midi.getNumTracks(); ++index)
+    {
+        const auto* sequence = midi.getTrack(index);
+        if (sequence == nullptr)
+            continue;
+        int firstChannel = 0;
+        bool mixedChannels = false;
+        int noteOns = 0;
+        juce::String trackName;
+        for (int event = 0; event < sequence->getNumEvents(); ++event)
+        {
+            const auto* item = sequence->getEventPointer(event);
+            if (item == nullptr)
+                continue;
+            const auto& message = item->message;
+            if (message.isTrackNameEvent() && trackName.isEmpty())
+                trackName = message.getTextFromTextMetaEvent().trim();
+            if (!message.isNoteOn())
+                continue;
+            ++noteOns;
+            if (firstChannel == 0)
+                firstChannel = message.getChannel();
+            else if (firstChannel != message.getChannel())
+                mixedChannels = true;
+        }
+        if (noteOns == 0)
+            continue; // Tempo/name-only conductor tracks do not consume FI slots.
+        if (mixedChannels)
+        {
+            report = "MIDI track " + juce::String(index + 1)
+                + " contains multiple MIDI channels. Split it into channel-specific tracks before batch import.";
+            return false;
+        }
+        noteTracks.push_back({ index, firstChannel > 0 ? firstChannel : 1,
+            (trackName.isNotEmpty() ? trackName : "MIDI Track " + juce::String(index + 1)).substring(0, 52) });
+    }
+
+    if (noteTracks.empty())
+    {
+        report = "No note-bearing MIDI tracks were found; conductor/meta tracks were ignored.";
+        return false;
+    }
+    if (static_cast<int>(noteTracks.size()) > availableCompositionTrackCapacity())
+    {
+        report = "Import needs " + juce::String(static_cast<int>(noteTracks.size()))
+            + " FI slots, but only " + juce::String(availableCompositionTrackCapacity())
+            + " are available (maximum project capacity is 20 including the external reference).";
+        return false;
+    }
+
+    // Snapshot the complete mutable FI project state. If any source track fails,
+    // restore every section, history stack and slot so the import is all-or-nothing.
+    const auto previousTracks = tracks;
+    const auto previousSections = sectionNotes;
+    const auto previousHistory = history;
+    const auto previousSectionInitialisation = sectionInitialized;
+    std::vector<int> created;
+    for (const auto& sourceTrack : noteTracks)
+    {
+        const auto id = createTrack(sourceTrack.name, sourceTrack.channel);
+        if (id < 0 || !importExternalMidiToTrack(id, sourceTrack.index, true))
+        {
+            tracks = previousTracks;
+            sectionNotes = previousSections;
+            history = previousHistory;
+            sectionInitialized = previousSectionInitialisation;
+            for (int slot = 0; slot < maximumTracks; ++slot)
+                publishTrackSnapshot(slot);
+            importedTrackIds.clear();
+            report = "Batch import was rolled back because MIDI track "
+                + juce::String(sourceTrack.index + 1) + " could not be converted safely.";
+            return false;
+        }
+        created.push_back(id);
+    }
+
+    importedTrackIds = std::move(created);
+    report = "Imported " + juce::String(static_cast<int>(importedTrackIds.size()))
+        + " note-bearing MIDI tracks into separate FI composition slots. "
+        + "Source track names, PPQ beat positions, note lengths, velocities and single-channel routing are retained. "
+        + "Conductor/meta-only tracks were skipped.";
+    return true;
+}
+
 void FITrackOffice::useVocalMainMelodyReference() noexcept
 {
     externalMidiPath.clear();

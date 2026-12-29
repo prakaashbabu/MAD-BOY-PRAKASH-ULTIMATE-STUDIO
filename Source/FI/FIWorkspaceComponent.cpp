@@ -341,6 +341,8 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngin
         addAndMakeVisible(b);
     }
         addAndMakeVisible(addTrack); addAndMakeVisible(duplicate); addAndMakeVisible(importExternalMidi);
+    importAllExternalMidi.setTooltip("Import every note-bearing MIDI source track into its own free FI composition slot. The operation rolls back completely if any track cannot be imported.");
+    addAndMakeVisible(importAllExternalMidi);
     importExternalMidi.onClick = [this]
     {
         const int sourceTrack = midiSourceTrackChoice.getSelectedId() - 1;
@@ -349,6 +351,16 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngin
             ? "Imported external MIDI track " + juce::String(sourceTrack + 1) + " into " + fi.getTrack(selectedTrack).name
             : "MIDI import failed: choose an external MIDI reference and a valid unlocked track.",
             juce::dontSendNotification);
+        refresh();
+    };
+    importAllExternalMidi.onClick = [this]
+    {
+        std::vector<int> importedIds;
+        juce::String report;
+        const bool imported = fi.importExternalMidiTracks(importedIds, report);
+        if (imported && !importedIds.empty())
+            selectedTrack = importedIds.front();
+        status.setText(report, juce::dontSendNotification);
         refresh();
     };
     addAndMakeVisible(recreate); addAndMakeVisible(regenerate); addAndMakeVisible(approveApply);
@@ -834,6 +846,8 @@ void FIWorkspaceComponent::refresh()
         && fi.referenceMode() == FITrackOffice::ReferenceMode::ExternalMidi
         && midiSourceTrackChoice.getSelectedId() > 0);
     addTrack.setEnabled(fi.activeTrackCount() < fi.availableCompositionTrackCapacity());
+    importAllExternalMidi.setEnabled(fi.referenceMode() == FITrackOffice::ReferenceMode::ExternalMidi
+        && fi.externalMidiTrackCount() > 0 && fi.activeTrackCount() < fi.availableCompositionTrackCapacity());
     undo.setEnabled(fi.historyDepth(selectedTrack) > 0 && !selected.locked);
     approveApply.setEnabled(!fi.pendingRequests().empty());
     const auto& selectedPadData = fi.getPercussionPad(selectedPad);
@@ -946,6 +960,7 @@ void FIWorkspaceComponent::resized()
     juce::Component* controls[] = { &recreate, &regenerate, &approveApply, &mute, &solo, &lock, &undo };
     const int widths[] = { 104, 112, 124, 76, 76, 76, 76 };
     for (size_t i=0;i<7;++i) { controls[i]->setBounds(actions.removeFromLeft(widths[i]).reduced(2)); actions.removeFromLeft(4); }
+    importAllExternalMidi.setBounds(actions.removeFromLeft(150).reduced(2));
     area.removeFromTop(5);
     auto sectionRow = area.removeFromTop(28);
     sectionChoice.setBounds(sectionRow.removeFromLeft(160)); sectionRow.removeFromLeft(6);

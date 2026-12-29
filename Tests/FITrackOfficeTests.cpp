@@ -130,6 +130,48 @@ public:
             expect(importFi.getTrack(target).notes.empty());
         }
 
+        beginTest("Batch MIDI import maps every note-bearing source track to its own FI slot atomically");
+        {
+            office::OfficeRuntime batchRuntime(root, root.getChildFile("batch-import-events.jsonl"));
+            FITrackOffice batchFi(batchRuntime.boss2());
+            juce::MidiMessageSequence leadSequence, bassSequence, conductorSequence;
+            auto leadOn = juce::MidiMessage::noteOn(2, 72, static_cast<juce::uint8>(108));
+            auto leadOff = juce::MidiMessage::noteOff(2, 72);
+            leadOn.setTimeStamp(0.0); leadOff.setTimeStamp(960.0);
+            leadSequence.addEvent(leadOn); leadSequence.addEvent(leadOff); leadSequence.updateMatchedPairs();
+            auto bassOn = juce::MidiMessage::noteOn(4, 36, static_cast<juce::uint8>(88));
+            auto bassOff = juce::MidiMessage::noteOff(4, 36);
+            bassOn.setTimeStamp(480.0); bassOff.setTimeStamp(1440.0);
+            bassSequence.addEvent(bassOn); bassSequence.addEvent(bassOff); bassSequence.updateMatchedPairs();
+            leadSequence.addEvent(juce::MidiMessage::textMetaEvent("Lead"));
+            bassSequence.addEvent(juce::MidiMessage::textMetaEvent("Bass"));
+            juce::MidiFile multiTrackMidi;
+            multiTrackMidi.setTicksPerQuarterNote(960);
+            multiTrackMidi.addTrack(conductorSequence);
+            multiTrackMidi.addTrack(leadSequence);
+            multiTrackMidi.addTrack(bassSequence);
+            const auto multiPath = root.getChildFile("multi-track-import.mid");
+            auto output = multiPath.createOutputStream();
+            expect(output != nullptr);
+            if (output != nullptr) { expect(multiTrackMidi.writeTo(*output, 1)); output->flush(); }
+            expect(batchFi.setExternalMidiReference(multiPath));
+            std::vector<int> imported;
+            juce::String importReport;
+            expect(batchFi.importExternalMidiTracks(imported, importReport));
+            expectEquals(static_cast<int>(imported.size()), 2);
+            expectEquals(batchFi.compositionTrackCount(), 2);
+            if (imported.size() == 2)
+            {
+                expectEquals(batchFi.getTrack(imported[0]).name, juce::String("Lead"));
+                expectEquals(batchFi.getTrack(imported[1]).name, juce::String("Bass"));
+                expectEquals(batchFi.getTrack(imported[0]).midiChannel, 2);
+                expectEquals(batchFi.getTrack(imported[1]).midiChannel, 4);
+                expectEquals(batchFi.getTrack(imported[0]).notes[0].note, 72);
+                expectEquals(batchFi.getTrack(imported[1]).notes[0].note, 36);
+                expectWithinAbsoluteError(batchFi.getTrack(imported[1]).notes[0].startBeat, 0.5, 0.001);
+            }
+        }
+
         beginTest("Composition plan requires BOSS-2 approval and applies atomically");
         const auto planTask = runtime.boss2().delegateTask(office::MemberId::Boss1Composer,
             "Approve FI composition layout", "Prepare a three-track composition plan.");
