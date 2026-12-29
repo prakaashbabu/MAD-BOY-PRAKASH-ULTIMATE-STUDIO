@@ -120,6 +120,14 @@ public:
         const auto statePath=rollbackRoot.getChildFile("learning-state.json");
         expect(statePath.deleteFile());
         expect(statePath.createDirectory().wasOk());
+        expect(!rollbackLearning.setCategory(rollbackMaterial.id, "sambalpuri-folk", true, error));
+        expect(rollbackLearning.isActiveResearchItem(rollbackMaterial.id));
+        bool categoryWasRolledBack = false;
+        for (const auto& item : rollbackLearning.materials())
+            if (item.id == rollbackMaterial.id)
+                categoryWasRolledBack = item.categoryId == "odia-folk"
+                    && item.state == LearningReviewState::AwaitingResearch;
+        expect(categoryWasRolledBack);
         expect(!rollbackLearning.completeResearch(rollbackMaterial.id,"This report must roll back.",error));
         expect(rollbackLearning.isActiveResearchItem(rollbackMaterial.id));
         bool completionWasRolledBack=false;
