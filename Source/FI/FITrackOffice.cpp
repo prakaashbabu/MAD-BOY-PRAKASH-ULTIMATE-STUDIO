@@ -131,6 +131,11 @@ bool FITrackOffice::applyApprovedCompositionPlan(const juce::String& approvedTas
                 return false;
         validated.push_back(name);
     }
+    if (approvedRoles.size() != static_cast<int>(validated.size()))
+        return false;
+    for (int i = 0; i < approvedRoles.size(); ++i)
+        if (!approvedRoles[i].trim().equalsIgnoreCase(validated[static_cast<size_t>(i)]))
+            return false;
 
     const auto desiredCount = static_cast<int>(validated.size());
     // Shrinking across a locked track is rejected rather than silently deleting it.
