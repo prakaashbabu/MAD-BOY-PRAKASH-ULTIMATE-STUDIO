@@ -26,7 +26,7 @@ public:
         beginTest("Persistence store initialises its storage location");
         expect(store.isReady());
 
-        beginTest("Event journal appends valid records and ignores a truncated final line");
+        beginTest("Event journal appends valid records and blocks replay when its final line is truncated");
         auto* eventA = new juce::DynamicObject();
         eventA->setProperty("event", "created");
         expect(store.appendEvent(juce::var(eventA)));
@@ -44,7 +44,10 @@ public:
             stream.flush();
             expect(stream.getStatus().wasOk());
         }
-        expectEquals(store.loadEvents().size(), 2);
+        expect(store.hasCorruptEvents());
+        // A valid prefix is not a complete decision history. Recovery must
+        // block the whole journal rather than replaying a partial approval log.
+        expectEquals(store.loadEvents().size(), 0);
 
         beginTest("Persistence health retains a failed write instead of reporting healthy");
         OfficePersistenceStore failingStore(root.getChildFile("failure-events.jsonl"));
