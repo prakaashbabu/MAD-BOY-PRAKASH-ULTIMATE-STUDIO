@@ -109,6 +109,20 @@ RegionalTextReview Boss3RegionalMusicIntelligence::reviewText(const juce::String
     }
     return r;
 }
+juce::String RegionalMusicResult::summary() const {
+    return "Duration: " + juce::String(audio.durationSeconds, 2)
+        + "s; RMS: " + juce::String(audio.rms, 4)
+        + "; spectral centroid: " + juce::String(audio.spectralCentroidHz, 1)
+        + " Hz; onset-rate proxy: " + juce::String(audio.onsetRatePerSecond, 2)
+        + "/s; low/mid/high spectral ratios: "
+        + juce::String(audio.lowBandEnergy, 2) + "/"
+        + juce::String(audio.midBandEnergy, 2) + "/"
+        + juce::String(audio.highBandEnergy, 2)
+        + "; rough pulse: " + juce::String(audio.estimatedTempoBpm, 1)
+        + " BPM; reviewed profile matches: " + juce::String(matches.size())
+        + ". All descriptors are heuristic and profile matches require reviewed source records.";
+}
+
 juce::String RegionalTextReview::summary() const {
     return "UTF-8 bytes: "+juce::String(utf8Bytes)+"; code points: "+juce::String(codePointCount)
         +"; Odia-script characters: "+juce::String(odiaScriptCount)
