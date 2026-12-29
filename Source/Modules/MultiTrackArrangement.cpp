@@ -270,7 +270,7 @@ void MultiTrackArrangement::loadFromConfig(const ConfigService& config) noexcept
         track.locked = config.getInt(key + "locked", 0) != 0;
         track.generator.stepMask = static_cast<std::uint16_t>(config.getInt(key + "mask", track.generator.stepMask));
         track.generator.rootNote = juce::jlimit(0, 127, config.getInt(key + "root", track.generator.rootNote));
-        track.generator.scale = juce::jlimit(0, 1, config.getInt(key + "scale", track.generator.scale));
+        track.generator.scale = juce::jlimit(0, 2, config.getInt(key + "scale", track.generator.scale));
         track.generator.velocity = juce::jlimit(1, 127, config.getInt(key + "velocity", track.generator.velocity));
         track.generator.enabled = config.getInt(key + "enabled", 1) != 0;
         track.generator.tempoBpm = juce::jlimit(30.0f, 300.0f, config.getInt(key + "tempo", 11000) / 100.0f);

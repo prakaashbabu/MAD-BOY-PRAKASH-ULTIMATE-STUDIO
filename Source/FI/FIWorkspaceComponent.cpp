@@ -307,9 +307,12 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngin
     volume.onValueChange = [this] { fi.setTrackVolumePan(selectedTrack, (float) volume.getValue(), (float) pan.getValue()); const auto& t=fi.getTrack(selectedTrack); realtime.setTrack(selectedTrack,selectedParameters,t.active,t.muted,t.solo,t.volume,t.pan); };
     pan.onValueChange = [this] { fi.setTrackVolumePan(selectedTrack, (float) volume.getValue(), (float) pan.getValue()); const auto& t=fi.getTrack(selectedTrack); realtime.setTrack(selectedTrack,selectedParameters,t.active,t.muted,t.solo,t.volume,t.pan); };
     addAndMakeVisible(volume); addAndMakeVisible(pan);
-    scaleChoice.addItem("MAJOR", 1); scaleChoice.addItem("NATURAL MINOR", 2);
+    scaleChoice.addItem("MAJOR", 1);
+    scaleChoice.addItem("NATURAL MINOR", 2);
+    scaleChoice.addItem("ROOT PULSE / NO SCALE", 3);
+    scaleChoice.setTooltip("Root pulse makes no scale assumption. Choose Major or natural minor only when explicitly intended.");
     scaleChoice.onChange = [this] {
-        selectedParameters.scale = scaleChoice.getSelectedId() == 2 ? 1 : 0;
+        selectedParameters.scale = juce::jlimit(0, 2, scaleChoice.getSelectedId() - 1);
         const auto& t = fi.getTrack(selectedTrack);
         realtime.setTrack(selectedTrack, selectedParameters, t.active, t.muted, t.solo, t.volume, t.pan);
     };

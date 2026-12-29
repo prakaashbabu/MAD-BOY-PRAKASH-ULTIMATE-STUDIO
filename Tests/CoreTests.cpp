@@ -309,6 +309,7 @@ public:
         mbp::fi::FIRealtimeEngine realtimeSections;
         auto introPattern = realtimeSections.getParameters(0);
         introPattern.stepMask = 0x0001;
+        introPattern.scale = 2;
         realtimeSections.setTrack(0, introPattern, true, false, false, 1.0f, 0.0f);
         realtimeSections.setActiveSection(1);
         auto chorusPattern = realtimeSections.getParameters(0);
@@ -328,6 +329,7 @@ public:
         expectEquals(restoredRealtimeSections.getSectionBars(0), 4);
         expectEquals(restoredRealtimeSections.getSectionBars(1), 12);
         expectEquals(static_cast<int>(restoredRealtimeSections.getParameters(0).stepMask), 0x00f0);
+        expectEquals(restoredRealtimeSections.getParameters(0).scale, 2);
         restoredRealtimeSections.setActiveSection(0);
         expectEquals(static_cast<int>(restoredRealtimeSections.getParameters(0).stepMask), 0x0001);
 

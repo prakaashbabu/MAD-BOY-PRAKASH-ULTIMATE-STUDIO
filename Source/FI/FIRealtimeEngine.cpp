@@ -304,7 +304,7 @@ void FIRealtimeEngine::loadFromConfig(const ConfigService& c) noexcept
  for(int i=0;i<40;++i){const auto k="fi.realtime.pad."+juce::String(i)+".";const int velocity=juce::jlimit(1,127,c.getInt(k+"velocity",96));const auto mask=static_cast<std::uint16_t>(c.getInt(k+"mask",1u<<(i%16)));setPad(i,c.getInt(k+"enabled",0)!=0,false,false,velocity,mask);}
  for(int i=0;i<maximumTracks;++i){const auto k="fi.realtime.track."+juce::String(i)+".";auto p=getParameters(i);
   p.stepMask=(std::uint16_t)c.getInt(k+"mask",p.stepMask);p.rootNote=juce::jlimit(0,127,c.getInt(k+"root",p.rootNote));
-  p.scale=juce::jlimit(0,1,c.getInt(k+"scale",p.scale));p.velocity=juce::jlimit(1,127,c.getInt(k+"velocity",p.velocity));
+  p.scale=juce::jlimit(0,2,c.getInt(k+"scale",p.scale));p.velocity=juce::jlimit(1,127,c.getInt(k+"velocity",p.velocity));
   p.enabled=c.getInt(k+"enabled",p.enabled?1:0)!=0;p.tempoBpm=juce::jlimit(30.0f,300.0f,c.getInt(k+"tempo",11000)/100.0f);
   p.stepDivision=c.getInt(k+"division",p.stepDivision);p.gate=juce::jlimit(0.1f,1.0f,c.getInt(k+"gate",780)/1000.0f);tracks[(size_t)i].generator.setParameters(p);}
  for(int section=0;section<sectionCount;++section){const auto prefix="fi.realtime.section."+juce::String(section)+".";sectionBars[(size_t)section]=juce::jlimit(1,64,c.getInt(prefix+"bars",sectionBars[(size_t)section]));for(int track=0;track<maximumTracks;++track){const auto key=prefix+"track."+juce::String(track)+".mask";sectionMasks[(size_t)section][(size_t)track]=static_cast<std::uint16_t>(c.getInt(key,sectionMasks[(size_t)section][(size_t)track]));}}

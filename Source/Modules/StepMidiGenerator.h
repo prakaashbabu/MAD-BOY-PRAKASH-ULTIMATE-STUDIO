@@ -20,7 +20,7 @@ public:
     {
         float tempoBpm = 110.0f;
         int rootNote = 60;
-        int scale = 0; // 0 = major, 1 = natural minor
+        int scale = 2; // 0 = major, 1 = natural minor, 2 = root pulse with no assumed scale
         std::uint16_t stepMask = 0x1111; // four evenly spaced quarter-note pulses
         float gate = 0.78f;
         int velocity = 100;
@@ -47,7 +47,7 @@ public:
 private:
     std::atomic<float> tempoBpm { 110.0f };
     std::atomic<int> rootNote { 60 };
-    std::atomic<int> scale { 0 };
+    std::atomic<int> scale { 2 };
     std::atomic<std::uint32_t> stepMask { 0x1111u };
     std::atomic<float> gate { 0.78f };
     std::atomic<int> velocity { 100 };

@@ -8,7 +8,7 @@ void StepMidiGenerator::setParameters(const Parameters& p) noexcept
 {
     tempoBpm.store(juce::jlimit(30.0f, 300.0f, p.tempoBpm), std::memory_order_relaxed);
     rootNote.store(juce::jlimit(0, 127, p.rootNote), std::memory_order_relaxed);
-    scale.store(juce::jlimit(0, 1, p.scale), std::memory_order_relaxed);
+    scale.store(juce::jlimit(0, 2, p.scale), std::memory_order_relaxed);
     stepMask.store(static_cast<std::uint32_t>(p.stepMask), std::memory_order_relaxed);
     gate.store(juce::jlimit(0.10f, 1.0f, p.gate), std::memory_order_relaxed);
     velocity.store(juce::jlimit(1, 127, p.velocity), std::memory_order_relaxed);
@@ -74,6 +74,11 @@ int StepMidiGenerator::getPitchForStep(int step, int root, int scaleType) const 
 {
     static constexpr int major[] = { 0, 2, 4, 5, 7, 9, 11 };
     static constexpr int minor[] = { 0, 2, 3, 5, 7, 8, 10 };
+    // Scale type 2 deliberately emits the selected root only. It is a neutral
+    // rhythmic pulse, not an invented Major/minor or tradition-specific scale.
+    if (scaleType >= 2)
+        return juce::jlimit(0, 127, root);
+
     const auto degree = (step / 2) % 7;
     const auto interval = scaleType == 1 ? minor[degree] : major[degree];
     return juce::jlimit(0, 127, root + interval);
