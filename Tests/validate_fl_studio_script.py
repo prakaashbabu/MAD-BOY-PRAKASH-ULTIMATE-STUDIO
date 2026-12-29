@@ -33,8 +33,10 @@ for required_guard in (
 ):
     if required_guard not in source:
         raise SystemExit("Missing safety/revalidation check: " + required_guard)
-if "Patcher Map modules/cables are not modified" not in source:
-    raise SystemExit("Patcher graph limitation must remain explicit")
+if "does not create independent MIDI output buses or Patcher Map cables" not in source:
+    raise SystemExit("MIDI bus and native Patcher graph limitations must remain explicit")
+if "MAX_INSTRUMENT_DESTINATIONS = 20" not in source:
+    raise SystemExit("The bridge must retain the 20-instrument batch limit")
 doc = (root / "FLStudio" / "MAD_BOY_PRAKASH" / "README.md").read_text(encoding="utf-8")
 if "inspection-only mode" not in doc:
     raise SystemExit("Old-host inspection-only limitation must be documented")
@@ -116,7 +118,7 @@ def run_mock_runtime_tests():
         invoke(bridge.PREVIEW_CC)
         assert {i: state["channels"][i]["track"] for i in state["channels"]} == before
         invoke(bridge.APPLY_CC)
-        assert state["channels"][0]["track"] == 10 and state["channels"][1]["track"] == 10
+        assert state["channels"][0]["track"] == 10 and state["channels"][1]["track"] == 11
         assert state["channels"][2]["track"] == 6
         assert len(state["undo"]) == 1
 
@@ -147,6 +149,23 @@ def run_mock_runtime_tests():
         state["target"] = 11
         invoke(bridge.APPLY_CC)
         assert state["channels"][0]["track"] == 4 and state["channels"][1]["track"] == 5
+        # A full 20-instrument batch maps to 20 distinct Mixer destinations.
+        state["channels"] = {
+            i: {"name": "Instrument " + str(i + 1), "type": 1,
+                "plugin": "FLEX", "track": 0} for i in range(20)
+        }
+        state["selected"] = list(range(20))
+        state["target"] = 30
+        invoke(bridge.PREVIEW_CC)
+        invoke(bridge.APPLY_CC)
+        assert [state["channels"][i]["track"] for i in range(20)] == list(range(30, 50))
+
+        # More than 20 selected instruments is rejected without touching routes.
+        state["channels"][20] = {"name": "Instrument 21", "type": 1, "plugin": "FLEX", "track": 0}
+        state["selected"] = list(range(21))
+        before = {i: state["channels"][i]["track"] for i in state["selected"]}
+        invoke(bridge.PREVIEW_CC)
+        assert {i: state["channels"][i]["track"] for i in state["selected"]} == before
     finally:
         for name, module in previous.items():
             if module is None:

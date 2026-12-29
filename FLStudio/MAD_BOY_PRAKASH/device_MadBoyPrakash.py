@@ -9,6 +9,8 @@ import plugins
 
 PREVIEW_CC = 20
 APPLY_CC = 21
+MAX_INSTRUMENT_DESTINATIONS = 20
+MAX_MIXER_TRACKS = 125
 SUPPORTED_CHANNEL_TYPES = (midi.CT_Sampler, midi.CT_Hybrid, midi.CT_GenPlug)
 _pending_preview = None
 
@@ -45,6 +47,10 @@ def _build_preview():
     selected = _selected_channels()
     if not selected:
         raise RuntimeError("Select one or more Channel Rack instruments first.")
+    if len(selected) > MAX_INSTRUMENT_DESTINATIONS:
+        raise RuntimeError("Select no more than 20 instruments per routing batch.")
+    if target_track >= MAX_MIXER_TRACKS:
+        raise RuntimeError("The selected Mixer destination is outside the available track range.")
 
     items, skipped = [], []
     for index in selected:
@@ -59,10 +65,14 @@ def _build_preview():
             "channel_type": channel_type,
             "plugin": _plugin_name(index),
             "from_track": channels.getTargetFxTrack(index),
-            "to_track": target_track,
+            # Each selected instrument receives its own consecutive Mixer destination.
+            # Unsupported channel types do not consume a destination slot.
+            "to_track": target_track + len(items),
         })
     if not items:
         raise RuntimeError("No supported instrument channels were selected.")
+    if target_track + len(items) > MAX_MIXER_TRACKS:
+        raise RuntimeError("Not enough consecutive Mixer tracks remain for all selected instruments.")
     return {
         "items": items, "skipped": skipped,
         "selected": selected, "target_track": target_track,
@@ -94,7 +104,8 @@ def preview_routing():
         _pending_preview = preview
         target_name = mixer.getTrackName(preview["target_track"])
         _log("PREVIEW ONLY — no project changes have been made.")
-        _log("Destination: Mixer " + str(preview["target_track"]) + " — " + target_name)
+        _log("Destination range begins at Mixer " + str(preview["target_track"]) + " — " + target_name)
+        _log("Each supported instrument receives a distinct consecutive Mixer destination.")
         for item in preview["items"]:
             _log(item["name"] + " [" + item["plugin"] + "]: Mixer "
                  + str(item["from_track"]) + " -> " + str(item["to_track"]))
@@ -166,8 +177,8 @@ def apply_preview():
         return
 
     _pending_preview = None
-    _log("Applied and verified " + str(len(changed)) + " channel route(s). Undo point created.")
-    _log("Patcher Map modules/cables are not modified by this script.")
+    _log("Applied and verified " + str(len(changed)) + " independent instrument-to-Mixer route(s). Undo point created.")
+    _log("This separates audio Mixer destinations; it does not create independent MIDI output buses or Patcher Map cables.")
 
 
 def OnInit():

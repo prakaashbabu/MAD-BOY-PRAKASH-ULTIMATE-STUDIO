@@ -26,7 +26,7 @@
 - Preferences still need a complete persisted settings surface; an online/offline switch must be wired through every network-capable backend before it can be represented as a true master switch.
 - PRO VIDYA still needs real target-PC validation of Poppler, Tesseract, Whisper binaries and model weights, plus independent musical pitch/rhythm/tala analysis validation.
 - BOSS-2 evidence-ledger and restart recovery still need representative real-source acceptance.
-- FL Studio routing remains a single plugin MIDI stream with channel tags, not 20 independent destination buses. Native Patcher graph creation/inspection and actual downstream audio return remain unverified.
+- The FL Studio companion bridge supports a preview/confirm/rollback-safe batch of up to 20 selected Channel Rack instruments, assigning each to a distinct consecutive Mixer Track. This is 20 independent downstream audio Mixer routes, not 20 independent MIDI output buses from the VST3. Native Patcher graph creation/inspection and Patcher Event/Audio cable automation remain unimplemented.
 - Final Windows CI for this batch and manual FL Studio 20+ host acceptance are pending.
 
 ## Validation discipline
@@ -52,3 +52,9 @@
 - Raga, tala and regional style names remain unassigned when no reviewed source profiles are supplied; the report explicitly carries the profile-gated results rather than guessing a tradition.
 - Tests cover the integrated report fields and assert that named labels stay empty without reviewed profiles.
 - This is an integration milestone, not real-world regional validation. Curated, provenance-complete Odia/Sambalpuri and other tradition profiles plus labelled recordings and practitioner review remain required.
+
+
+## FL Studio 20-destination routing bridge update
+- The optional controller script maps up to 20 selected supported Channel Rack instruments to 20 distinct consecutive Mixer destinations, starting at the currently selected Mixer Track.
+- Preview remains non-mutating; Apply revalidates selection, plugin identity, channel type and original routes; creates an Undo point; verifies each new route; and rolls back/validates prior routes on partial failure.
+- Mock callback tests cover the 20-instrument mapping and reject batches above 20. This is an audio Mixer routing improvement only; it does not solve VST3 multi-stream MIDI output or native Patcher graph editing.

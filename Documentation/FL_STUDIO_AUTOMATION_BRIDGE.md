@@ -39,15 +39,16 @@ Therefore, the companion script must not claim it can construct a complete Patch
 
 ## Proposed user experience
 
-### Phase A – safe Channel Rack / Mixer helper
+### Phase A – 20 independent audio Mixer destinations
 
-1. User manually adds and selects the desired instruments in the Channel Rack.
-2. User invokes MAD BOY's setup command from its controller-script device.
-3. The script scans selected channels and reports their channel/plugin names.
-4. MAD BOY proposes destination names and Mixer Track assignments.
-5. User previews and confirms the changes.
-6. The script creates an undo point, checks that editing is safe, applies only the confirmed channel-to-Mixer routing/labels, and reports any unsupported channel.
-7. User can undo the operation in FL Studio.
+1. User manually adds and selects up to 20 desired instruments in the Channel Rack.
+2. User selects the first destination Mixer Track.
+3. The script previews one distinct consecutive Mixer Track per supported instrument, preserving selection order; unsupported channel types are skipped and do not consume a destination.
+4. User confirms the exact mapping.
+5. The script creates an undo point, checks that editing is safe, revalidates every instrument and original route, applies the mapping, and verifies each resulting route.
+6. If any route fails, already changed routes are restored and verified; FL Studio Undo remains available.
+
+This provides 20 separate downstream audio Mixer destinations for selected Channel Rack instruments. It does **not** create 20 independent MIDI output streams from the VST3, nor does it create Patcher Map modules or cables.
 
 This phase is not Patcher Map graph editing. It can reduce repetitive host setup where ordinary Channel Rack instruments are used.
 
@@ -77,7 +78,7 @@ This phase is not Patcher Map graph editing. It can reduce repetitive host setup
 - Selected Channel Rack channels are enumerated without changing selection.
 - Plugin names and current Mixer destinations are reported accurately.
 - Preview mode makes no project changes.
-- Confirmed routing updates only selected channels and only intended Mixer destinations.
+- Confirmed routing updates only selected channels and maps up to 20 instruments to distinct consecutive Mixer destinations.
 - Undo restores the original routing and labels.
 - Unsupported channel types are skipped with a clear explanation.
 - Patcher graph editing is reported as unsupported unless a separate validated mechanism passes its own tests.
