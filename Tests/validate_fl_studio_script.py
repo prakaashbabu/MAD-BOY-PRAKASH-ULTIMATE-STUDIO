@@ -46,8 +46,10 @@ vfx_tree = ast.parse(vfx_source, filename=str(vfx_path))
 vfx_functions = {node.name for node in vfx_tree.body if isinstance(node, ast.FunctionDef)}
 if not {"onTriggerVoice", "onReleaseVoice", "onTick", "createDialog", "_output_for_note"}.issubset(vfx_functions):
     raise SystemExit("VFX router is missing required callbacks")
-if "voice.output = output_index" not in vfx_source or "range(20)" not in vfx_source:
-    raise SystemExit("VFX router must expose 20 indexed Event outputs")
+if ("SLOT_COUNT = 20" not in vfx_source
+        or "for slot in range(SLOT_COUNT)" not in vfx_source
+        or "voice.output = output_index" not in vfx_source):
+    raise SystemExit("VFX router must expose all 20 indexed Event outputs")
 print("FL Studio bridge and 20-zone VFX source static validation passed.")
 
 
