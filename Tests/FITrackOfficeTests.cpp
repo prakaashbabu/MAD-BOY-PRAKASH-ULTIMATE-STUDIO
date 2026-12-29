@@ -65,7 +65,9 @@ public:
             FITrackOffice namedFi(namedRuntime.boss2());
             const int lead = namedFi.createTrack("Lead Synth", 1);
             const int bass = namedFi.createTrack("Electric Bass", 2);
-            expect(lead >= 0 && bass >= 0);
+            const int empty = namedFi.createTrack("Muted Future Layer", 3);
+            expect(lead >= 0 && bass >= 0 && empty >= 0);
+            expect(namedFi.setTrackRouting(empty, 3, "Future Instrument"));
             expect(namedFi.setTrackNotes(lead, {{72, 104, 0.0, 0.5}}));
             expect(namedFi.setTrackNotes(bass, {{36, 96, 0.0, 1.0}}));
 
@@ -93,8 +95,8 @@ public:
             juce::MidiFile allMidi;
             juce::FileInputStream allInput(allPath);
             expect(allInput.openedOk() && allMidi.readFrom(allInput));
-            expectEquals(allMidi.getNumTracks(), 2);
-            bool foundLead = false, foundBass = false;
+            expectEquals(allMidi.getNumTracks(), 3);
+            bool foundLead = false, foundBass = false, foundEmpty = false;
             for (int trackIndex = 0; trackIndex < allMidi.getNumTracks(); ++trackIndex)
             {
                 const auto* sequence = allMidi.getTrack(trackIndex);
@@ -103,12 +105,15 @@ public:
                     const auto& message = sequence->getEventPointer(i)->message;
                     if (message.isMetaEvent() && message.getMetaEventType() == 0x03)
                     {
-                        foundLead = foundLead || trackIndex == 0;
-                        foundBass = foundBass || trackIndex == 1;
+                        foundLead = foundLead || (trackIndex == 0 && message.getTextFromTextMetaEvent() == "Lead Synth");
+                        foundBass = foundBass || (trackIndex == 1 && message.getTextFromTextMetaEvent() == "Electric Bass");
+                        foundEmpty = foundEmpty || (trackIndex == 2 && message.getTextFromTextMetaEvent() == "Muted Future Layer");
                     }
+                    if (message.isMetaEvent() && message.getMetaEventType() == 0x04 && trackIndex == 2)
+                        expectEquals(message.getTextFromTextMetaEvent(), juce::String("Future Instrument"));
                 }
             }
-            expect(foundLead && foundBass);
+            expect(foundLead && foundBass && foundEmpty);
         }
 
         beginTest("External MIDI imports note events into FI as beat-aligned notes");

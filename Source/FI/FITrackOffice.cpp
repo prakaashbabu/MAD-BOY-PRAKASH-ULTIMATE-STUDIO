@@ -836,12 +836,18 @@ bool FITrackOffice::exportTrackMidiFile(int id, const juce::File& destination) c
 {
     if (!isValidTrack(id) || destination == juce::File() || destination.exists()) return false;
     const auto& track = tracks[static_cast<size_t>(id)];
-    if (track.notes.empty() || track.notes.size() > FINoteSnapshot::maximumNotesPerTrack) return false;
+    if (track.notes.size() > FINoteSnapshot::maximumNotesPerTrack) return false;
     juce::MidiMessageSequence sequence;
     constexpr int ppq = 960;
     auto trackNameEvent = juce::MidiMessage::textMetaEvent(0x03, track.name);
     trackNameEvent.setTimeStamp(0.0);
     sequence.addEvent(trackNameEvent);
+    if (track.instrumentLabel.isNotEmpty())
+    {
+        auto instrumentEvent = juce::MidiMessage::textMetaEvent(0x04, track.instrumentLabel);
+        instrumentEvent.setTimeStamp(0.0);
+        sequence.addEvent(instrumentEvent);
+    }
     for (const auto& note : track.notes)
     {
         if (note.note < 0 || note.note > 127 || note.velocity < 1 || note.velocity > 127
@@ -858,7 +864,7 @@ bool FITrackOffice::exportTrackMidiFile(int id, const juce::File& destination) c
     auto output = destination.createOutputStream();
     if (output == nullptr || !midi.writeTo(*output, 1)) return false;
     output->flush();
-    return true;
+    return output->getStatus().wasOk();
 }
 
 bool FITrackOffice::exportAllTracksMidiFile(const juce::File& destination) const
@@ -869,11 +875,18 @@ bool FITrackOffice::exportAllTracksMidiFile(const juce::File& destination) const
     int exportedTracks = 0;
     for (const auto& track : tracks)
     {
-        if (!track.active || track.notes.empty()) continue;
+        if (!track.active) continue;
+        if (track.notes.size() > FINoteSnapshot::maximumNotesPerTrack) return false;
         juce::MidiMessageSequence sequence;
         auto trackNameEvent = juce::MidiMessage::textMetaEvent(0x03, track.name);
         trackNameEvent.setTimeStamp(0.0);
         sequence.addEvent(trackNameEvent);
+        if (track.instrumentLabel.isNotEmpty())
+        {
+            auto instrumentEvent = juce::MidiMessage::textMetaEvent(0x04, track.instrumentLabel);
+            instrumentEvent.setTimeStamp(0.0);
+            sequence.addEvent(instrumentEvent);
+        }
         for (const auto& note : track.notes)
         {
             if (note.note < 0 || note.note > 127 || note.velocity < 1 || note.velocity > 127
