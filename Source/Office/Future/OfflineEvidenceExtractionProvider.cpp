@@ -124,14 +124,16 @@ bool OfflineEvidenceExtractionProvider::isPdfExtractionConfigured() const noexce
 
 bool OfflineEvidenceExtractionProvider::isAudioTranscriptionConfigured() const noexcept
 {
+    const juce::File modelFile(whisperModel);
     return isToolAvailable(whisperExecutable) && whisperModel.isNotEmpty()
-        && juce::File(whisperModel).existsAsFile();
+        && modelFile.existsAsFile() && modelFile.getSize() > 0;
 }
 
 bool OfflineEvidenceExtractionProvider::extractPdfText(const juce::File& source,
     juce::String& text, juce::String& provider)
 {
     text.clear();
+    provider.clear();
     if (!source.existsAsFile() || !source.hasFileExtension(".pdf")
         || source.getSize() < 8 || source.getSize() > 400LL * 1024 * 1024)
         return false;
@@ -240,6 +242,8 @@ bool OfflineEvidenceExtractionProvider::transcribeAudio(const juce::File& source
     juce::String& transcript, juce::String& language, juce::String& provider)
 {
     transcript.clear();
+    language.clear();
+    provider.clear();
     if (!source.existsAsFile() || source.getSize() <= 0 || source.getSize() > 400LL * 1024 * 1024
         || !isAudioTranscriptionConfigured())
         return false;
