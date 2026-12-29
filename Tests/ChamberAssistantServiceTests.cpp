@@ -17,12 +17,18 @@ public:
 
         const auto root = base.getChildFile("Chosen Storage Folder");
         OfficeCore transport;
+        expect(root.createDirectory().wasOk());
         ChamberAssistantService assistant(transport, root);
 
-        beginTest("Selected folder is created and separated into four managed areas");
-        expect(assistant.permittedRoot().isDirectory());
-        for (const auto* name : { "BOSS1", "BOSS2", "BOSS3", "Shared" })
+        beginTest("Selected folder is initialized and separated into four managed areas");
+        expect(!assistant.workspaceReady());
+        expect(assistant.initializeWorkspace(root));
+        expect(assistant.workspaceReady());
+        for (const auto* name : { "BOSS-1", "BOSS-2", "BOSS-3", "Shared" })
+        {
             expect(assistant.permittedRoot().getChildFile(name).isDirectory());
+            expect(assistant.permittedRoot().getChildFile(name).getChildFile("History").isDirectory());
+        }
 
         beginTest("Settings path survives service reconstruction");
         mbp::ConfigService settings;
