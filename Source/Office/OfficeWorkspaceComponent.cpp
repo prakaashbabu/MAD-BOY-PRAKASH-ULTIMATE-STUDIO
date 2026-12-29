@@ -427,6 +427,19 @@ void OfficeWorkspaceComponent::refreshSelectedTask()
            << (task->latestReport.isNotEmpty() ? task->latestReport : "No report received yet.") << "\n"
            << "REVIEW NOTE: " << task->reviewNote << "\n"
            << "FAILURE: " << task->failureReason;
+    const auto parsedReport = juce::JSON::parse(task->latestReport);
+    if (const auto* envelope = parsedReport.getDynamicObject())
+    {
+        if (envelope->getProperty("component").toString() == "BOSS-3/PRO VIDYA")
+        {
+            const auto operation = envelope->getProperty("operation").toString();
+            const auto detail = envelope->getProperty("reportText").toString();
+            report = "PRO VIDYA / " + operation + "\\n"
+                + "RESULT: " + (task->reportSucceeded ? "SUCCESS" : "FAILED") + "\\n"
+                + "BOSS-2 REVIEW: " + (task->reportRequiresReview ? "REQUIRED" : "NOT REQUIRED")
+                + "\\n\\n" + detail;
+        }
+    }
     taskReport.setText(report, juce::dontSendNotification);
     const bool canOperate = officeRuntime.startupRestoreSucceeded();
     const bool awaiting = task->status == TaskStatus::AwaitingReview;
