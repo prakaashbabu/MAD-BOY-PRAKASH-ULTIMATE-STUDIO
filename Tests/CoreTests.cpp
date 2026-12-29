@@ -299,6 +299,27 @@ public:
         expectEquals(capacityOffice.totalUsedSlots(), mbp::fi::FITrackOffice::maximumTracks);
         expectEquals(capacityOffice.createTrack("Overflow"), -1);
         expectEquals(capacityOffice.percussionTrackId(), -1);
+
+        beginTest("FI locked tracks reject routing and mix edits but retain playback controls");
+        expect(capacityOffice.setTrackRouting(0, 3, "FLEX - Warm Strings"));
+        expect(capacityOffice.setTrackVolumePan(0, 0.65f, -0.25f));
+        expect(capacityOffice.setTrackLock(0, true));
+        expect(!capacityOffice.setTrackRouting(0, 7, "FLEX - Locked Edit"));
+        expect(!capacityOffice.setTrackVolumePan(0, 0.95f, 0.75f));
+        expectEquals(capacityOffice.getTrack(0).midiChannel, 3);
+        expectEquals(capacityOffice.getTrack(0).instrumentLabel, juce::String("FLEX - Warm Strings"));
+        expectEquals(static_cast<int>(capacityOffice.getTrack(0).volume * 1000.0f), 650);
+        expectEquals(static_cast<int>(capacityOffice.getTrack(0).pan * 1000.0f), -250);
+        expect(capacityOffice.setTrackMute(0, true));
+        expect(capacityOffice.setTrackSolo(0, true));
+        expect(capacityOffice.getTrack(0).muted);
+        expect(capacityOffice.getTrack(0).solo);
+        expect(capacityOffice.setTrackLock(0, false));
+        expect(capacityOffice.setTrackRouting(0, 7, "FLEX - Unlocked Edit"));
+        expect(capacityOffice.setTrackVolumePan(0, 0.95f, 0.75f));
+        expectEquals(capacityOffice.getTrack(0).midiChannel, 7);
+        expectEquals(static_cast<int>(capacityOffice.getTrack(0).volume * 1000.0f), 950);
+        expectEquals(static_cast<int>(capacityOffice.getTrack(0).pan * 1000.0f), 750);
         for (int padIndex = 0; padIndex < mbp::fi::FITrackOffice::percussionPadCount; ++padIndex)
         {
             const auto expectedLayer = padIndex < 10 ? mbp::fi::FITrackOffice::PadLayer::Low

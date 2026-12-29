@@ -288,15 +288,20 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngin
     tempo.setTextBoxStyle(juce::Slider::TextBoxRight, false, 58, 22);
     tempo.setTextValueSuffix(" BPM");
     tempo.onValueChange = [this] {
-        selectedParameters.tempoBpm = static_cast<float>(tempo.getValue());
         const auto& t = fi.getTrack(selectedTrack);
+        if (!t.active || t.locked) return;
+        selectedParameters.tempoBpm = static_cast<float>(tempo.getValue());
         realtime.setTrack(selectedTrack, selectedParameters, t.active, t.muted, t.solo, t.volume, t.pan);
     };
     addAndMakeVisible(tempo);
     rootNote.setSliderStyle(juce::Slider::LinearHorizontal); rootNote.setRange(0,127,1); rootNote.setTextBoxStyle(juce::Slider::TextBoxRight,false,38,22); rootNote.setTooltip("MIDI root note");
     velocity.setSliderStyle(juce::Slider::LinearHorizontal); velocity.setRange(1,127,1); velocity.setTextBoxStyle(juce::Slider::TextBoxRight,false,38,22); velocity.setTooltip("MIDI velocity");
     gate.setSliderStyle(juce::Slider::LinearHorizontal); gate.setRange(0.10,1.0,0.01); gate.setTextBoxStyle(juce::Slider::TextBoxRight,false,38,22); gate.setTooltip("Note gate length");
-    auto updateGenerator = [this] { const auto& t=fi.getTrack(selectedTrack); realtime.setTrack(selectedTrack,selectedParameters,t.active,t.muted,t.solo,t.volume,t.pan); };
+    auto updateGenerator = [this] {
+        const auto& t = fi.getTrack(selectedTrack);
+        if (!t.active || t.locked) return;
+        realtime.setTrack(selectedTrack, selectedParameters, t.active, t.muted, t.solo, t.volume, t.pan);
+    };
     rootNote.onValueChange=[this,updateGenerator]{selectedParameters.rootNote=(int)rootNote.getValue();updateGenerator();};
     velocity.onValueChange=[this,updateGenerator]{selectedParameters.velocity=(int)velocity.getValue();updateGenerator();};
     gate.onValueChange=[this,updateGenerator]{selectedParameters.gate=(float)gate.getValue();updateGenerator();};
@@ -310,23 +315,35 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngin
     pan.setSliderStyle(juce::Slider::LinearHorizontal);
     pan.setRange(-1.0, 1.0, 0.01);
     pan.setTextBoxStyle(juce::Slider::TextBoxRight, false, 42, 22);
-    volume.onValueChange = [this] { fi.setTrackVolumePan(selectedTrack, (float) volume.getValue(), (float) pan.getValue()); const auto& t=fi.getTrack(selectedTrack); realtime.setTrack(selectedTrack,selectedParameters,t.active,t.muted,t.solo,t.volume,t.pan); };
-    pan.onValueChange = [this] { fi.setTrackVolumePan(selectedTrack, (float) volume.getValue(), (float) pan.getValue()); const auto& t=fi.getTrack(selectedTrack); realtime.setTrack(selectedTrack,selectedParameters,t.active,t.muted,t.solo,t.volume,t.pan); };
+    volume.onValueChange = [this] {
+        if (!fi.setTrackVolumePan(selectedTrack, static_cast<float>(volume.getValue()),
+                                  static_cast<float>(pan.getValue()))) return;
+        const auto& t = fi.getTrack(selectedTrack);
+        realtime.setTrack(selectedTrack, selectedParameters, t.active, t.muted, t.solo, t.volume, t.pan);
+    };
+    pan.onValueChange = [this] {
+        if (!fi.setTrackVolumePan(selectedTrack, static_cast<float>(volume.getValue()),
+                                  static_cast<float>(pan.getValue()))) return;
+        const auto& t = fi.getTrack(selectedTrack);
+        realtime.setTrack(selectedTrack, selectedParameters, t.active, t.muted, t.solo, t.volume, t.pan);
+    };
     addAndMakeVisible(volume); addAndMakeVisible(pan);
     scaleChoice.addItem("MAJOR", 1);
     scaleChoice.addItem("NATURAL MINOR", 2);
     scaleChoice.addItem("ROOT PULSE / NO SCALE", 3);
     scaleChoice.setTooltip("Root pulse makes no scale assumption. Choose Major or natural minor only when explicitly intended.");
     scaleChoice.onChange = [this] {
-        selectedParameters.scale = juce::jlimit(0, 2, scaleChoice.getSelectedId() - 1);
         const auto& t = fi.getTrack(selectedTrack);
+        if (!t.active || t.locked) return;
+        selectedParameters.scale = juce::jlimit(0, 2, scaleChoice.getSelectedId() - 1);
         realtime.setTrack(selectedTrack, selectedParameters, t.active, t.muted, t.solo, t.volume, t.pan);
     };
     addAndMakeVisible(scaleChoice);
     generatorEnabled.setClickingTogglesState(true);
     generatorEnabled.onClick = [this] {
-        selectedParameters.enabled = generatorEnabled.getToggleState();
         const auto& t = fi.getTrack(selectedTrack);
+        if (!t.active || t.locked) { refresh(); return; }
+        selectedParameters.enabled = generatorEnabled.getToggleState();
         realtime.setTrack(selectedTrack, selectedParameters, t.active, t.muted, t.solo, t.volume, t.pan);
     };
     addAndMakeVisible(generatorEnabled);
@@ -334,8 +351,9 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngin
         auto& b = stepButtons[(size_t)i];
         b.setButtonText(juce::String(i + 1)); b.setClickingTogglesState(true);
         b.onClick = [this, i] {
-            selectedParameters.stepMask = static_cast<std::uint16_t>(selectedParameters.stepMask ^ (1u << i));
             const auto& t = fi.getTrack(selectedTrack);
+            if (!t.active || t.locked) { refresh(); return; }
+            selectedParameters.stepMask = static_cast<std::uint16_t>(selectedParameters.stepMask ^ (1u << i));
             realtime.setTrack(selectedTrack, selectedParameters, t.active, t.muted, t.solo, t.volume, t.pan);
         };
         addAndMakeVisible(b);
@@ -846,7 +864,23 @@ void FIWorkspaceComponent::refresh()
     mute.setButtonText(selected.muted ? "UNMUTE" : "MUTE");
     solo.setButtonText(selected.solo ? "UNSOLO" : "SOLO");
     lock.setButtonText(selected.locked ? "UNLOCK" : "LOCK");
-    duplicate.setEnabled(selected.active && fi.activeTrackCount() < fi.availableCompositionTrackCapacity());
+    const bool canEditSelectedTrack = selected.active && !selected.locked;
+    tempo.setEnabled(canEditSelectedTrack);
+    rootNote.setEnabled(canEditSelectedTrack);
+    velocity.setEnabled(canEditSelectedTrack);
+    gate.setEnabled(canEditSelectedTrack);
+    divisionChoice.setEnabled(canEditSelectedTrack);
+    volume.setEnabled(canEditSelectedTrack);
+    pan.setEnabled(canEditSelectedTrack);
+    scaleChoice.setEnabled(canEditSelectedTrack);
+    generatorEnabled.setEnabled(canEditSelectedTrack);
+    for (auto& stepButton : stepButtons)
+        stepButton.setEnabled(canEditSelectedTrack);
+    recreate.setEnabled(canEditSelectedTrack);
+    regenerate.setEnabled(canEditSelectedTrack);
+    pianoRollToggle.setEnabled(canEditSelectedTrack);
+    duplicate.setEnabled(selected.active && !selected.locked
+        && fi.activeTrackCount() < fi.availableCompositionTrackCapacity());
     importExternalMidi.setEnabled(selected.active && !selected.locked
         && fi.referenceMode() == FITrackOffice::ReferenceMode::ExternalMidi
         && midiSourceTrackChoice.getSelectedId() > 0);

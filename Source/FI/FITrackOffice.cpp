@@ -385,6 +385,8 @@ bool FITrackOffice::setTrackRouting(int id, int channel, const juce::String& ins
     if (!isValidTrack(id) || instrument.trim().isEmpty())
         return false;
     auto& track = tracks[static_cast<size_t>(id)];
+    if (track.locked)
+        return false;
     track.midiChannel = juce::jlimit(1, 16, channel);
     track.instrumentLabel = instrument.trim().substring(0, 128);
     publishTrackSnapshot(id);
@@ -396,6 +398,8 @@ bool FITrackOffice::setTrackVolumePan(int id, float volume, float pan) noexcept
     if (!isValidTrack(id) || !std::isfinite(volume) || !std::isfinite(pan))
         return false;
     auto& track = tracks[static_cast<size_t>(id)];
+    if (track.locked)
+        return false;
     track.volume = juce::jlimit(0.0f, 1.0f, volume);
     track.pan = juce::jlimit(-1.0f, 1.0f, pan);
     return true;
