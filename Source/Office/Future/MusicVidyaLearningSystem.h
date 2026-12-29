@@ -26,7 +26,7 @@ public:
  bool ingest(const juce::File& source, const juce::String& optionalCategoryId, LearningMaterial& result, juce::String& error);
  bool createCategory(const juce::String& label, LearningCategory& result, juce::String& error);
  bool setCategory(const juce::String& materialId, const juce::String& categoryId, bool userConfirmed, juce::String& error);
- void setResearchEnabled(bool enabled);
+ bool setResearchEnabled(bool enabled, juce::String& error);
  ResearchQueueState researchState() const;
  bool isActiveResearchItem(const juce::String& materialId) const;
  juce::StringArray pendingResearchIds() const;

@@ -160,6 +160,16 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
     researchToggleButton.onClick = [this]
     {
         const bool enabled = researchToggleButton.getToggleState();
+        juce::String persistenceError;
+        if (!officeRuntime.learningSystem().setResearchEnabled(enabled, persistenceError))
+        {
+            const bool previousState = officeRuntime.learningSystem().researchState() == ResearchQueueState::Running;
+            researchToggleButton.setToggleState(previousState, juce::dontSendNotification);
+            researchToggleButton.setButtonText(previousState ? "RESEARCH ON" : "RESEARCH OFF");
+            learningStatusLabel.setText("Research setting was not saved: " + persistenceError,
+                                        juce::dontSendNotification);
+            return;
+        }
         if (!enabled && activeLearningTaskId.isNotEmpty())
         {
             officeRuntime.boss2().cancelTask(activeLearningTaskId,
@@ -167,7 +177,6 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
             activeLearningTaskId.clear();
             activeLearningMaterialId.clear();
         }
-        officeRuntime.learningSystem().setResearchEnabled(enabled);
         researchToggleButton.setButtonText(enabled ? "RESEARCH ON" : "RESEARCH OFF");
         refreshLearning();
     };

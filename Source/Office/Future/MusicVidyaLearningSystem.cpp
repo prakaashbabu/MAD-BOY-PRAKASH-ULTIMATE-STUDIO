@@ -105,10 +105,17 @@ bool MusicVidyaLearningSystem::setCategory(const juce::String& mid,const juce::S
  if(!saveState(error)){m=previous;return false;}
  return true;
 }
-void MusicVidyaLearningSystem::setResearchEnabled(bool on){
+bool MusicVidyaLearningSystem::setResearchEnabled(bool on, juce::String& error){
+ const auto previousState=queueState;
+ const auto previousActiveId=activeResearchId;
  queueState=on?ResearchQueueState::Running:ResearchQueueState::Paused;
  if(!on) activeResearchId.clear();
- juce::String e; saveState(e);
+ if(!saveState(error)){
+  queueState=previousState;
+  activeResearchId=previousActiveId;
+  return false;
+ }
+ return true;
 }
 ResearchQueueState MusicVidyaLearningSystem::researchState()const{return queueState;}
 bool MusicVidyaLearningSystem::isActiveResearchItem(const juce::String& id)const{return queueState==ResearchQueueState::Running && activeResearchId==id;}

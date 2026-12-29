@@ -62,7 +62,7 @@ public:
         largeSource.deleteFile();
 
         beginTest("Research queue claim is persisted and safely paused after restart");
-        learning.setResearchEnabled(true);
+        expect(learning.setResearchEnabled(true, error));
         LearningMaterial claimed;
         expect(learning.claimNextResearchItem(claimed));
         expectEquals(claimed.id, material.id);
@@ -71,12 +71,12 @@ public:
         expect(recovered.researchState() == ResearchQueueState::Paused);
         expect(recovered.pendingResearchIds().contains(material.id));
         expect(!recovered.claimNextResearchItem(claimed));
-        recovered.setResearchEnabled(true);
+        expect(recovered.setResearchEnabled(true, error));
         expect(recovered.claimNextResearchItem(claimed));
         expect(recovered.isActiveResearchItem(material.id));
-        recovered.setResearchEnabled(false);
+        expect(recovered.setResearchEnabled(false, error));
         expect(!recovered.isActiveResearchItem(material.id));
-        recovered.setResearchEnabled(true);
+        expect(recovered.setResearchEnabled(true, error));
         expect(recovered.claimNextResearchItem(claimed));
         expect(recovered.isActiveResearchItem(material.id));
         expect(recovered.completeResearch(material.id, "Evidence-backed research report.", error));
@@ -100,7 +100,7 @@ public:
         LearningMaterial tamperMaterial;
         expect(recovered.ingest(tamperSource, "odia-folk", tamperMaterial, error));
         expect(juce::File(tamperMaterial.path).replaceWithText("Modified after ingestion."));
-        recovered.setResearchEnabled(true);
+        expect(recovered.setResearchEnabled(true, error));
         LearningMaterial shouldNotClaim;
         expect(!recovered.claimNextResearchItem(shouldNotClaim));
         bool tamperMarkedRejected = false;
