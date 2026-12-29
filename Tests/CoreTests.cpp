@@ -125,6 +125,29 @@ public:
         expectEquals(samplePosition, 3000);
         expect(!iterator.getNextEvent(message, samplePosition));
 
+        beginTest("Default step generator uses a root pulse instead of assuming Major");
+        mbp::StepMidiGenerator neutralGenerator;
+        auto neutralParameters = neutralGenerator.getParameters();
+        expectEquals(neutralParameters.scale, 2);
+        neutralParameters.tempoBpm = 120.0f;
+        neutralParameters.rootNote = 57;
+        neutralParameters.scale = 2;
+        neutralParameters.stepMask = 0x0005;
+        neutralParameters.gate = 0.5f;
+        neutralGenerator.setParameters(neutralParameters);
+        neutralGenerator.prepare(48000.0);
+        juce::MidiBuffer neutralEvents;
+        neutralGenerator.generateMidi(neutralEvents, 13000);
+        juce::MidiBuffer::Iterator neutralIterator(neutralEvents);
+        int neutralNoteOns = 0;
+        while (neutralIterator.getNextEvent(message, samplePosition))
+            if (message.isNoteOn())
+            {
+                expectEquals(message.getNoteNumber(), 57);
+                ++neutralNoteOns;
+            }
+        expectEquals(neutralNoteOns, 2);
+
         beginTest("Step MIDI generator can be disabled without producing notes");
         parameters.enabled = false;
         generator.setParameters(parameters);
@@ -414,6 +437,7 @@ public:
         mbp::StepMidiGenerator::Parameters ppqParameters;
         ppqParameters.tempoBpm = 120.0f;
         ppqParameters.rootNote = 60;
+        ppqParameters.scale = 0; // this test verifies the explicit Major interval mapping
         ppqParameters.stepMask = static_cast<std::uint16_t>(1u << 2);
         ppqParameters.stepDivision = 1;
         ppqParameters.enabled = true;
@@ -433,6 +457,7 @@ public:
         mbp::StepMidiGenerator::Parameters seekParameters;
         seekParameters.tempoBpm = 120.0f;
         seekParameters.rootNote = 60;
+        seekParameters.scale = 0; // preserve the explicit Major pitch expectation below
         seekParameters.stepMask = static_cast<std::uint16_t>((1u << 0) | (1u << 4));
         seekParameters.stepDivision = 1;
         seekParameters.enabled = true;
