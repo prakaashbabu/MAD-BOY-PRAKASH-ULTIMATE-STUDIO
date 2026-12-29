@@ -419,6 +419,7 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngin
     {
         midiExportChooser = std::make_unique<juce::FileChooser>("Export all FI composition tracks as one multi-track MIDI",
             juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("MAD_BOY_FI_Multitrack.mid"), "*.mid");
+        juce::Component::SafePointer<FIWorkspaceComponent> safeThis(this);
         safeThis->midiExportChooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
             [safeThis](const juce::FileChooser& chooser)
             {
