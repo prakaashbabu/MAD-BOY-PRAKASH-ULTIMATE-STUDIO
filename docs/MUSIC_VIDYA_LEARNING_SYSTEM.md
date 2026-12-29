@@ -21,3 +21,8 @@ Proposals require source material IDs. BOSS-2 validation is recorded separately 
 
 ## Important implementation boundary
 This commit adds the library/queue/proposal backend. It does not yet wire controls into Office View, orchestrate Poppler/Tesseract/Whisper and advanced audio workers, perform full-library research automatically, or publish approved proposals into BOSS-1's live selector. Full polyphonic transcription, source separation, reliable instrument recognition, advanced beat tracking and region-authentic groove verification still require specialist models, curated material and human review.
+
+
+## UI state and restart safety
+
+The Office research control mirrors the persisted runtime queue state: it displays ON only while the queue is Running, and displays OFF while the queue is Off or Paused. A restored queue remains Paused after application restart and cannot claim a research item until the user explicitly enables Research again. The PROCESS NEXT control is enabled only while the queue is Running and a pending item is available. Automated tests cover the Off and Paused claim gates.
