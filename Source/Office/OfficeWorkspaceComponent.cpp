@@ -464,18 +464,9 @@ void OfficeWorkspaceComponent::processNextResearchItem()
     if (!officeRuntime.learningSystem().claimNextResearchItem(item)) { refreshLearning(); return; }
     const auto file = juce::File(item.path);
     juce::String command;
-    if (item.kind == LearningMaterialKind::Pdf)
-        command = "PDF|" + file.getFullPathName() + "|" + file.getSiblingFile(item.id + "-extracted.txt").getFullPathName();
-    else if (item.kind == LearningMaterialKind::Audio)
-    {
-        if (whisperModelFile.existsAsFile()) command = "TRANSCRIBE|" + file.getFullPathName() + "|" + whisperModelFile.getFullPathName() + "|" + file.getSiblingFile(item.id + "-transcript.txt").getFullPathName();
-        else command = "ANALYSE_AUDIO|" + file.getFullPathName();
-    }
-    else if (item.kind == LearningMaterialKind::Text) command = "TEXT|" + file.getFullPathName();
-    else if (item.kind == LearningMaterialKind::Midi) command = "MIDI|" + file.getFullPathName();
-    else if (item.kind == LearningMaterialKind::Document) command = "DOCUMENT|" + file.getFullPathName() + "|" + file.getSiblingFile(item.id + "-extracted.txt").getFullPathName();
-    else if (item.kind == LearningMaterialKind::Image) command = "OCR|" + file.getFullPathName() + "|" + file.getSiblingFile(item.id + "-ocr.txt").getFullPathName();
-    else { juce::String error; officeRuntime.learningSystem().failResearch(item.id, "No configured local extractor for this file type.", error); refreshLearning(); return; }
+    const auto reportFile = file.getSiblingFile(item.id + "-structured-review.json");
+    const auto modelPath = whisperModelFile.existsAsFile() ? whisperModelFile.getFullPathName() : "NONE";
+    command = "PROCESS_LEARNING_MATERIAL|" + file.getFullPathName() + "|" + modelPath + "|" + reportFile.getFullPathName();
     activeLearningMaterialId = item.id;
     activeLearningTaskId = officeRuntime.boss2().delegateTask(MemberId::Boss3Research, "[MV:" + item.id + "] " + item.fileName, command, TaskPriority::High);
     if (activeLearningTaskId.isEmpty()) { juce::String error; officeRuntime.learningSystem().failResearch(item.id, "BOSS-2 dispatch failed.", error); activeLearningMaterialId.clear(); }

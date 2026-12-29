@@ -394,6 +394,142 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
             + (state.lastError.isNotEmpty() ? "\nLast error: " + state.lastError : juce::String());
         executed = state.lastError != "Unknown job ID.";
     }
+    else if (fields.size() >= 4 && fields[0].equalsIgnoreCase("PROCESS_LEARNING_MATERIAL"))
+    {
+        operation = "PRO VIDYA unified staged learning workflow";
+        const auto original = juce::File(fields[1].trim());
+        const auto modelPath = fields[2].trim();
+        const auto reportFile = juce::File(fields[3].trim());
+        Boss3InputDescriptor descriptor;
+        if (!reportFile.existsAsFile() && inputManager.stage(original, descriptor, report))
+        {
+            juce::File stagedSource;
+            if (inputManager.reassembleStagedInput(descriptor.inputId, stagedSource, report))
+            {
+                juce::String extractionReport;
+                juce::File extractedText;
+                bool reviewed = false;
+                if (descriptor.kind == Boss3InputKind::Pdf || descriptor.kind == Boss3InputKind::Document)
+                {
+                    extractedText = stagedSource.getSiblingFile(stagedSource.getFileNameWithoutExtension() + ".extracted.txt");
+                    const bool isPdf = descriptor.kind == Boss3InputKind::Pdf;
+                    if (extractStagedDocumentText(stagedSource, extractedText, isPdf, extractionReport))
+                    {
+                        if (extractedText.getSize() <= 16 * 1024 * 1024)
+                        {
+                            Boss3DocumentLearningResult result;
+                            reviewed = Boss3DocumentLearningIntelligence::review(
+                                extractedText.loadFileAsString(), descriptor.sourceName, result, report);
+                            if (reviewed && !Boss3DocumentLearningIntelligence::writeReport(result, reportFile, report))
+                                reviewed = false;
+                        }
+                        else report = "Extracted document exceeds the 16 MiB structured-review limit; source extraction was retained for manual review.";
+                    }
+                    else report = extractionReport;
+                }
+                else if (descriptor.kind == Boss3InputKind::Image)
+                {
+                    extractedText = stagedSource.getSiblingFile(stagedSource.getFileNameWithoutExtension() + ".ocr.txt");
+                    if (runStagedImageOcr(stagedSource, extractedText, env("MBP_TESSERACT_LANG", "eng+hin+ori"), extractionReport))
+                        reviewed = writeStagedLearningReview(extractedText, descriptor.sourceName, reportFile, report);
+                    else report = extractionReport;
+                }
+                else if (descriptor.kind == Boss3InputKind::Audio)
+                {
+                    AudioAnalysisResult audioAnalysis;
+                    juce::String audioReport;
+                    reviewed = OfficeAudioAnalyzer::analyseAudioFile(stagedSource, audioAnalysis, audioReport);
+                    report = audioReport;
+                    if (reviewed && modelPath.isNotEmpty() && modelPath != "NONE")
+                    {
+                        const auto transcriptFile = stagedSource.getSiblingFile(stagedSource.getFileNameWithoutExtension() + ".transcript.txt");
+                        juce::String transcript, language, providerName, transcriptionReport;
+                        OfflineEvidenceExtractionProvider provider(modelPath);
+                        if (provider.transcribeAudio(stagedSource, transcript, language, providerName)
+                            && transcriptFile.replaceWithText(transcript))
+                        {
+                            Boss3DocumentLearningResult result;
+                            if (Boss3DocumentLearningIntelligence::review(transcript, descriptor.sourceName, result, transcriptionReport)
+                                && Boss3DocumentLearningIntelligence::writeReport(result, reportFile, transcriptionReport))
+                                report << "\n" << providerName << " transcription (" << language << "): "
+                                       << transcript.substring(0, 12000) << "\n" << transcriptionReport;
+                            else report << "\nTranscription completed, but structured transcript review failed: " << transcriptionReport;
+                        }
+                        else report << "\nOptional Whisper transcription unavailable; bounded audio analysis completed without a transcript.";
+                    }
+                    else if (reviewed)
+                        report << "\nWhisper model not selected; speech transcription was skipped. Audio analysis is not speech transcription.";
+                }
+                else if (descriptor.kind == Boss3InputKind::Text)
+                {
+                    if (descriptor.byteSize <= 16 * 1024 * 1024)
+                    {
+                        extractedText = stagedSource;
+                        Boss3DocumentLearningResult result;
+                        reviewed = Boss3DocumentLearningIntelligence::review(
+                            extractedText.loadFileAsString(), descriptor.sourceName, result, report);
+                        if (reviewed && !Boss3DocumentLearningIntelligence::writeReport(result, reportFile, report))
+                            reviewed = false;
+                    }
+                    else report = "Text source exceeds the 16 MiB structured-review limit; staged source remains intact for manual/chunked review.";
+                }
+                else if (descriptor.kind == Boss3InputKind::Midi)
+                {
+                    juce::FileInputStream stream(stagedSource);
+                    juce::MidiFile midi;
+                    if (descriptor.byteSize <= 64 * 1024 * 1024 && stream.openedOk() && midi.readFrom(stream))
+                    {
+                        int totalNotes = 0;
+                        juce::String details;
+                        for (int track = 0; track < midi.getNumTracks(); ++track)
+                        {
+                            const auto* sequence = midi.getTrack(track);
+                            int notes = 0, minimum = 127, maximum = 0;
+                            for (int event = 0; event < sequence->getNumEvents(); ++event)
+                            {
+                                const auto& message = sequence->getEventPointer(event)->message;
+                                if (message.isNoteOn())
+                                {
+                                    ++notes; ++totalNotes;
+                                    minimum = juce::jmin(minimum, message.getNoteNumber());
+                                    maximum = juce::jmax(maximum, message.getNoteNumber());
+                                }
+                            }
+                            details << "\nTrack " << (track + 1) << ": " << notes << " note-ons";
+                            if (notes > 0) details << ", MIDI range " << minimum << "–" << maximum;
+                        }
+                        report = "MIDI source: " + descriptor.sourceName + "\nTracks: " + juce::String(midi.getNumTracks())
+                            + "\nTotal note-ons: " + juce::String(totalNotes) + details
+                            + "\nVerified source SHA-256: " + descriptor.sha256
+                            + "\nEvidence boundary: structural MIDI facts only; raga, tala and style require validated analysis.";
+                        reviewed = totalNotes > 0;
+                        if (reviewed)
+                        {
+                            auto* json = new juce::DynamicObject();
+                            json->setProperty("schemaVersion", 1);
+                            json->setProperty("sourceName", descriptor.sourceName);
+                            json->setProperty("sourceSha256", descriptor.sha256);
+                            json->setProperty("tracks", midi.getNumTracks());
+                            json->setProperty("noteOns", totalNotes);
+                            json->setProperty("evidenceBoundary", "Structural MIDI facts only; no style, raga or tala inference.");
+                            reviewed = reportFile.getParentDirectory().createDirectory()
+                                && reportFile.replaceWithText(juce::JSON::toString(juce::var(json), true));
+                        }
+                    }
+                    else report = "MIDI analysis requires a valid MIDI file up to 64 MiB; staging and source verification succeeded.";
+                }
+                else report = "No supported PRO VIDYA processor is registered for this input type.";
+                if (reviewed)
+                    report << "\nStaged and SHA-256 verified: " << descriptor.sourceName
+                           << "\nSource SHA-256: " << descriptor.sha256
+                           << "\nStructured review: " << (reportFile.existsAsFile() ? reportFile.getFullPathName() : "not generated for audio-only analysis")
+                           << "\nResearch boundary: automated extraction and structural analysis are provisional; no automatic musical or semantic approval.";
+                executed = reviewed;
+            }
+        }
+        else if (reportFile.existsAsFile())
+            report = "Refusing to overwrite an existing PRO VIDYA structured review report.";
+    }
     else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("STAGE_INPUT"))
     {
         operation = "Universal input staging";
