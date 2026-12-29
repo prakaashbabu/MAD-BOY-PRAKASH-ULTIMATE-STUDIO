@@ -99,16 +99,31 @@ bool executableOnPath(const juce::StringArray& names)
     return findExecutableOnPath(names).existsAsFile();
 }
 
+juce::File configuredExecutable(const char* environmentVariable, const juce::StringArray& names)
+{
+    if (const auto* configured = std::getenv(environmentVariable))
+    {
+        if (*configured != 0)
+        {
+            const juce::File explicitPath(configured);
+            if (explicitPath.existsAsFile())
+                return explicitPath;
+        }
+    }
+    return findExecutableOnPath(names);
+}
+
 bool runStagedImageOcr(const juce::File& source, const juce::File& output, const juce::String& language, juce::String& report)
 {
     if (!source.existsAsFile() || source.getSize() <= 0 || source.getSize() > Boss3InputManager::maximumInputBytes)
     { report = "Reassembled image is missing or outside the 400 MB intake limit."; return false; }
     if (output.existsAsFile()) { report = "Refusing to overwrite an existing OCR text file."; return false; }
 #if JUCE_WINDOWS
-    const auto tool = findExecutableOnPath({ "tesseract.exe" });
+    const juce::StringArray tesseractNames { "tesseract.exe" };
 #else
-    const auto tool = findExecutableOnPath({ "tesseract" });
+    const juce::StringArray tesseractNames { "tesseract" };
 #endif
+    const auto tool = configuredExecutable("MBP_TESSERACT", tesseractNames);
     if (!tool.existsAsFile()) { report = "Tesseract OCR is unavailable on PATH."; return false; }
     if (language.trim().isEmpty() || language.length() > 64
         || language.containsAnyOf(" \\t\\r\\n/\\\\|")
@@ -217,12 +232,18 @@ bool extractStagedDocumentText(const juce::File& source, const juce::File& desti
         return true;
     }
 #if JUCE_WINDOWS
-    const juce::String tool = "pandoc.exe";
+    const juce::StringArray pandocNames { "pandoc.exe" };
 #else
-    const juce::String tool = "pandoc";
+    const juce::StringArray pandocNames { "pandoc" };
 #endif
+    const auto tool = configuredExecutable("MBP_PANDOC", pandocNames);
+    if (!tool.existsAsFile())
+    {
+        report = "Pandoc is unavailable. Install it or set MBP_PANDOC to its executable path.";
+        return false;
+    }
     juce::ChildProcess process;
-    const juce::StringArray arguments { tool, source.getFullPathName(), "-t", "plain",
+    const juce::StringArray arguments { tool.getFullPathName(), source.getFullPathName(), "-t", "plain",
                                         "-o", destination.getFullPathName() };
     const bool started = process.start(arguments);
     const bool finished = started && process.waitForProcessToFinish(120000);
@@ -265,19 +286,23 @@ ResearchToolchainStatus Boss3ResearchEngine::detectLocalToolchain()
     ResearchToolchainStatus status;
 #if JUCE_WINDOWS
     const juce::StringArray popplerNames { "pdftotext.exe" };
+    const juce::StringArray pdfImageNames { "pdftoppm.exe" };
     const juce::StringArray tesseractNames { "tesseract.exe" };
     const juce::StringArray whisperNames { "whisper-cli.exe", "whisper-cpp.exe", "main.exe" };
     const juce::StringArray pandocNames { "pandoc.exe" };
 #else
     const juce::StringArray popplerNames { "pdftotext" };
+    const juce::StringArray pdfImageNames { "pdftoppm" };
     const juce::StringArray tesseractNames { "tesseract" };
     const juce::StringArray whisperNames { "whisper-cli", "whisper-cpp", "main" };
     const juce::StringArray pandocNames { "pandoc" };
 #endif
-    status.popplerPdfText = executableOnPath(popplerNames);
-    status.tesseractOcr = executableOnPath(tesseractNames);
-    status.whisperCpp = executableOnPath(whisperNames);
-    status.pandocDocument = executableOnPath(pandocNames);
+    const bool tesseractReady = configuredExecutable("MBP_TESSERACT", tesseractNames).existsAsFile();
+    status.popplerPdfText = configuredExecutable("MBP_PDFTOTEXT", popplerNames).existsAsFile()
+        || (configuredExecutable("MBP_PDFTOPPM", pdfImageNames).existsAsFile() && tesseractReady);
+    status.tesseractOcr = tesseractReady;
+    status.whisperCpp = configuredExecutable("MBP_WHISPER_CLI", whisperNames).existsAsFile();
+    status.pandocDocument = configuredExecutable("MBP_PANDOC", pandocNames).existsAsFile();
     return status;
 }
 
