@@ -233,27 +233,29 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngin
         else
         {
             midiChooser = std::make_unique<juce::FileChooser>("Select external MIDI reference", juce::File{}, "*.mid;*.midi");
+        juce::Component::SafePointer<FIWorkspaceComponent> safeThis(this);
             midiChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                [this](const juce::FileChooser& chooser)
+                [safeThis](const juce::FileChooser& chooser)
                 {
-                    const auto file = chooser.getResult();
-                    if (file.existsAsFile() && fi.setExternalMidiReference(file))
+                                if (safeThis == nullptr) return;
+const auto file = chooser.getResult();
+                    if (file.existsAsFile() && safeThis->fi.setExternalMidiReference(file))
                     {
-                        midiSourceTrackChoice.clear(juce::dontSendNotification);
-                        const int sourceTracks = fi.externalMidiTrackCount();
+                        safeThis->midiSourceTrackChoice.clear(juce::dontSendNotification);
+                        const int sourceTracks = safeThis->fi.externalMidiTrackCount();
                         for (int track = 0; track < sourceTracks; ++track)
-                            midiSourceTrackChoice.addItem("MIDI TRACK " + juce::String(track + 1), track + 1);
+                            safeThis->midiSourceTrackChoice.addItem("MIDI TRACK " + juce::String(track + 1), track + 1);
                         if (sourceTracks > 0)
-                            midiSourceTrackChoice.setSelectedId(1, juce::dontSendNotification);
-                        status.setText("External MIDI selected: " + file.getFileName()
+                            safeThis->midiSourceTrackChoice.setSelectedId(1, juce::dontSendNotification);
+                        safeThis->status.setText("External MIDI selected: " + file.getFileName()
                             + " (" + juce::String(sourceTracks) + " source tracks)", juce::dontSendNotification);
                     }
                     else
-                        referenceChoice.setSelectedId(1, juce::dontSendNotification);
-                    refresh();
+                        safeThis->referenceChoice.setSelectedId(1, juce::dontSendNotification);
+                    safeThis->refresh();
                 });
         }
-        refresh();
+        safeThis->refresh();
     };
     addAndMakeVisible(referenceChoice);
     for (int section=0; section<FIRealtimeEngine::sectionCount; ++section)
@@ -398,29 +400,32 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngin
     addAndMakeVisible(pianoRollToggle);
     exportMidi.onClick = [this]
     {
-        midiExportChooser = std::make_unique<juce::FileChooser>("Export selected FI track as MIDI",
+        safeThis->midiExportChooser = std::make_unique<juce::FileChooser>("Export selected FI track as MIDI",
             juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
-                .getChildFile(fi.getTrack(selectedTrack).name + ".mid"), "*.mid");
-        midiExportChooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
-            [this](const juce::FileChooser& chooser)
+                .getChildFile(safeThis->fi.getTrack(safeThis->selectedTrack).name + ".mid"), "*.mid");
+        juce::Component::SafePointer<FIWorkspaceComponent> safeThis(this);
+        safeThis->midiExportChooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
+            [safeThis](const juce::FileChooser& chooser)
             {
-                const auto destination = chooser.getResult();
-                const bool ok = destination != juce::File() && fi.exportTrackMidiFile(selectedTrack, destination);
-                status.setText(ok ? "MIDI exported: " + destination.getFileName()
+                            if (safeThis == nullptr) return;
+const auto destination = chooser.getResult();
+                const bool ok = destination != juce::File() && safeThis->fi.exportTrackMidiFile(safeThis->selectedTrack, destination);
+                safeThis->status.setText(ok ? "MIDI exported: " + destination.getFileName()
                     : "MIDI export cancelled or rejected; existing files are not overwritten.", juce::dontSendNotification);
             });
     };
     addAndMakeVisible(exportMidi);
     exportAllMidi.onClick = [this]
     {
-        midiExportChooser = std::make_unique<juce::FileChooser>("Export all FI composition tracks as one multi-track MIDI",
+        safeThis->midiExportChooser = std::make_unique<juce::FileChooser>("Export all FI composition tracks as one multi-track MIDI",
             juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("MAD_BOY_FI_Multitrack.mid"), "*.mid");
-        midiExportChooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
-            [this](const juce::FileChooser& chooser)
+        safeThis->midiExportChooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
+            [safeThis](const juce::FileChooser& chooser)
             {
-                const auto destination=chooser.getResult();
-                const bool ok=destination!=juce::File()&&fi.exportAllTracksMidiFile(destination);
-                status.setText(ok?"Multi-track MIDI exported: "+destination.getFileName()
+                            if (safeThis == nullptr) return;
+const auto destination=chooser.getResult();
+                const bool ok=destination!=juce::File()&&safeThis->fi.exportAllTracksMidiFile(destination);
+                safeThis->status.setText(ok?"Multi-track MIDI exported: "+destination.getFileName()
                     :"Multi-track export cancelled or rejected; no note data or destination already exists.",juce::dontSendNotification);
             });
     };
