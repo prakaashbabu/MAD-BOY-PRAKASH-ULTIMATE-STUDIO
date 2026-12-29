@@ -84,6 +84,8 @@ class Boss3Core {
 public:
     explicit Boss3Core(juce::File dataRoot);
     bool initialise(juce::String& error);
+    // Atomically validate, persist and activate a complete settings snapshot.
+    bool updateConfig(const Boss3Config& candidate, juce::String& error);
     const Boss3Config& config() const noexcept { return settings; }
     Boss3Config& config() noexcept { return settings; }
     const Boss3HardwareProfile& hardware() const noexcept { return profile; }
