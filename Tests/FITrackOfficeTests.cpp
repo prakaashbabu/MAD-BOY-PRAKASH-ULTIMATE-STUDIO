@@ -631,7 +631,7 @@ public:
             expect(strictRuntime.transport().send(office::MemberId::Boss1Composer,
                 office::MemberId::Boss2IntelligentCore, office::MessageKind::Report,
                 "Malformed MIDI report",
-                "MIDI_NOTE_DATA_V1\\n60junk,96,0.0,1.0\\nMIDI_NOTE_DATA_END", malformedTask));
+                "MIDI_NOTE_DATA_V1\n60junk,96,0.0,1.0\nMIDI_NOTE_DATA_END", malformedTask));
             expectEquals(strictRuntime.boss2().collectReports(), 1);
             expect(strictRuntime.boss2().reviewTask(malformedTask, true, "Approved only to exercise the FI parser."));
             expect(!strictFi.applyApprovedComposerReport(malformedTask));
