@@ -111,7 +111,7 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
     learningCategory.setSelectedId(1, juce::dontSendNotification);
     learningCategory.setTooltip("AUTO CLASSIFY keeps the suggested category pending for confirmation. Choose a named category to confirm it during import.");
     addAndMakeVisible(learningCategory);
-    learningNewCategory.setSingleLine(true);
+    learningNewCategory.setMultiLine(false);
     learningNewCategory.setTextToShowWhenEmpty("New category name", Theme::muted);
     learningNewCategory.setTooltip("Create a user-defined Music Vidya category (1–80 characters).");
     addAndMakeVisible(learningNewCategory);
