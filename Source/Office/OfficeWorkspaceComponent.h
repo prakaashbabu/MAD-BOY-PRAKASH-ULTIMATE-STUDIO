@@ -30,6 +30,8 @@ private:
     juce::Label statusLabel, persistenceHealthLabel;
     juce::TextEditor startupRecoveryDetails;
     juce::ComboBox learningCategory;
+    juce::TextEditor learningNewCategory;
+    juce::TextButton createLearningCategoryButton { "CREATE CATEGORY" };
     juce::TextButton addMaterialButton { "ADD MATERIAL" }, researchToggleButton { "RESEARCH OFF" }, processResearchButton { "PROCESS NEXT" };
     juce::Label learningStatusLabel;
     std::unique_ptr<juce::FileChooser> learningFileChooser;

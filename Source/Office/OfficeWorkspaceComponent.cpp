@@ -105,10 +105,36 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
     refreshPersistenceHealth();
 
     const auto learningCategories = officeRuntime.learningSystem().categories();
+    learningCategory.addItem("AUTO CLASSIFY", 1);
     for (int i = 0; i < learningCategories.size(); ++i)
-        learningCategory.addItem(learningCategories.getReference(i).label, i + 1);
-    if (!learningCategories.isEmpty()) learningCategory.setSelectedId(1, juce::dontSendNotification);
+        learningCategory.addItem(learningCategories.getReference(i).label, i + 2);
+    learningCategory.setSelectedId(1, juce::dontSendNotification);
+    learningCategory.setTooltip("AUTO CLASSIFY keeps the suggested category pending for confirmation. Choose a named category to confirm it during import.");
     addAndMakeVisible(learningCategory);
+    learningNewCategory.setSingleLine(true);
+    learningNewCategory.setTextToShowWhenEmpty("New category name", Theme::muted);
+    learningNewCategory.setTooltip("Create a user-defined Music Vidya category (1–80 characters).");
+    addAndMakeVisible(learningNewCategory);
+    createLearningCategoryButton.onClick = [this]
+    {
+        LearningCategory created;
+        juce::String error;
+        if (!officeRuntime.learningSystem().createCategory(learningNewCategory.getText(), created, error))
+        {
+            learningStatusLabel.setText("Category creation failed: " + error, juce::dontSendNotification);
+            return;
+        }
+        const auto categories = officeRuntime.learningSystem().categories();
+        learningCategory.clear(juce::dontSendNotification);
+        learningCategory.addItem("AUTO CLASSIFY", 1);
+        for (int i = 0; i < categories.size(); ++i)
+            learningCategory.addItem(categories.getReference(i).label, i + 2);
+        learningCategory.setSelectedId(categories.size() + 1, juce::dontSendNotification);
+        learningNewCategory.clear();
+        learningStatusLabel.setText("Created category: " + created.label, juce::dontSendNotification);
+        refreshLearning();
+    };
+    addAndMakeVisible(createLearningCategoryButton);
     addMaterialButton.onClick = [this]
     {
         learningFileChooser = std::make_unique<juce::FileChooser>("Add Music Vidya source", juce::File(), "*");
@@ -118,10 +144,12 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
                 const auto file = chooser.getResult();
                 if (!file.existsAsFile()) return;
                 const auto cats = officeRuntime.learningSystem().categories();
-                const int index = learningCategory.getSelectedId() - 1;
-                if (index < 0 || index >= cats.size()) return;
+                const int selectedId = learningCategory.getSelectedId();
+                const int index = selectedId == 1 ? -1 : selectedId - 2;
+                if (index >= cats.size()) return;
+                const auto categoryId = index < 0 ? juce::String() : cats.getReference(index).id;
                 LearningMaterial material; juce::String error;
-                if (officeRuntime.learningSystem().ingest(file, cats.getReference(index).id, material, error))
+                if (officeRuntime.learningSystem().ingest(file, categoryId, material, error))
                     learningStatusLabel.setText("Added: " + material.fileName, juce::dontSendNotification);
                 else learningStatusLabel.setText("Import failed: " + error, juce::dontSendNotification);
                 refreshLearning();
@@ -560,7 +588,7 @@ void OfficeWorkspaceComponent::resized()
     area.removeFromTop(8);
     taskChoice.setBounds(area.removeFromTop(30));
     area.removeFromTop(6);
-    taskReport.setBounds(area.removeFromTop(juce::jmax(70, area.getHeight() - 270)));
+    taskReport.setBounds(area.removeFromTop(juce::jmax(70, area.getHeight() - 304)));
     area.removeFromTop(6);
     reviewNote.setBounds(area.removeFromTop(30));
     area.removeFromTop(5);
@@ -575,8 +603,12 @@ void OfficeWorkspaceComponent::resized()
     review.removeFromLeft(5);
     approveEvidenceButton.setBounds(review);
     area.removeFromTop(5);
+    auto categoryRow = area.removeFromTop(30);
+    learningCategory.setBounds(categoryRow.removeFromLeft(180)); categoryRow.removeFromLeft(5);
+    learningNewCategory.setBounds(categoryRow.removeFromLeft(210)); categoryRow.removeFromLeft(5);
+    createLearningCategoryButton.setBounds(categoryRow.removeFromLeft(132));
+    area.removeFromTop(4);
     auto learning = area.removeFromTop(30);
-    learningCategory.setBounds(learning.removeFromLeft(180)); learning.removeFromLeft(5);
     addMaterialButton.setBounds(learning.removeFromLeft(110)); learning.removeFromLeft(5);
     researchToggleButton.setBounds(learning.removeFromLeft(110)); learning.removeFromLeft(5);
     processResearchButton.setBounds(learning.removeFromLeft(110)); learning.removeFromLeft(5);

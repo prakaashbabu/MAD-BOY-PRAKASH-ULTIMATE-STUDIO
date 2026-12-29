@@ -28,6 +28,20 @@ public:
         expect(!learning.ingest(source, "odia-folk", duplicate, error));
         LearningMaterial invalidCategory;
         expect(!learning.ingest(source, "category-that-does-not-exist", invalidCategory, error));
+        beginTest("User-defined categories persist and auto-classified material stays unconfirmed");
+        LearningCategory customCategory;
+        expect(learning.createCategory("Regional Field Recordings", customCategory, error));
+        LearningMaterial autoClassified;
+        expect(learning.ingest(source, {}, autoClassified, error));
+        expect(!autoClassified.categoryConfirmed);
+        expectEquals(autoClassified.suggestedCategoryId, juce::String("odia-folk"));
+        const auto categoryReload = MusicVidyaLearningSystem(root.getChildFile("library"));
+        juce::String categoryReloadError;
+        expect(categoryReload.initialise(categoryReloadError));
+        bool customCategoryFound = false;
+        for (const auto& category : categoryReload.categories())
+            if (category.id == customCategory.id) customCategoryFound = true;
+        expect(customCategoryFound);
 
         beginTest("Library intake accepts files above the former 64 MiB cap up to the shared 400 MiB limit");
         const auto largeSource = root.getChildFile("large-odia-reference.txt");
