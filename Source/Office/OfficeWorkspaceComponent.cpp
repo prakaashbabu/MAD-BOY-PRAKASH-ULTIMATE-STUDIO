@@ -481,6 +481,10 @@ void OfficeWorkspaceComponent::timerCallback()
         if (task != nullptr && task->status == TaskStatus::AwaitingReview)
         {
             const auto report = task->latestReport;
+            const auto parsedEnvelope = juce::JSON::parse(report);
+            const auto* envelopeObject = parsedEnvelope.getDynamicObject();
+            const auto reportText = envelopeObject != nullptr
+                ? envelopeObject->getProperty("reportText").toString() : report;
             if (!officeRuntime.learningSystem().isActiveResearchItem(activeLearningMaterialId))
             {
                 officeRuntime.boss2().reviewTask(activeLearningTaskId, false,
@@ -488,7 +492,7 @@ void OfficeWorkspaceComponent::timerCallback()
                 learningStatusLabel.setText("Research result discarded: RESEARCH OFF is a hard processing/approval gate.",
                     juce::dontSendNotification);
             }
-            else if (report.containsIgnoreCase(" succeeded:"))
+            else if (task->reportSucceeded)
             {
                 juce::String evidenceError;
                 ResearchEvidenceRecord evidenceRecord;
@@ -501,7 +505,7 @@ void OfficeWorkspaceComponent::timerCallback()
                     && officeRuntime.evidenceLedger().recordSource(originalSource,
                         originalSource.getFileExtension().trimCharactersAtStart("."),
                         "BOSS-3 local extraction; report captured for BOSS-2 review",
-                        report, "Automated local extraction is provisional; musical authenticity and interpretation require expert review.",
+                        reportText, "Automated local extraction is provisional; musical authenticity and interpretation require expert review.",
                         &evidenceRecord);
                 if (captured)
                     evidenceIdEditor.setText(evidenceRecord.evidenceId, juce::dontSendNotification);

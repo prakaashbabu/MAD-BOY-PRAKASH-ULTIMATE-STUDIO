@@ -430,7 +430,10 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
                 else if (descriptor.kind == Boss3InputKind::Image)
                 {
                     extractedText = stagedSource.getSiblingFile(stagedSource.getFileNameWithoutExtension() + ".ocr.txt");
-                    if (runStagedImageOcr(stagedSource, extractedText, env("MBP_TESSERACT_LANG", "eng+hin+ori"), extractionReport))
+                    const auto* configuredOcrLanguage = std::getenv("MBP_TESSERACT_LANG");
+                    const auto ocrLanguage = configuredOcrLanguage != nullptr && *configuredOcrLanguage != 0
+                        ? juce::String(configuredOcrLanguage) : juce::String("eng+hin+ori");
+                    if (runStagedImageOcr(stagedSource, extractedText, ocrLanguage, extractionReport))
                         reviewed = writeStagedLearningReview(extractedText, descriptor.sourceName, reportFile, report);
                     else report = extractionReport;
                 }
