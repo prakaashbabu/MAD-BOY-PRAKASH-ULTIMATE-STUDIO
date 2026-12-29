@@ -155,6 +155,19 @@ public:
         expectEquals(fi->totalUsedSlots(), 3);
         expect(!fi->applyApprovedCompositionPlan(planTask, { "Lead", "Bass", "Drums" }));
 
+        beginTest("Instrument Rack destination labels and MIDI channels persist with FI project state");
+        expect(fi->setTrackRouting(0, 5, "Kontakt - Strings"));
+        expectEquals(fi->getTrack(0).midiChannel, 5);
+        expectEquals(fi->getTrack(0).instrumentLabel, juce::String("Kontakt - Strings"));
+        ConfigService routeConfig;
+        fi->saveToConfig(routeConfig);
+        FITrackOffice routeRestored(runtime.boss2());
+        expect(routeRestored.loadFromConfig(routeConfig));
+        expectEquals(routeRestored.getTrack(0).midiChannel, 5);
+        expectEquals(routeRestored.getTrack(0).instrumentLabel, juce::String("Kontakt - Strings"));
+        expect(!fi->setTrackRouting(0, 0, "Invalid channel is clamped only after validation"));
+        expectEquals(fi->getTrack(0).midiChannel, 5);
+
         beginTest("Composition-plan report parser rejects empty role tokens and malformed prefix");
         const auto rejectsMalformedPlan = [&](const juce::String& report,
                                                const std::vector<juce::String>& proposedRoles)
