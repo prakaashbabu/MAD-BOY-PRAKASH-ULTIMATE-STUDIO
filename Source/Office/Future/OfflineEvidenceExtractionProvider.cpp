@@ -180,9 +180,13 @@ bool OfflineEvidenceExtractionProvider::extractPdfText(const juce::File& source,
     std::vector<juce::File> pages;
     for (const auto& page : pageArray)
         pages.push_back(page);
+    // Compare the numeric page suffix, not the filename text: lexical order
+    // would place page-10 before page-2 and scramble long scanned documents.
     std::sort(pages.begin(), pages.end(), [](const juce::File& a, const juce::File& b)
     {
-        return a.getFileName() < b.getFileName();
+        const auto pageA = a.getFileNameWithoutExtension().getTrailingIntValue();
+        const auto pageB = b.getFileNameWithoutExtension().getTrailingIntValue();
+        return pageA == pageB ? a.getFileName() < b.getFileName() : pageA < pageB;
     });
 
     // A single damaged page or missing language pack must not discard text
