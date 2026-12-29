@@ -100,8 +100,11 @@ bool MusicVidyaLearningSystem::setCategory(const juce::String& mid,const juce::S
  for(const auto& c:categoryItems)if(c.id==cid)found=true;if(!found){error="Category not found.";return false;}
  auto& m=materialItems.getReference(i);
  const auto previous=m;
+ const bool categoryChanged = m.categoryId != cid || m.categoryConfirmed != confirmed;
  m.categoryId=cid;m.categoryConfirmed=confirmed;
- m.state=confirmed?LearningReviewState::AwaitingResearch:LearningReviewState::Classified;
+ if(categoryChanged) m.deepResearchComplete=false;
+ m.state=!confirmed?LearningReviewState::Classified
+     :(m.deepResearchComplete?LearningReviewState::Researched:LearningReviewState::AwaitingResearch);
  if(!saveState(error)){m=previous;return false;}
  return true;
 }
