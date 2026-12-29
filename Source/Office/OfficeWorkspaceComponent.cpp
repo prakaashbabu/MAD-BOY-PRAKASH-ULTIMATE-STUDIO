@@ -243,7 +243,7 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
     boss3ConfidenceSlider.setSliderStyle(juce::Slider::LinearHorizontal);
     boss3ConfidenceSlider.setTextBoxStyle(juce::Slider::TextBoxRight, false, 58, 20);
     boss3ConfidenceSlider.setRange(50.0, 100.0, 1.0);
-    boss3ConfidenceSlider.setSuffix("%");
+    boss3ConfidenceSlider.setTextValueSuffix("%");
     boss3ConfidenceSlider.setTooltip("Minimum evidence confidence threshold (50–100%).");
     boss3OfflineFirstToggle.setTooltip("When enabled, network model downloads are prohibited.");
     boss3NetworkDownloadsToggle.setTooltip("Explicit opt-in only. Must be disabled while Offline First is enabled.");
