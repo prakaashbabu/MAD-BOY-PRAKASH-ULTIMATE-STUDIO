@@ -561,14 +561,14 @@ private:
 
     void chooseChamberRoot()
     {
-        safeThis->chamberChooser = std::make_unique<juce::FileChooser>("Choose the Chamber Assistant storage folder",
+        chamberChooser = std::make_unique<juce::FileChooser>("Choose the Chamber Assistant storage folder",
             safeThis->audioProcessor.getOfficeRuntime().coordinator().assistant().permittedRoot(), juce::String());
         juce::Component::SafePointer<StudioPage> safeThis(this);
-        safeThis->chamberChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+        chamberChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
             [safeThis](const juce::FileChooser& chooser)
             {
-                            if (safeThis == nullptr) return;
-const auto folder = chooser.getResult();
+                if (safeThis == nullptr) return;
+                const auto folder = chooser.getResult();
                 auto& assistant = safeThis->audioProcessor.getOfficeRuntime().coordinator().assistant();
                 if (folder.isDirectory() && safeThis->audioProcessor.getOfficeRuntime().setAssistantRoot(folder)
                     && assistant.saveRootToSettings(safeThis->config))
@@ -580,13 +580,14 @@ const auto folder = chooser.getResult();
 
     void importChamberFile()
     {
-        safeThis->chamberChooser = std::make_unique<juce::FileChooser>("Import a file into Chamber Assistant / Shared",
+        chamberChooser = std::make_unique<juce::FileChooser>("Import a file into Chamber Assistant / Shared",
             juce::File{}, "*");
-        safeThis->chamberChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+        juce::Component::SafePointer<StudioPage> safeThis(this);
+        chamberChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
             [safeThis](const juce::FileChooser& chooser)
             {
-                            if (safeThis == nullptr) return;
-const auto source = chooser.getResult();
+                if (safeThis == nullptr) return;
+                const auto source = chooser.getResult();
                 if (source.existsAsFile())
                 {
                     const auto relative = "Shared/" + source.getFileName();
@@ -602,11 +603,12 @@ const auto source = chooser.getResult();
         auto& assistant = safeThis->audioProcessor.getOfficeRuntime().coordinator().assistant();
         safeThis->chamberChooser = std::make_unique<juce::FileChooser>("Select a Chamber Assistant file to export",
             assistant.permittedRoot(), "*");
+        juce::Component::SafePointer<StudioPage> safeThis(this);
         safeThis->chamberChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
             [safeThis](const juce::FileChooser& chooser)
             {
-                            if (safeThis == nullptr) return;
-const auto source = chooser.getResult();
+                if (safeThis == nullptr) return;
+                const auto source = chooser.getResult();
                 auto& assistant = safeThis->audioProcessor.getOfficeRuntime().coordinator().assistant();
                 if (!source.existsAsFile() || !source.isAChildOf(assistant.permittedRoot()))
                     return;
@@ -616,8 +618,8 @@ const auto source = chooser.getResult();
                 safeThis->chamberChooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
                     [safeThis, relative](const juce::FileChooser& saveChooser)
                     {
-                                    if (safeThis == nullptr) return;
-const auto destination = saveChooser.getResult();
+                        if (safeThis == nullptr) return;
+                        const auto destination = saveChooser.getResult();
                         const bool ok = destination != juce::File()
                             && safeThis->audioProcessor.getOfficeRuntime().coordinator().assistant().exportFile(relative, destination);
                         safeThis->chamberRootStatus.setText(ok ? "EXPORTED: " + destination.getFullPathName()
