@@ -1,5 +1,6 @@
 #include "MusicVidyaLearningSystem.h"
 #include <juce_cryptography/juce_cryptography.h>
+#include "Boss3InputManager.h"
 namespace mbp::office {
 namespace {
 juce::String kindName(LearningMaterialKind k) {
@@ -44,7 +45,7 @@ juce::Array<LearningMaterial> MusicVidyaLearningSystem::materials()const{return 
 juce::Array<PresetProposal> MusicVidyaLearningSystem::proposals()const{return presetItems;}
 bool MusicVidyaLearningSystem::ingest(const juce::File& src,const juce::String& chosen,LearningMaterial& out,juce::String& error) {
  if(!src.existsAsFile()){error="Selected material does not exist.";return false;}
- if(src.getSize()<=0 || src.getSize()>64*1024*1024){error="Material must be between 1 byte and 64 MB.";return false;}
+ if(src.getSize()<=0 || src.getSize()>Boss3InputManager::maximumInputBytes){error="Material must be between 1 byte and 400 MiB.";return false;}
  auto ext=src.getFileExtension().trimCharactersAtStart(".").toLowerCase(); auto kind=kindFromExtension(ext);
  if(kind==LearningMaterialKind::Unknown){error="Unsupported file type.";return false;}
  if(chosen.isNotEmpty()) {
