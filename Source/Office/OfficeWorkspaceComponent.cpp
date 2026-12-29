@@ -228,6 +228,71 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
     };
     addAndMakeVisible(chooseWhisperModelButton);
 
+    // BOSS-3 configuration is applied as one validated, durable settings snapshot.
+    boss3ModeChoice.addItem("BALANCED", 1);
+    boss3ModeChoice.addItem("ULTRA", 2);
+    boss3InputLimitChoice.addItem("64 MiB", 1);
+    boss3InputLimitChoice.addItem("128 MiB", 2);
+    boss3InputLimitChoice.addItem("256 MiB", 3);
+    boss3InputLimitChoice.addItem("400 MiB", 4);
+    boss3WorkerChoice.addItem("AUTO CPU", 1);
+    boss3WorkerChoice.addItem("1 CPU", 2);
+    boss3WorkerChoice.addItem("2 CPU", 3);
+    boss3WorkerChoice.addItem("4 CPU", 4);
+    boss3WorkerChoice.addItem("8 CPU", 5);
+    boss3ConfidenceSlider.setSliderStyle(juce::Slider::LinearHorizontal);
+    boss3ConfidenceSlider.setTextBoxStyle(juce::Slider::TextBoxRight, false, 58, 20);
+    boss3ConfidenceSlider.setRange(50.0, 100.0, 1.0);
+    boss3ConfidenceSlider.setSuffix("%");
+    boss3ConfidenceSlider.setTooltip("Minimum evidence confidence threshold (50–100%).");
+    boss3OfflineFirstToggle.setTooltip("When enabled, network model downloads are prohibited.");
+    boss3NetworkDownloadsToggle.setTooltip("Explicit opt-in only. Must be disabled while Offline First is enabled.");
+    const auto& initialBoss3Config = officeRuntime.coordinator().boss3().core().config();
+    boss3ModeChoice.setSelectedId(initialBoss3Config.researchMode == Boss3ResearchMode::Ultra ? 2 : 1, juce::dontSendNotification);
+    const auto inputMiB = static_cast<int>(initialBoss3Config.maximumInputBytes / (1024 * 1024));
+    boss3InputLimitChoice.setSelectedId(inputMiB <= 64 ? 1 : inputMiB <= 128 ? 2 : inputMiB <= 256 ? 3 : 4, juce::dontSendNotification);
+    const int workerCount = initialBoss3Config.maximumCpuWorkers;
+    boss3WorkerChoice.setSelectedId(workerCount <= 0 ? 1 : workerCount == 1 ? 2 : workerCount <= 2 ? 3 : workerCount <= 4 ? 4 : 5,
+                                    juce::dontSendNotification);
+    boss3ConfidenceSlider.setValue(initialBoss3Config.confidenceThreshold * 100.0, juce::dontSendNotification);
+    boss3OfflineFirstToggle.setToggleState(initialBoss3Config.offlineFirst, juce::dontSendNotification);
+    boss3NetworkDownloadsToggle.setToggleState(initialBoss3Config.allowNetworkModelDownloads, juce::dontSendNotification);
+    boss3SettingsStatusLabel.setColour(juce::Label::textColourId, Theme::muted);
+    boss3SettingsStatusLabel.setJustificationType(juce::Justification::centredLeft);
+    boss3SettingsStatusLabel.setTooltip("Detected hardware and model/runtime capability are reported here; GPU execution is not claimed unless a supported runtime is linked.");
+    addAndMakeVisible(boss3ModeChoice);
+    addAndMakeVisible(boss3InputLimitChoice);
+    addAndMakeVisible(boss3WorkerChoice);
+    addAndMakeVisible(boss3ConfidenceSlider);
+    addAndMakeVisible(boss3OfflineFirstToggle);
+    addAndMakeVisible(boss3NetworkDownloadsToggle);
+    saveBoss3SettingsButton.onClick = [this]
+    {
+        auto candidate = officeRuntime.coordinator().boss3().core().config();
+        candidate.researchMode = boss3ModeChoice.getSelectedId() == 2 ? Boss3ResearchMode::Ultra : Boss3ResearchMode::Balanced;
+        const int inputChoice = boss3InputLimitChoice.getSelectedId();
+        const int inputMiB = inputChoice == 1 ? 64 : inputChoice == 2 ? 128 : inputChoice == 3 ? 256 : 400;
+        candidate.maximumInputBytes = static_cast<juce::int64>(inputMiB) * 1024 * 1024;
+        const int workerChoice = boss3WorkerChoice.getSelectedId();
+        candidate.maximumCpuWorkers = workerChoice == 1 ? 0 : workerChoice == 2 ? 1 : workerChoice == 3 ? 2 : workerChoice == 4 ? 4 : 8;
+        candidate.confidenceThreshold = boss3ConfidenceSlider.getValue() / 100.0;
+        candidate.offlineFirst = boss3OfflineFirstToggle.getToggleState();
+        candidate.allowNetworkModelDownloads = boss3NetworkDownloadsToggle.getToggleState();
+        juce::String error;
+        if (!officeRuntime.coordinator().boss3().core().updateConfig(candidate, error))
+        {
+            boss3SettingsStatusLabel.setText("NOT SAVED: " + error, juce::dontSendNotification);
+            return;
+        }
+        boss3SettingsStatusLabel.setText(officeRuntime.coordinator().boss3().core().statusSummary(),
+                                         juce::dontSendNotification);
+        refreshLearning();
+    };
+    addAndMakeVisible(saveBoss3SettingsButton);
+    boss3SettingsStatusLabel.setText(officeRuntime.coordinator().boss3().core().statusSummary(),
+                                     juce::dontSendNotification);
+    addAndMakeVisible(boss3SettingsStatusLabel);
+
     presetStyleChoice.addItem("CUSTOM", 1);
     presetStyleChoice.addItem("ODIA", 2);
     presetStyleChoice.addItem("SAMBALPURI / KOSLI", 3);
@@ -716,6 +781,16 @@ void OfficeWorkspaceComponent::resized()
     processResearchButton.setBounds(learning.removeFromLeft(110)); learning.removeFromLeft(5);
     chooseWhisperModelButton.setBounds(learning.removeFromLeft(130));
     area.removeFromTop(3); learningStatusLabel.setBounds(area.removeFromTop(22));
+    area.removeFromTop(4);
+    auto boss3Settings = area.removeFromTop(30);
+    boss3ModeChoice.setBounds(boss3Settings.removeFromLeft(100)); boss3Settings.removeFromLeft(5);
+    boss3InputLimitChoice.setBounds(boss3Settings.removeFromLeft(90)); boss3Settings.removeFromLeft(5);
+    boss3WorkerChoice.setBounds(boss3Settings.removeFromLeft(95)); boss3Settings.removeFromLeft(5);
+    boss3ConfidenceSlider.setBounds(boss3Settings.removeFromLeft(135)); boss3Settings.removeFromLeft(5);
+    boss3OfflineFirstToggle.setBounds(boss3Settings.removeFromLeft(105)); boss3Settings.removeFromLeft(5);
+    boss3NetworkDownloadsToggle.setBounds(boss3Settings.removeFromLeft(150)); boss3Settings.removeFromLeft(5);
+    saveBoss3SettingsButton.setBounds(boss3Settings);
+    area.removeFromTop(2); boss3SettingsStatusLabel.setBounds(area.removeFromTop(22));
     area.removeFromTop(4);
     auto presets = area.removeFromTop(30);
     presetStyleChoice.setBounds(presets.removeFromLeft(170)); presets.removeFromLeft(5);
