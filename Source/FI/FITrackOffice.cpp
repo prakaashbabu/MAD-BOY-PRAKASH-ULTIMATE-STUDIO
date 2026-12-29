@@ -935,8 +935,15 @@ void FITrackOffice::saveToConfig(ConfigService& config) const
         juce::Array<juce::var> sectionTracks;
         for (int slot = 0; slot < maximumTracks; ++slot)
         {
-            const auto& notes = section == activeSection ? tracks[static_cast<size_t>(slot)].notes
-                : sectionNotes[static_cast<size_t>(section)][static_cast<size_t>(slot)];
+            // A section not yet visited has no independent arrangement yet.
+            // Persist the current arrangement as its initial content so a save/load
+            // does not turn untouched sections into empty songs.
+            const bool hasExplicitArrangement = section == activeSection
+                || sectionInitialized[static_cast<size_t>(section)];
+            const auto& notes = hasExplicitArrangement
+                ? (section == activeSection ? tracks[static_cast<size_t>(slot)].notes
+                    : sectionNotes[static_cast<size_t>(section)][static_cast<size_t>(slot)])
+                : tracks[static_cast<size_t>(slot)].notes;
             juce::Array<juce::var> noteArray;
             for (const auto& note : notes)
             {

@@ -409,6 +409,24 @@ public:
         expect(fi->setTrackNotes(0, {}));
         expect(fi->getTrack(0).notes.empty());
 
+        beginTest("Saving before visiting other sections preserves their inherited starting arrangement");
+        FITrackOffice inheritedSectionFi(runtime.boss2());
+        const int inheritedTrack = inheritedSectionFi.createTrack("Inherited Lead", 1);
+        expectEquals(inheritedTrack, 0);
+        expect(inheritedSectionFi.setTrackNotes(inheritedTrack, {{65, 102, 1.0, 0.75}}));
+        ConfigService inheritedSectionProject;
+        inheritedSectionFi.saveToConfig(inheritedSectionProject);
+        FITrackOffice inheritedSectionRestored(runtime.boss2());
+        expect(inheritedSectionRestored.loadFromConfig(inheritedSectionProject));
+        expect(inheritedSectionRestored.setActiveSection(5));
+        expectEquals(static_cast<int>(inheritedSectionRestored.getTrack(inheritedTrack).notes.size()), 1);
+        expectEquals(inheritedSectionRestored.getTrack(inheritedTrack).notes[0].note, 65);
+        expect(inheritedSectionRestored.setTrackNotes(inheritedTrack, {{72, 110, 3.0, 0.5}}));
+        expect(inheritedSectionRestored.setActiveSection(0));
+        expectEquals(inheritedSectionRestored.getTrack(inheritedTrack).notes[0].note, 65);
+        expect(inheritedSectionRestored.setActiveSection(5));
+        expectEquals(inheritedSectionRestored.getTrack(inheritedTrack).notes[0].note, 72);
+
         beginTest("Eight song sections preserve independent note arrangements and round-trip");
         FITrackOffice sectionFi(runtime.boss2());
         const int sectionTrack = sectionFi.createTrack("Section Lead", 1);
