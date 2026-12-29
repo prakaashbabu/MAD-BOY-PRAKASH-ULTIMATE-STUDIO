@@ -165,7 +165,7 @@ public:
         expect(routeRestored.loadFromConfig(routeConfig));
         expectEquals(routeRestored.getTrack(0).midiChannel, 5);
         expectEquals(routeRestored.getTrack(0).instrumentLabel, juce::String("Kontakt - Strings"));
-        expect(!fi->setTrackRouting(0, 0, "Invalid channel is clamped only after validation"));
+        expect(!fi->setTrackRouting(0, 0, ""));
         expectEquals(fi->getTrack(0).midiChannel, 5);
 
         beginTest("Composition-plan report parser rejects empty role tokens and malformed prefix");
