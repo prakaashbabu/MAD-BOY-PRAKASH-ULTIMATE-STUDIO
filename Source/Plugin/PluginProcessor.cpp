@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "../Modules/FoundationModule.h"
+#include <algorithm>
 #include <cmath>
 #include <limits>
 
@@ -321,9 +322,7 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                 for (int channel = 0; channel < outputChannels; ++channel)
                     output.addSample(channel, sample, value);
 
-                const double semitones = static_cast<double>(voice.midiNote - 60);
-                const double pitchRatio = std::pow(2.0, semitones / 12.0);
-                voice.position += (source.sourceSampleRate / outputRate) * pitchRatio;
+                voice.position += voice.step;
             }
         }
     };
@@ -345,11 +344,13 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                 if (!voice.active) { target = &voice; break; }
             if (target == nullptr)
                 target = &*std::min_element(soundInstrumentVoices.begin(), soundInstrumentVoices.end(),
-                    [](const auto& a, const auto& b) { return a.position < b.position; });
+                    [](const auto& a, const auto& b) { return a.position > b.position; });
             target->active = true;
             target->midiNote = message.getNoteNumber();
             target->velocity = message.getFloatVelocity();
             target->position = 0.0;
+            target->step = (source.sourceSampleRate / outputRate)
+                * std::pow(2.0, static_cast<double>(target->midiNote - 60) / 12.0);
             target->releaseSamples = 0;
         }
         else if (message.isNoteOff())

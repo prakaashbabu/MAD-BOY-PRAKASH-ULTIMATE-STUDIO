@@ -502,6 +502,10 @@ public:
         libraryRefresh.setVisible(isLibraryPage);
         librarySearch.setVisible(isLibraryPage);
         libraryResults.setVisible(isLibraryPage);
+        libraryPreviewButton.setVisible(isLibraryPage);
+        libraryInstrumentButton.setVisible(isLibraryPage);
+        libraryStopButton.setVisible(isLibraryPage);
+        libraryPreviewStatus.setVisible(isLibraryPage);
         const bool isSettingsPage = current == 8;
         chamberRootStatus.setVisible(isSettingsPage);
         chamberChooseRoot.setVisible(isSettingsPage);

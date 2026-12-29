@@ -72,6 +72,7 @@ private:
         int midiNote = -1;
         float velocity = 0.0f;
         double position = 0.0;
+        double step = 1.0;
         int releaseSamples = 0;
     };
     std::array<SoundInstrumentVoice, 16> soundInstrumentVoices {};
