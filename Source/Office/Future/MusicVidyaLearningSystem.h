@@ -28,6 +28,7 @@ public:
  bool setCategory(const juce::String& materialId, const juce::String& categoryId, bool userConfirmed, juce::String& error);
  void setResearchEnabled(bool enabled);
  ResearchQueueState researchState() const;
+ bool isActiveResearchItem(const juce::String& materialId) const;
  juce::StringArray pendingResearchIds() const;
  bool claimNextResearchItem(LearningMaterial& result);
  bool completeResearch(const juce::String& materialId, const juce::String& report, juce::String& error);

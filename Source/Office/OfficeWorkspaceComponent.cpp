@@ -131,6 +131,13 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
     researchToggleButton.onClick = [this]
     {
         const bool enabled = researchToggleButton.getToggleState();
+        if (!enabled && activeLearningTaskId.isNotEmpty())
+        {
+            officeRuntime.boss2().cancelTask(activeLearningTaskId,
+                "PRO VIDYA research queue was disabled by the user.");
+            activeLearningTaskId.clear();
+            activeLearningMaterialId.clear();
+        }
         officeRuntime.learningSystem().setResearchEnabled(enabled);
         researchToggleButton.setButtonText(enabled ? "RESEARCH ON" : "RESEARCH OFF");
         refreshLearning();
@@ -452,7 +459,14 @@ void OfficeWorkspaceComponent::timerCallback()
         if (task != nullptr && task->status == TaskStatus::AwaitingReview)
         {
             const auto report = task->latestReport;
-            if (report.containsIgnoreCase(" succeeded:"))
+            if (!officeRuntime.learningSystem().isActiveResearchItem(activeLearningMaterialId))
+            {
+                officeRuntime.boss2().reviewTask(activeLearningTaskId, false,
+                    "Research result discarded because the PRO VIDYA research queue was disabled or its active claim was withdrawn.");
+                learningStatusLabel.setText("Research result discarded: RESEARCH OFF is a hard processing/approval gate.",
+                    juce::dontSendNotification);
+            }
+            else if (report.containsIgnoreCase(" succeeded:"))
             {
                 juce::String evidenceError;
                 ResearchEvidenceRecord evidenceRecord;

@@ -55,6 +55,12 @@ public:
         expect(!recovered.claimNextResearchItem(claimed));
         recovered.setResearchEnabled(true);
         expect(recovered.claimNextResearchItem(claimed));
+        expect(recovered.isActiveResearchItem(material.id));
+        recovered.setResearchEnabled(false);
+        expect(!recovered.isActiveResearchItem(material.id));
+        recovered.setResearchEnabled(true);
+        expect(recovered.claimNextResearchItem(claimed));
+        expect(recovered.isActiveResearchItem(material.id));
         expect(recovered.completeResearch(material.id, "Evidence-backed research report.", error));
 
         beginTest("Preset proposals require completed source research and explicit review");
@@ -69,6 +75,23 @@ public:
         juce::String review;
         expect(recovered.validatePresetProposal(proposals.getReference(0).id, true, review, error));
         expect(recovered.approvePresetProposal(proposals.getReference(0).id, true, error));
+
+        beginTest("Research refuses managed material modified after ingestion");
+        const tamperSource = root.getChildFile("tamper-source.txt");
+        expect(tamperSource.replaceWithText("Original verified research source."));
+        LearningMaterial tamperMaterial;
+        expect(recovered.ingest(tamperSource, "odia-folk", tamperMaterial, error));
+        expect(juce::File(tamperMaterial.path).replaceWithText("Modified after ingestion."));
+        recovered.setResearchEnabled(true);
+        LearningMaterial shouldNotClaim;
+        expect(!recovered.claimNextResearchItem(shouldNotClaim));
+        bool tamperMarkedRejected = false;
+        for (const auto& item : recovered.materials())
+            if (item.id == tamperMaterial.id)
+                tamperMarkedRejected = item.state == LearningReviewState::Rejected;
+        expect(tamperMarkedRejected);
+        expect(root.getChildFile("library").getChildFile("research-reports")
+            .getChildFile(tamperMaterial.id + ".error.txt").existsAsFile());
 
         source.deleteFile();
         root.deleteRecursively();

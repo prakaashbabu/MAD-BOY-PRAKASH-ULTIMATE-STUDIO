@@ -83,11 +83,21 @@ void MusicVidyaLearningSystem::setResearchEnabled(bool on){
  juce::String e; saveState(e);
 }
 ResearchQueueState MusicVidyaLearningSystem::researchState()const{return queueState;}
+bool MusicVidyaLearningSystem::isActiveResearchItem(const juce::String& id)const{return queueState==ResearchQueueState::Running && activeResearchId==id;}
 juce::StringArray MusicVidyaLearningSystem::pendingResearchIds()const {juce::StringArray a;for(const auto& m:materialItems)if(m.categoryConfirmed&&!m.deepResearchComplete&&(m.state==LearningReviewState::AwaitingResearch||m.state==LearningReviewState::Classified))a.add(m.id);return a;}
 bool MusicVidyaLearningSystem::claimNextResearchItem(LearningMaterial& out) {
  if(queueState!=ResearchQueueState::Running||activeResearchId.isNotEmpty())return false;
- for(const auto& m:materialItems) if(m.categoryConfirmed&&!m.deepResearchComplete
+ for(auto& m:materialItems) if(m.categoryConfirmed&&!m.deepResearchComplete
      &&(m.state==LearningReviewState::AwaitingResearch||m.state==LearningReviewState::Classified)) {
+  const juce::File source(m.path);
+  if(!source.existsAsFile() || source.getSize()!=m.fileSize
+      || juce::SHA256(source).toHexString()!=m.checksum) {
+   m.state=LearningReviewState::Rejected;
+   const auto reason="Research blocked: managed source is missing or its size/SHA-256 no longer matches the ingest record.";
+   reportsDirectory.getChildFile(m.id+".error.txt").replaceWithText(reason);
+   juce::String persistenceError; saveState(persistenceError);
+   continue;
+  }
   activeResearchId=m.id; out=m; juce::String error;
   if(!saveState(error)){activeResearchId.clear();return false;}
   return true;
