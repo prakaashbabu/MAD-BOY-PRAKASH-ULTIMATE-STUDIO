@@ -263,6 +263,40 @@ bool Boss3ProcessingEngine::resume(const Boss3ProcessingJob& job, juce::String& 
     return true;
 }
 
+bool Boss3ProcessingEngine::retryFailed(const Boss3ProcessingJob& job, juce::String& error)
+{
+    if (job.jobId.trim().isEmpty() || job.segmentCount <= 0 || job.segmentCount > 100000
+        || job.checkpointFile == juce::File() || !job.processSegment)
+    {
+        error = "A retry needs an ID, segment count, checkpoint path and segment processor.";
+        return false;
+    }
+    std::vector<bool> checkpointedSegments;
+    if (!loadCheckpoint(job, checkpointedSegments, error))
+        return false;
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (!jobs.contains(job.jobId))
+        {
+            error = "Cannot retry an unknown in-memory job; use resume() after process restart.";
+            return false;
+        }
+        const auto state = jobs.getReference(job.jobId);
+        std::lock_guard<std::mutex> stateLock(state->stateMutex);
+        if (!state->failed || state->activeWorkers != 0
+            || state->job.segmentCount != job.segmentCount
+            || state->job.checkpointFile.getFullPathName() != job.checkpointFile.getFullPathName())
+        {
+            error = "Only an idle failed job with the same checkpoint and segment layout can be retried.";
+            return false;
+        }
+        queue.erase(std::remove_if(queue.begin(), queue.end(),
+            [&state](const SegmentTask& task) { return task.state == state; }), queue.end());
+        jobs.remove(job.jobId);
+    }
+    return resume(job, error);
+}
+
 Boss3ProcessingStatus Boss3ProcessingEngine::status(const juce::String& jobId) const
 {
     std::shared_ptr<JobState> state;

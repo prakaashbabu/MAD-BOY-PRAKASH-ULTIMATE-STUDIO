@@ -169,6 +169,32 @@ public:
         expect(lifecycleOffice.tryReceive(MemberId::Boss1Composer, command));
         expectEquals(command.subject, juce::String("Retry: Lifecycle retry"));
 
+        const auto revisionId = lifecycleBoss.delegateTask(MemberId::Boss1Composer,
+            "Retry after revision", "Prepare a revised arrangement.");
+        expect(revisionId.isNotEmpty());
+        expect(lifecycleOffice.tryReceive(MemberId::Boss1Composer, command));
+        expect(lifecycleOffice.send(MemberId::Boss1Composer, MemberId::Boss2IntelligentCore,
+            MessageKind::Report, "First attempt", "Old report must not survive retry.", revisionId));
+        expectEquals(lifecycleBoss.collectReports(), 1);
+        expect(lifecycleBoss.reviewTask(revisionId, false, "Correct the ending."));
+        expect(lifecycleBoss.findTask(revisionId)->latestReport.contains("Old report"));
+        // Consume the revision command before observing the explicit retry command.
+        expect(lifecycleOffice.tryReceive(MemberId::Boss1Composer, command));
+        expectEquals(command.subject, juce::String("Revision: Retry after revision"));
+        expect(lifecycleBoss.retryTask(revisionId));
+        const auto* retriedRevision = lifecycleBoss.findTask(revisionId);
+        expect(retriedRevision != nullptr);
+        if (retriedRevision != nullptr)
+        {
+            expect(retriedRevision->latestReport.isEmpty());
+            expect(retriedRevision->reportSchemaVersion == 0);
+            expect(retriedRevision->reportComponent.isEmpty());
+            expect(!retriedRevision->reportSucceeded);
+            expect(!retriedRevision->reportRequiresReview);
+        }
+        expect(lifecycleOffice.tryReceive(MemberId::Boss1Composer, command));
+        expectEquals(command.subject, juce::String("Retry: Retry after revision"));
+
         const auto reassignedId = lifecycleBoss.delegateTask(MemberId::Boss1Composer,
             "Reassign me", "Prepare the first draft.");
         expect(reassignedId.isNotEmpty());

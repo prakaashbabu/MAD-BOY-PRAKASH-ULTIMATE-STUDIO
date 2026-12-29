@@ -22,7 +22,10 @@ int velocityWithOffset(int velocity, int offset)
 
 int scalePitch(int root, int degree, const juce::Array<int>& scale)
 {
-    if (scale.isEmpty()) return juce::jlimit(0, 127, root);
+    // With no declared scale, interpret the style's degree contour as explicit
+    // semitone intervals. This creates an editable motif without silently
+    // imposing Major (or any other named scale) on an unknown tradition.
+    if (scale.isEmpty()) return juce::jlimit(0, 127, root + degree);
     const int octave = degree / scale.size();
     return juce::jlimit(0, 127, root + octave * 12 + scale[degree % scale.size()]);
 }
@@ -81,54 +84,106 @@ ArrangementComposer::Arrangement ArrangementComposer::compose(const Settings& in
 
     Track melody { Role::Melody, "Main Melody", 1, {} };
     Track bass { Role::Bass, "Bass", 2, {} };
-    Track chords { Role::Chords, "Harmony", 3, {} };
-    Track rhythm { Role::Rhythm, "Percussion Guide", 10, {} };
+    Track chords { Role::Chords,
+        s.style == Style::IndianClassical ? "Tonic Drone (no chord progression)" : "Harmony", 3, {} };
+    Track rhythm { Role::Rhythm,
+        s.style == Style::OdiaSambalpuriFolk ? "Folk Percussion Guide"
+            : (s.style == Style::IndianClassical ? "Tala Pulse Guide (GM placeholder)" : "Percussion Guide"),
+        10, {} };
     const int totalBars = s.barsPerSection * s.sectionCount;
 
     for (int bar = 0; bar < totalBars; ++bar)
     {
         const int section = bar / s.barsPerSection;
-        const int progressionIndex = (section + (s.style == Style::Rock ? 2 : 0)) % 4;
-        const int tonicDegree = progressions[progressionIndex][bar % 4];
+        const int barInSection = bar % s.barsPerSection;
+        const int progressionOffset = section
+            + (s.style == Style::Rock ? 2 : (s.style == Style::Electronic ? 1 : 0));
+        const int progressionIndex = s.style == Style::IndianClassical ? 0 : progressionOffset % 4;
+        const int tonicDegree = s.style == Style::IndianClassical
+            ? 0 : progressions[progressionIndex][bar % 4];
         const int chordRoot = scalePitch(s.rootNote, tonicDegree, scale);
         const double barStart = bar * beatsPerBar;
 
-        // Harmony and bass change with the section progression, keeping a stable tonal centre.
-        const int fifth = scale.isEmpty() ? juce::jlimit(0, 127, chordRoot + 7) : scalePitch(s.rootNote, tonicDegree + 4, scale);
+        // Indian classical drafts hold a tonic/fifth drone; they do not invent
+        // a Western triadic chord progression for an unspecified raga.
+        const int fifth = scale.isEmpty() ? juce::jlimit(0, 127, chordRoot + 7)
+                                          : scalePitch(s.rootNote, tonicDegree + 4, scale);
         const int third = scale.isEmpty() ? -1 : scalePitch(s.rootNote, tonicDegree + 2, scale);
         const double chordGate = s.style == Style::Rock ? beatsPerBar * 0.72 : beatsPerBar * 0.94;
-        chords.notes.push_back({ chordRoot, velocityWithOffset(s.velocity, -8), barStart, chordGate });
-        if (third >= 0) chords.notes.push_back({ third, velocityWithOffset(s.velocity, -14), barStart, chordGate });
-        chords.notes.push_back({ fifth, velocityWithOffset(s.velocity, -12), barStart, chordGate });
-        bass.notes.push_back({ juce::jlimit(0, 127, chordRoot - 24), s.velocity, barStart, beatsPerBar * 0.82 });
-        if (s.style == Style::Electronic || s.style == Style::Rock)
-            bass.notes.push_back({ juce::jlimit(0, 127, chordRoot - 12), velocityWithOffset(s.velocity, -10), barStart + beatsPerBar * 0.5, beatsPerBar * 0.35 });
+        if (s.style == Style::IndianClassical)
+        {
+            if (barInSection == 0)
+            {
+                chords.notes.push_back({ chordRoot, velocityWithOffset(s.velocity, -8), barStart, sectionLength });
+                chords.notes.push_back({ fifth, velocityWithOffset(s.velocity, -12), barStart, sectionLength });
+                bass.notes.push_back({ juce::jlimit(0, 127, chordRoot - 24), s.velocity, barStart, sectionLength });
+            }
+        }
+        else
+        {
+            chords.notes.push_back({ chordRoot, velocityWithOffset(s.velocity, -8), barStart, chordGate });
+            if (third >= 0)
+                chords.notes.push_back({ third, velocityWithOffset(s.velocity, -14), barStart, chordGate });
+            chords.notes.push_back({ fifth, velocityWithOffset(s.velocity, -12), barStart, chordGate });
+            bass.notes.push_back({ juce::jlimit(0, 127, chordRoot - 24), s.velocity, barStart, beatsPerBar * 0.82 });
+            if (s.style == Style::Electronic || s.style == Style::Rock)
+                bass.notes.push_back({ juce::jlimit(0, 127, chordRoot - 12),
+                    velocityWithOffset(s.velocity, -10), barStart + beatsPerBar * 0.5,
+                    beatsPerBar * 0.35 });
+        }
 
         const int stepsPerBar = juce::jmax(4, s.meterNumerator * 4);
         const double step = beatsPerBar / stepsPerBar;
         for (int stepIndex = 0; stepIndex < stepsPerBar; ++stepIndex)
         {
-            const int patternIndex = (bar * stepsPerBar + stepIndex) % degreeCount;
+            int patternIndex = (barInSection * stepsPerBar + stepIndex) % degreeCount;
+            // Theme B rotates the motif; Development and Bridge introduce
+            // controlled interval changes; the Outro resolves to the tonic.
+            if (section == 2) patternIndex = (patternIndex + degreeCount / 4) % degreeCount;
             int degree = degrees[patternIndex];
-            if (section == 3 || section == 5) degree = (degree + (stepIndex % 2 == 0 ? 1 : 0)) % 7;
-            if (section == 7 && stepIndex > stepsPerBar / 2) degree = 0;
+            if (section == 3 || section == 5)
+                degree = (degree + (stepIndex % 2 == 0 ? 1 : 0)) % 7;
+            if (section == 7 && stepIndex > stepsPerBar / 2)
+                degree = 0;
             const int octave = (s.style == Style::IndianClassical && stepIndex % 8 == 7) ? 12 : 0;
             const int pitch = scalePitch(s.rootNote + octave, degree, scale);
-            const double gate = s.style == Style::Rock ? 0.44 : (s.style == Style::IndianClassical ? 0.92 : 0.78);
+            double gate = s.style == Style::Rock ? 0.44
+                : (s.style == Style::IndianClassical ? 0.92 : 0.78);
+            if (section == 0 || section == 7) gate *= 0.72;
+            if (section == 5) gate *= 0.82;
             int velocity = s.velocity;
-            if (s.style == Style::Electronic && stepIndex % 2 != 0) velocity = juce::jmax(1, velocity - 24);
+            if (section == 0 || section == 7) velocity = juce::jmax(1, velocity - 14);
+            if (section == 6) velocity = juce::jmin(127, velocity + 8);
+            if (s.style == Style::Electronic && stepIndex % 2 != 0)
+                velocity = juce::jmax(1, velocity - 24);
             if (stepIndex % 4 == 0) velocity = juce::jmin(127, velocity + 8);
             melody.notes.push_back({ pitch, velocity, barStart + stepIndex * step, step * gate });
         }
 
-        // GM percussion guide: kick/snare/hat. This is a MIDI proposal, not an audio instrument.
+        // General-purpose GM guides only: regional bols and tala grammar still
+        // require a reviewed tradition-specific pattern before production use.
         for (int beat = 0; beat < s.meterNumerator; ++beat)
         {
             const double at = barStart + beat * (4.0 / s.meterDenominator);
-            rhythm.notes.push_back({ 36, beat == 0 ? 118 : 92, at, 0.12 });
-            if (beat == 1 || beat == 3)
-                rhythm.notes.push_back({ 38, 92, at, 0.12 });
-            rhythm.notes.push_back({ 42, beat % 2 == 0 ? 74 : 58, at, 0.08 });
+            if (s.style == Style::OdiaSambalpuriFolk)
+            {
+                rhythm.notes.push_back({ beat == 0 ? 45 : 47, beat == 0 ? 112 : 88, at, 0.14 });
+                if (beat % 2 == 1)
+                    rhythm.notes.push_back({ 50, 76, at + 0.5 * step, 0.10 });
+                rhythm.notes.push_back({ 54, beat == 0 ? 82 : 62, at, 0.08 });
+            }
+            else if (s.style == Style::IndianClassical)
+            {
+                // A neutral pulse marker, not a tabla/pakhawaj bols transcription.
+                rhythm.notes.push_back({ 37, beat == 0 ? 94 : 66, at, 0.10 });
+            }
+            else
+            {
+                rhythm.notes.push_back({ 36, beat == 0 ? 118 : 92, at, 0.12 });
+                if (beat == 1 || beat == 3)
+                    rhythm.notes.push_back({ 38, 92, at, 0.12 });
+                rhythm.notes.push_back({ 42, beat % 2 == 0 ? 74 : 58, at, 0.08 });
+            }
         }
     }
 

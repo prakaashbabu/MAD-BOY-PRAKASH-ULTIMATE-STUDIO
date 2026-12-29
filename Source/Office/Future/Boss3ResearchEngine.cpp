@@ -413,6 +413,22 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
                     + "\nSegments: " + juce::String(job.segmentCount);
         }
     }
+    else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("RETRY_STAGED_VERIFY"))
+    {
+        operation = "Retry failed staged input integrity verification";
+        Boss3InputDescriptor descriptor;
+        executed = inputManager.loadStagedDescriptor(fields[1], descriptor, report);
+        if (executed)
+        {
+            auto job = makeStagedVerificationJob(descriptor);
+            const auto jobId = job.jobId;
+            executed = processingPipeline.retryFailed(job, report);
+            if (executed)
+                report = "Failed integrity verification retried from its durable checkpoint. Job: " + jobId
+                    + "\nSegments: " + juce::String(job.segmentCount)
+                    + "\nPreviously verified segments are not repeated.";
+        }
+    }
     else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("PROCESS_STATUS"))
     {
         operation = "Processing job status";

@@ -80,6 +80,33 @@ Boss1ComposerEngine::Boss1ComposerEngine(OfficeCore& office,
                                          const MusicVidyaKnowledgeBase* knowledge) noexcept
     : OfficeWorker(office, MemberId::Boss1Composer), knowledgeBase(knowledge) {}
 
+bool Boss1ComposerEngine::parseMeter(const juce::String& raw, int& numerator,
+                                     int& denominator, bool& specified)
+{
+    numerator = 0;
+    denominator = 0;
+    specified = false;
+    const auto text = raw.trim();
+    if (text.isEmpty())
+        return true;
+    const int slash = text.indexOfChar('/');
+    if (slash <= 0 || slash != text.lastIndexOfChar('/') || slash == text.length() - 1)
+        return false;
+    const auto top = text.substring(0, slash).trim();
+    const auto bottom = text.substring(slash + 1).trim();
+    if (top.isEmpty() || bottom.isEmpty()
+        || !top.containsOnly("0123456789") || !bottom.containsOnly("0123456789"))
+        return false;
+    const int n = top.getIntValue();
+    const int d = bottom.getIntValue();
+    if (n < 1 || n > 16 || (d != 2 && d != 4 && d != 8 && d != 16))
+        return false;
+    numerator = n;
+    denominator = d;
+    specified = true;
+    return true;
+}
+
 CompositionBrief Boss1ComposerEngine::analyseBrief(const juce::String& instructions)
 {
     CompositionBrief brief;
@@ -139,17 +166,14 @@ CompositionBrief Boss1ComposerEngine::analyseBrief(const juce::String& instructi
     const auto slash = text.indexOfChar('/');
     if (slash > 0 && slash < text.length() - 1)
     {
-        auto left = text.substring(juce::jmax(0, slash - 2), slash).trim();
-        auto right = text.substring(slash + 1, juce::jmin(text.length(), slash + 3)).trim();
-        const int numerator = left.getIntValue();
-        const int denominator = right.getIntValue();
-        if (numerator >= 1 && numerator <= 16
-            && (denominator == 2 || denominator == 4 || denominator == 8 || denominator == 16))
-        {
-            brief.meterNumerator = numerator;
-            brief.meterDenominator = denominator;
-            brief.meterWasSpecified = true;
-        }
+        int meterStart = slash;
+        while (meterStart > 0 && text[meterStart - 1] >= '0' && text[meterStart - 1] <= '9')
+            --meterStart;
+        int meterEnd = slash + 1;
+        while (meterEnd < text.length() && text[meterEnd] >= '0' && text[meterEnd] <= '9')
+            ++meterEnd;
+        parseMeter(text.substring(meterStart, meterEnd), brief.meterNumerator,
+                   brief.meterDenominator, brief.meterWasSpecified);
     }
 
     brief.requestedKey = valueAfter(text, "key");
@@ -399,14 +423,9 @@ juce::String Boss1ComposerEngine::handleCommand(const OfficeMessage& command)
         lyricBrief.requestedScale = fields[2].trim();
         lyricBrief.tempoBpm = fields[3].getDoubleValue();
         lyricBrief.tempoWasSpecified = lyricBrief.tempoBpm >= 30.0 && lyricBrief.tempoBpm <= 300.0;
-        const auto meter = fields[4].trim();
-        const auto slash = meter.indexOfChar('/');
-        if (slash > 0)
-        {
-            lyricBrief.meterNumerator = meter.substring(0, slash).getIntValue();
-            lyricBrief.meterDenominator = meter.substring(slash + 1).getIntValue();
-            lyricBrief.meterWasSpecified = lyricBrief.meterNumerator > 0 && lyricBrief.meterDenominator > 0;
-        }
+        if (!parseMeter(fields[4], lyricBrief.meterNumerator,
+                        lyricBrief.meterDenominator, lyricBrief.meterWasSpecified))
+            return "BOSS-1 lyrics MIDI rejected: meter must be a valid numerator/denominator (for example 6/8).";
         lyricBrief.style = fields[5].trim();
         lyricBrief.language = fields[6].trim();
         juce::String error;
@@ -425,14 +444,9 @@ juce::String Boss1ComposerEngine::handleCommand(const OfficeMessage& command)
         midiBrief.requestedScale = fields[2].trim();
         midiBrief.tempoBpm = fields[3].getDoubleValue();
         midiBrief.tempoWasSpecified = midiBrief.tempoBpm >= 30.0 && midiBrief.tempoBpm <= 300.0;
-        const auto meter = fields[4].trim();
-        const auto slash = meter.indexOfChar('/');
-        if (slash > 0)
-        {
-            midiBrief.meterNumerator = meter.substring(0, slash).getIntValue();
-            midiBrief.meterDenominator = meter.substring(slash + 1).getIntValue();
-            midiBrief.meterWasSpecified = midiBrief.meterNumerator > 0 && midiBrief.meterDenominator > 0;
-        }
+        if (!parseMeter(fields[4], midiBrief.meterNumerator,
+                        midiBrief.meterDenominator, midiBrief.meterWasSpecified))
+            return "BOSS-1 MIDI rejected: meter must be a valid numerator/denominator (for example 6/8).";
         juce::String error;
         const auto destination = juce::File(fields[5].trim());
         if (!Boss1MidiComposer::render(midiBrief, destination, error))

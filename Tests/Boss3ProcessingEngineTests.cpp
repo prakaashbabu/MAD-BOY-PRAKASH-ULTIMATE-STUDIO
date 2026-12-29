@@ -141,6 +141,85 @@ public:
         expectEquals(failedState.failedSegments, 1);
         expect(failedState.lastError.contains("simulated adapter failure"));
 
+        beginTest("A failed job retries only unfinished segments from its durable checkpoint");
+        std::atomic<int> retriedCalls { 0 };
+        auto retryJob = throwingJob;
+        retryJob.processSegment = [&retriedCalls](int, juce::String&)
+        {
+            ++retriedCalls;
+            return true;
+        };
+        expect(engine.retryFailed(retryJob, error), error);
+        Boss3ProcessingStatus retriedState;
+        for (int attempt = 0; attempt < 200; ++attempt)
+        {
+            retriedState = engine.status(retryJob.jobId);
+            if (retriedState.complete || retriedState.failedSegments > 0)
+                break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        expect(retriedState.complete);
+        expectEquals(retriedState.completedSegments, 1);
+        expectEquals(retriedState.failedSegments, 0);
+        expectEquals(retriedCalls.load(), 1);
+
+        beginTest("Retry resumes only segments missing from the last durable checkpoint");
+        Boss3HardwareProfile serialHardware;
+        serialHardware.logicalCpuCores = 1;
+        serialHardware.recommendedCpuWorkers = 1;
+        Boss3SpeedController serialSpeed;
+        serialSpeed.configure(serialHardware, 1);
+        Boss3ProcessingEngine serialEngine(serialSpeed);
+        Boss3ProcessingJob partialJob;
+        partialJob.jobId = "partial-checkpoint-retry";
+        partialJob.segmentCount = 3;
+        partialJob.checkpointFile = root.getChildFile("partial-checkpoint.json");
+        partialJob.processSegment = [](int index, juce::String& segmentError)
+        {
+            if (index == 1)
+            {
+                segmentError = "intentional middle-segment failure";
+                return false;
+            }
+            return true;
+        };
+        expect(serialEngine.submit(partialJob, error), error);
+        Boss3ProcessingStatus partialState;
+        for (int attempt = 0; attempt < 300; ++attempt)
+        {
+            partialState = serialEngine.status(partialJob.jobId);
+            if (partialState.failedSegments > 0)
+                break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        expectEquals(partialState.completedSegments, 1);
+        expectEquals(partialState.failedSegments, 1);
+
+        std::atomic<int> retriedSegmentZero { 0 }, retriedSegmentOne { 0 }, retriedSegmentTwo { 0 };
+        auto partialRetry = partialJob;
+        partialRetry.processSegment = [&retriedSegmentZero, &retriedSegmentOne, &retriedSegmentTwo]
+            (int index, juce::String&)
+        {
+            if (index == 0) ++retriedSegmentZero;
+            if (index == 1) ++retriedSegmentOne;
+            if (index == 2) ++retriedSegmentTwo;
+            return true;
+        };
+        expect(serialEngine.retryFailed(partialRetry, error), error);
+        Boss3ProcessingStatus partialRetryState;
+        for (int attempt = 0; attempt < 300; ++attempt)
+        {
+            partialRetryState = serialEngine.status(partialJob.jobId);
+            if (partialRetryState.complete || partialRetryState.failedSegments > 0)
+                break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        expect(partialRetryState.complete);
+        expectEquals(retriedSegmentZero.load(), 0);
+        expectEquals(retriedSegmentOne.load(), 1);
+        expectEquals(retriedSegmentTwo.load(), 1);
+        serialEngine.stop();
+
         engine.stop();
         expect(root.deleteRecursively());
     }

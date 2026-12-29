@@ -27,6 +27,8 @@ class Boss1ComposerEngine final : public OfficeWorker
 public:
     explicit Boss1ComposerEngine(OfficeCore& office, const MusicVidyaKnowledgeBase* knowledge = nullptr) noexcept;
     static CompositionBrief analyseBrief(const juce::String& instructions);
+    // Empty input is valid and leaves the meter unspecified.
+    static bool parseMeter(const juce::String& text, int& numerator, int& denominator, bool& specified);
     // Builds an editable FI MIDI proposal; the caller still requires BOSS-2 approval.
     static juce::String buildFiTrackMidiProposal(const juce::String& instructions);
     // Serializes all four editable role tracks for the approval-gated FI arrangement apply path.

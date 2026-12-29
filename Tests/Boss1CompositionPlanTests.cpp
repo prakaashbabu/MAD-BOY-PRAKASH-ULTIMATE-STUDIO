@@ -42,6 +42,20 @@ public:
         expectWithinAbsoluteError(bpmTempo.tempoBpm, 92.0, 0.001);
         expect(!invalidBpm.tempoWasSpecified);
 
+        beginTest("Meter parser accepts supported signatures and rejects malformed or unsupported values");
+        int meterNumerator = 0, meterDenominator = 0;
+        bool meterSpecified = false;
+        expect(Boss1ComposerEngine::parseMeter("6/8", meterNumerator, meterDenominator, meterSpecified));
+        expect(meterSpecified);
+        expectEquals(meterNumerator, 6);
+        expectEquals(meterDenominator, 8);
+        expect(Boss1ComposerEngine::parseMeter("", meterNumerator, meterDenominator, meterSpecified));
+        expect(!meterSpecified);
+        expect(!Boss1ComposerEngine::parseMeter("0/4", meterNumerator, meterDenominator, meterSpecified));
+        expect(!Boss1ComposerEngine::parseMeter("7/3", meterNumerator, meterDenominator, meterSpecified));
+        expect(!Boss1ComposerEngine::parseMeter("4/4/4", meterNumerator, meterDenominator, meterSpecified));
+        expect(!Boss1ComposerEngine::parseMeter("six/eight", meterNumerator, meterDenominator, meterSpecified));
+
         beginTest("Unspecified musical facts are not fabricated");
         const auto minimal = Boss1ComposerEngine::analyseBrief("Compose a folk melody.");
         expect(!minimal.tempoWasSpecified);
@@ -76,7 +90,15 @@ public:
         expect(neutral.valid);
         const auto neutralMelody = std::find_if(neutral.tracks.begin(), neutral.tracks.end(), [](const auto& track) { return track.role == ArrangementComposer::Role::Melody; });
         expect(neutralMelody != neutral.tracks.end());
-        if (neutralMelody != neutral.tracks.end()) for (const auto& note : neutralMelody->notes) expectEquals(note.pitch, 62);
+        expect(neutral.settings.scalePitchClasses.isEmpty(),
+               "An unspecified scale must remain unconstrained.");
+        if (neutralMelody != neutral.tracks.end())
+        {
+            bool hasContour = false;
+            for (const auto& note : neutralMelody->notes)
+                if (note.pitch != 62) hasContour = true;
+            expect(hasContour, "An unconstrained composition still needs a changing melodic contour.");
+        }
         const auto neutralHarmony = std::find_if(neutral.tracks.begin(), neutral.tracks.end(), [](const auto& track) { return track.role == ArrangementComposer::Role::Chords; });
         expect(neutralHarmony != neutral.tracks.end());
         if (neutralHarmony != neutral.tracks.end()) expectEquals(static_cast<int>(neutralHarmony->notes.size()), 64);
@@ -94,6 +116,47 @@ public:
                 expect(pitchClass == 0 || pitchClass == 2 || pitchClass == 4 || pitchClass == 5
                     || pitchClass == 7 || pitchClass == 9 || pitchClass == 11);
             }
+
+        beginTest("Indian classical draft uses a tonic drone and neutral pulse rather than invented triads");
+        ArrangementComposer::Settings classicalSettings;
+        classicalSettings.style = ArrangementComposer::Style::IndianClassical;
+        classicalSettings.sectionCount = 4;
+        classicalSettings.barsPerSection = 2;
+        const auto classicalArrangement = ArrangementComposer::compose(classicalSettings);
+        expect(classicalArrangement.valid);
+        const auto classicalHarmony = std::find_if(classicalArrangement.tracks.begin(), classicalArrangement.tracks.end(),
+            [](const auto& track) { return track.role == ArrangementComposer::Role::Chords; });
+        const auto classicalRhythm = std::find_if(classicalArrangement.tracks.begin(), classicalArrangement.tracks.end(),
+            [](const auto& track) { return track.role == ArrangementComposer::Role::Rhythm; });
+        expect(classicalHarmony != classicalArrangement.tracks.end());
+        expect(classicalRhythm != classicalArrangement.tracks.end());
+        if (classicalHarmony != classicalArrangement.tracks.end())
+        {
+            expect(classicalHarmony->name.contains("Drone"));
+            expectEquals(static_cast<int>(classicalHarmony->notes.size()), 8);
+        }
+        if (classicalRhythm != classicalArrangement.tracks.end())
+        {
+            expect(classicalRhythm->name.contains("Tala Pulse"));
+            for (const auto& note : classicalRhythm->notes) expectEquals(note.pitch, 37);
+        }
+
+        beginTest("Regional folk arrangement exposes a distinct GM percussion guide");
+        ArrangementComposer::Settings folkSettings;
+        folkSettings.style = ArrangementComposer::Style::OdiaSambalpuriFolk;
+        const auto folkArrangement = ArrangementComposer::compose(folkSettings);
+        const auto folkRhythm = std::find_if(folkArrangement.tracks.begin(), folkArrangement.tracks.end(),
+            [](const auto& track) { return track.role == ArrangementComposer::Role::Rhythm; });
+        expect(folkRhythm != folkArrangement.tracks.end());
+        if (folkRhythm != folkArrangement.tracks.end())
+        {
+            expect(folkRhythm->name.contains("Folk"));
+            bool hasFolkGuideNotes = false;
+            for (const auto& note : folkRhythm->notes)
+                if (note.pitch == 45 || note.pitch == 47 || note.pitch == 50 || note.pitch == 54)
+                    hasFolkGuideNotes = true;
+            expect(hasFolkGuideNotes);
+        }
 
         ArrangementComposer::Settings quietSettings;
         quietSettings.velocity = 1;

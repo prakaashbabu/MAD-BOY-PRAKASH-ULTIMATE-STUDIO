@@ -939,8 +939,18 @@ bool Boss2IntelligentCore::retryTask(const juce::String& taskId)
     const auto retryInstructions = it->status == TaskStatus::NeedsRevision ? it->reviewNote : it->instructions;
     if (!office.send(MemberId::Boss2IntelligentCore, it->assignee, MessageKind::Command,
                      "Retry: " + it->title, retryInstructions, it->taskId)) return false;
-    it->status = TaskStatus::Dispatched; it->failureReason.clear();
-    recordDecision(taskId, DecisionEventType::TaskRetried, "Task retried and command resent to its current assignee."); return true;
+    it->status = TaskStatus::Dispatched;
+    it->failureReason.clear();
+    // A retry starts a new execution attempt; stale output must not look current.
+    it->latestReport.clear();
+    it->latestStatusUpdate.clear();
+    it->reportSchemaVersion = 0;
+    it->reportComponent.clear();
+    it->reportSucceeded = false;
+    it->reportRequiresReview = false;
+    recordDecision(taskId, DecisionEventType::TaskRetried,
+                   "Task retried and command resent to its current assignee; prior report metadata cleared.");
+    return true;
 }
 
 bool Boss2IntelligentCore::reassignTask(const juce::String& taskId, MemberId newAssignee, const juce::String& reason)

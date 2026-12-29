@@ -38,6 +38,8 @@ public:
     void stop();
     bool submit(const Boss3ProcessingJob& job, juce::String& error);
     bool resume(const Boss3ProcessingJob& job, juce::String& error);
+    // Re-queues only unfinished segments of an idle failed job from its durable checkpoint.
+    bool retryFailed(const Boss3ProcessingJob& job, juce::String& error);
     Boss3ProcessingStatus status(const juce::String& jobId) const;
     int workerCount() const noexcept;
 
