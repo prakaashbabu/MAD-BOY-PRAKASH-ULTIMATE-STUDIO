@@ -516,15 +516,32 @@ bool FITrackOffice::applyApprovedArrangementReport(const juce::String& taskId)
     std::array<bool, 4> seen {};
     juce::StringArray lines;
     lines.addLines(task->latestReport);
+    const auto isUnsignedInteger = [](const juce::String& value)
+    {
+        const auto token = value.trim();
+        return token.isNotEmpty() && token.containsOnly("0123456789");
+    };
+    const auto isUnsignedDecimal = [](const juce::String& value)
+    {
+        return value.trim().matchesRegex("[0-9]+(\\\\.[0-9]+)?");
+    };
     int reportSectionCount = 0;
     double sectionLengthBeats = 0.0;
     for (const auto& rawLine : lines)
     {
         const auto line = rawLine.trim();
         if (line.startsWith("Section count:"))
-            reportSectionCount = line.fromFirstOccurrenceOf(":", false, false).trim().getIntValue();
+        {
+            const auto value = line.fromFirstOccurrenceOf(":", false, false).trim();
+            if (!isUnsignedInteger(value)) return false;
+            reportSectionCount = value.getIntValue();
+        }
         else if (line.startsWith("Section length beats:"))
-            sectionLengthBeats = line.fromFirstOccurrenceOf(":", false, false).trim().getDoubleValue();
+        {
+            const auto value = line.fromFirstOccurrenceOf(":", false, false).trim();
+            if (!isUnsignedDecimal(value)) return false;
+            sectionLengthBeats = value.getDoubleValue();
+        }
     }
     // Older V1 reports did not carry section metadata; preserve their historical
     // behavior by applying the complete phrase to section zero.
@@ -561,6 +578,8 @@ bool FITrackOffice::applyApprovedArrangementReport(const juce::String& taskId)
             juce::StringArray fields;
             fields.addTokens(line, ",", "");
             if (fields.size() != 4) return false;
+            if (!isUnsignedInteger(fields[1]) || !isUnsignedInteger(fields[2]))
+                return false;
             const int role = fields[1].getIntValue();
             const int channel = fields[2].getIntValue();
             if (role < 0 || role >= 4 || seen[static_cast<size_t>(role)]
@@ -578,6 +597,9 @@ bool FITrackOffice::applyApprovedArrangementReport(const juce::String& taskId)
             juce::StringArray fields;
             fields.addTokens(line, ",", "");
             if (fields.size() != 5) return false;
+            if (!isUnsignedInteger(fields[1]) || !isUnsignedInteger(fields[2])
+                || !isUnsignedDecimal(fields[3]) || !isUnsignedDecimal(fields[4]))
+                return false;
             const int pitch = fields[1].getIntValue();
             const int velocity = fields[2].getIntValue();
             const double absoluteStart = fields[3].getDoubleValue();
@@ -600,7 +622,10 @@ bool FITrackOffice::applyApprovedArrangementReport(const juce::String& taskId)
             if (currentRole < 0) return false;
             currentRole = -1;
             ++completedRoles;
+            continue;
         }
+        if (line.isNotEmpty())
+            return false;
     }
 
     if (!foundEnd || completedRoles != 4

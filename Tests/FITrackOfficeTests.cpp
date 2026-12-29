@@ -674,6 +674,37 @@ public:
         expect(arrangementFi.setActiveSection(3));
         expectEquals(arrangementFi.getTrack(0).notes[0].note, 70);
 
+        beginTest("Approved arrangement parser rejects malformed numeric tokens and unknown records atomically");
+        const auto malformedTask = runtime.boss2().delegateTask(office::MemberId::Boss1Composer,
+            "Malformed arrangement", "Reject numeric suffixes instead of accepting a truncated value.");
+        const juce::String malformedReport =
+            "ARRANGEMENT_ROLE_DATA_V1\\n"
+            "ROLE,0junk,1,Lead\\nROLE_END\\n"
+            "ROLE,1,2,Bass\\nROLE_END\\nROLE,2,3,Drums\\nROLE_END\\n"
+            "ROLE,3,4,Keys\\nROLE_END\\nARRANGEMENT_ROLE_DATA_END";
+        expect(runtime.transport().send(office::MemberId::Boss1Composer,
+            office::MemberId::Boss2IntelligentCore, office::MessageKind::Report,
+            "Malformed arrangement", malformedReport, malformedTask));
+        expectEquals(runtime.boss2().collectReports(), 1);
+        expect(runtime.boss2().reviewTask(malformedTask, true, "Approved for parser validation."));
+        expect(!arrangementFi.applyApprovedArrangementReport(malformedTask));
+        expectEquals(arrangementFi.getTrack(0).notes[0].note, 70);
+
+        const auto unknownRecordTask = runtime.boss2().delegateTask(office::MemberId::Boss1Composer,
+            "Unknown arrangement record", "Reject unrecognized records inside the versioned block.");
+        const juce::String unknownRecordReport =
+            "ARRANGEMENT_ROLE_DATA_V1\\nUNEXPECTED,FIELD\\n"
+            "ROLE,0,1,Lead\\nROLE_END\\nROLE,1,2,Bass\\nROLE_END\\n"
+            "ROLE,2,3,Drums\\nROLE_END\\nROLE,3,4,Keys\\nROLE_END\\n"
+            "ARRANGEMENT_ROLE_DATA_END";
+        expect(runtime.transport().send(office::MemberId::Boss1Composer,
+            office::MemberId::Boss2IntelligentCore, office::MessageKind::Report,
+            "Unknown arrangement record", unknownRecordReport, unknownRecordTask));
+        expectEquals(runtime.boss2().collectReports(), 1);
+        expect(runtime.boss2().reviewTask(unknownRecordTask, true, "Approved for parser validation."));
+        expect(!arrangementFi.applyApprovedArrangementReport(unknownRecordTask));
+        expectEquals(arrangementFi.getTrack(0).notes[0].note, 70);
+
         root.deleteRecursively();
     }
 };
