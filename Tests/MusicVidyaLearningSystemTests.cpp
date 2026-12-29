@@ -92,6 +92,10 @@ public:
         expect(recovered.claimNextResearchItem(reclassified));
         expectEquals(reclassified.id, material.id);
         expect(recovered.completeResearch(material.id, "Re-reviewed after category change.", error));
+        LearningMaterial largeClaim;
+        expect(recovered.claimNextResearchItem(largeClaim));
+        expectEquals(largeClaim.id, largeMaterial.id);
+        expect(recovered.completeResearch(largeMaterial.id, "Large source integrity and intake verified.", error));
 
         beginTest("Preset proposals require completed source research and explicit review");
         PresetProposal proposal;
