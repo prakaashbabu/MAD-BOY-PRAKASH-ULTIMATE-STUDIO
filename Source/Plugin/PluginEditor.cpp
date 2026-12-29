@@ -459,6 +459,8 @@ public:
                 : helpText[(size_t)current][slot] + " This is a user-interface preview control; it does not change the audio or composition engine yet.");
             labels[slot].setTooltip(helpText[(size_t)current][slot]);
         }
+        if (isPatcherAssistantPage)
+            refreshInstrumentRoute();
 
         for (int i = 0; i < static_cast<int>(patcherChecklist.size()); ++i)
         {
