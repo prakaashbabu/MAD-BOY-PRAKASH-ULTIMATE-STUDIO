@@ -159,8 +159,7 @@ public:
         const bool isFIOfficePage = current == 1 || current == 2 || current == 4 || current == 7;
         for (int i = 0; i < 4; ++i)
         {
-            const bool showPreview = !isPatcherAssistantPage && !isBossOfficePage && !isFIOfficePage
-                && current != 0 && current != 5 && current != 8;
+            const bool showPreview = isPatcherAssistantPage;
             labels[(size_t)i].setVisible(showPreview);
             sliders[(size_t)i].setVisible(showPreview);
         }
@@ -217,8 +216,33 @@ public:
             sliders[(size_t)i].setPopupDisplayEnabled(true, true, this);
             sliders[(size_t)i].onValueChange = [this, i]
             {
+                const auto value = sliders[(size_t)i].getValue();
                 const auto key = "ui.page." + juce::String(current) + ".control." + juce::String(i);
-                config.setInt(key, static_cast<int>(std::lround(sliders[(size_t)i].getValue())));
+                config.setInt(key, static_cast<int>(std::lround(value)));
+                if (current != 3)
+                    return;
+
+                const int slot = routeTrackChoice.getSelectedId() - 1;
+                if (slot < 0 || slot >= mbp::fi::FITrackOffice::maximumTracks)
+                    return;
+                const auto& track = audioProcessor.getFIOffice().getTrack(slot);
+                if (!track.active || track.locked)
+                    return;
+
+                auto parameters = audioProcessor.getFIRealtimeEngine().getParameters(slot);
+                float volume = track.volume;
+                switch (i)
+                {
+                    case 0: parameters.rootNote = juce::jlimit(0, 127, static_cast<int>(std::lround(value))); break;
+                    case 1: parameters.velocity = juce::jlimit(1, 127, static_cast<int>(std::lround(value))); break;
+                    case 2: parameters.gate = static_cast<float>(juce::jlimit(0.05, 1.0, value / 100.0)); break;
+                    case 3: volume = static_cast<float>(juce::jlimit(0.0, 1.0, value / 100.0)); break;
+                    default: break;
+                }
+                audioProcessor.getFIRealtimeEngine().setTrack(slot, parameters, track.active,
+                    track.muted, track.solo, volume, track.pan);
+                if (i == 3)
+                    audioProcessor.getFIOffice().setTrackVolumePan(slot, volume, track.pan);
             };
             addAndMakeVisible(sliders[(size_t)i]);
         }
@@ -316,7 +340,7 @@ public:
             { "PROJECT", "TEMPO", "OUTPUT", "CPU" },
             { "SECTIONS", "HOOK", "MELODY", "VARIATION" },
             { "LOW", "MID", "HIGH", "ACCENTS" },
-            { "TONE", "ATTACK", "RELEASE", "LEVEL" },
+            { "ROOT NOTE", "VELOCITY", "GATE", "LEVEL" },
             { "TEMPO", "ROOT NOTE", "GATE", "VELOCITY" },
             { "PRESETS", "KITS", "FAVOURITES", "RECENT" },
             { "TASKS", "PENDING", "APPROVED", "WORKERS" },
@@ -331,8 +355,10 @@ public:
               "Variation amount preview for future arrangement tools." },
             { "Low percussion layer balance preview.", "Mid percussion layer balance preview.",
               "High percussion layer balance preview.", "Accent and fill density preview." },
-            { "Instrument tone character preview.", "Attack-time preview in milliseconds.",
-              "Release-time preview in milliseconds.", "Instrument output level preview." },
+            { "Root MIDI note for this FI composition slot.",
+              "Generated MIDI note velocity for this FI composition slot.",
+              "MIDI note gate length as a percentage of the step.",
+              "Track output level, emitted as MIDI volume CC 7." },
             { "Step generator tempo in beats per minute.", "Root MIDI note used by the selected scale.",
               "Note gate ratio from short to full step length.", "Velocity of generated MIDI notes." },
             { "Preset browser progress placeholder.", "Drum-kit browser progress placeholder.",
@@ -348,7 +374,7 @@ public:
             { 0.0, 40.0, 0.0, 0.0 },
             { 2.0, 1.0, 0.0, 0.0 },
             { 0.0, 0.0, 0.0, 0.0 },
-            { 0.0, 1.0, 1.0, 0.0 },
+            { 1.0, 1.0, 5.0, 0.0 },
             { 1.0, 1.0, 0.0, 1.0 },
             { 0.0, 0.0, 0.0, 0.0 },
             { 0.0, 0.0, 0.0, 0.0 },
@@ -359,7 +385,7 @@ public:
             { 100.0, 240.0, 100.0, 100.0 },
             { 12.0, 8.0, 100.0, 100.0 },
             { 100.0, 100.0, 100.0, 100.0 },
-            { 100.0, 2000.0, 5000.0, 100.0 },
+            { 127.0, 127.0, 100.0, 100.0 },
             { 32.0, 64.0, 100.0, 127.0 },
             { 100.0, 100.0, 100.0, 100.0 },
             { 100.0, 100.0, 100.0, 100.0 },
@@ -370,7 +396,7 @@ public:
             { 0.0, 104.0, 80.0, 12.0 },
             { 6.0, 2.0, 55.0, 25.0 },
             { 72.0, 58.0, 48.0, 32.0 },
-            { 50.0, 120.0, 900.0, 75.0 },
+            { 60.0, 96.0, 50.0, 80.0 },
             { 8.0, 8.0, 12.0, 100.0 },
             { 50.0, 50.0, 20.0, 10.0 },
             { 0.0, 0.0, 0.0, 0.0 },
@@ -381,7 +407,7 @@ public:
             { "", " BPM", "%", "%" },
             { "", "", "%", "%" },
             { "%", "%", "%", "%" },
-            { "%", " ms", " ms", "%" },
+            { "", "", "%", "%" },
             { "", " bars", "%", "" },
             { "%", "%", "%", "%" },
             { "", "", "", "" },
@@ -428,8 +454,9 @@ public:
             sliders[slot].setTextValueSuffix(suffixes[(size_t)current][slot]);
             sliders[slot].setName(captions[(size_t)current][slot]);
             sliders[slot].setDescription(helpText[(size_t)current][slot]);
-            sliders[slot].setTooltip(helpText[(size_t)current][slot]
-                + " This is a user-interface preview control; it does not change the audio or composition engine yet.");
+            sliders[slot].setTooltip(current == 3
+                ? helpText[(size_t)current][slot] + " Changes the selected FI slot immediately."
+                : helpText[(size_t)current][slot] + " This is a user-interface preview control; it does not change the audio or composition engine yet.");
             labels[slot].setTooltip(helpText[(size_t)current][slot]);
         }
 
@@ -643,9 +670,20 @@ public:
             area.removeFromTop(5);
             for (auto& item : patcherChecklist)
             {
-                item.setBounds(area.removeFromTop(42).reduced(8, 1));
+                item.setBounds(area.removeFromTop(38).reduced(8, 1));
             }
-            patcherChecklistReset.setBounds(area.removeFromBottom(34).removeFromRight(170));
+            patcherChecklistReset.setBounds(area.removeFromBottom(30).removeFromRight(170));
+            area.removeFromTop(4);
+            const int controlGap = 10;
+            const int controlWidth = (area.getWidth() - controlGap * 3) / 4;
+            for (int i = 0; i < 4; ++i)
+            {
+                auto card = area.removeFromLeft(controlWidth);
+                auto content = card.reduced(6);
+                labels[(size_t)i].setBounds(content.removeFromTop(22));
+                sliders[(size_t)i].setBounds(content);
+                area.removeFromLeft(controlGap);
+            }
             return;
         }
         const int gap = 12;
@@ -876,6 +914,18 @@ private:
         const auto& track = audioProcessor.getFIOffice().getTrack(slot);
         routeInstrumentEditor.setText(track.instrumentLabel, juce::dontSendNotification);
         routeChannelChoice.setSelectedId(track.midiChannel, juce::dontSendNotification);
+        if (track.active)
+        {
+            const auto parameters = audioProcessor.getFIRealtimeEngine().getParameters(slot);
+            const std::array<double, 4> values {
+                static_cast<double>(parameters.rootNote),
+                static_cast<double>(parameters.velocity),
+                static_cast<double>(parameters.gate * 100.0f),
+                static_cast<double>(track.volume * 100.0f)
+            };
+            for (int i = 0; i < 4; ++i)
+                sliders[(size_t)i].setValue(values[(size_t)i], juce::dontSendNotification);
+        }
         routeStatus.setText(track.active
             ? ("SLOT " + juce::String(slot + 1) + "  •  " + track.name + "  •  "
                 + (track.instrumentLabel.isNotEmpty() ? track.instrumentLabel : "NO DESTINATION LABEL")
