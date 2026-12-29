@@ -208,8 +208,8 @@ private:
 };
 
 
-FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngine& engine, office::Boss2IntelligentCore& intelligentCore)
-    : fi(owner), realtime(engine), boss2(intelligentCore)
+FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngine& engine, mbp::ConfigService& settings, office::Boss2IntelligentCore& intelligentCore)
+    : fi(owner), realtime(engine), config(settings), boss2(intelligentCore)
 {
     mbp::writeUiStartupDiagnostic("FIWorkspace: constructor entered");
     for (int i = 0; i < FITrackOffice::maximumTracks; ++i)
@@ -274,8 +274,14 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngin
     styleChoice.addItem("GENERAL", 3);
     styleChoice.addItem("ROCK", 4);
     styleChoice.addItem("ELECTRONIC", 5);
-    styleChoice.setSelectedId(1, juce::dontSendNotification);
-    styleChoice.setTooltip("BOSS-1 draft composition style; regional patterns remain subject to practitioner review.");
+    const int savedStyle = juce::jlimit(1, 5, config.getInt("fi.composer.style", 1));
+    styleChoice.setSelectedId(savedStyle, juce::dontSendNotification);
+    styleChoice.onChange = [this]
+    {
+        const int styleId = juce::jlimit(1, 5, styleChoice.getSelectedId());
+        config.setInt("fi.composer.style", styleId);
+    };
+    styleChoice.setTooltip("BOSS-1 draft composition style; selection is saved between sessions. Regional patterns remain subject to practitioner review.");
     addAndMakeVisible(styleChoice);
     tempo.setSliderStyle(juce::Slider::LinearHorizontal);
     tempo.setRange(30.0, 300.0, 1.0);

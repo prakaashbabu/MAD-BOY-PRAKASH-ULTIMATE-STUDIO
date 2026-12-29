@@ -4,6 +4,7 @@
 #include "FITrackOffice.h"
 #include "FIRealtimeEngine.h"
 #include "../Office/Future/OfficeRuntime.h"
+#include "../Core/ConfigService.h"
 
 namespace mbp::fi
 {
@@ -11,7 +12,7 @@ class FIPianoRollComponent;
 class FIWorkspaceComponent final : public juce::Component, private juce::Timer
 {
 public:
-    explicit FIWorkspaceComponent(FITrackOffice& office, FIRealtimeEngine& realtime, office::Boss2IntelligentCore& boss2);
+    explicit FIWorkspaceComponent(FITrackOffice& office, FIRealtimeEngine& realtime, mbp::ConfigService& settings, office::Boss2IntelligentCore& boss2);
     ~FIWorkspaceComponent() override;
     void resized() override;
     void paint(juce::Graphics&) override;
@@ -23,6 +24,7 @@ private:
     void showSelectedBoss2Task();
     FITrackOffice& fi;
     FIRealtimeEngine& realtime;
+    mbp::ConfigService& config;
     office::Boss2IntelligentCore& boss2;
     std::array<juce::TextButton, 16> stepButtons;
     juce::Slider tempo, volume, pan, rootNote, velocity, gate;

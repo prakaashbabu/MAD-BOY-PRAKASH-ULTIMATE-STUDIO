@@ -542,7 +542,7 @@ private:
 
         mbp::writeUiStartupDiagnostic("StudioPage: deferred FIWorkspace allocation entered");
         auto workspace = std::make_unique<mbp::fi::FIWorkspaceComponent>(
-            audioProcessor.getFIOffice(), audioProcessor.getFIRealtimeEngine(),
+            audioProcessor.getFIOffice(), audioProcessor.getFIRealtimeEngine(), config,
             audioProcessor.getOfficeRuntime().boss2());
         fiWorkspace = std::move(workspace);
         addAndMakeVisible(*fiWorkspace);
