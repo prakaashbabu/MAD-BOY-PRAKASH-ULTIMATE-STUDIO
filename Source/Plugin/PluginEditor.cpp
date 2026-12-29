@@ -595,7 +595,7 @@ public:
             g.drawText("LOCAL SOUND LIBRARY INDEX", library.removeFromTop(28), juce::Justification::centredLeft);
             g.setColour(mbp::Theme::muted);
             g.setFont(12.0f);
-            g.drawFittedText("Indexes audio, MIDI and preset files in one selected folder tree. This is a catalog only; it does not load sounds or alter FL Studio instruments.",
+            g.drawFittedText("Indexes local audio, MIDI and preset files. Supported audio files can be auditioned through the plug-in output; FL Studio instrument instantiation and preset replacement remain host-controlled.",
                              library, juce::Justification::topLeft, 2);
         }
 

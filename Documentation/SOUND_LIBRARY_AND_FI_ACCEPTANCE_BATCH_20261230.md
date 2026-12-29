@@ -7,6 +7,8 @@
 
 ## Sound Library UI added
 - Choose a local folder and persist its path in the plug-in project configuration.
+- Preview supported audio files through the plug-in main output with Play/Stop controls. The preview decoder accepts mono/stereo files, up to 120 seconds and 256 MiB, and resamples by linear interpolation to the host sample rate.
+- Preview loading is performed off the audio callback; the callback reads from a double-buffered slot and mixes at a fixed gain. This is audition only and does not load a sample into an FL Studio instrument.
 - Recursively index supported audio, MIDI and preset files: WAV, AIFF, FLAC, MP3, OGG, MID/MIDI, SF2, SFZ, FST, FXP, FXB, NKI and NKSF.
 - Cap the index at 5,000 matching files and display at most 500 search results.
 - Search operates on the cached index, so typing does not rescan the folder tree.
@@ -21,7 +23,7 @@
 - Piano Roll edits, section switching, BOSS-2 approval and undo paths have regression coverage.
 
 ## Still not accepted as complete
-- The Sound Library is an index, not an instrument/sample loader, audition player, tag database or preset manager.
+- The Sound Library now indexes local files and supports in-app audio audition through the plug-in's main output. It is not yet an FL Studio instrument instantiator, sample-to-instrument loader, tag database or preset manager.
 - MIDI batch import does not implement tempo-map automation; SMPTE timing is rejected.
 - Preferences still need a complete persisted settings surface; an online/offline switch must be wired through every network-capable backend before it can be represented as a true master switch.
 - PRO VIDYA still needs real target-PC validation of Poppler, Tesseract, Whisper binaries and model weights, plus independent musical pitch/rhythm/tala analysis validation.
