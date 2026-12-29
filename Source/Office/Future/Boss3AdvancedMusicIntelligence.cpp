@@ -13,7 +13,7 @@ constexpr int fftOrder = 12;
 constexpr int fftSize = 1 << fftOrder;
 constexpr int hopSize = fftSize / 2;
 const char* noteNames[] = {"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};
-struct FrameFeatures { std::array<double,12> chroma{}; std::array<bool,128> notes{}; double rms=0.0; int melody=-1; };
+struct FrameFeatures { std::array<double,12> chroma{}; std::array<bool,128> notes{}; double rms=0.0; double onsetStrength=0.0; int melody=-1; };
 
 std::vector<float> makeMono(const juce::AudioBuffer<float>& audio) {
     std::vector<float> mono((size_t)audio.getNumSamples(), 0.0f);
@@ -49,6 +49,7 @@ std::vector<FrameFeatures> extractFrames(const std::vector<float>& mono,double s
     if(mono.size()<(size_t)fftSize||sampleRate<=0.0)return frames;
     juce::dsp::FFT fft(fftOrder);
     std::vector<float> data((size_t)fftSize*2,0.0f);
+    std::array<float, fftSize / 2> previousSpectrum {};
     for(int offset=0;offset+fftSize<=(int)mono.size();offset+=hopSize) {
         std::fill(data.begin(),data.end(),0.0f);
         double energy=0.0;
@@ -61,7 +62,16 @@ std::vector<FrameFeatures> extractFrames(const std::vector<float>& mono,double s
         FrameFeatures f; f.rms=std::sqrt(energy/fftSize);
         fft.performFrequencyOnlyForwardTransform(data.data());
         float maximum=0.0f;
-        for(int bin=2;bin<fftSize/2-1;++bin) maximum=juce::jmax(maximum,data[(size_t)bin]);
+        double spectralFlux=0.0, spectralEnergy=0.0;
+        for(int bin=2;bin<fftSize/2-1;++bin) {
+            const float magnitude=data[(size_t)bin];
+            maximum=juce::jmax(maximum,magnitude);
+            const float previous=previousSpectrum[(size_t)bin];
+            spectralFlux+=juce::jmax(0.0f,magnitude-previous);
+            spectralEnergy+=magnitude;
+            previousSpectrum[(size_t)bin]=magnitude;
+        }
+        f.onsetStrength=spectralEnergy>1.0e-9?spectralFlux/spectralEnergy:0.0;
         std::vector<std::pair<float,int>> peaks;
         for(int bin=2;bin<fftSize/2-1;++bin) {
             const float mag=data[(size_t)bin];
@@ -106,6 +116,8 @@ juce::String AdvancedMusicAnalysis::summary() const {
     return "Harmony candidates: "+juce::String(harmony.size())
         +"; repeated motif occurrences: "+juce::String(repeatedMotifs.size())
         +"; arrangement regions: "+juce::String(arrangement.size())
+        +"; tempo candidate: "+(rhythm.tempoBpm>0.0?juce::String(rhythm.tempoBpm,1)+" BPM":"unavailable")
+        +"; pulse confidence: "+juce::String(rhythm.pulseConfidence,2)
         +". All labels are heuristic and require review.";
 }
 
@@ -118,6 +130,43 @@ AdvancedMusicAnalysis Boss3AdvancedMusicIntelligence::analyse(const juce::AudioB
     const auto frames=extractFrames(mono,sampleRate);
     if(frames.empty())return result;
     const double frameSeconds=(double)hopSize/sampleRate;
+    // Estimate a pulse from positive spectral flux. This is a tempo candidate,
+    // not a tala/raga classifier: the periodicity score is exposed for review.
+    const double frameSeconds=(double)hopSize/sampleRate;
+    std::vector<double> onsetEnvelope;
+    onsetEnvelope.reserve(frames.size());
+    double onsetMean=0.0;
+    for(const auto& frame:frames) { onsetEnvelope.push_back(frame.onsetStrength); onsetMean+=frame.onsetStrength; }
+    onsetMean/=juce::jmax<size_t>(1,onsetEnvelope.size());
+    double onsetVariance=0.0;
+    for(double value:onsetEnvelope) onsetVariance+=(value-onsetMean)*(value-onsetMean);
+    const double onsetStd=std::sqrt(onsetVariance/juce::jmax<size_t>(1,onsetEnvelope.size()));
+    const double onsetThreshold=onsetMean+0.5*onsetStd;
+    for(size_t i=1;i+1<onsetEnvelope.size();++i)
+        if(onsetEnvelope[i]>onsetThreshold && onsetEnvelope[i]>=onsetEnvelope[i-1]
+           && onsetEnvelope[i]>onsetEnvelope[i+1]) ++result.rhythm.onsetCount;
+    const int minimumLag=juce::jmax(1,(int)std::round((60.0/200.0)/frameSeconds));
+    const int maximumLag=juce::jmin((int)onsetEnvelope.size()/2,
+        (int)std::round((60.0/60.0)/frameSeconds));
+    double bestCorrelation=0.0;
+    int bestLag=0;
+    for(int lag=minimumLag;lag<=maximumLag;++lag) {
+        double cross=0.0, leftEnergy=0.0, rightEnergy=0.0;
+        for(size_t i=(size_t)lag;i<onsetEnvelope.size();++i) {
+            const double a=onsetEnvelope[i]-onsetMean;
+            const double b=onsetEnvelope[i-(size_t)lag]-onsetMean;
+            cross+=a*b; leftEnergy+=a*a; rightEnergy+=b*b;
+        }
+        const double denominator=std::sqrt(leftEnergy*rightEnergy);
+        const double correlation=denominator>1.0e-12?cross/denominator:0.0;
+        if(correlation>bestCorrelation) { bestCorrelation=correlation; bestLag=lag; }
+    }
+    if(bestLag>0 && bestCorrelation>=0.15) {
+        result.rhythm.beatPeriodSeconds=bestLag*frameSeconds;
+        result.rhythm.tempoBpm=60.0/result.rhythm.beatPeriodSeconds;
+        result.rhythm.pulseConfidence=juce::jlimit(0.0,1.0,bestCorrelation);
+    }
+
     // Chord labels are grouped across adjacent frames; low-confidence windows are omitted.
     int activeRoot=-1;bool activeMinor=false;double chordStart=0.0;double confidenceSum=0.0;int chordFrames=0;
     auto flushChord=[&](double end) {

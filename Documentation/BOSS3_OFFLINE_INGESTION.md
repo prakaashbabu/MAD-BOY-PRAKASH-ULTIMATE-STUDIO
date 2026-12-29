@@ -38,3 +38,7 @@ The provider asks whisper.cpp to auto-detect the spoken language. Language detec
 - Temporary page images and transcripts are created under the OS temporary directory and removed after extraction.
 - A missing executable, model, language pack, timeout or failed extraction returns failure; BOSS-3 retains its explicit limitation notice rather than claiming that transcription happened.
 - The executable/model installation is a local machine prerequisite. This repository does not contain Poppler, Tesseract, whisper.cpp or model weights.
+
+
+## Audio rhythm analysis
+The advanced CPU-only audio analyzer also estimates onset strength using positive spectral flux and searches periodicity between 60 and 200 BPM. It reports a tempo candidate, beat period, correlation confidence and onset count. This is a pulse/tempo estimate only; it does not identify tala, sam, vibhag, layakari or a regional rhythmic tradition. Treat it as a reviewable measurement, not a ground-truth label. The regression suite includes a synthetic regular pulse and checks that the estimate is near 120 BPM.

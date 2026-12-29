@@ -12,6 +12,29 @@ public:
     void runTest() override
     {
         using mbp::office::Boss3AdvancedMusicIntelligence;
+        beginTest("A regular synthetic pulse produces a tempo candidate near 120 BPM");
+        {
+            constexpr double pulseSampleRate = 48000.0;
+            constexpr int pulseSamples = 48000 * 12;
+            juce::AudioBuffer<float> pulse(1, pulseSamples);
+            pulse.clear();
+            for (int beat = 0; beat < 24; ++beat)
+            {
+                const int start = beat * 24000;
+                for (int i = 0; i < 1800 && start + i < pulseSamples; ++i)
+                {
+                    const float envelope = std::exp(-static_cast<float>(i) / 350.0f);
+                    pulse.setSample(0, start + i, 0.8f * envelope
+                        * std::sin(static_cast<float>(juce::MathConstants<double>::twoPi * 1200.0 * i / pulseSampleRate)));
+                }
+            }
+            const auto rhythm = Boss3AdvancedMusicIntelligence::analyse(pulse, pulseSampleRate, 2.0).rhythm;
+            expect(rhythm.tempoBpm > 0.0, "A periodic pulse should produce a tempo candidate.");
+            expectWithinAbsoluteError(rhythm.tempoBpm, 120.0, 8.0);
+            expect(rhythm.pulseConfidence > 0.15);
+            expect(rhythm.onsetCount >= 8);
+        }
+
         beginTest("Stereo polarity inversion does not cancel the analysis signal");
         constexpr double sampleRate = 48000.0;
         constexpr int sampleCount = 48000;

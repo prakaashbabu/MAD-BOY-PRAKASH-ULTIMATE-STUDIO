@@ -20,10 +20,17 @@ struct ArrangementRegion {
     double novelty = 0.0;
     juce::String interpretation;
 };
+struct RhythmAnalysis {
+    double tempoBpm = 0.0;
+    double beatPeriodSeconds = 0.0;
+    double pulseConfidence = 0.0;
+    int onsetCount = 0;
+};
 struct AdvancedMusicAnalysis {
     juce::Array<HarmonyEvent> harmony;
     juce::Array<MotifOccurrence> repeatedMotifs;
     juce::Array<ArrangementRegion> arrangement;
+    RhythmAnalysis rhythm;
     juce::String summary() const;
 };
 

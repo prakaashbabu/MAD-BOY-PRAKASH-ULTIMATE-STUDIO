@@ -45,3 +45,7 @@ BOSS-2 approval also rechecks that the target fact still carries the required ev
 
 
 The `KNOWLEDGE_APPROVE` command now requires the original evidence-report file as a sixth field. BOSS-2 approval recomputes its SHA-256 and rechecks the pinned claim, tier, score, conflict flag, and evidence-ID sets against the report. An imported fact with copied or fabricated provenance cannot be approved without the exact report bytes.
+
+
+## Audio rhythm candidate analysis
+The advanced local audio analyzer now calculates positive spectral-flux onset strength and autocorrelation over a 60–200 BPM search range. It returns a tempo candidate, beat-period estimate, pulse-periodicity confidence and onset count alongside harmony, motif and arrangement candidates. The estimate is deliberately not labelled as tala detection: meter, sam, vibhag, layakari and tradition-specific tala identification require separate domain-aware analysis and practitioner validation. Silence or weakly periodic material may return no tempo candidate.
