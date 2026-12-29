@@ -8,7 +8,7 @@ namespace mbp::office
 class OfflineEvidenceExtractionProvider final : public EvidenceExtractionProvider
 {
 public:
-    OfflineEvidenceExtractionProvider();
+    explicit OfflineEvidenceExtractionProvider(const juce::String& whisperModelOverride = {});
 
     bool isPdfExtractionConfigured() const noexcept;
     bool isAudioTranscriptionConfigured() const noexcept;

@@ -108,13 +108,13 @@ juce::String readTextLimited(const juce::File& file, juce::int64 maximumBytes)
 }
 }
 
-OfflineEvidenceExtractionProvider::OfflineEvidenceExtractionProvider()
+OfflineEvidenceExtractionProvider::OfflineEvidenceExtractionProvider(const juce::String& whisperModelOverride)
     : pdfToTextExecutable(env("MBP_PDFTOTEXT", "pdftotext")),
       pdfToImageExecutable(env("MBP_PDFTOPPM", "pdftoppm")),
       tesseractExecutable(env("MBP_TESSERACT", "tesseract")),
       tesseractLanguages(env("MBP_TESSERACT_LANG", "eng+hin+ori")),
       whisperExecutable(env("MBP_WHISPER_CLI", "whisper-cli")),
-      whisperModel(env("MBP_WHISPER_MODEL")) {}
+      whisperModel(whisperModelOverride.trim().isNotEmpty() ? whisperModelOverride.trim() : env("MBP_WHISPER_MODEL")) {}
 
 bool OfflineEvidenceExtractionProvider::isPdfExtractionConfigured() const noexcept
 {

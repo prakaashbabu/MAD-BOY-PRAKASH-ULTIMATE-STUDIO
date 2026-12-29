@@ -1,4 +1,5 @@
 #include "Boss3ResearchEngine.h"
+#include "OfflineEvidenceExtractionProvider.h"
 #include "MusicVidyaKnowledgeBase.h"
 #include "OfficeAdvancedServices.h"
 #include "Boss3AdvancedMusicIntelligence.h"
@@ -136,33 +137,18 @@ bool runStagedAudioTranscription(const juce::File& source, const juce::File& mod
                                  const juce::File& output, juce::String& report)
 {
     if (!source.existsAsFile() || source.getSize() <= 0 || source.getSize() > Boss3InputManager::maximumInputBytes)
-    { report = "Reassembled audio is missing or outside the 400 MB intake limit."; return false; }
+    { report = "Reassembled audio is missing or outside the 400 MiB intake limit."; return false; }
     if (!model.existsAsFile() || model.getSize() <= 0)
     { report = "A valid local whisper.cpp model file is required; no transcription was attempted."; return false; }
     if (output.existsAsFile()) { report = "Refusing to overwrite an existing transcript file."; return false; }
-#if JUCE_WINDOWS
-    const auto tool = findExecutableOnPath({ "whisper-cli.exe", "whisper-cpp.exe", "main.exe" });
-#else
-    const auto tool = findExecutableOnPath({ "whisper-cli", "whisper-cpp", "main" });
-#endif
-    if (!tool.existsAsFile()) { report = "No supported whisper.cpp CLI executable was found on PATH."; return false; }
-    const auto outputBase = output.getFullPathName().upToLastOccurrenceOf(".txt", false, false);
-    juce::ChildProcess process;
-    const bool started = process.start({ tool.getFullPathName(), "-m", model.getFullPathName(), "-f",
-                                         source.getFullPathName(), "-otxt", "-of", outputBase });
-    const bool finished = started && process.waitForProcessToFinish(600000);
-    if (started && !finished) process.kill();
-    if (!finished || process.getExitCode() != 0 || !output.existsAsFile()
-        || output.getSize() <= 0 || output.getSize() > 16 * 1024 * 1024)
-    {
-        if (output.existsAsFile()) output.deleteFile();
-        report = !started ? "whisper.cpp CLI is unavailable; install whisper-cli and a compatible local model."
-            : (!finished ? "Audio transcription exceeded the 10-minute time limit."
-                         : "whisper.cpp failed or returned empty / oversized transcript text.");
-        return false;
-    }
-    report = "whisper.cpp extracted " + juce::String(output.getSize())
-        + " bytes of transcript text using the supplied local model.";
+    OfflineEvidenceExtractionProvider provider(model.getFullPathName());
+    juce::String transcript, language, providerName;
+    if (!provider.transcribeAudio(source, transcript, language, providerName) || transcript.trim().isEmpty())
+    { report = "Local whisper.cpp transcription failed. Check MBP_WHISPER_CLI, the supplied model and the local runtime."; return false; }
+    if (!output.replaceWithText(transcript))
+    { report = "Transcription completed but the transcript sidecar could not be written."; return false; }
+    report = providerName + " transcribed " + juce::String(transcript.length())
+        + " characters; language: " + language + ". Review Odia/Hindi and music terminology before approval.";
     return true;
 }
 
@@ -200,17 +186,32 @@ bool extractStagedDocumentText(const juce::File& source, const juce::File& desti
         report = "Refusing to overwrite an existing extracted-text file.";
         return false;
     }
+    if (isPdf)
+    {
+        OfflineEvidenceExtractionProvider provider;
+        juce::String extracted, providerName;
+        if (!provider.extractPdfText(source, extracted, providerName) || extracted.trim().isEmpty())
+        {
+            report = "Local Poppler/Tesseract PDF extraction failed. Check the installed executables and language data.";
+            return false;
+        }
+        if (!destination.replaceWithText(extracted))
+        {
+            report = "PDF text was extracted but the review sidecar could not be written.";
+            return false;
+        }
+        report = providerName + " extracted " + juce::String(destination.getSize())
+            + " bytes of UTF-8 text (bounded preview).";
+        return true;
+    }
 #if JUCE_WINDOWS
-    const juce::String tool = isPdf ? "pdftotext.exe" : "pandoc.exe";
+    const juce::String tool = "pandoc.exe";
 #else
-    const juce::String tool = isPdf ? "pdftotext" : "pandoc";
+    const juce::String tool = "pandoc";
 #endif
     juce::ChildProcess process;
-    const juce::StringArray arguments = isPdf
-        ? juce::StringArray { tool, "-enc", "UTF-8", "-nopgbrk",
-                              source.getFullPathName(), destination.getFullPathName() }
-        : juce::StringArray { tool, source.getFullPathName(), "-t", "plain",
-                              "-o", destination.getFullPathName() };
+    const juce::StringArray arguments { tool, source.getFullPathName(), "-t", "plain",
+                                        "-o", destination.getFullPathName() };
     const bool started = process.start(arguments);
     const bool finished = started && process.waitForProcessToFinish(120000);
     if (started && !finished)
@@ -233,8 +234,7 @@ bool extractStagedDocumentText(const juce::File& source, const juce::File& desti
         report = "Extractor output is not readable non-empty UTF-8 text.";
         return false;
     }
-    report = juce::String(isPdf ? "Poppler pdftotext" : "Pandoc")
-        + " extracted " + juce::String(destination.getSize()) + " bytes of UTF-8 text.";
+    report = "Pandoc extracted " + juce::String(destination.getSize()) + " bytes of UTF-8 text.";
     return true;
 }
 }
@@ -760,8 +760,20 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
     else if (fields.size() >= 3 && fields[0].equalsIgnoreCase("PDF"))
     {
         operation = "PDF text extraction";
-        executed = Boss3IngestionService::extractPdfText(juce::File(fields[1]), juce::File(fields[2]), report);
-        if (executed) report << "\nExtracted source text:\n" << juce::File(fields[2]).loadFileAsString().substring(0, 80000);
+        OfflineEvidenceExtractionProvider provider;
+        juce::String extracted, providerName;
+        const auto source = juce::File(fields[1].trim());
+        const auto destination = juce::File(fields[2].trim());
+        if (destination.existsAsFile())
+            report = "Refusing to overwrite an existing PDF extraction file.";
+        else if (provider.extractPdfText(source, extracted, providerName) && extracted.trim().isNotEmpty())
+        {
+            executed = destination.replaceWithText(extracted);
+            report = executed ? providerName + " extracted " + juce::String(destination.getSize())
+                + " bytes of UTF-8 text.\nExtracted source text:\n" + extracted.substring(0, 80000)
+                : "PDF text was extracted but the destination file could not be written.";
+        }
+        else report = "Local Poppler/Tesseract PDF extraction failed. Check the installed executables and OCR language packs.";
     }
     else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("MIDI"))
     {
@@ -834,8 +846,20 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
     else if (fields.size() >= 4 && fields[0].equalsIgnoreCase("TRANSCRIBE"))
     {
         operation = "Audio transcription";
-        executed = Boss3IngestionService::transcribeAudio(juce::File(fields[1]), juce::File(fields[2]), juce::File(fields[3]), report);
-        if (executed) report << "\nTranscription:\n" << juce::File(fields[3]).loadFileAsString().substring(0, 80000);
+        OfflineEvidenceExtractionProvider provider(fields[2].trim());
+        const auto source = juce::File(fields[1].trim());
+        const auto destination = juce::File(fields[3].trim());
+        juce::String transcript, language, providerName;
+        if (destination.existsAsFile())
+            report = "Refusing to overwrite an existing transcript file.";
+        else if (provider.transcribeAudio(source, transcript, language, providerName) && transcript.trim().isNotEmpty())
+        {
+            executed = destination.replaceWithText(transcript);
+            report = executed ? providerName + " transcribed " + juce::String(transcript.length())
+                + " characters; language: " + language + ".\nTranscription:\n" + transcript.substring(0, 80000)
+                : "Transcription completed but the transcript file could not be written.";
+        }
+        else report = "Local whisper.cpp transcription failed. Check the executable and supplied model file.";
     }
     if (operation.isNotEmpty())
     {
