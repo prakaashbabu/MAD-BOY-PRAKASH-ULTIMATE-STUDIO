@@ -29,9 +29,9 @@ private:
         approveEvidenceButton { "VERIFY + APPROVE EVIDENCE" };
     juce::Label statusLabel, persistenceHealthLabel;
     juce::TextEditor startupRecoveryDetails;
-    juce::ComboBox learningCategory;
+    juce::ComboBox learningCategory, learningMaterialChoice;
     juce::TextEditor learningNewCategory;
-    juce::TextButton createLearningCategoryButton { "CREATE CATEGORY" };
+    juce::TextButton createLearningCategoryButton { "CREATE CATEGORY" }, confirmLearningCategoryButton { "SET CATEGORY" };
     juce::TextButton addMaterialButton { "ADD MATERIAL" }, researchToggleButton { "RESEARCH OFF" }, processResearchButton { "PROCESS NEXT" };
     juce::Label learningStatusLabel;
     std::unique_ptr<juce::FileChooser> learningFileChooser;
