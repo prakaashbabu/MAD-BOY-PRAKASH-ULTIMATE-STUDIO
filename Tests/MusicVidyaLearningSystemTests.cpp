@@ -31,8 +31,10 @@ public:
         beginTest("User-defined categories persist and auto-classified material stays unconfirmed");
         LearningCategory customCategory;
         expect(learning.createCategory("Regional Field Recordings", customCategory, error));
+        const auto autoSource = root.getChildFile("odia_folk_auto.txt");
+        expect(autoSource.replaceWithText("A separate Odia folk field recording description."));
         LearningMaterial autoClassified;
-        expect(learning.ingest(source, {}, autoClassified, error));
+        expect(learning.ingest(autoSource, {}, autoClassified, error));
         expect(!autoClassified.categoryConfirmed);
         expectEquals(autoClassified.suggestedCategoryId, juce::String("odia-folk"));
         const auto categoryReload = MusicVidyaLearningSystem(root.getChildFile("library"));
