@@ -23,12 +23,13 @@
 - Piano Roll edits, section switching, BOSS-2 approval and undo paths have regression coverage.
 
 ## Still not accepted as complete
-- The Sound Library now indexes local files and supports in-app audio audition through the plug-in's main output. It is not yet an FL Studio instrument instantiator, sample-to-instrument loader, tag database or preset manager.
+- The Sound Library indexes local files and supports in-app audio audition through the plug-in's main output. Actual loading/instantiation of audio into FL Studio instruments, sample-to-instrument loading, tag database and preset management remain unimplemented.
 - MIDI batch import does not implement tempo-map automation; SMPTE timing is rejected.
 - Preferences still need a complete persisted settings surface; an online/offline switch must be wired through every network-capable backend before it can be represented as a true master switch.
-- PRO VIDYA still needs real target-PC validation of Poppler, Tesseract, Whisper binaries and model weights, plus independent musical pitch/rhythm/tala analysis validation.
+- PRO VIDYA still needs real target-PC validation of Poppler, Tesseract, Whisper binaries and model weights, plus independent musical analysis validation. Raga/tala/sam/vibhag/layakari values are heuristic candidates pending representative recordings.
 - BOSS-2 evidence-ledger and restart recovery still need representative real-source acceptance.
-- The FL Studio companion bridge supports a preview/confirm/rollback-safe batch of up to 20 selected Channel Rack instruments, assigning each to a distinct consecutive Mixer Track. This is 20 independent downstream audio Mixer routes, not 20 independent MIDI output buses from the VST3. Native Patcher graph creation/inspection and Patcher Event/Audio cable automation remain unimplemented.
+- The FL Studio companion bridge supports a preview/confirm/rollback-safe batch of up to 20 selected Channel Rack instruments, assigning each to a distinct consecutive Mixer Track. This is 20 downstream audio Mixer routes, not 20 independent MIDI output buses from the VST3.
+- A native FL Studio VFX Script helper now exposes 20 Patcher Event outputs by configurable note-pitch zones. It still requires the user to activate outputs and connect cables in Patcher; it does not create the native graph automatically.
 - Final Windows CI for this batch and manual FL Studio 20+ host acceptance are pending.
 
 ## Validation discipline
@@ -51,12 +52,19 @@
 
 ## Integrated Indian-classical and regional audio descriptors
 - The regular OfficeAudioAnalyzer result now also carries Indian-classical tonic/swara candidates and regional acoustic descriptors.
-- Raga, tala and regional style names remain unassigned when no reviewed source profiles are supplied; the report explicitly carries the profile-gated results rather than guessing a tradition.
-- Tests cover the integrated report fields and assert that named labels stay empty without reviewed profiles.
-- This is an integration milestone, not real-world regional validation. Curated, provenance-complete Odia/Sambalpuri and other tradition profiles plus labelled recordings and practitioner review remain required.
+- PRO VIDYA estimates raga phrase-grammar agreement when a profile supplies aroha/avaroha, repeating matra-cycle length, likely sam phase, vibhag accent positions and layakari subdivision density.
+- User-supplied profile files are loaded automatically from the Office data folder. Raga/tala profiles use IndianClassicalProfiles.json; regional profiles use RegionalMusicProfiles.json.
+- Regional profile status may be reviewed, source-backed or candidate; provenance is mandatory, but an external expert-review flag is no longer a blocker. Candidate status and acoustic confidence remain visible.
+- These are heuristic acoustic candidates, not authoritative raga/tala/regional identification. Source-backed Odia/Sambalpuri profiles and representative recordings improve matching; practitioner review is optional validation, not a development gate.
 
 
 ## FL Studio 20-destination routing bridge update
 - The optional controller script maps up to 20 selected supported Channel Rack instruments to 20 distinct consecutive Mixer destinations, starting at the currently selected Mixer Track.
 - Preview remains non-mutating; Apply revalidates selection, plugin identity, channel type and original routes; creates an Undo point; verifies each new route; and rolls back/validates prior routes on partial failure.
 - Mock callback tests cover the 20-instrument mapping and reject batches above 20. This is an audio Mixer routing improvement only; it does not solve VST3 multi-stream MIDI output or native Patcher graph editing.
+
+
+## User profile files for PRO VIDYA
+- Create %APPDATA%/MAD BOY PRAKASH/Ultimate Studio/Office/IndianClassicalProfiles.json for raga/tala candidate definitions.
+- Create %APPDATA%/MAD BOY PRAKASH/Ultimate Studio/Office/RegionalMusicProfiles.json for regional acoustic profile definitions. Use reviewStatus values source-backed, candidate or reviewed; include source title, creator and location.
+- Exact JSON fields and validation rules are documented in Documentation/PRO_VIDYA_PROFILE_FORMATS.md.

@@ -40,7 +40,15 @@ if "MAX_INSTRUMENT_DESTINATIONS = 20" not in source:
 doc = (root / "FLStudio" / "MAD_BOY_PRAKASH" / "README.md").read_text(encoding="utf-8")
 if "inspection-only mode" not in doc:
     raise SystemExit("Old-host inspection-only limitation must be documented")
-print("FL Studio bridge static validation passed.")
+vfx_path = root / "PatcherTemplates" / "MBP_20_Zone_Event_Router.py"
+vfx_source = vfx_path.read_text(encoding="utf-8")
+vfx_tree = ast.parse(vfx_source, filename=str(vfx_path))
+vfx_functions = {node.name for node in vfx_tree.body if isinstance(node, ast.FunctionDef)}
+if not {"onTriggerVoice", "onReleaseVoice", "onTick", "createDialog", "_output_for_note"}.issubset(vfx_functions):
+    raise SystemExit("VFX router is missing required callbacks")
+if "voice.output = output_index" not in vfx_source or "range(20)" not in vfx_source:
+    raise SystemExit("VFX router must expose 20 indexed Event outputs")
+print("FL Studio bridge and 20-zone VFX source static validation passed.")
 
 
 # Exercise the controller callbacks against a deterministic mock of FL Studio's

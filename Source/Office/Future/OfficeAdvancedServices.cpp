@@ -248,13 +248,19 @@ AudioAnalysisResult OfficeAudioAnalyzer::analyse(const juce::AudioBuffer<float>&
     result.advancedMusic = Boss3AdvancedMusicIntelligence::analyse(audio, sampleRate);
     // Always expose tonic/swara and regional acoustic descriptors in the regular report.
     // Named raga/tala/style labels remain withheld until reviewed profiles are supplied.
-    const juce::Array<IndianRagaProfile> reviewedRagas;
-    const juce::Array<IndianTalaProfile> reviewedTalas;
+    const auto officeProfiles = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+        .getChildFile("MAD BOY PRAKASH").getChildFile("Ultimate Studio").getChildFile("Office");
+    juce::Array<IndianRagaProfile> ragaProfiles;
+    juce::Array<IndianTalaProfile> talaProfiles;
+    juce::String profileLoadReport;
+    Boss3IndianClassicalIntelligence::loadProfiles(officeProfiles.getChildFile("IndianClassicalProfiles.json"),
+                                                    ragaProfiles, talaProfiles, profileLoadReport);
     result.indianClassical = Boss3IndianClassicalIntelligence::analyse(audio, sampleRate, -1,
-                                                                        reviewedRagas, reviewedTalas);
-    const juce::Array<RegionalMusicProfile> reviewedRegionalProfiles;
-    result.regionalMusic = Boss3RegionalMusicIntelligence::analyseAudio(audio, sampleRate,
-                                                                          reviewedRegionalProfiles);
+                                                                        ragaProfiles, talaProfiles);
+    juce::Array<RegionalMusicProfile> regionalProfiles;
+    Boss3RegionalMusicIntelligence::loadProfiles(officeProfiles.getChildFile("RegionalMusicProfiles.json"),
+                                                  regionalProfiles, profileLoadReport);
+    result.regionalMusic = Boss3RegionalMusicIntelligence::analyseAudio(audio, sampleRate, regionalProfiles);
     return result;
 }
 

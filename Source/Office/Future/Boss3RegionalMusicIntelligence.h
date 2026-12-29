@@ -22,7 +22,7 @@ struct RegionalMusicProfile {
     juce::String sourceLocation;
     juce::String sourceDate;
     juce::String sourceSha256;
-    juce::String reviewStatus; // Only "reviewed" profiles are eligible for matching.
+    juce::String reviewStatus; // "reviewed", "source-backed" or "candidate"; all retain provenance.
 };
 struct RegionalAudioDescriptor {
     double durationSeconds = 0.0;
@@ -40,6 +40,7 @@ struct RegionalProfileMatch {
     juce::String styleName;
     double confidence = 0.0;
     juce::String evidence;
+    juce::String confidenceLabel;
 };
 struct RegionalMusicResult {
     RegionalAudioDescriptor audio;

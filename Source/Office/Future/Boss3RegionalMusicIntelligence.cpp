@@ -21,7 +21,7 @@ void readStringArray(const juce::var& object,const juce::Identifier& key,juce::S
 
 bool Boss3RegionalMusicIntelligence::validateProfile(const RegionalMusicProfile& p,juce::String& reason) {
     if(p.profileId.trim().isEmpty()||p.tradition.trim().isEmpty()||p.styleName.trim().isEmpty()){reason="Profile ID, tradition and style name are required.";return false;}
-    if(p.reviewStatus!="reviewed"){reason="Only source-reviewed profiles may participate in style matching.";return false;}
+    if(p.reviewStatus!="reviewed"&&p.reviewStatus!="source-backed"&&p.reviewStatus!="candidate"){reason="Profile status must be reviewed, source-backed or candidate.";return false;}
     if(p.sourceTitle.trim().isEmpty()||p.sourceCreator.trim().isEmpty()||p.sourceLocation.trim().isEmpty()){
         reason="Source title, creator and source location are required for provenance.";return false;
     }
@@ -94,6 +94,7 @@ RegionalMusicResult Boss3RegionalMusicIntelligence::analyseAudio(const juce::Aud
         if(count==0)continue;
         RegionalProfileMatch match;match.profileId=profile.profileId;match.tradition=profile.tradition;
         match.styleName=profile.styleName;match.confidence=juce::jlimit(0.0,1.0,sum/count);match.evidence=evidence;
+        match.confidenceLabel=profile.reviewStatus=="reviewed"?"reviewed reference":(profile.reviewStatus=="source-backed"?"source-backed candidate":"unverified candidate");
         result.matches.add(match);
     }
     std::sort(result.matches.begin(),result.matches.end(),[](const RegionalProfileMatch& a,const RegionalProfileMatch& b){return a.confidence>b.confidence;});
@@ -110,7 +111,7 @@ RegionalTextReview Boss3RegionalMusicIntelligence::reviewText(const juce::String
     return r;
 }
 juce::String RegionalMusicResult::summary() const {
-    return "Duration: " + juce::String(audio.durationSeconds, 2)
+    juce::String report = "Duration: " + juce::String(audio.durationSeconds, 2)
         + "s; RMS: " + juce::String(audio.rms, 4)
         + "; spectral centroid: " + juce::String(audio.spectralCentroidHz, 1)
         + " Hz; onset-rate proxy: " + juce::String(audio.onsetRatePerSecond, 2)
@@ -119,8 +120,15 @@ juce::String RegionalMusicResult::summary() const {
         + juce::String(audio.midBandEnergy, 2) + "/"
         + juce::String(audio.highBandEnergy, 2)
         + "; rough pulse: " + juce::String(audio.estimatedTempoBpm, 1)
-        + " BPM; reviewed profile matches: " + juce::String(matches.size())
-        + ". All descriptors are heuristic and profile matches require reviewed source records.";
+        + " BPM; candidate profile matches: " + juce::String(matches.size());
+    for (int i = 0; i < juce::jmin(3, matches.size()); ++i) {
+        const auto& match = matches.getReference(i);
+        report << "; " << match.tradition << " / " << match.styleName
+               << " confidence " << juce::String(match.confidence, 2)
+               << " [" << match.confidenceLabel << "]";
+    }
+    report << ". Acoustic profile matches are candidates, not authoritative regional identifications.";
+    return report;
 }
 
 juce::String RegionalTextReview::summary() const {
@@ -155,7 +163,7 @@ bool Boss3RegionalMusicIntelligence::loadProfiles(const juce::File& file,juce::A
         p.onsetRateMean=(double)item.getProperty("onsetRateMean",0.0);p.onsetRateTolerance=(double)item.getProperty("onsetRateTolerance",0.0);
         juce::String reason;if(validateProfile(p,reason))profiles.add(p);else ++rejected;
     }
-    report="Loaded "+juce::String(profiles.size())+" reviewed regional profiles; rejected "+juce::String(rejected)+".";
+    report="Loaded "+juce::String(profiles.size())+" source-backed/candidate regional profiles; rejected "+juce::String(rejected)+".";
     return profiles.size()>0;
 }
 }

@@ -113,3 +113,17 @@ The import action now reports the actual selected source-track number in its sta
 
 
 The FI MIDI exporter writes each composition track's name as Standard MIDI track-name metadata; the percussion lane is labelled `FI Percussion (GM Channel 10)`. This keeps the exported multi-track file easier to identify after import into a DAW. Automated tests verify the metadata names as well as the separate composition-track count.
+
+
+## Patcher 20-zone Event router (VFX Script)
+
+The repository supplies PatcherTemplates/MBP_20_Zone_Event_Router.py, an Image-Line VFX Script using the documented vfx.Voice.output 0-based output selector. It routes notes into 20 separate Patcher Event outputs by configurable MIDI-note ranges. This is a native VFX Script module, not 20 VST3 event buses or arbitrary per-FI-track routing.
+
+Setup in FL Studio:
+1. Add VFX Script inside a Patcher Map and load the supplied script in its Script tab.
+2. Compile it and set the 20 Slot Low/High ranges.
+3. Right-click the VFX Script module and activate Event outputs 1–20.
+4. Connect each output to the corresponding user-loaded instrument module. Load instruments manually; the script does not instantiate plugins or create Patcher cables automatically.
+5. Save the Patcher preset from FL Studio itself. MAD BOY does not synthesize or guess the binary .fst serialization.
+
+The VFX router uses pitch zones. It is not a replacement for 20 independent MIDI streams from the JUCE VST3 wrapper.

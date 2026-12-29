@@ -1,6 +1,6 @@
 {
   "format": "mbp-patcher-routing-manifest",
-  "format_version": 2,
+  "format_version": 3,
   "template_id": "standard-instrument-rack",
   "name": "Standard Patcher Instrument Rack",
   "host_target": {
@@ -11,8 +11,8 @@
   "capacity": {
     "minimum_instruments": 1,
     "default_instruments": 8,
-    "maximum_instruments": 16,
-    "expansion_rule": "Instantiate one instrument_slot node and its Event plus Audio links per selected instrument."
+    "maximum_instruments": 20,
+    "expansion_rule": "Instantiate up to 20 instrument slots; route each note range through a unique VFX Script Event output index 0..19. Patcher modules and cables are connected manually in FL Studio."
   },
   "plugin_selection": {
     "selection_owner": "user",
@@ -37,17 +37,17 @@
     "never_guess_native_fst_serialization": true
   },
   "notes": [
-    "Logical connector labels only; native Patcher connector identifiers are not encoded.",
-    "The eight default slots correspond to the eight MAD BOY tracks and MIDI channels 1 through 8.",
-    "Instrument names are user-entered labels; the user still selects and loads each actual plugin in FL Studio.",
-    "This manifest does not create, import, or edit a Patcher Map.",
-    "A future host-specific adapter may expand the same logical schema up to the declared maximum."
+    "This is a logical routing manifest, not a serialized native .fst Patcher preset.",
+    "The companion VFX Script creates 20 Event output indices. Each output is assigned a configurable MIDI-note range; this is a pitch-zone router, not 20 VST3 MIDI event buses or arbitrary per-track channel routing.",
+    "In Patcher, add VFX Script, load/compile the supplied script, activate Event outputs 1–20 from its right-click menu, and connect each output to the corresponding user-loaded instrument module.",
+    "Instrument plugins must be selected and loaded by the user. The manifest does not instantiate plugins, load samples into FL Studio instruments, or create Patcher cables automatically.",
+    "Audio returns are logically summed to the host output. Separate per-instrument audio Mixer returns require additional host routing."
   ],
   "nodes": [
     {
       "id": "host_in",
       "role": "fl_studio_input",
-      "label": "From FL Studio"
+      "label": "From FL Studio → VFX Script 20-zone Event Router"
     },
     {
       "id": "host_out",
@@ -63,7 +63,10 @@
       "midi_channel": 1,
       "routing_group": "main_instrument_mix",
       "label": "Bassline — user-selected FL Studio instrument",
-      "plugin_ref": null
+      "plugin_ref": null,
+      "event_output_index": 0,
+      "note_min": 0,
+      "note_max": 5
     },
     {
       "id": "instrument_2",
@@ -74,7 +77,10 @@
       "midi_channel": 2,
       "routing_group": "main_instrument_mix",
       "label": "Pluck — user-selected FL Studio instrument",
-      "plugin_ref": null
+      "plugin_ref": null,
+      "event_output_index": 1,
+      "note_min": 6,
+      "note_max": 12
     },
     {
       "id": "instrument_3",
@@ -85,7 +91,10 @@
       "midi_channel": 3,
       "routing_group": "main_instrument_mix",
       "label": "Synth Lead — user-selected FL Studio instrument",
-      "plugin_ref": null
+      "plugin_ref": null,
+      "event_output_index": 2,
+      "note_min": 13,
+      "note_max": 18
     },
     {
       "id": "instrument_4",
@@ -96,7 +105,10 @@
       "midi_channel": 4,
       "routing_group": "main_instrument_mix",
       "label": "Pad / Chords — user-selected FL Studio instrument",
-      "plugin_ref": null
+      "plugin_ref": null,
+      "event_output_index": 3,
+      "note_min": 19,
+      "note_max": 25
     },
     {
       "id": "instrument_5",
@@ -107,7 +119,10 @@
       "midi_channel": 5,
       "routing_group": "main_instrument_mix",
       "label": "Drums / Percussion — user-selected FL Studio instrument",
-      "plugin_ref": null
+      "plugin_ref": null,
+      "event_output_index": 4,
+      "note_min": 26,
+      "note_max": 32
     },
     {
       "id": "instrument_6",
@@ -118,7 +133,10 @@
       "midi_channel": 6,
       "routing_group": "main_instrument_mix",
       "label": "Piano — user-selected FL Studio instrument",
-      "plugin_ref": null
+      "plugin_ref": null,
+      "event_output_index": 5,
+      "note_min": 33,
+      "note_max": 38
     },
     {
       "id": "instrument_7",
@@ -129,7 +147,10 @@
       "midi_channel": 7,
       "routing_group": "main_instrument_mix",
       "label": "Strings — user-selected FL Studio instrument",
-      "plugin_ref": null
+      "plugin_ref": null,
+      "event_output_index": 6,
+      "note_min": 39,
+      "note_max": 45
     },
     {
       "id": "instrument_8",
@@ -140,21 +161,405 @@
       "midi_channel": 8,
       "routing_group": "main_instrument_mix",
       "label": "Vocal Melody — user-selected FL Studio instrument",
+      "plugin_ref": null,
+      "event_output_index": 7,
+      "note_min": 46,
+      "note_max": 51
+    },
+    {
+      "id": "vfx_router",
+      "role": "vfx_script_router",
+      "label": "VFX Script — MBP 20-Zone Event Router",
+      "script": "PatcherTemplates/MBP_20_Zone_Event_Router.py"
+    },
+    {
+      "id": "instrument_09",
+      "role": "instrument_slot",
+      "slot": 9,
+      "track_id": "instrument_09",
+      "track_label": "Instrument 09",
+      "event_output_index": 8,
+      "note_min": 52,
+      "note_max": 58,
+      "routing_group": "main_instrument_mix",
+      "label": "Instrument 09 — user-selected FL Studio instrument",
+      "plugin_ref": null
+    },
+    {
+      "id": "instrument_10",
+      "role": "instrument_slot",
+      "slot": 10,
+      "track_id": "instrument_10",
+      "track_label": "Instrument 10",
+      "event_output_index": 9,
+      "note_min": 59,
+      "note_max": 65,
+      "routing_group": "main_instrument_mix",
+      "label": "Instrument 10 — user-selected FL Studio instrument",
+      "plugin_ref": null
+    },
+    {
+      "id": "instrument_11",
+      "role": "instrument_slot",
+      "slot": 11,
+      "track_id": "instrument_11",
+      "track_label": "Instrument 11",
+      "event_output_index": 10,
+      "note_min": 66,
+      "note_max": 71,
+      "routing_group": "main_instrument_mix",
+      "label": "Instrument 11 — user-selected FL Studio instrument",
+      "plugin_ref": null
+    },
+    {
+      "id": "instrument_12",
+      "role": "instrument_slot",
+      "slot": 12,
+      "track_id": "instrument_12",
+      "track_label": "Instrument 12",
+      "event_output_index": 11,
+      "note_min": 72,
+      "note_max": 78,
+      "routing_group": "main_instrument_mix",
+      "label": "Instrument 12 — user-selected FL Studio instrument",
+      "plugin_ref": null
+    },
+    {
+      "id": "instrument_13",
+      "role": "instrument_slot",
+      "slot": 13,
+      "track_id": "instrument_13",
+      "track_label": "Instrument 13",
+      "event_output_index": 12,
+      "note_min": 79,
+      "note_max": 84,
+      "routing_group": "main_instrument_mix",
+      "label": "Instrument 13 — user-selected FL Studio instrument",
+      "plugin_ref": null
+    },
+    {
+      "id": "instrument_14",
+      "role": "instrument_slot",
+      "slot": 14,
+      "track_id": "instrument_14",
+      "track_label": "Instrument 14",
+      "event_output_index": 13,
+      "note_min": 85,
+      "note_max": 91,
+      "routing_group": "main_instrument_mix",
+      "label": "Instrument 14 — user-selected FL Studio instrument",
+      "plugin_ref": null
+    },
+    {
+      "id": "instrument_15",
+      "role": "instrument_slot",
+      "slot": 15,
+      "track_id": "instrument_15",
+      "track_label": "Instrument 15",
+      "event_output_index": 14,
+      "note_min": 92,
+      "note_max": 98,
+      "routing_group": "main_instrument_mix",
+      "label": "Instrument 15 — user-selected FL Studio instrument",
+      "plugin_ref": null
+    },
+    {
+      "id": "instrument_16",
+      "role": "instrument_slot",
+      "slot": 16,
+      "track_id": "instrument_16",
+      "track_label": "Instrument 16",
+      "event_output_index": 15,
+      "note_min": 99,
+      "note_max": 104,
+      "routing_group": "main_instrument_mix",
+      "label": "Instrument 16 — user-selected FL Studio instrument",
+      "plugin_ref": null
+    },
+    {
+      "id": "instrument_17",
+      "role": "instrument_slot",
+      "slot": 17,
+      "track_id": "instrument_17",
+      "track_label": "Instrument 17",
+      "event_output_index": 16,
+      "note_min": 105,
+      "note_max": 111,
+      "routing_group": "main_instrument_mix",
+      "label": "Instrument 17 — user-selected FL Studio instrument",
+      "plugin_ref": null
+    },
+    {
+      "id": "instrument_18",
+      "role": "instrument_slot",
+      "slot": 18,
+      "track_id": "instrument_18",
+      "track_label": "Instrument 18",
+      "event_output_index": 17,
+      "note_min": 112,
+      "note_max": 117,
+      "routing_group": "main_instrument_mix",
+      "label": "Instrument 18 — user-selected FL Studio instrument",
+      "plugin_ref": null
+    },
+    {
+      "id": "instrument_19",
+      "role": "instrument_slot",
+      "slot": 19,
+      "track_id": "instrument_19",
+      "track_label": "Instrument 19",
+      "event_output_index": 18,
+      "note_min": 118,
+      "note_max": 124,
+      "routing_group": "main_instrument_mix",
+      "label": "Instrument 19 — user-selected FL Studio instrument",
+      "plugin_ref": null
+    },
+    {
+      "id": "instrument_20",
+      "role": "instrument_slot",
+      "slot": 20,
+      "track_id": "instrument_20",
+      "track_label": "Instrument 20",
+      "event_output_index": 19,
+      "note_min": 125,
+      "note_max": 131,
+      "routing_group": "main_instrument_mix",
+      "label": "Instrument 20 — user-selected FL Studio instrument",
       "plugin_ref": null
     }
   ],
   "links": [
     {
-      "id": "event_1",
-      "kind": "event",
+      "id": "event_input",
+      "kind": "event_input",
       "from": "host_in",
       "from_port": "events",
-      "to": "instrument_1",
-      "to_port": "midi_in",
-      "midi_channel": 1
+      "to": "vfx_router",
+      "to_port": "events"
     },
     {
-      "id": "audio_1",
+      "id": "event_01",
+      "kind": "event",
+      "from": "vfx_router",
+      "from_port": "output_00",
+      "to": "instrument_1",
+      "to_port": "midi_in",
+      "event_output_index": 0,
+      "note_min": 0,
+      "note_max": 5
+    },
+    {
+      "id": "event_02",
+      "kind": "event",
+      "from": "vfx_router",
+      "from_port": "output_01",
+      "to": "instrument_2",
+      "to_port": "midi_in",
+      "event_output_index": 1,
+      "note_min": 6,
+      "note_max": 12
+    },
+    {
+      "id": "event_03",
+      "kind": "event",
+      "from": "vfx_router",
+      "from_port": "output_02",
+      "to": "instrument_3",
+      "to_port": "midi_in",
+      "event_output_index": 2,
+      "note_min": 13,
+      "note_max": 18
+    },
+    {
+      "id": "event_04",
+      "kind": "event",
+      "from": "vfx_router",
+      "from_port": "output_03",
+      "to": "instrument_4",
+      "to_port": "midi_in",
+      "event_output_index": 3,
+      "note_min": 19,
+      "note_max": 25
+    },
+    {
+      "id": "event_05",
+      "kind": "event",
+      "from": "vfx_router",
+      "from_port": "output_04",
+      "to": "instrument_5",
+      "to_port": "midi_in",
+      "event_output_index": 4,
+      "note_min": 26,
+      "note_max": 32
+    },
+    {
+      "id": "event_06",
+      "kind": "event",
+      "from": "vfx_router",
+      "from_port": "output_05",
+      "to": "instrument_6",
+      "to_port": "midi_in",
+      "event_output_index": 5,
+      "note_min": 33,
+      "note_max": 38
+    },
+    {
+      "id": "event_07",
+      "kind": "event",
+      "from": "vfx_router",
+      "from_port": "output_06",
+      "to": "instrument_7",
+      "to_port": "midi_in",
+      "event_output_index": 6,
+      "note_min": 39,
+      "note_max": 45
+    },
+    {
+      "id": "event_08",
+      "kind": "event",
+      "from": "vfx_router",
+      "from_port": "output_07",
+      "to": "instrument_8",
+      "to_port": "midi_in",
+      "event_output_index": 7,
+      "note_min": 46,
+      "note_max": 51
+    },
+    {
+      "id": "event_09",
+      "kind": "event",
+      "from": "vfx_router",
+      "from_port": "output_08",
+      "to": "instrument_09",
+      "to_port": "midi_in",
+      "event_output_index": 8,
+      "note_min": 52,
+      "note_max": 58
+    },
+    {
+      "id": "event_10",
+      "kind": "event",
+      "from": "vfx_router",
+      "from_port": "output_09",
+      "to": "instrument_10",
+      "to_port": "midi_in",
+      "event_output_index": 9,
+      "note_min": 59,
+      "note_max": 65
+    },
+    {
+      "id": "event_11",
+      "kind": "event",
+      "from": "vfx_router",
+      "from_port": "output_10",
+      "to": "instrument_11",
+      "to_port": "midi_in",
+      "event_output_index": 10,
+      "note_min": 66,
+      "note_max": 71
+    },
+    {
+      "id": "event_12",
+      "kind": "event",
+      "from": "vfx_router",
+      "from_port": "output_11",
+      "to": "instrument_12",
+      "to_port": "midi_in",
+      "event_output_index": 11,
+      "note_min": 72,
+      "note_max": 78
+    },
+    {
+      "id": "event_13",
+      "kind": "event",
+      "from": "vfx_router",
+      "from_port": "output_12",
+      "to": "instrument_13",
+      "to_port": "midi_in",
+      "event_output_index": 12,
+      "note_min": 79,
+      "note_max": 84
+    },
+    {
+      "id": "event_14",
+      "kind": "event",
+      "from": "vfx_router",
+      "from_port": "output_13",
+      "to": "instrument_14",
+      "to_port": "midi_in",
+      "event_output_index": 13,
+      "note_min": 85,
+      "note_max": 91
+    },
+    {
+      "id": "event_15",
+      "kind": "event",
+      "from": "vfx_router",
+      "from_port": "output_14",
+      "to": "instrument_15",
+      "to_port": "midi_in",
+      "event_output_index": 14,
+      "note_min": 92,
+      "note_max": 98
+    },
+    {
+      "id": "event_16",
+      "kind": "event",
+      "from": "vfx_router",
+      "from_port": "output_15",
+      "to": "instrument_16",
+      "to_port": "midi_in",
+      "event_output_index": 15,
+      "note_min": 99,
+      "note_max": 104
+    },
+    {
+      "id": "event_17",
+      "kind": "event",
+      "from": "vfx_router",
+      "from_port": "output_16",
+      "to": "instrument_17",
+      "to_port": "midi_in",
+      "event_output_index": 16,
+      "note_min": 105,
+      "note_max": 111
+    },
+    {
+      "id": "event_18",
+      "kind": "event",
+      "from": "vfx_router",
+      "from_port": "output_17",
+      "to": "instrument_18",
+      "to_port": "midi_in",
+      "event_output_index": 17,
+      "note_min": 112,
+      "note_max": 117
+    },
+    {
+      "id": "event_19",
+      "kind": "event",
+      "from": "vfx_router",
+      "from_port": "output_18",
+      "to": "instrument_19",
+      "to_port": "midi_in",
+      "event_output_index": 18,
+      "note_min": 118,
+      "note_max": 124
+    },
+    {
+      "id": "event_20",
+      "kind": "event",
+      "from": "vfx_router",
+      "from_port": "output_19",
+      "to": "instrument_20",
+      "to_port": "midi_in",
+      "event_output_index": 19,
+      "note_min": 125,
+      "note_max": 131
+    },
+    {
+      "id": "audio_01",
       "kind": "audio",
       "from": "instrument_1",
       "from_port": "audio_out",
@@ -164,16 +569,7 @@
       "mix": "sum"
     },
     {
-      "id": "event_2",
-      "kind": "event",
-      "from": "host_in",
-      "from_port": "events",
-      "to": "instrument_2",
-      "to_port": "midi_in",
-      "midi_channel": 2
-    },
-    {
-      "id": "audio_2",
+      "id": "audio_02",
       "kind": "audio",
       "from": "instrument_2",
       "from_port": "audio_out",
@@ -183,16 +579,7 @@
       "mix": "sum"
     },
     {
-      "id": "event_3",
-      "kind": "event",
-      "from": "host_in",
-      "from_port": "events",
-      "to": "instrument_3",
-      "to_port": "midi_in",
-      "midi_channel": 3
-    },
-    {
-      "id": "audio_3",
+      "id": "audio_03",
       "kind": "audio",
       "from": "instrument_3",
       "from_port": "audio_out",
@@ -202,16 +589,7 @@
       "mix": "sum"
     },
     {
-      "id": "event_4",
-      "kind": "event",
-      "from": "host_in",
-      "from_port": "events",
-      "to": "instrument_4",
-      "to_port": "midi_in",
-      "midi_channel": 4
-    },
-    {
-      "id": "audio_4",
+      "id": "audio_04",
       "kind": "audio",
       "from": "instrument_4",
       "from_port": "audio_out",
@@ -221,16 +599,7 @@
       "mix": "sum"
     },
     {
-      "id": "event_5",
-      "kind": "event",
-      "from": "host_in",
-      "from_port": "events",
-      "to": "instrument_5",
-      "to_port": "midi_in",
-      "midi_channel": 5
-    },
-    {
-      "id": "audio_5",
+      "id": "audio_05",
       "kind": "audio",
       "from": "instrument_5",
       "from_port": "audio_out",
@@ -240,16 +609,7 @@
       "mix": "sum"
     },
     {
-      "id": "event_6",
-      "kind": "event",
-      "from": "host_in",
-      "from_port": "events",
-      "to": "instrument_6",
-      "to_port": "midi_in",
-      "midi_channel": 6
-    },
-    {
-      "id": "audio_6",
+      "id": "audio_06",
       "kind": "audio",
       "from": "instrument_6",
       "from_port": "audio_out",
@@ -259,16 +619,7 @@
       "mix": "sum"
     },
     {
-      "id": "event_7",
-      "kind": "event",
-      "from": "host_in",
-      "from_port": "events",
-      "to": "instrument_7",
-      "to_port": "midi_in",
-      "midi_channel": 7
-    },
-    {
-      "id": "audio_7",
+      "id": "audio_07",
       "kind": "audio",
       "from": "instrument_7",
       "from_port": "audio_out",
@@ -278,18 +629,129 @@
       "mix": "sum"
     },
     {
-      "id": "event_8",
-      "kind": "event",
-      "from": "host_in",
-      "from_port": "events",
-      "to": "instrument_8",
-      "to_port": "midi_in",
-      "midi_channel": 8
-    },
-    {
-      "id": "audio_8",
+      "id": "audio_08",
       "kind": "audio",
       "from": "instrument_8",
+      "from_port": "audio_out",
+      "to": "host_out",
+      "to_port": "audio_in",
+      "routing_group": "main_instrument_mix",
+      "mix": "sum"
+    },
+    {
+      "id": "audio_09",
+      "kind": "audio",
+      "from": "instrument_09",
+      "from_port": "audio_out",
+      "to": "host_out",
+      "to_port": "audio_in",
+      "routing_group": "main_instrument_mix",
+      "mix": "sum"
+    },
+    {
+      "id": "audio_10",
+      "kind": "audio",
+      "from": "instrument_10",
+      "from_port": "audio_out",
+      "to": "host_out",
+      "to_port": "audio_in",
+      "routing_group": "main_instrument_mix",
+      "mix": "sum"
+    },
+    {
+      "id": "audio_11",
+      "kind": "audio",
+      "from": "instrument_11",
+      "from_port": "audio_out",
+      "to": "host_out",
+      "to_port": "audio_in",
+      "routing_group": "main_instrument_mix",
+      "mix": "sum"
+    },
+    {
+      "id": "audio_12",
+      "kind": "audio",
+      "from": "instrument_12",
+      "from_port": "audio_out",
+      "to": "host_out",
+      "to_port": "audio_in",
+      "routing_group": "main_instrument_mix",
+      "mix": "sum"
+    },
+    {
+      "id": "audio_13",
+      "kind": "audio",
+      "from": "instrument_13",
+      "from_port": "audio_out",
+      "to": "host_out",
+      "to_port": "audio_in",
+      "routing_group": "main_instrument_mix",
+      "mix": "sum"
+    },
+    {
+      "id": "audio_14",
+      "kind": "audio",
+      "from": "instrument_14",
+      "from_port": "audio_out",
+      "to": "host_out",
+      "to_port": "audio_in",
+      "routing_group": "main_instrument_mix",
+      "mix": "sum"
+    },
+    {
+      "id": "audio_15",
+      "kind": "audio",
+      "from": "instrument_15",
+      "from_port": "audio_out",
+      "to": "host_out",
+      "to_port": "audio_in",
+      "routing_group": "main_instrument_mix",
+      "mix": "sum"
+    },
+    {
+      "id": "audio_16",
+      "kind": "audio",
+      "from": "instrument_16",
+      "from_port": "audio_out",
+      "to": "host_out",
+      "to_port": "audio_in",
+      "routing_group": "main_instrument_mix",
+      "mix": "sum"
+    },
+    {
+      "id": "audio_17",
+      "kind": "audio",
+      "from": "instrument_17",
+      "from_port": "audio_out",
+      "to": "host_out",
+      "to_port": "audio_in",
+      "routing_group": "main_instrument_mix",
+      "mix": "sum"
+    },
+    {
+      "id": "audio_18",
+      "kind": "audio",
+      "from": "instrument_18",
+      "from_port": "audio_out",
+      "to": "host_out",
+      "to_port": "audio_in",
+      "routing_group": "main_instrument_mix",
+      "mix": "sum"
+    },
+    {
+      "id": "audio_19",
+      "kind": "audio",
+      "from": "instrument_19",
+      "from_port": "audio_out",
+      "to": "host_out",
+      "to_port": "audio_in",
+      "routing_group": "main_instrument_mix",
+      "mix": "sum"
+    },
+    {
+      "id": "audio_20",
+      "kind": "audio",
+      "from": "instrument_20",
       "from_port": "audio_out",
       "to": "host_out",
       "to_port": "audio_in",

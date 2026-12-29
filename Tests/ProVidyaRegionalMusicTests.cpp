@@ -7,16 +7,19 @@ public:
     ProVidyaRegionalMusicTests() : UnitTest("PRO VIDYA Odia Sambalpuri Regional Intelligence", "Office-BOSS3") {}
     void runTest() override {
         using namespace mbp::office;
-        beginTest("Unreviewed profile is blocked");
+        beginTest("Source-backed profile is eligible without expert review");
         RegionalMusicProfile unreviewed;
         unreviewed.profileId="test";unreviewed.tradition="Odia";unreviewed.styleName="test";
         juce::String reason;
+        unreviewed.sourceTitle="Public archive record";unreviewed.sourceCreator="Archive publisher";unreviewed.sourceLocation="Public catalogue";unreviewed.reviewStatus="source-backed";
+        expect(Boss3RegionalMusicIntelligence::validateProfile(unreviewed,reason));
+        unreviewed.reviewStatus="unverified";
         expect(!Boss3RegionalMusicIntelligence::validateProfile(unreviewed,reason));
 
         beginTest("Provenance-complete reviewed profile is eligible");
         RegionalMusicProfile reviewed;
         reviewed.profileId="fixture-1";reviewed.tradition="Odia";reviewed.styleName="reviewed fixture";
-        reviewed.reviewStatus="reviewed";reviewed.sourceTitle="Test reference";reviewed.sourceCreator="Test author";
+        reviewed.reviewStatus="source-backed";reviewed.sourceTitle="Test reference";reviewed.sourceCreator="Test author";
         reviewed.sourceLocation="Test archive";
         expect(Boss3RegionalMusicIntelligence::validateProfile(reviewed,reason));
 
@@ -35,7 +38,7 @@ public:
         const auto result=Boss3RegionalMusicIntelligence::analyseAudio(tone,48000.0,none);
         expect(result.matches.isEmpty());
         expect(result.audio.spectralCentroidHz>0.0);
-        expect(result.summary().contains("reviewed profile matches: 0"));
+        expect(result.summary().contains("candidate profile matches: 0"));
     }
 };
 static ProVidyaRegionalMusicTests proVidyaRegionalMusicTests;

@@ -77,7 +77,11 @@ juce::String IndianClassicalResult::summary() const {
      <<(talaCandidate.isNotEmpty()?talaCandidate:"not assigned")
      <<" ("<<juce::String(talaConfidence,2)<<")";
     if(estimatedBeatBpm>0.0)s<<"; pulse estimate "<<juce::String(estimatedBeatBpm,1)<<" BPM";
-    s<<". All labels are heuristic; verify against a trained listener and source profile.";
+    if(ragaPhraseConfidence>0.0)s<<"; phrase grammar "<<juce::String(ragaPhraseConfidence,2);
+    if(cycleMatras>0)s<<"; cycle "<<juce::String(cycleMatras)<<" matras, sam estimate "<<juce::String(samMatraIndex+1);
+    if(!vibhagStarts.isEmpty()){s<<"; vibhag accent positions ";for(int i=0;i<vibhagStarts.size();++i){if(i>0)s<<",";s<<juce::String(vibhagStarts[i]+1);}}
+    if(layakariRatio>0)s<<"; layakari proxy "<<layakariLabel;
+    s<<". Acoustic estimates only; named traditions remain candidate matches.";
     return s;
 }
 
@@ -108,20 +112,21 @@ IndianClassicalResult Boss3IndianClassicalIntelligence::analyse(const juce::Audi
     }
     std::array<double,12> relative{};
     std::set<int> observed;
-    int lastSwara=-1;
+    std::vector<int> melodySwara, melodyMidi;
+    int lastSwara=-1, lastMidi=-1;
     for(const auto& f:frames) {
         if(tonicPc<0)break;
         for(int pc=0;pc<12;++pc)relative[(size_t)((pc-tonicPc+12)%12)]+=f.chroma[(size_t)pc];
         if(f.midi>=0) {
             const int swara=((f.midi%12)-tonicPc+12)%12;observed.insert(swara);
-            if(swara!=lastSwara){result.swaraSequence.add(swaras[swara]);lastSwara=swara;}
+            if(f.midi!=lastMidi){result.swaraSequence.add(swaras[swara]);melodySwara.push_back(swara);melodyMidi.push_back(f.midi);lastSwara=swara;lastMidi=f.midi;}
         }
     }
     juce::StringArray swaraNames;
     for(int i:observed)swaraNames.add(swaras[i]);
     result.observedSwaraSet=swaraNames.joinIntoString(" ");
     if(!ragas.isEmpty()&&!observed.empty()) {
-        double best=-1.0,second=-1.0;int bestIndex=-1;
+        double best=-1.0,second=-1.0;int bestIndex=-1;double bestPhrase=0.0;
         for(int i=0;i<ragas.size();++i) {
             const auto& profile=ragas.getReference(i);
             if(profile.name.isEmpty()||profile.allowedSwaraSemitones.isEmpty())continue;
@@ -130,10 +135,27 @@ IndianClassicalResult Boss3IndianClassicalIntelligence::analyse(const juce::Audi
             if(allowed.empty())continue;
             int hits=0,unexpected=0;
             for(int n:observed){if(allowed.count(n))++hits;else ++unexpected;}
-            const double score=(double)hits/(double)juce::jmax(1,(int)observed.size())*(1.0-(double)unexpected/juce::jmax(1,(int)observed.size()));
-            if(score>best){second=best;best=score;bestIndex=i;}else if(score>second)second=score;
+            const double scaleScore=(double)hits/juce::jmax(1,(int)observed.size())
+                *(1.0-(double)unexpected/juce::jmax(1,(int)observed.size()));
+            double phraseScore=0.0;int phraseCount=0;
+            for(size_t k=1;k<melodySwara.size();++k) {
+                const bool up=melodyMidi[k]>melodyMidi[k-1],down=melodyMidi[k]<melodyMidi[k-1];
+                const auto& grammar=up?profile.aroha:profile.avaroha;
+                if((!up&&!down)||grammar.size()<2)continue;
+                const int a=grammar.indexOf(melodySwara[k-1]),b=grammar.indexOf(melodySwara[k]);
+                if(a<0||b<0||a==b)continue;
+                ++phraseCount;if(b>a)phraseScore+=1.0;
+            }
+            const double grammarScore=phraseCount>0?phraseScore/phraseCount:0.0;
+            const double score=phraseCount>0?scaleScore*0.65+grammarScore*0.35:scaleScore;
+            if(score>best){second=best;best=score;bestIndex=i;bestPhrase=grammarScore;}
+            else if(score>second)second=score;
         }
-        if(bestIndex>=0){result.ragaCandidate=ragas.getReference(bestIndex).name;result.ragaConfidence=juce::jlimit(0.0,1.0,(best-second)*0.75+best*0.25);}
+        if(bestIndex>=0) {
+            result.ragaCandidate=ragas.getReference(bestIndex).name;
+            result.ragaConfidence=juce::jlimit(0.0,1.0,best*0.75+(best-second)*0.25);
+            result.ragaPhraseConfidence=bestPhrase;
+        }
     }
 
     // Detect a coarse pulse from positive RMS changes. It is not a validated beat tracker.
@@ -150,28 +172,129 @@ IndianClassicalResult Boss3IndianClassicalIntelligence::analyse(const juce::Audi
         if(corr>bestCorr){bestCorr=corr;bestLag=lag;}
     }
     if(bestLag>0){result.estimatedBeatBpm=60.0/(bestLag*frameSeconds);}
-    if(!talas.isEmpty()&&bestLag>0) {
-        double best=-1.0,second=-1.0;int bestIndex=-1;
-        for(int t=0;t<talas.size();++t) {
-            const auto& profile=talas.getReference(t);
-            if(profile.name.isEmpty()||profile.matraAccentWeights.isEmpty())continue;
-            const int matras=profile.matraAccentWeights.size();
-            double score=0.0,weight=0.0;
-            for(size_t i=0;i<onset.size();++i) {
-                const int beat=(int)std::llround((double)i/bestLag);
-                const int matra=beat%matras;
-                const double accent=juce::jlimit(0.0,1.0,profile.matraAccentWeights[matra]);
-                score+=onset[i]*accent;weight+=onset[i];
-            }
-            score=weight>0.0?score/weight:0.0;
-            if(score>best){second=best;best=score;bestIndex=t;}else if(score>second)second=score;
+    if(bestLag>0) {
+        const int beatCount=(int)onset.size()/bestLag;
+        std::vector<double> beatStrength((size_t)beatCount,0.0);
+        for(int beat=0;beat<beatCount;++beat)for(int delta=-1;delta<=1;++delta) {
+            const int at=beat*bestLag+delta;
+            if(at>=0&&at<(int)onset.size())beatStrength[(size_t)beat]=juce::jmax(beatStrength[(size_t)beat],onset[(size_t)at]);
         }
-        if(bestIndex>=0){result.talaCandidate=talas.getReference(bestIndex).name;result.talaConfidence=juce::jlimit(0.0,1.0,(best-second)*2.0);}
-        if(bestIndex>=0) {
-            const auto& bols=talas.getReference(bestIndex).bols;
-            for(int i=0;i<bols.size();++i)if(bols[i].isNotEmpty())result.bolHints.add(bols[i]);
+        double beatMean=0.0,beatVariance=0.0;
+        for(double value:beatStrength)beatMean+=value;
+        if(!beatStrength.empty())beatMean/=beatStrength.size();
+        for(double value:beatStrength)beatVariance+=(value-beatMean)*(value-beatMean);
+        if(!beatStrength.empty())beatVariance=std::sqrt(beatVariance/beatStrength.size());
+        double bestCycleScore=0.0;int bestCycle=0;
+        if(beatVariance>1.0e-8)for(int cycle=3;cycle<=16;++cycle) {
+            if(beatCount<cycle*3)continue;
+            double cross=0.0,left=0.0,right=0.0;
+            for(int beat=cycle;beat<beatCount;++beat) {
+                const double a=beatStrength[(size_t)beat]-beatMean,b=beatStrength[(size_t)(beat-cycle)]-beatMean;
+                cross+=a*b;left+=a*a;right+=b*b;
+            }
+            const double score=cross/std::sqrt(juce::jmax(1.0e-18,left*right));
+            if(score>bestCycleScore){bestCycleScore=score;bestCycle=cycle;}
+        }
+        std::vector<double> phaseEnergy;
+        if(bestCycle>0&&bestCycleScore>0.10) {
+            result.cycleMatras=bestCycle;phaseEnergy.assign((size_t)bestCycle,0.0);
+            for(int beat=0;beat<beatCount;++beat)phaseEnergy[(size_t)(beat%bestCycle)]+=beatStrength[(size_t)beat];
+            result.samMatraIndex=(int)std::distance(phaseEnergy.begin(),std::max_element(phaseEnergy.begin(),phaseEnergy.end()));
+            result.rhythmConfidence=juce::jlimit(0.0,1.0,bestCycleScore);
+            double meanPhase=0.0,varPhase=0.0;for(double v:phaseEnergy)meanPhase+=v;meanPhase/=phaseEnergy.size();
+            for(double v:phaseEnergy)varPhase+=(v-meanPhase)*(v-meanPhase);varPhase=std::sqrt(varPhase/phaseEnergy.size());
+            result.vibhagStarts.add(0);
+            for(int i=1;i<bestCycle;++i)if(phaseEnergy[(size_t)i]>meanPhase+0.55*varPhase)result.vibhagStarts.add(i);
+        }
+        std::vector<int> subdivisionCounts;
+        for(int beat=0;beat<beatCount;++beat) {
+            const int begin=beat*bestLag,end=juce::jmin((int)onset.size(),begin+bestLag);int peaks=0;
+            for(int i=juce::jmax(1,begin);i<end-1;++i)
+                if(onset[(size_t)i]>onset[(size_t)(i-1)]&&onset[(size_t)i]>=onset[(size_t)(i+1)]&&onset[(size_t)i]>1.0e-5)++peaks;
+            if(peaks>0)subdivisionCounts.push_back(peaks);
+        }
+        if(!subdivisionCounts.empty()) {
+            double sum=0.0;for(int n:subdivisionCounts)sum+=n;
+            result.layakariRatio=juce::jlimit(1,4,(int)std::lround(sum/subdivisionCounts.size()));
+            static const char* labels[]={"","Ekgun","Dugun","Tigun","Chaugun"};
+            result.layakariLabel=labels[result.layakariRatio];
+        }
+        if(!talas.isEmpty()&&!phaseEnergy.empty()) {
+            double best=-1.0,second=-1.0;int bestIndex=-1,bestShift=0;
+            for(int t=0;t<talas.size();++t) {
+                const auto& profile=talas.getReference(t);const int matras=profile.matraAccentWeights.size();
+                if(profile.name.isEmpty()||matras!=result.cycleMatras)continue;
+                for(int shift=0;shift<matras;++shift) {
+                    double dot=0.0,aa=0.0,bb=0.0;
+                    for(int m=0;m<matras;++m) {
+                        const double observed=phaseEnergy[(size_t)((m+shift)%matras)];
+                        const double expected=juce::jlimit(0.0,1.0,profile.matraAccentWeights[m]);
+                        dot+=observed*expected;aa+=observed*observed;bb+=expected*expected;
+                    }
+                    const double score=dot/std::sqrt(juce::jmax(1.0e-18,aa*bb));
+                    if(score>best){second=best;best=score;bestIndex=t;bestShift=shift;}else if(score>second)second=score;
+                }
+            }
+            if(bestIndex>=0&&best>0.45) {
+                const auto& profile=talas.getReference(bestIndex);
+                result.talaCandidate=profile.name;
+                result.talaConfidence=juce::jlimit(0.0,1.0,best*0.65+(best-second)*0.35);
+                result.samMatraIndex=(profile.samMatraIndex+bestShift)%result.cycleMatras;
+                result.vibhagStarts=profile.vibhagStarts;
+                for(int i=0;i<profile.bols.size();++i)if(profile.bols[i].isNotEmpty())result.bolHints.add(profile.bols[i]);
+            }
         }
     }
     return result;
 }
+
+bool Boss3IndianClassicalIntelligence::loadProfiles(const juce::File& file,
+    juce::Array<IndianRagaProfile>& ragas, juce::Array<IndianTalaProfile>& talas, juce::String& report)
+{
+    ragas.clear(); talas.clear();
+    if(!file.existsAsFile()||file.getSize()<=0||file.getSize()>4*1024*1024) {
+        report="Indian classical profile JSON must exist and be between 1 byte and 4 MiB."; return false;
+    }
+    juce::var root;const auto parsed=juce::JSON::parse(file.loadFileAsString(),root);
+    if(parsed.failed()||!root.isObject()){report="Invalid Indian classical profile JSON object.";return false;}
+    auto readInts=[](const juce::var& object,const juce::Identifier& key,juce::Array<int>& out) {
+        const auto value=object.getProperty(key,{});
+        if(const auto* array=value.getArray())for(const auto& item:*array)out.add((int)item);
+    };
+    int rejected=0;
+    const auto ragaValue=root.getProperty("ragas",{});
+    if(const auto* array=ragaValue.getArray())for(const auto& item:*array) {
+        if(!item.isObject()){++rejected;continue;}
+        IndianRagaProfile p;p.name=item.getProperty("name",{}).toString().trim();
+        readInts(item,"allowedSwaraSemitones",p.allowedSwaraSemitones);
+        readInts(item,"aroha",p.aroha);readInts(item,"avaroha",p.avaroha);
+        bool valid=p.name.isNotEmpty()&&!p.allowedSwaraSemitones.isEmpty();
+        for(int n:p.allowedSwaraSemitones)valid=valid&&n>=0&&n<12;
+        for(int n:p.aroha)valid=valid&&n>=0&&n<12;
+        for(int n:p.avaroha)valid=valid&&n>=0&&n<12;
+        valid=valid&&(p.aroha.isEmpty()||p.aroha.size()>=2)&&(p.avaroha.isEmpty()||p.avaroha.size()>=2);
+        if(valid)ragas.add(p);else ++rejected;
+    }
+    const auto talaValue=root.getProperty("talas",{});
+    if(const auto* array=talaValue.getArray())for(const auto& item:*array) {
+        if(!item.isObject()){++rejected;continue;}
+        IndianTalaProfile p;p.name=item.getProperty("name",{}).toString().trim();
+        p.samMatraIndex=(int)item.getProperty("samMatraIndex",0);
+        const auto weights=item.getProperty("matraAccentWeights",{});
+        if(const auto* values=weights.getArray())for(const auto& value:*values)p.matraAccentWeights.add((double)value);
+        readInts(item,"vibhagStarts",p.vibhagStarts);
+        const auto bols=item.getProperty("bols",{});
+        if(const auto* values=bols.getArray())for(const auto& value:*values)p.bols.add(value.toString());
+        bool valid=p.name.isNotEmpty()&&p.matraAccentWeights.size()>=3&&p.matraAccentWeights.size()<=32
+            &&p.samMatraIndex>=0&&p.samMatraIndex<p.matraAccentWeights.size()
+            &&(p.bols.isEmpty()||p.bols.size()==p.matraAccentWeights.size());
+        for(double value:p.matraAccentWeights)valid=valid&&std::isfinite(value)&&value>=0.0&&value<=1.0;
+        for(int value:p.vibhagStarts)valid=valid&&value>=0&&value<p.matraAccentWeights.size();
+        if(valid){if(p.vibhagStarts.isEmpty())p.vibhagStarts.add(0);talas.add(p);}else ++rejected;
+    }
+    report="Loaded "+juce::String(ragas.size())+" raga and "+juce::String(talas.size())
+        +" tala candidate profiles; rejected "+juce::String(rejected)+".";
+    return !ragas.isEmpty()||!talas.isEmpty();
+}
+
 }
