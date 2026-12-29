@@ -519,12 +519,23 @@ bool FITrackOffice::applyApprovedResult(const juce::String& taskId,
 
 bool FITrackOffice::approveAndApplyComposerResult(const juce::String& taskId, const juce::String& reviewNote)
 {
+    const auto request = std::find_if(requests.begin(), requests.end(),
+        [&taskId](const WorkRequest& item) { return item.taskId == taskId; });
+    if (request == requests.end() || !isValidTrack(request->trackId)
+        || tracks[static_cast<size_t>(request->trackId)].locked)
+        return false;
+
     const auto* task = boss2.findTask(taskId);
     if (task == nullptr || task->status != office::TaskStatus::AwaitingReview
         || task->assignee != office::MemberId::Boss1Composer
         || !task->latestReport.contains("MIDI_NOTE_DATA_V1")
-        || reviewNote.trim().isEmpty()) return false;
-    if (!boss2.reviewTask(taskId, true, reviewNote)) return false;
+        || reviewNote.trim().isEmpty())
+        return false;
+
+    // Check that the target is still editable before changing BOSS-2 task state.
+    // Otherwise a locked track could leave an approved result that cannot be applied.
+    if (!boss2.reviewTask(taskId, true, reviewNote))
+        return false;
     return applyApprovedComposerReport(taskId);
 }
 
