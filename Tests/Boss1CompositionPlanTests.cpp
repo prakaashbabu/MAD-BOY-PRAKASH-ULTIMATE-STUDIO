@@ -174,7 +174,7 @@ public:
 
         beginTest("Four-role arrangement proposal is serialized for the approval-gated FI path");
         const auto arrangementReport = Boss1ComposerEngine::buildArrangementProposal(
-            "ARRANGEMENT REQUEST: compose Sambalpuri folk\nTempo BPM: 108\nMeter: 6/8\nRoot MIDI note: 60\nScale: Kafi\n");
+            "ARRANGEMENT REQUEST: compose Sambalpuri folk\nTempo BPM: 108\nMeter: 6/8\nRoot MIDI note: 60\n");
         expect(arrangementReport.contains("ARRANGEMENT_ROLE_DATA_V1"));
         expect(arrangementReport.contains("ARRANGEMENT_ROLE_DATA_END"));
         expect(arrangementReport.contains("ROLE,0,1,Main Melody"));
@@ -197,8 +197,12 @@ public:
         expect(dMajorProposal.contains("Explicit scale constraint applied"));
         const auto dFlatNeutralProposal = Boss1ComposerEngine::buildFiTrackMidiProposal(
             "FI TRACK REQUEST: REGENERATE\nTrack ID: 0\nTrack: Lead\nKey: Db\nScale: Kafi\n");
-        expect(dFlatNeutralProposal.contains("61,104,0.000"));
-        expect(dFlatNeutralProposal.contains("No scale imposed"));
+        expect(dFlatNeutralProposal.startsWith("BOSS-1 FI MIDI proposal rejected:"));
+        expect(dFlatNeutralProposal.contains("Kafi"));
+        const auto unknownArrangementScale = Boss1ComposerEngine::buildArrangementProposal(
+            "ARRANGEMENT REQUEST: compose Sambalpuri folk\nScale: Kafi\n");
+        expect(unknownArrangementScale.startsWith("BOSS-1 arrangement proposal rejected:"));
+        expect(unknownArrangementScale.contains("Kafi"));
     }
 };
 

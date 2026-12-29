@@ -262,6 +262,9 @@ juce::String Boss1ComposerEngine::buildFiTrackMidiProposal(const juce::String& i
     else if (scaleName == "major pentatonic") settings.scalePitchClasses.addArray({ 0, 2, 4, 7, 9 });
     else if (scaleName == "minor pentatonic") settings.scalePitchClasses.addArray({ 0, 3, 5, 7, 10 });
     else if (scaleName == "blues") settings.scalePitchClasses.addArray({ 0, 3, 5, 6, 7, 10 });
+    if (scaleName.isNotEmpty() && settings.scalePitchClasses.isEmpty())
+        return "BOSS-1 FI MIDI proposal rejected: the named scale '" + brief.requestedScale
+            + "' has no reviewed pitch map. No MIDI was generated; add a verified scale mapping first.";
     settings.minor = false;
     settings.barsPerSection = 4;
     settings.sectionCount = 8;
@@ -357,6 +360,9 @@ juce::String Boss1ComposerEngine::buildArrangementProposal(const juce::String& i
     else if (scaleName == "major pentatonic") settings.scalePitchClasses.addArray({ 0, 2, 4, 7, 9 });
     else if (scaleName == "minor pentatonic") settings.scalePitchClasses.addArray({ 0, 3, 5, 7, 10 });
     else if (scaleName == "blues") settings.scalePitchClasses.addArray({ 0, 3, 5, 6, 7, 10 });
+    if (scaleName.isNotEmpty() && settings.scalePitchClasses.isEmpty())
+        return "BOSS-1 arrangement proposal rejected: the named scale '" + brief.requestedScale
+            + "' has no reviewed pitch map. No MIDI was generated; add a verified scale mapping first.";
 
     const auto barsText = valueAfter(instructions, "Bars per section:");
     if (barsText.isNotEmpty()) settings.barsPerSection = juce::jlimit(1, 32, barsText.getIntValue());
