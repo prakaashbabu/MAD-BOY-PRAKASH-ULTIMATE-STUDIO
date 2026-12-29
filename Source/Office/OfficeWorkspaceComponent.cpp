@@ -407,9 +407,14 @@ void OfficeWorkspaceComponent::refreshLearning()
     const auto items = officeRuntime.learningSystem().materials();
     const auto pending = officeRuntime.learningSystem().pendingResearchIds();
     int done = 0; for (const auto& item : items) if (item.deepResearchComplete) ++done;
-    const bool running = officeRuntime.learningSystem().researchState() == ResearchQueueState::Running;
+    const auto queueState = officeRuntime.learningSystem().researchState();
+    const bool running = queueState == ResearchQueueState::Running;
+    researchToggleButton.setToggleState(running, juce::dontSendNotification);
+    researchToggleButton.setButtonText(running ? "RESEARCH ON" : "RESEARCH OFF");
+    const auto queueLabel = running ? "QUEUE RUNNING"
+        : (queueState == ResearchQueueState::Paused ? "QUEUE PAUSED" : "QUEUE OFF");
     learningStatusLabel.setText("MUSIC VIDYA • " + juce::String(items.size()) + " sources • " + juce::String(done)
-        + " researched • " + juce::String(pending.size()) + " waiting • " + (running ? "QUEUE ON" : "QUEUE PAUSED"),
+        + " researched • " + juce::String(pending.size()) + " waiting • " + queueLabel,
         juce::dontSendNotification);
     processResearchButton.setEnabled(running && activeLearningTaskId.isEmpty() && !pending.isEmpty());
 }
