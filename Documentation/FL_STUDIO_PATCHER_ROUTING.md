@@ -15,7 +15,7 @@ FL Studio Patcher is the intended routing layer. Its green Event links carry not
 5. Connect each instrument's yellow Audio output to the Patcher audio output path. Where the Patcher node exposes multiple audio outputs, activate the needed connectors and route them to the desired outputs/host mixer paths.
 6. Play a short test pattern at low monitoring volume. Confirm that each instrument responds and that its audio reaches FL Studio. Save the Patcher preset after verifying the graph.
 
-The exact Event connector availability depends on the plugin wrapper and host integration. The current project has not been tested inside the user's FL Studio installation; treat the connector visibility check in step 4 as a required compatibility test, not a guaranteed result.
+The exact Event connector availability depends on the plugin wrapper and host integration. The current project has not been tested inside the user's FL Studio installation; treat the connector visibility check in step 4 as a required compatibility test, not a guaranteed result. The supplied 20-zone VFX router partitions the legal MIDI note range 0–127 into contiguous, non-overlapping default pitch zones. It is a pitch-zone splitter, not 20 independent FI track streams; a note is routed by pitch, so instruments do not receive unrestricted full-range notes unless the user edits the zones (which may introduce overlaps).
 
 ## If MAD BOY is loaded in a Mixer FX slot
 

@@ -11,16 +11,30 @@ class RoutedVoice(vfx.Voice):
     outputIndex = 0
 
 
+MIDI_NOTE_MIN = 0
+MIDI_NOTE_MAX = 127
+SLOT_COUNT = 20
+
+
+def _default_note_range(slot):
+    if slot < 0 or slot >= SLOT_COUNT:
+        return (0, -1)
+    low = (slot * 128) // SLOT_COUNT
+    high = ((slot + 1) * 128) // SLOT_COUNT - 1
+    return (low, high)
+
+
 def _output_for_note(note):
     note_number = int(round(note))
-    for slot in range(20):
+    if note_number < MIDI_NOTE_MIN or note_number > MIDI_NOTE_MAX:
+        return -1
+    for slot in range(SLOT_COUNT):
         group = "Slot " + str(slot + 1).zfill(2)
-        low = int(vfx.context.form.getInputValue(group + ": Low"))
-        high = int(vfx.context.form.getInputValue(group + ": High"))
+        low = max(MIDI_NOTE_MIN, min(MIDI_NOTE_MAX, int(vfx.context.form.getInputValue(group + ": Low"))))
+        high = max(MIDI_NOTE_MIN, min(MIDI_NOTE_MAX, int(vfx.context.form.getInputValue(group + ": High"))))
         if low <= note_number <= high:
             return slot
     return -1
-
 
 def onTriggerVoice(incomingVoice):
     output_index = _output_for_note(incomingVoice.note)
@@ -51,13 +65,12 @@ def createDialog():
         "Set the MIDI note range for each of the 20 Patcher Event outputs. "
         "Connect output 1–20 to the corresponding instrument modules."
     )
-    for slot in range(20):
+    for slot in range(SLOT_COUNT):
         group = "Slot " + str(slot + 1).zfill(2)
-        low = int(slot * 132 / 20)
-        high = int((slot + 1) * 132 / 20) - 1
+        low, high = _default_note_range(slot)
         form.addGroup(group)
-        form.addInputKnobInt("Low", low, 0, 131, hint="Lowest MIDI note routed to this output")
-        form.addInputKnobInt("High", high, 0, 131, hint="Highest MIDI note routed to this output")
+        form.addInputKnobInt("Low", low, MIDI_NOTE_MIN, MIDI_NOTE_MAX, hint="Lowest MIDI note routed to this output")
+        form.addInputKnobInt("High", high, MIDI_NOTE_MIN, MIDI_NOTE_MAX, hint="Highest MIDI note routed to this output")
         form.endGroup()
     print("MAD BOY: 20-zone Event router loaded. Activate Event outputs 1–20 in Patcher.")
     return form

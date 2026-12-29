@@ -4,6 +4,9 @@ import copy
 import json
 from pathlib import Path
 import ast
+import importlib.util
+import sys
+import types
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "PatcherTemplates" / "standard_instrument_rack.json"
@@ -42,7 +45,7 @@ def validate(data):
     require(sorted(outputs) == list(range(len(instruments))), "Event output indices must be unique 0-based values")
     for n in instruments:
         require(n.get("routing_group") == "main_instrument_mix", "Unknown routing group")
-        require(0 <= n.get("note_min", -1) <= n.get("note_max", -1) <= 131, "Invalid note range")
+        require(0 <= n.get("note_min", -1) <= n.get("note_max", -1) <= 127, "Invalid MIDI note range")
     link_ids = [l.get("id") for l in links]
     require(len(link_ids) == len(set(link_ids)), "Link IDs must be unique")
     event_input_count, event_targets, audio_sources = 0, set(), set()
@@ -74,7 +77,7 @@ def run_negative_tests(data):
     broken = copy.deepcopy(data); broken["links"] = [x for x in broken["links"] if x["id"] != "event_01"]; cases.append(("missing event output", broken))
     broken = copy.deepcopy(data); broken["nodes"][-1]["event_output_index"] = 0; cases.append(("duplicate event output", broken))
     broken = copy.deepcopy(data); broken["links"][0]["to"] = "missing_node"; cases.append(("unknown endpoint", broken))
-    broken = copy.deepcopy(data); broken["nodes"][-1]["note_max"] = 132; cases.append(("invalid note zone", broken))
+    broken = copy.deepcopy(data); broken["nodes"][-1]["note_max"] = 128; cases.append(("invalid MIDI note zone", broken))
     for name, candidate in cases:
         try:
             validate(candidate)
@@ -84,9 +87,55 @@ def run_negative_tests(data):
     print("Patcher manifest negative tests passed: " + str(len(cases)))
 
 
+def run_vfx_router_tests():
+    # Load the router against a tiny mock of FL Studio's VFX Script context.
+    router_path = VFX_SCRIPT
+    mock_vfx = types.ModuleType("flvfx")
+    state = {"ranges": {}}
+
+    class MockForm:
+        def getInputValue(self, name):
+            return state["ranges"][name]
+
+    mock_vfx.context = types.SimpleNamespace(form=MockForm(), voices=[])
+    mock_vfx.Voice = type("Voice", (), {})
+    mock_vfx.ScriptDialog = type("ScriptDialog", (), {})
+    previous = sys.modules.get("flvfx")
+    sys.modules["flvfx"] = mock_vfx
+    try:
+        spec = importlib.util.spec_from_file_location("mbp_vfx_router_test", router_path)
+        router = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(router)
+
+        ranges = [router._default_note_range(slot) for slot in range(20)]
+        assert ranges[0][0] == 0 and ranges[-1][1] == 127
+        assert all(ranges[i][1] + 1 == ranges[i + 1][0] for i in range(19))
+        assert all(0 <= low <= high <= 127 for low, high in ranges)
+
+        for slot, (low, high) in enumerate(ranges):
+            group = "Slot " + str(slot + 1).zfill(2)
+            state["ranges"][group + ": Low"] = low
+            state["ranges"][group + ": High"] = high
+            assert router._output_for_note(low) == slot
+            assert router._output_for_note(high) == slot
+
+        for note in range(128):
+            expected = next(i for i, (low, high) in enumerate(ranges) if low <= note <= high)
+            assert router._output_for_note(note) == expected
+        assert router._output_for_note(-1) == -1
+        assert router._output_for_note(128) == -1
+    finally:
+        if previous is None:
+            sys.modules.pop("flvfx", None)
+        else:
+            sys.modules["flvfx"] = previous
+    print("VFX router tests passed: all 128 MIDI notes map once across 20 contiguous zones.")
+
+
 if __name__ == "__main__":
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     validate(manifest)
     run_negative_tests(manifest)
+    run_vfx_router_tests()
     ast.parse(VFX_SCRIPT.read_text(encoding="utf-8"), filename=str(VFX_SCRIPT))
     print("20-zone VFX Script syntax and logical Patcher manifest validation passed.")
