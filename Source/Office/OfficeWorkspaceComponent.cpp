@@ -1,5 +1,6 @@
 #include "OfficeWorkspaceComponent.h"
 #include "../UI/Theme.h"
+#include "Future/Boss3ResearchEngine.h"
 
 namespace mbp::office
 {
@@ -463,9 +464,17 @@ void OfficeWorkspaceComponent::refreshLearning()
         : (queueState == ResearchQueueState::Paused ? "QUEUE PAUSED" : "QUEUE OFF");
     const auto& researchConfig = officeRuntime.coordinator().boss3().core().config();
     const auto modeLabel = researchConfig.researchMode == Boss3ResearchMode::Ultra ? "ULTRA" : "BALANCED";
+    const auto tools = Boss3ResearchEngine::detectLocalToolchain();
+    learningStatusLabel.setTooltip(tools.summary()
+        + " Whisper model: " + (whisperModelFile.existsAsFile() ? whisperModelFile.getFileName() : "not selected")
+        + ". Install local tools and language packs; no network download is performed.");
     learningStatusLabel.setText("PRO VIDYA " + juce::String(modeLabel) + " • ≥" + juce::String(researchConfig.confidenceThreshold * 100.0, 0)
         + "% confidence • " + juce::String(items.size()) + " sources • " + juce::String(done)
-        + " researched • " + juce::String(pending.size()) + " waiting • " + queueLabel,
+        + " researched • " + juce::String(pending.size()) + " waiting • " + queueLabel
+        + " • PDF:" + (tools.popplerPdfText ? "✓" : "—")
+        + " OCR:" + (tools.tesseractOcr ? "✓" : "—")
+        + " ASR:" + (tools.whisperCpp ? "✓" : "—")
+        + " DOC:" + (tools.pandocDocument ? "✓" : "—"),
         juce::dontSendNotification);
     processResearchButton.setEnabled(running && activeLearningTaskId.isEmpty() && !pending.isEmpty());
 }
