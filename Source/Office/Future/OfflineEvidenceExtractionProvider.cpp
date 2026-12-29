@@ -173,9 +173,9 @@ bool OfflineEvidenceExtractionProvider::extractPdfText(const juce::File& source,
     rasterArgs.add(source.getFullPathName());
     rasterArgs.add(prefix.getFullPathName());
 
-    bool success = runTool(rasterArgs, toolOutput, 180000);
+    const bool rasterSucceeded = runTool(rasterArgs, toolOutput, 180000);
     juce::Array<juce::File> pageArray;
-    if (success)
+    if (rasterSucceeded)
         tempRoot.findChildFiles(pageArray, juce::File::findFiles, false, "page-*.png");
     std::vector<juce::File> pages;
     for (const auto& page : pageArray)
@@ -185,8 +185,11 @@ bool OfflineEvidenceExtractionProvider::extractPdfText(const juce::File& source,
         return a.getFileName() < b.getFileName();
     });
 
+    // A single damaged page or missing language pack must not discard text
+    // already recovered from other pages. Keep page-level success separate
+    // from the overall extraction result and accept any useful recovered text.
     juce::String combined;
-    for (int i = 0; success && i < juce::jmin(40, static_cast<int>(pages.size())); ++i)
+    for (int i = 0; rasterSucceeded && i < juce::jmin(40, static_cast<int>(pages.size())); ++i)
     {
         juce::StringArray ocrArgs;
         ocrArgs.add(tesseractExecutable);
@@ -195,16 +198,17 @@ bool OfflineEvidenceExtractionProvider::extractPdfText(const juce::File& source,
         ocrArgs.add("-l");
         ocrArgs.add(tesseractLanguages);
         juce::String pageText;
-        success = runTool(ocrArgs, pageText, 90000);
+        const bool primarySucceeded = runTool(ocrArgs, pageText, 90000);
+        const bool primaryHasText = primarySucceeded && pageText.trim().isNotEmpty();
+
         // Tesseract can exit successfully while producing no usable text (for
         // example, when the combined language data is incomplete or the page
         // contains no recognized glyphs). Treat empty output like a failed
         // combined-language attempt so installed individual packs can still help.
-        if ((!success || pageText.trim().isEmpty()) && tesseractLanguages == "eng+hin+ori")
+        if (!primaryHasText && tesseractLanguages == "eng+hin+ori")
         {
             // A machine may have only a subset of the language packs installed.
-            // Retry individually so an absent Odia/Hindi pack does not block English OCR.
-            success = false;
+            // Retry individually; failure for one language/page is non-fatal.
             pageText.clear();
             for (int languageIndex = 0; languageIndex < 3; ++languageIndex)
             {
@@ -220,17 +224,16 @@ bool OfflineEvidenceExtractionProvider::extractPdfText(const juce::File& source,
                 {
                     if (pageText.isNotEmpty()) pageText << "\n";
                     pageText << "[" << language << "]\n" << fallbackText;
-                    success = true;
                 }
             }
         }
-        if (success && pageText.trim().isNotEmpty())
+        if (pageText.trim().isNotEmpty())
             combined << "\n[Page " << (i + 1) << "]\n" << pageText.substring(0, 24000 - combined.length());
         if (combined.length() >= 24000) break;
     }
 
     tempRoot.deleteRecursively();
-    if (!success || combined.trim().isEmpty())
+    if (combined.trim().isEmpty())
         return false;
 
     text = combined.substring(0, 24000);
