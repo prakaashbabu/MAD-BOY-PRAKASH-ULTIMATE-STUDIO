@@ -29,7 +29,8 @@ public:
                         * std::sin(static_cast<float>(juce::MathConstants<double>::twoPi * 1200.0 * i / pulseSampleRate)));
                 }
             }
-            const auto rhythm = Boss3AdvancedMusicIntelligence::analyse(pulse, pulseSampleRate, 2.0).rhythm;
+            const auto analysis = Boss3AdvancedMusicIntelligence::analyse(pulse, pulseSampleRate, 2.0);
+            const auto& rhythm = analysis.rhythm;
             expect(rhythm.tempoBpm > 0.0, "A periodic pulse should produce a tempo candidate.");
             expectWithinAbsoluteError(rhythm.tempoBpm, 120.0, 8.0);
             expect(rhythm.pulseConfidence > 0.15);
