@@ -40,6 +40,12 @@ public:
   expect(result.sectionEnergyRms.size()>0);
   expect(result.advancedMusic.arrangement.size()>0);
   expect(result.summary().contains("advanced music intelligence"));
+  expect(result.summary().contains("Indian classical:"));
+  expect(result.summary().contains("regional music:"));
+  expect(result.indianClassical.tonicMidi >= 0,"The integrated classical pass should expose an estimated tonic.");
+  expect(result.indianClassical.ragaCandidate.isEmpty(),"No raga label may be assigned without reviewed profiles.");
+  expect(result.indianClassical.talaCandidate.isEmpty(),"No tala label may be assigned without reviewed profiles.");
+  expect(result.regionalMusic.matches.isEmpty(),"No regional style may be assigned without reviewed profiles.");
  }
 };
 static ProVidyaAudioIntelligenceTests proVidyaAudioIntelligenceTests;

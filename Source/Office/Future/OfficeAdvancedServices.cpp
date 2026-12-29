@@ -80,7 +80,9 @@ juce::String AudioAnalysisResult::summary() const
         + " (confidence " + juce::String(pitchConfidence, 2) + "); tempo "
         + (estimatedTempoBpm > 0.0 ? juce::String(estimatedTempoBpm, 1) + " BPM" : "not confidently detected")
         + " (confidence " + juce::String(tempoConfidence, 2) + "); advanced music intelligence: "
-        + advancedMusic.summary();
+        + advancedMusic.summary()
+        + "; Indian classical: " + indianClassical.summary()
+        + "; regional music: " + regionalMusic.summary();
 }
 
 AudioAnalysisResult OfficeAudioAnalyzer::analyse(const juce::AudioBuffer<float>& audio,
@@ -244,6 +246,15 @@ AudioAnalysisResult OfficeAudioAnalyzer::analyse(const juce::AudioBuffer<float>&
     // Run the advanced harmony/motif/arrangement/pulse pass as part of the
     // same PRO VIDYA analysis result, rather than leaving it as an isolated API.
     result.advancedMusic = Boss3AdvancedMusicIntelligence::analyse(audio, sampleRate);
+    // Always expose tonic/swara and regional acoustic descriptors in the regular report.
+    // Named raga/tala/style labels remain withheld until reviewed profiles are supplied.
+    const juce::Array<IndianRagaProfile> reviewedRagas;
+    const juce::Array<IndianTalaProfile> reviewedTalas;
+    result.indianClassical = Boss3IndianClassicalIntelligence::analyse(audio, sampleRate, -1,
+                                                                        reviewedRagas, reviewedTalas);
+    const juce::Array<RegionalMusicProfile> reviewedRegionalProfiles;
+    result.regionalMusic = Boss3RegionalMusicIntelligence::analyseAudio(audio, sampleRate,
+                                                                          reviewedRegionalProfiles);
     return result;
 }
 

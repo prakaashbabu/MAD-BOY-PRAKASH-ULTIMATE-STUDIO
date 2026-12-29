@@ -2,6 +2,8 @@
 #include <JuceHeader.h>
 #include "Boss1ComposerEngine.h"
 #include "Boss3AdvancedMusicIntelligence.h"
+#include "Boss3IndianClassicalIntelligence.h"
+#include "Boss3RegionalMusicIntelligence.h"
 
 namespace mbp::office
 {
@@ -24,6 +26,8 @@ struct AudioAnalysisResult
     double keyConfidence = 0.0;
     juce::Array<double> sectionEnergyRms; // coarse 10-second windows
     AdvancedMusicAnalysis advancedMusic; // harmony, motifs, arrangement and pulse candidates
+    IndianClassicalResult indianClassical; // tonic/swara candidates; named raga/tala require reviewed profiles
+    RegionalMusicResult regionalMusic; // descriptor-only unless reviewed regional profiles are supplied
     juce::String summary() const;
 };
 

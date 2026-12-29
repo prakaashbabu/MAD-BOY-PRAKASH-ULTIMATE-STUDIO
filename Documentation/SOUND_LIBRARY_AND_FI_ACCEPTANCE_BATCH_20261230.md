@@ -45,3 +45,10 @@
 - Audio-to-MIDI export now uses the same estimated tempo for MIDI tempo metadata and note tick conversion, with a reported 120 BPM fallback when the pulse estimator cannot produce a candidate.
 - Regression tests cover a synthetic 120 BPM pulse, the integrated audio-report path, and presence of tempo/note events in exported MIDI.
 - This still does not claim raga, tala, sam, vibhag or layakari recognition.
+
+
+## Integrated Indian-classical and regional audio descriptors
+- The regular OfficeAudioAnalyzer result now also carries Indian-classical tonic/swara candidates and regional acoustic descriptors.
+- Raga, tala and regional style names remain unassigned when no reviewed source profiles are supplied; the report explicitly carries the profile-gated results rather than guessing a tradition.
+- Tests cover the integrated report fields and assert that named labels stay empty without reviewed profiles.
+- This is an integration milestone, not real-world regional validation. Curated, provenance-complete Odia/Sambalpuri and other tradition profiles plus labelled recordings and practitioner review remain required.
