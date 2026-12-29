@@ -425,7 +425,7 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngin
                 if (safeThis == nullptr) return;
                 const auto destination=chooser.getResult();
                 const bool ok=destination!=juce::File()&&safeThis->fi.exportAllTracksMidiFile(destination);
-                safeThis->safeThis->status.setText(ok?"Multi-track MIDI exported: "+destination.getFileName()
+                safeThis->status.setText(ok?"Multi-track MIDI exported: "+destination.getFileName()
                     :"Multi-track export cancelled or rejected; no note data or destination already exists.",juce::dontSendNotification);
             });
     };
