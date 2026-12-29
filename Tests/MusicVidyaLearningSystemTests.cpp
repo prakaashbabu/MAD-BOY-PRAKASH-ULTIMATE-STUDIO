@@ -97,7 +97,14 @@ public:
         LearningMaterial largeClaim;
         expect(recovered.claimNextResearchItem(largeClaim));
         expectEquals(largeClaim.id, largeMaterial.id);
-        expect(recovered.completeResearch(largeMaterial.id, "Large source integrity and intake verified.", error));
+        expect(recovered.isActiveResearchItem(largeMaterial.id));
+        expect(recovered.setCategory(largeMaterial.id, "sambalpuri-folk", true, error));
+        expect(!recovered.isActiveResearchItem(largeMaterial.id));
+        expect(!recovered.completeResearch(largeMaterial.id, "Stale report from the previous category.", error));
+        expect(recovered.pendingResearchIds().contains(largeMaterial.id));
+        expect(recovered.claimNextResearchItem(largeClaim));
+        expectEquals(largeClaim.id, largeMaterial.id);
+        expect(recovered.completeResearch(largeMaterial.id, "Large source integrity and intake verified after reclassification.", error));
 
         beginTest("Failed state persistence rolls research completion back without losing the active claim");
         const auto rollbackRoot=root.getChildFile("rollback-library");

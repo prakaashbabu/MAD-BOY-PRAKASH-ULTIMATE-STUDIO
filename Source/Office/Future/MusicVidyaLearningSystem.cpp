@@ -101,10 +101,15 @@ bool MusicVidyaLearningSystem::setCategory(const juce::String& mid,const juce::S
  auto& m=materialItems.getReference(i);
  const auto previous=m;
  const auto previousPresets=presetItems;
+ const auto previousActiveId=activeResearchId;
  const bool categoryChanged = m.categoryId != cid || m.categoryConfirmed != confirmed;
  m.categoryId=cid;m.categoryConfirmed=confirmed;
  if(categoryChanged)
  {
+  // Reclassification invalidates an in-flight research claim as well as its
+  // previous result. The worker may finish, but the UI's active-claim check
+  // will reject that stale report instead of attaching it to the new category.
+  if (activeResearchId == mid) activeResearchId.clear();
   m.deepResearchComplete=false;
   for(auto& proposal:presetItems)
    if(proposal.sourceMaterialIds.contains(mid))
@@ -115,7 +120,7 @@ bool MusicVidyaLearningSystem::setCategory(const juce::String& mid,const juce::S
  }
  m.state=!confirmed?LearningReviewState::Classified
      :(m.deepResearchComplete?LearningReviewState::Researched:LearningReviewState::AwaitingResearch);
- if(!saveState(error)){m=previous;presetItems=previousPresets;return false;}
+ if(!saveState(error)){m=previous;presetItems=previousPresets;activeResearchId=previousActiveId;return false;}
  return true;
 }
 bool MusicVidyaLearningSystem::setResearchEnabled(bool on, juce::String& error){
