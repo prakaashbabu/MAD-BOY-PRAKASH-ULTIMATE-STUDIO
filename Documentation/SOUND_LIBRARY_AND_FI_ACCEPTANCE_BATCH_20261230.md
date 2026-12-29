@@ -17,12 +17,12 @@
 - Enabled percussion export on MIDI channel 10.
 - Eight independent song-section arrangements with save/restore tests.
 - 20 composition slots and external-reference slot ceiling tests.
-- Batch MIDI import: every note-bearing source track gets a separate FI slot; conductor-only tracks are skipped, mixed-channel tracks are rejected, capacity is preflighted, and a failed conversion rolls the complete batch back.
+- Batch MIDI import: every note-bearing source track gets a separate FI slot; conductor-only tracks are skipped, mixed-channel tracks are split into channel-specific slots, capacity is preflighted, and a failed conversion rolls the complete batch back.
 - Piano Roll edits, section switching, BOSS-2 approval and undo paths have regression coverage.
 
 ## Still not accepted as complete
 - The Sound Library is an index, not an instrument/sample loader, audition player, tag database or preset manager.
-- MIDI batch import does not implement tempo-map automation or mixed-channel track splitting; SMPTE timing is rejected.
+- MIDI batch import does not implement tempo-map automation; SMPTE timing is rejected.
 - Preferences still need a complete persisted settings surface; an online/offline switch must be wired through every network-capable backend before it can be represented as a true master switch.
 - PRO VIDYA still needs real target-PC validation of Poppler, Tesseract, Whisper binaries and model weights, plus independent musical pitch/rhythm/tala analysis validation.
 - BOSS-2 evidence-ledger and restart recovery still need representative real-source acceptance.
@@ -32,3 +32,9 @@
 ## Validation discipline
 - Do not mark the product release-ready until Windows configure/build, CoreTests, Standalone startup, VST3 host/editor validation and VST3 + Standalone packaging pass on the same latest commit.
 - The final manual FL Studio host check remains a single consolidated user-PC session after automated validation.
+
+
+## PRO VIDYA audio tempo and MIDI export update
+- The advanced audio analyzer now shares one spectral-flux/autocorrelation tempo estimator between analysis and Audio-to-MIDI export.
+- Exported MIDI tempo metadata and note tick positions now use the detected tempo candidate when confidence passes the estimator threshold; if no candidate is available, export explicitly falls back to 120 BPM and reports that fallback.
+- This remains a general pulse estimate, not tala/sam/vibhag/layakari recognition.

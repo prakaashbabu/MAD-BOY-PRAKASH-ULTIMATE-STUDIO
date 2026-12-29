@@ -42,3 +42,7 @@ The provider asks whisper.cpp to auto-detect the spoken language. Language detec
 
 ## Audio rhythm analysis
 The advanced CPU-only audio analyzer also estimates onset strength using positive spectral flux and searches periodicity between 60 and 200 BPM. It reports a tempo candidate, beat period, correlation confidence and onset count. This is a pulse/tempo estimate only; it does not identify tala, sam, vibhag, layakari or a regional rhythmic tradition. Treat it as a reviewable measurement, not a ground-truth label. The regression suite includes a synthetic regular pulse and checks that the estimate is near 120 BPM.
+
+
+## Audio-to-MIDI tempo consistency
+The advanced music analyzer's spectral-flux pulse estimator is reused by its MIDI exporter. When a tempo candidate is available, the exporter writes matching MIDI tempo metadata and converts note boundaries to ticks at that tempo; otherwise it uses an explicit 120 BPM fallback and reports the fallback. This is not a claim of tala recognition or beat-grid correctness for expressive/performed audio.

@@ -96,6 +96,46 @@ std::vector<FrameFeatures> extractFrames(const std::vector<float>& mono,double s
     }
     return frames;
 }
+RhythmAnalysis estimateRhythm(const std::vector<FrameFeatures>& frames, double sampleRate) {
+    RhythmAnalysis result;
+    if (frames.size() < 3 || !std::isfinite(sampleRate) || sampleRate <= 0.0) return result;
+    const double frameSeconds = static_cast<double>(hopSize) / sampleRate;
+    std::vector<double> envelope;
+    envelope.reserve(frames.size());
+    double mean = 0.0;
+    for (const auto& frame : frames) { envelope.push_back(frame.onsetStrength); mean += frame.onsetStrength; }
+    mean /= static_cast<double>(envelope.size());
+    double variance = 0.0;
+    for (double value : envelope) variance += (value - mean) * (value - mean);
+    const double deviation = std::sqrt(variance / static_cast<double>(envelope.size()));
+    const double threshold = mean + 0.5 * deviation;
+    for (size_t i = 1; i + 1 < envelope.size(); ++i)
+        if (envelope[i] > threshold && envelope[i] >= envelope[i - 1] && envelope[i] > envelope[i + 1])
+            ++result.onsetCount;
+    const int minLag = juce::jmax(1, static_cast<int>(std::round((60.0 / 200.0) / frameSeconds)));
+    const int maxLag = juce::jmin(static_cast<int>(envelope.size() / 2),
+        static_cast<int>(std::round((60.0 / 60.0) / frameSeconds)));
+    double best = 0.0;
+    int bestLag = 0;
+    for (int lag = minLag; lag <= maxLag; ++lag) {
+        double cross = 0.0, left = 0.0, right = 0.0;
+        for (size_t i = static_cast<size_t>(lag); i < envelope.size(); ++i) {
+            const double a = envelope[i] - mean;
+            const double b = envelope[i - static_cast<size_t>(lag)] - mean;
+            cross += a * b; left += a * a; right += b * b;
+        }
+        const double norm = std::sqrt(left * right);
+        const double correlation = norm > 1.0e-12 ? cross / norm : 0.0;
+        if (correlation > best) { best = correlation; bestLag = lag; }
+    }
+    if (bestLag > 0 && best >= 0.15) {
+        result.beatPeriodSeconds = bestLag * frameSeconds;
+        result.tempoBpm = 60.0 / result.beatPeriodSeconds;
+        result.pulseConfidence = juce::jlimit(0.0, 1.0, best);
+    }
+    return result;
+}
+
 struct ChordGuess { int root=-1; bool minor=false; double confidence=0.0; };
 ChordGuess classifyChord(const std::array<double,12>& chroma) {
     double total=0.0;for(double v:chroma)total+=v;
@@ -130,42 +170,7 @@ AdvancedMusicAnalysis Boss3AdvancedMusicIntelligence::analyse(const juce::AudioB
     const auto frames=extractFrames(mono,sampleRate);
     if(frames.empty())return result;
     const double frameSeconds=(double)hopSize/sampleRate;
-    // Estimate a pulse from positive spectral flux. This is a tempo candidate,
-    // not a tala/raga classifier: the periodicity score is exposed for review.
-    const double frameSeconds=(double)hopSize/sampleRate;
-    std::vector<double> onsetEnvelope;
-    onsetEnvelope.reserve(frames.size());
-    double onsetMean=0.0;
-    for(const auto& frame:frames) { onsetEnvelope.push_back(frame.onsetStrength); onsetMean+=frame.onsetStrength; }
-    onsetMean/=juce::jmax<size_t>(1,onsetEnvelope.size());
-    double onsetVariance=0.0;
-    for(double value:onsetEnvelope) onsetVariance+=(value-onsetMean)*(value-onsetMean);
-    const double onsetStd=std::sqrt(onsetVariance/juce::jmax<size_t>(1,onsetEnvelope.size()));
-    const double onsetThreshold=onsetMean+0.5*onsetStd;
-    for(size_t i=1;i+1<onsetEnvelope.size();++i)
-        if(onsetEnvelope[i]>onsetThreshold && onsetEnvelope[i]>=onsetEnvelope[i-1]
-           && onsetEnvelope[i]>onsetEnvelope[i+1]) ++result.rhythm.onsetCount;
-    const int minimumLag=juce::jmax(1,(int)std::round((60.0/200.0)/frameSeconds));
-    const int maximumLag=juce::jmin((int)onsetEnvelope.size()/2,
-        (int)std::round((60.0/60.0)/frameSeconds));
-    double bestCorrelation=0.0;
-    int bestLag=0;
-    for(int lag=minimumLag;lag<=maximumLag;++lag) {
-        double cross=0.0, leftEnergy=0.0, rightEnergy=0.0;
-        for(size_t i=(size_t)lag;i<onsetEnvelope.size();++i) {
-            const double a=onsetEnvelope[i]-onsetMean;
-            const double b=onsetEnvelope[i-(size_t)lag]-onsetMean;
-            cross+=a*b; leftEnergy+=a*a; rightEnergy+=b*b;
-        }
-        const double denominator=std::sqrt(leftEnergy*rightEnergy);
-        const double correlation=denominator>1.0e-12?cross/denominator:0.0;
-        if(correlation>bestCorrelation) { bestCorrelation=correlation; bestLag=lag; }
-    }
-    if(bestLag>0 && bestCorrelation>=0.15) {
-        result.rhythm.beatPeriodSeconds=bestLag*frameSeconds;
-        result.rhythm.tempoBpm=60.0/result.rhythm.beatPeriodSeconds;
-        result.rhythm.pulseConfidence=juce::jlimit(0.0,1.0,bestCorrelation);
-    }
+    result.rhythm = estimateRhythm(frames, sampleRate);
 
     // Chord labels are grouped across adjacent frames; low-confidence windows are omitted.
     int activeRoot=-1;bool activeMinor=false;double chordStart=0.0;double confidenceSum=0.0;int chordFrames=0;
@@ -234,23 +239,26 @@ bool Boss3AdvancedMusicIntelligence::exportAudioToMidi(const juce::AudioBuffer<f
     juce::MidiMessageSequence sequence;
     std::array<bool,128> active{};std::array<double,128> starts{};
     const double hopSeconds=(double)hopSize/sampleRate;
+    const auto rhythm = estimateRhythm(frames, sampleRate);
+    const double exportTempo = rhythm.tempoBpm > 0.0 ? rhythm.tempoBpm : 120.0;
+    const double ticksPerSecond = 960.0 * exportTempo / 60.0;
     for(size_t frame=0;frame<frames.size();++frame) {
         std::array<bool,128> present{};
         // Reconstruct the selected frame peaks with a bounded harmonic note set.
         present=frames[frame].notes;
         for(int midi=36;midi<=96;++midi) {
-            if(present[(size_t)midi]&&!active[(size_t)midi]){active[(size_t)midi]=true;starts[(size_t)midi]=frame*hopSeconds;sequence.addEvent(juce::MidiMessage::noteOn(1,midi,(juce::uint8)88),starts[(size_t)midi]*1920.0);}
-            else if(!present[(size_t)midi]&&active[(size_t)midi]){active[(size_t)midi]=false;sequence.addEvent(juce::MidiMessage::noteOff(1,midi),frame*hopSeconds*1920.0);}
+            if(present[(size_t)midi]&&!active[(size_t)midi]){active[(size_t)midi]=true;starts[(size_t)midi]=frame*hopSeconds;sequence.addEvent(juce::MidiMessage::noteOn(1,midi,(juce::uint8)88),starts[(size_t)midi]*ticksPerSecond);}
+            else if(!present[(size_t)midi]&&active[(size_t)midi]){active[(size_t)midi]=false;sequence.addEvent(juce::MidiMessage::noteOff(1,midi),frame*hopSeconds*ticksPerSecond);}
         }
     }
     const double endTime=frames.size()*hopSeconds;
-    for(int midi=36;midi<=96;++midi)if(active[(size_t)midi])sequence.addEvent(juce::MidiMessage::noteOff(1,midi),endTime*1920.0);
-    sequence.addEvent(juce::MidiMessage::endOfTrack(),endTime*960.0);
-    juce::MidiFile midi;midi.setTicksPerQuarterNote(960);sequence.addEvent(juce::MidiMessage::tempoMetaEvent(500000),0.0);midi.addTrack(sequence);
+    for(int midi=36;midi<=96;++midi)if(active[(size_t)midi])sequence.addEvent(juce::MidiMessage::noteOff(1,midi),endTime*ticksPerSecond);
+    sequence.addEvent(juce::MidiMessage::endOfTrack(),endTime*ticksPerSecond);
+    juce::MidiFile midi;midi.setTicksPerQuarterNote(960);sequence.addEvent(juce::MidiMessage::tempoMetaEvent(static_cast<int>(std::lround(60000000.0/exportTempo))),0.0);midi.addTrack(sequence);
     if(!destination.getParentDirectory().createDirectory().wasOk()&&!destination.getParentDirectory().isDirectory()){report="Could not create MIDI destination folder.";return false;}
     std::unique_ptr<juce::FileOutputStream> stream(destination.createOutputStream());
     if(stream==nullptr||!stream->openedOk()||!midi.writeTo(*stream)){report="Could not write MIDI output.";return false;}
-    stream->flush();report="Exported a heuristic polyphonic MIDI draft from up to the configured number of spectral peaks per frame. Chords, rhythm and note boundaries require review.";return true;
+    stream->flush();report="Exported a heuristic polyphonic MIDI draft at "+juce::String(exportTempo,1)+" BPM ("+(rhythm.tempoBpm>0.0?"audio-estimated":"120 BPM fallback")+"). Chords, rhythm and note boundaries require review.";return true;
 }
 
 bool Boss3AdvancedMusicIntelligence::runLocalSourceSeparation(const juce::File& executable,

@@ -1,4 +1,5 @@
 #include <JuceHeader.h>
+#include <cmath>
 #include "../Source/Office/Future/Boss3AdvancedMusicIntelligence.h"
 
 class Boss3AdvancedMusicIntelligenceTests final : public juce::UnitTest
@@ -33,6 +34,7 @@ public:
             expectWithinAbsoluteError(rhythm.tempoBpm, 120.0, 8.0);
             expect(rhythm.pulseConfidence > 0.15);
             expect(rhythm.onsetCount >= 8);
+            expect(analysis.summary().contains("tempo candidate"));
         }
 
         beginTest("Stereo polarity inversion does not cancel the analysis signal");
