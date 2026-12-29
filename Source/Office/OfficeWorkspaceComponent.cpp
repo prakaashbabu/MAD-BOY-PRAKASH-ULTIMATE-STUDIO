@@ -48,7 +48,7 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
     taskInstructions.setText("Describe the work, required output and any exact constraints.", juce::dontSendNotification);
     taskInstructions.setColour(juce::TextEditor::backgroundColourId, Theme::panel);
     taskInstructions.setColour(juce::TextEditor::textColourId, Theme::ice);
-    taskInstructions.setTooltip("Detailed instructions sent by BOSS-2 to the selected Office member. BOSS-1 render: MIDI|key|scale|BPM|meter|output.mid or LYRICS|key|scale|BPM|meter|style|language|lyrics|output.mid. BOSS-3: STAGE_INPUT|absolute-file-path, EXTRACT_STAGED_DOCUMENT|input-id|report.json (PDF/DOCX), OCR_STAGED_IMAGE|input-id|report.json|language, TRANSCRIBE_STAGED_AUDIO|input-id|whisper-model|report.json, REVIEW_STAGED_TEXT|input-id|report.json, REASSEMBLE_STAGED_INPUT|input-id, VERIFY_STAGED_INPUT|input-id, RESUME_STAGED_VERIFY|input-id, PROCESS_STATUS|job-id. Chamber Assistant: BOSS-1|LIST, BOSS-2|CREATE_AUTO:folder|name|md|content, BOSS-3|BATCH_CREATE:folder|json-array.");
+    taskInstructions.setTooltip("Detailed instructions sent by BOSS-2 to the selected Office member. BOSS-1 render: MIDI|key|scale|BPM|meter|output.mid or LYRICS|key|scale|BPM|meter|style|language|lyrics|output.mid. BOSS-3: PROCESS_LEARNING_MATERIAL|source-file|whisper-model-or-NONE|report.json (complete staged PRO VIDYA workflow), STAGE_INPUT|absolute-file-path, EXTRACT_STAGED_DOCUMENT|input-id|report.json (PDF/DOCX), OCR_STAGED_IMAGE|input-id|report.json|language, TRANSCRIBE_STAGED_AUDIO|input-id|whisper-model|report.json, REVIEW_STAGED_TEXT|input-id|report.json, REASSEMBLE_STAGED_INPUT|input-id, VERIFY_STAGED_INPUT|input-id, RESUME_STAGED_VERIFY|input-id, PROCESS_STATUS|job-id. Chamber Assistant: BOSS-1|LIST, BOSS-2|CREATE_AUTO:folder|name|md|content, BOSS-3|BATCH_CREATE:folder|json-array.");
     addAndMakeVisible(taskInstructions);
 
     taskChoice.onChange = [this]
@@ -320,6 +320,18 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
     {
         const auto evidenceId = evidenceIdEditor.getText().trim();
         const auto note = reviewNote.getText().trim();
+        const auto* selectedTask = officeRuntime.boss2().findTask(selectedTaskId);
+        if (selectedTask != nullptr && selectedTask->title.contains("[MV:"))
+        {
+            const auto materialId = selectedTask->title.fromFirstOccurrenceOf("[MV:", false, false)
+                .upToFirstOccurrenceOf("]", false, false);
+            if (!officeRuntime.learningSystem().isActiveResearchItem(materialId))
+            {
+                statusLabel.setText("PRO VIDYA approval blocked: RESEARCH OFF or the active source claim was withdrawn.",
+                                    juce::dontSendNotification);
+                return;
+            }
+        }
         if (officeRuntime.boss2().reviewTaskWithEvidence(selectedTaskId, evidenceId, true,
                 note.isNotEmpty() ? note : "Evidence verified and approved in Office workspace."))
             statusLabel.setText("BOSS-2 verified source integrity and approved the BOSS-3 report.",
@@ -447,7 +459,14 @@ void OfficeWorkspaceComponent::refreshSelectedTask()
     statusButton.setEnabled(canOperate && (task->status == TaskStatus::Dispatched || task->status == TaskStatus::NeedsRevision));
     const bool researchTask = task->assignee == MemberId::Boss3Research;
     approveButton.setEnabled(canOperate && awaiting && !researchTask);
-    approveEvidenceButton.setEnabled(canOperate && awaiting && researchTask);
+    bool canApproveEvidence = canOperate && awaiting && researchTask;
+    if (canApproveEvidence && task->title.contains("[MV:"))
+    {
+        const auto materialId = task->title.fromFirstOccurrenceOf("[MV:", false, false)
+            .upToFirstOccurrenceOf("]", false, false);
+        canApproveEvidence = officeRuntime.learningSystem().isActiveResearchItem(materialId);
+    }
+    approveEvidenceButton.setEnabled(canApproveEvidence);
     reviseButton.setEnabled(canOperate && awaiting);
 }
 
