@@ -562,7 +562,7 @@ private:
     void chooseChamberRoot()
     {
         chamberChooser = std::make_unique<juce::FileChooser>("Choose the Chamber Assistant storage folder",
-            safeThis->audioProcessor.getOfficeRuntime().coordinator().assistant().permittedRoot(), juce::String());
+            audioProcessor.getOfficeRuntime().coordinator().assistant().permittedRoot(), juce::String());
         juce::Component::SafePointer<StudioPage> safeThis(this);
         chamberChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
             [safeThis](const juce::FileChooser& chooser)
@@ -600,8 +600,8 @@ private:
 
     void exportChamberFile()
     {
-        auto& assistant = safeThis->audioProcessor.getOfficeRuntime().coordinator().assistant();
-        safeThis->chamberChooser = std::make_unique<juce::FileChooser>("Select a Chamber Assistant file to export",
+        auto& assistant = audioProcessor.getOfficeRuntime().coordinator().assistant();
+        chamberChooser = std::make_unique<juce::FileChooser>("Select a Chamber Assistant file to export",
             assistant.permittedRoot(), "*");
         juce::Component::SafePointer<StudioPage> safeThis(this);
         safeThis->chamberChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,

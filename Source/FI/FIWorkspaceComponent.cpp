@@ -400,9 +400,9 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngin
     addAndMakeVisible(pianoRollToggle);
     exportMidi.onClick = [this]
     {
-        safeThis->midiExportChooser = std::make_unique<juce::FileChooser>("Export selected FI track as MIDI",
+        midiExportChooser = std::make_unique<juce::FileChooser>("Export selected FI track as MIDI",
             juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
-                .getChildFile(safeThis->fi.getTrack(safeThis->selectedTrack).name + ".mid"), "*.mid");
+                .getChildFile(fi.getTrack(selectedTrack).name + ".mid"), "*.mid");
         juce::Component::SafePointer<FIWorkspaceComponent> safeThis(this);
         safeThis->midiExportChooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
             [safeThis](const juce::FileChooser& chooser)
@@ -417,14 +417,14 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner, FIRealtimeEngin
     addAndMakeVisible(exportMidi);
     exportAllMidi.onClick = [this]
     {
-        safeThis->safeThis->midiExportChooser = std::make_unique<juce::FileChooser>("Export all FI composition tracks as one multi-track MIDI",
+        midiExportChooser = std::make_unique<juce::FileChooser>("Export all FI composition tracks as one multi-track MIDI",
             juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("MAD_BOY_FI_Multitrack.mid"), "*.mid");
-        safeThis->safeThis->midiExportChooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
+        safeThis->midiExportChooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
             [safeThis](const juce::FileChooser& chooser)
             {
                 if (safeThis == nullptr) return;
                 const auto destination=chooser.getResult();
-                const bool ok=destination!=juce::File()&&safeThis->safeThis->fi.exportAllTracksMidiFile(destination);
+                const bool ok=destination!=juce::File()&&safeThis->fi.exportAllTracksMidiFile(destination);
                 safeThis->safeThis->status.setText(ok?"Multi-track MIDI exported: "+destination.getFileName()
                     :"Multi-track export cancelled or rejected; no note data or destination already exists.",juce::dontSendNotification);
             });
