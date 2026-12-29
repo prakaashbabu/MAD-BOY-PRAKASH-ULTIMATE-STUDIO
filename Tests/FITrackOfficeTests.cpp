@@ -114,6 +114,26 @@ public:
                 }
             }
             expect(foundLead && foundBass && foundEmpty);
+
+            const auto separatedDirectory = root.getChildFile("separated-fi-midi");
+            expect(namedFi.exportAllTracksAsMidiFiles(separatedDirectory));
+            expect(separatedDirectory.getChildFile("01_Lead_Synth.mid").existsAsFile());
+            expect(separatedDirectory.getChildFile("02_Electric_Bass.mid").existsAsFile());
+            expect(separatedDirectory.getChildFile("03_Muted_Future_Layer.mid").existsAsFile());
+            expect(!namedFi.exportAllTracksAsMidiFiles(separatedDirectory)); // Never overwrite a previous export.
+            juce::MidiFile emptyTrackMidi;
+            juce::FileInputStream emptyTrackInput(separatedDirectory.getChildFile("03_Muted_Future_Layer.mid"));
+            expect(emptyTrackInput.openedOk() && emptyTrackMidi.readFrom(emptyTrackInput));
+            expectEquals(emptyTrackMidi.getNumTracks(), 1);
+            bool preservedInstrument = false;
+            const auto* emptySequence = emptyTrackMidi.getTrack(0);
+            for (int i = 0; emptySequence != nullptr && i < emptySequence->getNumEvents(); ++i)
+            {
+                const auto& message = emptySequence->getEventPointer(i)->message;
+                if (message.isMetaEvent() && message.getMetaEventType() == 0x04)
+                    preservedInstrument = message.getTextFromTextMetaEvent() == "Future Instrument";
+            }
+            expect(preservedInstrument);
         }
 
         beginTest("External MIDI imports note events into FI as beat-aligned notes");

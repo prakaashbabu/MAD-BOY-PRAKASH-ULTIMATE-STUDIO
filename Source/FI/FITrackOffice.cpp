@@ -944,6 +944,123 @@ bool FITrackOffice::exportAllTracksMidiFile(const juce::File& destination) const
     return output->getStatus().wasOk();
 }
 
+bool FITrackOffice::exportAllTracksAsMidiFiles(const juce::File& destinationDirectory) const
+{
+    if (destinationDirectory == juce::File())
+        return false;
+
+    struct ExportItem
+    {
+        juce::File destination;
+        int trackId = -1;
+        bool percussion = false;
+    };
+
+    auto safeFileStem = [](juce::String value)
+    {
+        value = value.trim();
+        juce::String safe;
+        for (int i = 0; i < value.length(); ++i)
+        {
+            const auto c = value[i];
+            const bool valid = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+                || (c >= '0' && c <= '9') || c == '-' || c == '_';
+            safe += valid ? juce::String::charToString(c) : "_";
+        }
+        while (safe.contains("__"))
+            safe = safe.replace("__", "_");
+        return safe.substring(0, 48).trimCharactersAtEnd("_");
+    };
+
+    std::vector<ExportItem> items;
+    items.reserve(maximumTracks + 1);
+    for (int i = 0; i < maximumTracks; ++i)
+    {
+        const auto& track = tracks[static_cast<size_t>(i)];
+        if (!track.active)
+            continue;
+        if (track.notes.size() > FINoteSnapshot::maximumNotesPerTrack)
+            return false;
+        const auto stem = safeFileStem(track.name).isEmpty()
+            ? juce::String("Track") : safeFileStem(track.name);
+        const auto filename = juce::String(i + 1).paddedLeft('0', 2) + "_"
+            + stem + ".mid";
+        items.push_back({ destinationDirectory.getChildFile(filename), i, false });
+    }
+
+    bool hasPercussion = false;
+    for (const auto& pad : pads)
+        hasPercussion = hasPercussion || pad.enabled;
+    if (hasPercussion)
+        items.push_back({ destinationDirectory.getChildFile("21_FI_Percussion_GM_Channel_10.mid"), -1, true });
+
+    if (items.empty())
+        return false;
+    for (const auto& item : items)
+        if (item.destination.exists())
+            return false;
+
+    if (!destinationDirectory.isDirectory() && !destinationDirectory.createDirectory())
+        return false;
+
+    std::vector<juce::File> createdFiles;
+    createdFiles.reserve(items.size());
+    for (const auto& item : items)
+    {
+        bool written = false;
+        if (!item.percussion)
+            written = exportTrackMidiFile(item.trackId, item.destination);
+        else
+        {
+            juce::MidiMessageSequence sequence;
+            for (int padIndex = 0; padIndex < percussionPadCount; ++padIndex)
+            {
+                const auto& pad = pads[static_cast<size_t>(padIndex)];
+                if (!pad.enabled)
+                    continue;
+                const int midiNote = 36 + padIndex;
+                for (int step = 0; step < 16; ++step)
+                {
+                    if ((pad.stepMask & static_cast<std::uint16_t>(1u << step)) == 0)
+                        continue;
+                    const double startTick = step * 240.0;
+                    auto on = juce::MidiMessage::noteOn(10, midiNote,
+                        static_cast<juce::uint8>(juce::jlimit(1, 127, pad.velocity)));
+                    auto off = juce::MidiMessage::noteOff(10, midiNote);
+                    on.setTimeStamp(startTick);
+                    off.setTimeStamp(startTick + 120.0);
+                    sequence.addEvent(on);
+                    sequence.addEvent(off);
+                }
+            }
+            auto name = juce::MidiMessage::textMetaEvent(0x03, "FI Percussion (GM Channel 10)");
+            name.setTimeStamp(0.0);
+            sequence.addEvent(name);
+            sequence.updateMatchedPairs();
+            juce::MidiFile midi;
+            midi.setTicksPerQuarterNote(960);
+            midi.addTrack(sequence);
+            auto output = item.destination.createOutputStream();
+            written = output != nullptr && midi.writeTo(*output, 1);
+            if (output != nullptr)
+            {
+                output->flush();
+                written = written && output->getStatus().wasOk();
+            }
+        }
+
+        if (!written)
+        {
+            for (const auto& file : createdFiles)
+                file.deleteFile();
+            item.destination.deleteFile();
+            return false;
+        }
+        createdFiles.push_back(item.destination);
+    }
+    return true;
+}
+
 bool FITrackOffice::rejectResult(const juce::String& taskId, const juce::String& reason)
 {
     if (reason.trim().isEmpty()) return false;

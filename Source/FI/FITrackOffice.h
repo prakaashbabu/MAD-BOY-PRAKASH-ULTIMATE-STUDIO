@@ -94,6 +94,9 @@ public:
     bool approveAndApplyComposerResult(const juce::String& taskId, const juce::String& reviewNote);
     bool exportTrackMidiFile(int trackId, const juce::File& destination) const;
     bool exportAllTracksMidiFile(const juce::File& destination) const;
+    // Writes one independently importable Standard MIDI file per active FI slot,
+    // plus a separate percussion file when any pad is enabled. Never overwrites.
+    bool exportAllTracksAsMidiFiles(const juce::File& destinationDirectory) const;
     bool rejectResult(const juce::String& taskId, const juce::String& reason);
     bool undoTrack(int trackId);
     int historyDepth(int trackId) const noexcept;
