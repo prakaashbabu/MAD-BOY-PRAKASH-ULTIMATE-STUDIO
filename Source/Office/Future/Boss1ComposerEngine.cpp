@@ -220,8 +220,25 @@ juce::String Boss1ComposerEngine::buildFiTrackMidiProposal(const juce::String& i
     settings.meterDenominator = brief.meterWasSpecified ? brief.meterDenominator : 4;
     const auto rootText = valueAfter(instructions, "Root MIDI note:");
     const int requestedRoot = rootText.getIntValue();
-    settings.rootNote = juce::jlimit(24, 96, requestedRoot > 0 ? requestedRoot : 60);
-    settings.minor = mentions(brief.requestedScale, "minor");
+    const auto key = brief.requestedKey.trim().toUpperCase();
+    const auto keyLetter = key.substring(0, 1);
+    int keySemitone = keyLetter == "C" ? 0 : keyLetter == "D" ? 2 : keyLetter == "E" ? 4
+        : keyLetter == "F" ? 5 : keyLetter == "G" ? 7 : keyLetter == "A" ? 9
+        : keyLetter == "B" ? 11 : -1;
+    if (keySemitone >= 0 && key.length() > 1)
+    {
+        if (key[1] == '#') ++keySemitone;
+        else if (key[1] == 'B') --keySemitone;
+    }
+    const int keyRoot = keySemitone >= 0 ? 60 + ((keySemitone % 12 + 12) % 12) : 60;
+    settings.rootNote = juce::jlimit(24, 96, requestedRoot > 0 ? requestedRoot : keyRoot);
+    const auto scaleName = brief.requestedScale.trim().toLowerCase();
+    if (scaleName == "major" || scaleName == "ionian") settings.scalePitchClasses.addArray({ 0, 2, 4, 5, 7, 9, 11 });
+    else if (scaleName == "minor" || scaleName == "natural minor" || scaleName == "aeolian") settings.scalePitchClasses.addArray({ 0, 2, 3, 5, 7, 8, 10 });
+    else if (scaleName == "major pentatonic") settings.scalePitchClasses.addArray({ 0, 2, 4, 7, 9 });
+    else if (scaleName == "minor pentatonic") settings.scalePitchClasses.addArray({ 0, 3, 5, 7, 10 });
+    else if (scaleName == "blues") settings.scalePitchClasses.addArray({ 0, 3, 5, 6, 7, 10 });
+    settings.minor = false;
     settings.barsPerSection = 4;
     settings.sectionCount = 8;
     settings.velocity = 96;
@@ -267,6 +284,9 @@ juce::String Boss1ComposerEngine::buildFiTrackMidiProposal(const juce::String& i
            << "Style: " << ArrangementComposer::styleName(settings.style) << "\n"
            << "Tempo: " << settings.bpm << " BPM\n"
            << "Meter: " << settings.meterNumerator << "/" << settings.meterDenominator << "\n"
+           << "Key: " << (brief.requestedKey.isNotEmpty() ? brief.requestedKey : "Not specified") << "\n"
+           << "Scale: " << (brief.requestedScale.isNotEmpty() ? brief.requestedScale : "Not specified") << "\n"
+           << "Scale policy: " << (settings.scalePitchClasses.isEmpty() ? "No scale imposed; preserve the requested tradition for later reviewed composition." : "Explicit scale constraint applied to the generated draft.") << "\n"
            << "Sections: " << settings.sectionCount << " × " << settings.barsPerSection << " bars\n"
            << "Note count: " << static_cast<int>(selected->notes.size()) << "\n"
            << "MIDI_NOTE_DATA_V1\n";
@@ -280,8 +300,92 @@ juce::String Boss1ComposerEngine::buildFiTrackMidiProposal(const juce::String& i
     return report;
 }
 
+
+juce::String Boss1ComposerEngine::buildArrangementProposal(const juce::String& instructions)
+{
+    if (!instructions.startsWithIgnoreCase("ARRANGEMENT REQUEST:"))
+        return "BOSS-1 arrangement proposal rejected: request header is missing.";
+
+    const auto brief = analyseBrief(instructions);
+    ArrangementComposer::Settings settings;
+    settings.bpm = brief.tempoWasSpecified ? juce::roundToInt(brief.tempoBpm) : 105;
+    settings.meterNumerator = brief.meterWasSpecified ? brief.meterNumerator : 4;
+    settings.meterDenominator = brief.meterWasSpecified ? brief.meterDenominator : 4;
+
+    const auto rootText = valueAfter(instructions, "Root MIDI note:");
+    const int requestedRoot = rootText.getIntValue();
+    const auto key = brief.requestedKey.trim().toUpperCase();
+    const auto keyLetter = key.substring(0, 1);
+    int keySemitone = keyLetter == "C" ? 0 : keyLetter == "D" ? 2 : keyLetter == "E" ? 4
+        : keyLetter == "F" ? 5 : keyLetter == "G" ? 7 : keyLetter == "A" ? 9
+        : keyLetter == "B" ? 11 : -1;
+    if (keySemitone >= 0 && key.length() > 1)
+    {
+        if (key[1] == '#') ++keySemitone;
+        else if (key[1] == 'B') --keySemitone;
+    }
+    const int keyRoot = keySemitone >= 0 ? 60 + ((keySemitone % 12 + 12) % 12) : 60;
+    settings.rootNote = juce::jlimit(24, 96, requestedRoot > 0 ? requestedRoot : keyRoot);
+
+    const auto scaleName = brief.requestedScale.trim().toLowerCase();
+    if (scaleName == "major" || scaleName == "ionian") settings.scalePitchClasses.addArray({ 0, 2, 4, 5, 7, 9, 11 });
+    else if (scaleName == "minor" || scaleName == "natural minor" || scaleName == "aeolian") settings.scalePitchClasses.addArray({ 0, 2, 3, 5, 7, 8, 10 });
+    else if (scaleName == "major pentatonic") settings.scalePitchClasses.addArray({ 0, 2, 4, 7, 9 });
+    else if (scaleName == "minor pentatonic") settings.scalePitchClasses.addArray({ 0, 3, 5, 7, 10 });
+    else if (scaleName == "blues") settings.scalePitchClasses.addArray({ 0, 3, 5, 6, 7, 10 });
+
+    const auto barsText = valueAfter(instructions, "Bars per section:");
+    if (barsText.isNotEmpty()) settings.barsPerSection = juce::jlimit(1, 32, barsText.getIntValue());
+    const auto sectionsText = valueAfter(instructions, "Section count:");
+    if (sectionsText.isNotEmpty()) settings.sectionCount = juce::jlimit(1, 8, sectionsText.getIntValue());
+
+    if (mentions(instructions, "sambalpuri") || mentions(instructions, "odia folk"))
+        settings.style = ArrangementComposer::Style::OdiaSambalpuriFolk;
+    else if (mentions(instructions, "indian classical") || mentions(instructions, "raga") || mentions(instructions, "raag"))
+        settings.style = ArrangementComposer::Style::IndianClassical;
+    else if (mentions(instructions, "electronic") || mentions(instructions, "edm"))
+        settings.style = ArrangementComposer::Style::Electronic;
+    else if (mentions(instructions, "rock") || mentions(instructions, "metal"))
+        settings.style = ArrangementComposer::Style::Rock;
+
+    const auto arrangement = ArrangementComposer::compose(settings);
+    if (!arrangement.valid)
+        return "BOSS-1 arrangement proposal rejected: " + arrangement.validationMessage;
+
+    juce::String report;
+    report << "BOSS-1 MULTI-ROLE ARRANGEMENT PROPOSAL V1\n"
+           << "Style: " << ArrangementComposer::styleName(settings.style) << "\n"
+           << "Tempo: " << settings.bpm << " BPM\n"
+           << "Meter: " << settings.meterNumerator << "/" << settings.meterDenominator << "\n"
+           << "Key: " << (brief.requestedKey.isNotEmpty() ? brief.requestedKey : "Not specified") << "\n"
+           << "Scale: " << (brief.requestedScale.isNotEmpty() ? brief.requestedScale : "Not specified") << "\n"
+           << "Scale policy: " << (settings.scalePitchClasses.isEmpty() ? "No scale imposed; tradition-specific grammar remains open for review." : "Explicit scale constraint applied.") << "\n"
+           << "Section count: " << settings.sectionCount << "\n"
+           << "Bars per section: " << settings.barsPerSection << "\n"
+           << "Section length beats: " << juce::String(settings.meterNumerator * 4.0 / settings.meterDenominator * settings.barsPerSection, 3) << "\n"
+           << "ARRANGEMENT_ROLE_DATA_V1\n";
+    for (const auto& track : arrangement.tracks)
+    {
+        if (track.notes.empty() || track.notes.size() > 2048)
+            return "BOSS-1 arrangement proposal rejected: role track is empty or exceeds the FI note limit.";
+        report << "ROLE," << static_cast<int>(track.role) << "," << track.midiChannel << ","
+               << track.name << "\n";
+        for (const auto& note : track.notes)
+            report << "NOTE," << note.pitch << "," << note.velocity << ","
+                   << juce::String(note.startBeat, 3) << "," << juce::String(note.lengthBeats, 3) << "\n";
+        report << "ROLE_END\n";
+    }
+    report << "ARRANGEMENT_ROLE_DATA_END\n"
+           << "Review boundary: deterministic editable MIDI draft. BOSS-2 approval is required before FI applies it; "
+              "regional authenticity and raga/tala grammar are not certified by this generator.";
+    return report;
+}
+
+
 juce::String Boss1ComposerEngine::handleCommand(const OfficeMessage& command)
 {
+    if (command.payload.startsWithIgnoreCase("ARRANGEMENT REQUEST:"))
+        return buildArrangementProposal(command.payload);
     if (command.payload.startsWithIgnoreCase("FI TRACK REQUEST:"))
         return buildFiTrackMidiProposal(command.payload);
     if (command.payload.startsWithIgnoreCase("LYRICS|"))

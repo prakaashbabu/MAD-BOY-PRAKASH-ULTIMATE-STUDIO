@@ -167,6 +167,19 @@ public:
         expect(restored->persistence().file() == selectedJournal);
         expect(selectedJournal.existsAsFile());
 
+        beginTest("Audit relocation failure rolls Chamber root selection back atomically");
+        const auto occupiedRoot = root.getChildFile("occupied-audit-destination");
+        const auto occupiedHistory = occupiedRoot.getChildFile("BOSS-2").getChildFile("History");
+        expect(occupiedHistory.createDirectory().wasOk());
+        const auto occupiedJournal = occupiedHistory.getChildFile("boss2-audit.jsonl");
+        expect(occupiedJournal.replaceWithText("pre-existing destination journal"));
+        expect(!restored->setAssistantRoot(occupiedRoot));
+        expectEquals(restored->coordinator().assistant().permittedRoot().getFullPathName(),
+                     selectedRoot.getFullPathName());
+        expect(restored->persistence().file() == selectedJournal);
+        expect(selectedJournal.existsAsFile());
+        expectEquals(occupiedJournal.loadFileAsString(), juce::String("pre-existing destination journal"));
+
         beginTest("Corrupt snapshot is rejected and recovery reason is explicit");
         const auto corruptRoot = root.getChildFile("corrupt-snapshot-case");
         const auto corruptAssistant = corruptRoot.getChildFile("assistant");

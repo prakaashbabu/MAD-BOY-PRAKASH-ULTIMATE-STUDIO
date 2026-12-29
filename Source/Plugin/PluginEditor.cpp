@@ -129,10 +129,11 @@ public:
         };
         const bool isPatcherAssistantPage = current == 3;
         const bool isBossOfficePage = current == 6;
-        const bool isFIOfficePage = current == 1 || current == 4 || current == 7;
+        const bool isFIOfficePage = current == 1 || current == 2 || current == 4 || current == 7;
         for (int i = 0; i < 4; ++i)
         {
-            const bool showPreview = !isPatcherAssistantPage && !isBossOfficePage && !isFIOfficePage;
+            const bool showPreview = !isPatcherAssistantPage && !isBossOfficePage && !isFIOfficePage
+                && current != 0 && current != 5 && current != 8;
             labels[(size_t)i].setVisible(showPreview);
             sliders[(size_t)i].setVisible(showPreview);
         }
@@ -204,7 +205,7 @@ public:
         current = juce::jlimit(0, pageCount - 1, index);
         const bool isPatcherAssistantPage = current == 3;
         const bool isBossOfficePage = current == 6;
-        const bool isFIOfficePage = current == 1 || current == 4 || current == 7;
+        const bool isFIOfficePage = current == 1 || current == 2 || current == 4 || current == 7;
         if (isBossOfficePage)
             ensureOfficeWorkspace();
         if (officeWorkspace != nullptr)
@@ -215,7 +216,8 @@ public:
             fiWorkspace->setVisible(isFIOfficePage);
         for (int i = 0; i < 4; ++i)
         {
-            const bool showPreview = !isPatcherAssistantPage && !isBossOfficePage && !isFIOfficePage;
+            const bool showPreview = !isPatcherAssistantPage && !isBossOfficePage && !isFIOfficePage
+                && current != 0 && current != 5 && current != 8;
             labels[(size_t)i].setVisible(showPreview);
             sliders[(size_t)i].setVisible(showPreview);
         }
@@ -423,6 +425,36 @@ public:
             cards.removeFromLeft(gap);
         }
 
+        if (current == 0)
+        {
+            auto live = getLocalBounds().reduced(28);
+            live.removeFromTop(112);
+            g.setColour(mbp::Theme::ice);
+            g.setFont(juce::Font(juce::FontOptions(15.0f, juce::Font::bold)));
+            g.drawText("LIVE SYSTEM STATUS", live.removeFromTop(28), juce::Justification::centredLeft);
+            g.setColour(mbp::Theme::muted);
+            g.setFont(13.0f);
+            const auto runtime = audioProcessor.isOfficeRuntimeReady()
+                ? "BOSS OFFICE: PERSISTENCE READY" : "BOSS OFFICE: PERSISTENCE NOT READY";
+            g.drawText(runtime, live.removeFromTop(26), juce::Justification::centredLeft);
+            g.drawText("MANAGED OFFICE TASKS: " + juce::String(audioProcessor.getOfficeTaskCount()),
+                       live.removeFromTop(26), juce::Justification::centredLeft);
+            g.drawText("COMPOSITION, RHYTHM AND TRACK EDITING: OPEN THE CONNECTED FI WORKSPACE",
+                       live.removeFromTop(26), juce::Justification::centredLeft);
+        }
+        else if (current == 5)
+        {
+            auto library = getLocalBounds().reduced(28);
+            library.removeFromTop(112);
+            g.setColour(mbp::Theme::ice);
+            g.setFont(juce::Font(juce::FontOptions(15.0f, juce::Font::bold)));
+            g.drawText("SOUND LIBRARY", library.removeFromTop(28), juce::Justification::centredLeft);
+            g.setColour(mbp::Theme::muted);
+            g.setFont(13.0f);
+            g.drawFittedText("Preset, kit and favourite browsing is not connected to a library database yet. No sample or preset controls are shown as if they were functional.",
+                             library, juce::Justification::topLeft, 3);
+        }
+
         if (current == 3)
         {
             auto assistantArea = getLocalBounds().reduced(28);
@@ -456,7 +488,7 @@ public:
                 officeWorkspace->setBounds(area);
             return;
         }
-        if (current == 1 || current == 4 || current == 7)
+        if (current == 1 || current == 2 || current == 4 || current == 7)
         {
             if (fiWorkspace != nullptr)
                 fiWorkspace->setBounds(area);

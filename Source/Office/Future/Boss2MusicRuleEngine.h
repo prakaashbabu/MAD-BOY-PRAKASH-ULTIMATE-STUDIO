@@ -46,6 +46,8 @@ struct MusicPresetRequest
     int numerator = 4;
     int denominator = 4;
     double targetBpm = 100.0;
+    // Empty means the request did not specify a pitch-class scale.
+    juce::Array<int> scalePitchClasses;
 };
 
 struct MusicPresetProfile

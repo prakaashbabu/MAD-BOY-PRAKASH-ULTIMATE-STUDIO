@@ -74,6 +74,7 @@ juce::var MusicPresetProfile::toVar() const {
     juce::Array<juce::var> scaleValues;
     for (const auto pitchClass : scalePitchClasses) scaleValues.add(pitchClass);
     o->setProperty("scalePitchClasses", scaleValues);
+    o->setProperty("scaleConstraintEnabled", !scalePitchClasses.isEmpty());
     o->setProperty("leadRoles", leadRoles); o->setProperty("rhythmRoles", rhythmRoles);
     o->setProperty("supportRoles", supportRoles); o->setProperty("ornamentTags", ornamentTags);
     o->setProperty("grooveAmount", grooveAmount); o->setProperty("ornamentDensity", ornamentDensity);
@@ -125,11 +126,19 @@ MusicPresetProfile Boss2MusicRuleEngine::buildPreset(const MusicPresetRequest& r
     p.rootPitchClass = ((request.rootPitchClass % 12) + 12) % 12;
     p.numerator = juce::jlimit(1, 16, request.numerator);
     p.denominator = (request.denominator == 1 || request.denominator == 2 || request.denominator == 4 || request.denominator == 8 || request.denominator == 16) ? request.denominator : 4;
-    p.scalePitchClasses = {0,2,4,5,7,9,11};
+    // Do not silently impose a major scale on raga, regional folk or custom music.
+    // An empty scale is intentionally unconstrained; callers opt in explicitly.
+    for (const auto pitchClass : request.scalePitchClasses)
+    {
+        const int normalized = ((pitchClass % 12) + 12) % 12;
+        p.scalePitchClasses.addIfNotAlreadyThere(normalized);
+    }
     p.bpmMin = 80.0; p.bpmMax = 120.0; p.defaultBpm = juce::jlimit(p.bpmMin, p.bpmMax, request.targetBpm);
     p.leadRoles.add("lead_melody"); p.rhythmRoles.add("primary_percussion");
     p.supportRoles.add("bass"); p.supportRoles.add("harmonic_support");
-    p.generationPolicy = "Rule-guided generation; regional conventions remain editable and confidence-tagged.";
+    p.generationPolicy = p.scalePitchClasses.isEmpty()
+        ? "Rule-guided generation; no scale is assumed. Supply a validated scale or raga grammar to enable pitch-class constraints; regional conventions remain editable and confidence-tagged."
+        : "Rule-guided generation; the explicitly supplied scale is enforced while regional conventions remain editable and confidence-tagged.";
 
     if (request.style == MusicStyleId::Sambalpuri) {
         p.displayName = "Sambalpuri/Kosli";
@@ -223,14 +232,18 @@ MusicEvaluation Boss2MusicRuleEngine::evaluateMelody(const std::vector<MusicNote
             result.findings.add({ "PIT-001", "Invalid MIDI note, beat position or duration.", "Keep MIDI note in 0..127, beat >= 0 and duration > 0.", MusicRuleStrength::Hard, 100.0 });
             result.hardViolation = true; penalty += 100.0; break;
         }
-        bool inScale = false;
-        for (auto scalePc : preset.scalePitchClasses) {
-            const int expected = ((preset.rootPitchClass + scalePc) % 12 + 12) % 12;
-            if (pc == expected) { inScale = true; break; }
-        }
-        if (!inScale) {
-            result.findings.add({ "PIT-002", "A note falls outside the configured preset scale.", "Confirm the note is intentional; mark it as a passing/expressive note or revise it.", MusicRuleStrength::Strong, 8.0 });
-            penalty += 8.0;
+        // Empty means unspecified, not that every pitch is invalid.
+        if (!preset.scalePitchClasses.isEmpty())
+        {
+            bool inScale = false;
+            for (auto scalePc : preset.scalePitchClasses) {
+                const int expected = ((preset.rootPitchClass + scalePc) % 12 + 12) % 12;
+                if (pc == expected) { inScale = true; break; }
+            }
+            if (!inScale) {
+                result.findings.add({ "PIT-002", "A note falls outside the explicitly configured preset scale.", "Confirm the note is intentional; mark it as a passing/expressive note or revise the configured scale.", MusicRuleStrength::Strong, 8.0 });
+                penalty += 8.0;
+            }
         }
     }
     if (preset.defaultBpm < preset.bpmMin || preset.defaultBpm > preset.bpmMax) {

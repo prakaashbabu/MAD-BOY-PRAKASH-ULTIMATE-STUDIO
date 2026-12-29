@@ -25,6 +25,50 @@ public:
 
         const auto root = juce::File::getSpecialLocation(juce::File::tempDirectory)
             .getChildFile("MBP-Office-Music-Integration-Test");
+        beginTest("Universal theory never assumes a major scale for regional or custom requests");
+        Boss2MusicRuleEngine musicRules;
+        for (const auto style : { MusicStyleId::Hindustani, MusicStyleId::Odia,
+                                  MusicStyleId::Sambalpuri, MusicStyleId::Custom })
+        {
+            MusicPresetRequest request;
+            request.style = style;
+            request.rootPitchClass = 2;
+            const auto preset = musicRules.buildPreset(request);
+            expect(preset.scalePitchClasses.isEmpty());
+            expect(!static_cast<bool>(preset.toVar().getProperty("scaleConstraintEnabled", true)));
+            expect(preset.generationPolicy.contains("no scale is assumed"));
+        }
+
+        beginTest("Unspecified scale leaves pitch membership open; explicit scale is enforced");
+        MusicPresetRequest openRequest;
+        openRequest.style = MusicStyleId::Hindustani;
+        const auto openPreset = musicRules.buildPreset(openRequest);
+        const std::vector<MusicNoteEvent> testNotes {
+            { 61, 0.0, 1.0, 90 }, { 63, 1.0, 1.0, 90 },
+            { 66, 2.0, 1.0, 90 }, { 68, 3.0, 1.0, 90 }
+        };
+        const auto openEvaluation = musicRules.evaluateMelody(testNotes, openPreset);
+        expectEquals(openEvaluation.compliance, 100.0);
+        expect(openEvaluation.findings.isEmpty());
+
+        MusicPresetRequest constrainedRequest;
+        constrainedRequest.style = MusicStyleId::Custom;
+        constrainedRequest.rootPitchClass = 2;
+        constrainedRequest.scalePitchClasses.add(0);
+        constrainedRequest.scalePitchClasses.add(2);
+        constrainedRequest.scalePitchClasses.add(14);
+        const auto constrainedPreset = musicRules.buildPreset(constrainedRequest);
+        expectEquals(constrainedPreset.scalePitchClasses.size(), 2);
+        expectEquals(constrainedPreset.scalePitchClasses[0], 0);
+        expectEquals(constrainedPreset.scalePitchClasses[1], 2);
+        expect(static_cast<bool>(constrainedPreset.toVar().getProperty("scaleConstraintEnabled", false)));
+        const auto constrainedEvaluation = musicRules.evaluateMelody(testNotes, constrainedPreset);
+        expect(constrainedEvaluation.compliance < 100.0);
+        bool scaleFinding = false;
+        for (const auto& finding : constrainedEvaluation.findings)
+            scaleFinding = scaleFinding || finding.ruleId == "PIT-002";
+        expect(scaleFinding);
+
         root.deleteRecursively();
         expect(root.createDirectory().wasOk());
         OfficeRuntime runtime(root.getChildFile("Assistant"), root.getChildFile("office-events.jsonl"));
@@ -78,6 +122,42 @@ public:
             expectEquals(fi.getTrack(bassTrack).notes.front().velocity, 96);
         }
 
+        beginTest("BOSS-1 four-role arrangement flows through BOSS-2 approval into FI atomically");
+        const auto arrangementTaskId = runtime.boss2().delegateTask(MemberId::Boss1Composer,
+            "Generate complete FI arrangement",
+            "ARRANGEMENT REQUEST: create an Odia folk arrangement\nTempo BPM: 104\nMeter: 4/4\nScale: Kafi\n");
+        expect(arrangementTaskId.isNotEmpty());
+        expect(runtime.tick() > 0);
+        const auto* arrangementTask = runtime.boss2().findTask(arrangementTaskId);
+        expect(arrangementTask != nullptr);
+        if (arrangementTask != nullptr)
+        {
+            expect(arrangementTask->status == TaskStatus::AwaitingReview);
+            expect(arrangementTask->latestReport.contains("ARRANGEMENT_ROLE_DATA_V1"));
+        }
+        expect(runtime.boss2().reviewTask(arrangementTaskId, true, "Reviewed four-role draft for integration test."));
+        expect(fi.applyApprovedArrangementReport(arrangementTaskId));
+        expectEquals(fi.activeTrackCount(), 4);
+        expectEquals(fi.getTrack(0).name, juce::String("Main Melody"));
+        expectEquals(fi.getTrack(3).midiChannel, 10);
+        expect(!fi.getTrack(0).notes.empty());
+        expectEquals(static_cast<int>(fi.getTrack(0).notes.size()), 64);
+        expect(fi.setActiveSection(1));
+        expectEquals(static_cast<int>(fi.getTrack(0).notes.size()), 64);
+        for (const auto& note : fi.getTrack(0).notes) expect(note.startBeat < 16.0);
+        expect(fi.setActiveSection(0));
+
+        beginTest("BOSS-2 parses common explicit scales but does not flatten raga names");
+        const auto majorPreset = runtime.boss2().buildMusicPresetFor("Style: Custom\nScale: MAJOR");
+        expectEquals(majorPreset.scalePitchClasses.size(), 7);
+        expectEquals(majorPreset.scalePitchClasses[2], 4);
+        const auto minorPreset = runtime.boss2().buildMusicPresetFor("Style: Custom\nScale: natural minor");
+        expectEquals(minorPreset.scalePitchClasses.size(), 7);
+        expectEquals(minorPreset.scalePitchClasses[2], 3);
+        const auto ragaPreset = runtime.boss2().buildMusicPresetFor("Style: Hindustani\nScale: Kafi");
+        expect(ragaPreset.scalePitchClasses.isEmpty());
+        expect(ragaPreset.generationPolicy.contains("no scale constraint was fabricated"));
+
         beginTest("BOSS-2 evidence ledger stores source provenance and review decision");
         const auto source = root.getChildFile("regional-rhythm-notes.txt");
         expect(source.replaceWithText("Dulduli rhythm reference notes."));
@@ -85,6 +165,10 @@ public:
         expect(runtime.evidenceLedger().recordSource(source, "text", "unit-test",
             "Dulduli rhythm reference notes.", "Test fixture; not independent cultural verification.", &record));
         expect(record.evidenceId.isNotEmpty());
+        expect(ResearchEvidenceLedger::maximumEvidenceBytes == 400LL * 1024LL * 1024LL);
+        juce::String integrityReport;
+        expect(runtime.evidenceLedger().verifySourceIntegrity(record.evidenceId, integrityReport));
+        expect(integrityReport.containsIgnoreCase("SHA-256"));
         expect(runtime.evidenceLedger().setReviewStatus(record.evidenceId,
             EvidenceReviewStatus::NeedsFollowUp, "Needs a cited regional source."));
         EvidenceReviewStatus review = EvidenceReviewStatus::Unreviewed;

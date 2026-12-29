@@ -29,6 +29,8 @@ public:
     static CompositionBrief analyseBrief(const juce::String& instructions);
     // Builds an editable FI MIDI proposal; the caller still requires BOSS-2 approval.
     static juce::String buildFiTrackMidiProposal(const juce::String& instructions);
+    // Serializes all four editable role tracks for the approval-gated FI arrangement apply path.
+    static juce::String buildArrangementProposal(const juce::String& instructions);
 
 protected:
     juce::String handleCommand(const OfficeMessage& command) override;

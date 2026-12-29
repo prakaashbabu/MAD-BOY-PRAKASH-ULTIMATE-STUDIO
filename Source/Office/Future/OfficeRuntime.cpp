@@ -74,6 +74,16 @@ OfficeRuntime::OfficeRuntime(juce::File assistantRoot, juce::File persistenceFil
   startupRestoreOk = false;
   startupRestoreMessage = "Chamber Assistant workspace initialization failed; Office processing is paused.";
  }
+ // Attribute BOSS-2 approvals to the authenticated local OS login session.
+ // The provider remains empty only when the host cannot identify that session;
+ // Boss2IntelligentCore then continues to deny approval rather than guessing.
+ intelligentCore.setReviewerIdentityProvider([] {
+  const auto account = juce::SystemStats::getLogonName().trim();
+  const auto machine = juce::SystemStats::getComputerName().trim();
+  if (account.isEmpty()) return juce::String();
+  return (machine.isNotEmpty() ? machine + "/" : juce::String())
+      + account;
+ });
  intelligentCore.setResearchEvidenceLedger(&evidence);
  juce::String learningError;
  if (!learning.initialise(learningError))
@@ -105,6 +115,7 @@ bool OfficeRuntime::setAssistantRoot(const juce::File& root) {
     if (root == juce::File())
         return false;
 
+    const auto previousRoot = workers.assistant().permittedRoot();
     if (!root.createDirectory().wasOk())
         return false;
 
@@ -114,7 +125,14 @@ bool OfficeRuntime::setAssistantRoot(const juce::File& root) {
     const auto auditFile = root.getChildFile("BOSS-2").getChildFile("History")
                                .getChildFile("boss2-audit.jsonl");
     if (!store.relocateTo(auditFile))
+    {
+        // Workspace selection and audit relocation are one logical operation.
+        // If the destination journal is occupied or migration fails, restore
+        // the previous active Chamber root instead of leaving a split runtime.
+        if (previousRoot != juce::File() && previousRoot != root)
+            workers.assistant().initializeWorkspace(previousRoot);
         return false;
+    }
 
     return true;
 }

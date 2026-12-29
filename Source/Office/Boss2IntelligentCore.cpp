@@ -624,7 +624,36 @@ MusicPresetProfile Boss2IntelligentCore::buildMusicPresetFor(const juce::String&
         request.style = MusicStyleId::Hindustani;
     else if (brief.containsIgnoreCase("bhajan")) request.style = MusicStyleId::Bhajan;
     else if (brief.containsIgnoreCase("ghazal")) request.style = MusicStyleId::Ghazal;
-    return musicRules.buildPreset(request);
+
+    const auto scaleMarker = brief.indexOfIgnoreCase("scale:");
+    juce::String requestedScale;
+    if (scaleMarker >= 0)
+    {
+        requestedScale = brief.substring(scaleMarker + 6).trimStart();
+        const auto lineEnd = requestedScale.indexOfAnyOf("\r\n;,");
+        if (lineEnd >= 0) requestedScale = requestedScale.substring(0, lineEnd);
+        requestedScale = requestedScale.trim();
+        const auto normalized = requestedScale.toLowerCase();
+        if (normalized == "major" || normalized == "ionian")
+            request.scalePitchClasses = { 0, 2, 4, 5, 7, 9, 11 };
+        else if (normalized == "minor" || normalized == "natural minor" || normalized == "aeolian")
+            request.scalePitchClasses = { 0, 2, 3, 5, 7, 8, 10 };
+        else if (normalized == "major pentatonic")
+            request.scalePitchClasses = { 0, 2, 4, 7, 9 };
+        else if (normalized == "minor pentatonic")
+            request.scalePitchClasses = { 0, 3, 5, 7, 10 };
+        else if (normalized == "blues")
+            request.scalePitchClasses = { 0, 3, 5, 6, 7, 10 };
+        // Raga names and regional scales are intentionally not reduced to a
+        // generic equal-tempered scale. They remain unconstrained until a
+        // validated, tradition-specific grammar is supplied.
+    }
+
+    auto preset = musicRules.buildPreset(request);
+    if (requestedScale.isNotEmpty() && request.scalePitchClasses.isEmpty())
+        preset.generationPolicy << " Requested scale '" << requestedScale
+            << "' was not mapped to a generic pitch-class set; no scale constraint was fabricated.";
+    return preset;
 }
 
 MusicEvaluation Boss2IntelligentCore::evaluateMusicMelody(const std::vector<MusicNoteEvent>& notes,

@@ -41,20 +41,18 @@ bool ResearchEvidenceLedger::recordSource(const juce::File& source,
                                           ResearchEvidenceRecord* output)
 {
     if (!isReady() || hasCorruptRecords() || !source.existsAsFile() || source.getSize() <= 0
-        || source.getSize() > 64 * 1024 * 1024 || type.trim().isEmpty()
+        || source.getSize() > maximumEvidenceBytes || type.trim().isEmpty()
         || method.trim().isEmpty())
-        return false;
-
-    juce::MemoryBlock data;
-    if (!source.loadFileAsData(data))
         return false;
 
     ResearchEvidenceRecord record;
     record.evidenceId = juce::Uuid().toString();
     record.sourcePath = source.getFullPathName();
     record.sourceType = type.trim();
-    record.sha256 = juce::SHA256(data).toHexString();
-    record.byteSize = static_cast<juce::int64>(data.getSize());
+    record.byteSize = source.getSize();
+    record.sha256 = juce::SHA256(source).toHexString();
+    if (source.getSize() != record.byteSize)
+        return false;
     record.capturedAt = juce::Time::getCurrentTime().toISO8601(true);
     record.extractionMethod = method.trim();
     record.extractedText = text.substring(0, 24000);
@@ -312,23 +310,15 @@ bool ResearchEvidenceLedger::verifySourceIntegrity(const juce::String& id, juce:
         return false;
     }
     const auto expectedSize = static_cast<juce::int64>(matchingRecord.getProperty("byteSize", 0));
-    if (expectedSize <= 0 || expectedSize > 64 * 1024 * 1024
+    if (expectedSize <= 0 || expectedSize > maximumEvidenceBytes
         || source.getSize() != expectedSize)
     {
-        report = "Evidence source size differs from the captured size or exceeds the 64 MB verification limit.";
+        report = "Evidence source size differs from the captured size or exceeds the 400 MiB verification limit.";
         return false;
     }
-    juce::MemoryBlock data;
-    if (!source.loadFileAsData(data))
-    {
-        report = "Original evidence source could not be read.";
-        return false;
-    }
-
     const auto expectedHash = matchingRecord.getProperty("sha256", {}).toString();
-    const auto actualHash = juce::SHA256(data).toHexString();
-    if (data.getSize() != static_cast<size_t>(expectedSize)
-        || !actualHash.equalsIgnoreCase(expectedHash))
+    const auto actualHash = juce::SHA256(source).toHexString();
+    if (source.getSize() != expectedSize || !actualHash.equalsIgnoreCase(expectedHash))
     {
         report = "Evidence source changed after capture; SHA-256 or byte size differs.";
         return false;

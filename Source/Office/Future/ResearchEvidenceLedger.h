@@ -38,6 +38,7 @@ struct ResearchEvidenceRecord
 class ResearchEvidenceLedger
 {
 public:
+    static constexpr juce::int64 maximumEvidenceBytes = 400LL * 1024LL * 1024LL;
     explicit ResearchEvidenceLedger(juce::File ledgerFile);
 
     bool isReady() const;

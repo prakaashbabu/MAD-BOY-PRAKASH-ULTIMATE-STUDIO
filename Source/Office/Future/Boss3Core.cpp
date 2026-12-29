@@ -45,6 +45,17 @@ bool Boss3ModelRegistry::registerModel(const Boss3ModelDescriptor& descriptor, j
         error = "Model registration requires an ID, family, purpose and non-negative memory estimate.";
         return false;
     }
+    if (descriptor.enabled || descriptor.state == Boss3ModelState::AvailableLocally) {
+        const juce::File weights(descriptor.weightsPath);
+        if (!descriptor.enabled || descriptor.state != Boss3ModelState::AvailableLocally
+            || descriptor.licenseId.trim().isEmpty() || !weights.existsAsFile() || weights.getSize() <= 0) {
+            error = "An active local model requires an existing non-empty weights file and a reviewed license ID.";
+            return false;
+        }
+    } else if (descriptor.state == Boss3ModelState::LicenseUnverified && descriptor.enabled) {
+        error = "A model with an unverified license cannot be enabled.";
+        return false;
+    }
     for (auto& existing : models) {
         if (existing.modelId.equalsIgnoreCase(descriptor.modelId)) {
             existing = descriptor;
@@ -124,10 +135,35 @@ bool Boss3ModelRegistry::load(const juce::File& source, juce::String& error) {
         model.licenseId = row->getProperty("licenseId").toString();
         model.weightsPath = row->getProperty("weightsPath").toString();
         model.expectedMemoryMegabytes = (juce::int64) row->getProperty("expectedMemoryMegabytes");
-        model.state = parseState(row->getProperty("state").toString());
+        const auto stateText = row->getProperty("state").toString().trim().toLowerCase();
+        model.state = parseState(stateText);
+        if (stateName(model.state) != stateText) {
+            error = "Model registry contains an unknown model state.";
+            return false;
+        }
         model.enabled = (bool) row->getProperty("enabled");
-        juce::String validation;
-        if (!registerModel(model, validation)) { error = validation; return false; }
+        if (model.modelId.trim().isEmpty() || model.family.trim().isEmpty()
+            || model.purpose.trim().isEmpty() || model.expectedMemoryMegabytes < 0) {
+            error = "Model registry contains incomplete or invalid model metadata.";
+            return false;
+        }
+        for (const auto& previous : loaded) {
+            if (previous.modelId.equalsIgnoreCase(model.modelId)) {
+                error = "Model registry contains a duplicate model ID: " + model.modelId;
+                return false;
+            }
+        }
+        if (model.enabled || model.state == Boss3ModelState::AvailableLocally) {
+            const juce::File weights(model.weightsPath);
+            if (!model.enabled || model.state != Boss3ModelState::AvailableLocally
+                || model.licenseId.trim().isEmpty() || !weights.existsAsFile() || weights.getSize() <= 0) {
+                error = "Model registry attempts to activate weights without a valid local file and reviewed license.";
+                return false;
+            }
+        } else if (model.state == Boss3ModelState::LicenseUnverified && model.enabled) {
+            error = "Model registry cannot enable a model with an unverified license.";
+            return false;
+        }
         loaded.add(model);
     }
     models = loaded;

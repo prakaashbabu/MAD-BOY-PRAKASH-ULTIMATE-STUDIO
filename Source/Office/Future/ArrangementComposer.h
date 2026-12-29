@@ -20,7 +20,8 @@ public:
         int barsPerSection = 4;
         int sectionCount = 8;
         int velocity = 96;
-        bool minor = false;
+        bool minor = false; // Legacy explicit natural-minor switch; false does not imply major.
+        juce::Array<int> scalePitchClasses; // Explicit pitch classes (0-11); empty means unspecified.
     };
     struct Note
     {

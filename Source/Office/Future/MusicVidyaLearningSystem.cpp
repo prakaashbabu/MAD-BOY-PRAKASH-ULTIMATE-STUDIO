@@ -121,7 +121,7 @@ bool MusicVidyaLearningSystem::setCategory(const juce::String& mid,const juce::S
 bool MusicVidyaLearningSystem::setResearchEnabled(bool on, juce::String& error){
  const auto previousState=queueState;
  const auto previousActiveId=activeResearchId;
- queueState=on?ResearchQueueState::Running:ResearchQueueState::Paused;
+ queueState=on?ResearchQueueState::Running:ResearchQueueState::Off;
  if(!on) activeResearchId.clear();
  if(!saveState(error)){
   queueState=previousState;
@@ -153,14 +153,51 @@ bool MusicVidyaLearningSystem::claimNextResearchItem(LearningMaterial& out) {
  return false;
 }
 bool MusicVidyaLearningSystem::completeResearch(const juce::String& id,const juce::String& report,juce::String& error) {
- int i=materialIndex(id);if(i<0||activeResearchId!=id){error="Completion does not match active queue item.";return false;}
+ const int i=materialIndex(id);
+ if(i<0||activeResearchId!=id){error="Completion does not match active queue item.";return false;}
  if(report.trim().isEmpty()||report.length()>100000){error="Research report must contain 1–100000 characters.";return false;}
- if(!reportsDirectory.getChildFile(id+".txt").replaceWithText(report)){error="Could not save research report.";return false;}
- materialItems.getReference(i).deepResearchComplete=true;materialItems.getReference(i).state=LearningReviewState::Researched;activeResearchId.clear();return saveState(error);
+
+ const auto reportFile=reportsDirectory.getChildFile(id+".txt");
+ const bool previousReportExists=reportFile.existsAsFile();
+ const auto previousReport=previousReportExists?reportFile.loadFileAsString():juce::String();
+ if(!reportFile.replaceWithText(report)){error="Could not save research report.";return false;}
+
+ auto& material=materialItems.getReference(i);
+ const auto previousMaterial=material;
+ const auto previousActiveId=activeResearchId;
+ material.deepResearchComplete=true;
+ material.state=LearningReviewState::Researched;
+ activeResearchId.clear();
+ if(!saveState(error))
+ {
+  material=previousMaterial;
+  activeResearchId=previousActiveId;
+  if(previousReportExists) reportFile.replaceWithText(previousReport);
+  else reportFile.deleteFile();
+  return false;
+ }
+ return true;
 }
 bool MusicVidyaLearningSystem::failResearch(const juce::String& id,const juce::String& why,juce::String& error) {
  if(materialIndex(id)<0||activeResearchId!=id){error="Failure does not match active queue item.";return false;}
- reportsDirectory.getChildFile(id+".error.txt").replaceWithText(why);activeResearchId.clear();queueState=ResearchQueueState::Paused;return saveState(error);
+ if(why.trim().isEmpty()||why.length()>100000){error="Failure reason must contain 1–100000 characters.";return false;}
+ const auto reportFile=reportsDirectory.getChildFile(id+".error.txt");
+ const bool previousReportExists=reportFile.existsAsFile();
+ const auto previousReport=previousReportExists?reportFile.loadFileAsString():juce::String();
+ if(!reportFile.replaceWithText(why)){error="Could not persist the research failure report.";return false;}
+ const auto previousActiveId=activeResearchId;
+ const auto previousQueueState=queueState;
+ activeResearchId.clear();
+ queueState=ResearchQueueState::Paused;
+ if(!saveState(error))
+ {
+  activeResearchId=previousActiveId;
+  queueState=previousQueueState;
+  if(previousReportExists) reportFile.replaceWithText(previousReport);
+  else reportFile.deleteFile();
+  return false;
+ }
+ return true;
 }
 bool MusicVidyaLearningSystem::submitPresetProposal(const PresetProposal& p,juce::String& error) {
  if(p.name.trim().isEmpty()||p.sourceMaterialIds.isEmpty()){error="Preset requires a name and source material IDs.";return false;}
@@ -185,13 +222,25 @@ bool MusicVidyaLearningSystem::validatePresetProposal(const juce::String& id,boo
    error="BOSS-2 cannot validate a proposal with missing or unresearched evidence.";return false;
   }
  }
+ const bool previousValidated=presetItems.getReference(i).validatedByBoss2;
+ const bool previousApproved=presetItems.getReference(i).approvedByUser;
  presetItems.getReference(i).validatedByBoss2=ok;
  if(!ok) presetItems.getReference(i).approvedByUser=false;
- review=ok?"BOSS-2 validated; awaiting user approval.":"BOSS-2 rejected; revise evidence.";return saveState(error);
+ if(!saveState(error))
+ {
+  presetItems.getReference(i).validatedByBoss2=previousValidated;
+  presetItems.getReference(i).approvedByUser=previousApproved;
+  return false;
+ }
+ review=ok?"BOSS-2 validated; awaiting user approval.":"BOSS-2 rejected; revise evidence.";
+ return true;
 }
 bool MusicVidyaLearningSystem::approvePresetProposal(const juce::String& id,bool ok,juce::String& error) {
  int i=proposalIndex(id);if(i<0||!presetItems.getReference(i).validatedByBoss2){error="Only BOSS-2 validated proposals can be approved.";return false;}
- presetItems.getReference(i).approvedByUser=ok;return saveState(error);
+ const bool previous=presetItems.getReference(i).approvedByUser;
+ presetItems.getReference(i).approvedByUser=ok;
+ if(!saveState(error)){presetItems.getReference(i).approvedByUser=previous;return false;}
+ return true;
 }
 int MusicVidyaLearningSystem::materialIndex(const juce::String& id)const{for(int i=0;i<materialItems.size();++i)if(materialItems.getReference(i).id==id)return i;return -1;}
 int MusicVidyaLearningSystem::proposalIndex(const juce::String& id)const{for(int i=0;i<presetItems.size();++i)if(presetItems.getReference(i).id==id)return i;return -1;}

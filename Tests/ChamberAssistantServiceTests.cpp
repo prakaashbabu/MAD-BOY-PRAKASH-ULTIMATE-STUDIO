@@ -51,6 +51,10 @@ public:
         expectEquals(exported.loadFileAsString(), source.loadFileAsString());
         expect(!assistant.exportFile("Shared/source file.txt", exported));
 
+        beginTest("Chamber file transfer limit matches the shared 400 MiB project intake ceiling");
+        expectEquals(ChamberAssistantService::maximumTransferBytes,
+                     (juce::int64)(400LL * 1024LL * 1024LL));
+
         beginTest("Traversal, symbolic-link escapes and invalid root paths are rejected");
         expect(!assistant.importFile(source, "../outside.txt"));
         expect(!assistant.exportFile("../outside.txt", base.getChildFile("escape.txt")));

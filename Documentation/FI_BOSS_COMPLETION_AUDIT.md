@@ -10,7 +10,7 @@ This document records source inspection and the next acceptance gates. It does n
 - BOSS-1 can create deterministic melody proposals and a four-role arrangement report (melody, bass, chords, percussion guide).
 - BOSS-2 supports task delegation, prerequisites, priorities, report collection, approval/revision, retry, reassignment, cancellation, decision logging and snapshot recovery.
 - BOSS-3 supports MIDI structure inspection, bounded text ingestion, local Poppler PDF text extraction, optional Poppler/Tesseract scanned-page OCR and local whisper.cpp speech-to-text when configured.
-- Chamber Assistant supports a remembered custom root, BOSS1/BOSS2/BOSS3/Shared folders, safe text file operations, import/export and a first-launch folder chooser.
+- Chamber Assistant supports a remembered custom root, BOSS1/BOSS2/BOSS3/Shared folders, safe text file operations, import/export and a first-launch folder chooser. Its import/export file-size ceiling now matches the shared 400 MiB intake limit.
 - Hindi, Odia and Sambalpuri curriculum JSON is embedded for offline reference.
 
 ## Defects identified in the previous uploaded revision
@@ -55,3 +55,13 @@ These changes are uploaded as source only; they remain unverified until the user
 - Verify the VST3 in FL Studio 20+ with actual host transport and MIDI routing.
 - Verify the Standalone executable and package ZIP.
 - Do not call the product complete until these gates are demonstrated by green CI and host smoke testing.
+
+
+## Follow-up source status (2026-12-29)
+
+The arrangement proposal serialization and approval-gated FI section mapping are implemented in source with regression coverage. This is not a completion claim: no Windows build or CoreTests result is recorded for this follow-up, and the deterministic composer still lacks practitioner-validated style/raga/tala datasets and real-host validation.
+
+
+## Follow-up transfer and persistence hardening (2026-12-29)
+
+Chamber import/export now use the same 400 MiB maximum file size as the shared project intake contract instead of the old 64 MiB cap. Music Vidya research completion/failure and BOSS-2/user preset review transitions now roll back in-memory state and sidecar writes when persistence fails. Regression tests cover the blocked-state-file rollback path and shared transfer limit. These changes remain unverified by a Windows build and CoreTests.

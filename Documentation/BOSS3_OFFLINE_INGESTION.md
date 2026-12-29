@@ -24,6 +24,13 @@ Required environment variables:
 - `MBP_WHISPER_CLI`: full path or command name for `whisper-cli` (default command name: `whisper-cli`).
 - `MBP_WHISPER_MODEL`: full path to the local whisper.cpp model file.
 
+The BOSS-3 toolchain status reports the CLI and model separately. A detected
+`whisper-cli` executable alone does **not** mean transcription is ready:
+`MBP_WHISPER_MODEL` must point to a non-empty local model file. The status
+marks audio transcription ready only when both prerequisites are present.
+This is a preflight check; actual inference can still fail if the model format,
+runtime build or available memory is incompatible.
+
 The provider asks whisper.cpp to auto-detect the spoken language. Language detection and transcription quality depend on the selected model; review Odia, Hindi and specialist music terminology manually before BOSS-2 approval.
 
 ## Safety and limitations

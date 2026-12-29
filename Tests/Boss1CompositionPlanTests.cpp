@@ -1,5 +1,7 @@
 #include <JuceHeader.h>
 #include "../Source/Office/Future/Boss1ComposerEngine.h"
+#include "../Source/Office/Future/ArrangementComposer.h"
+#include <algorithm>
 
 class Boss1CompositionPlanTests final : public juce::UnitTest
 {
@@ -67,12 +69,66 @@ public:
         expect(Boss1ComposerEngine::buildFiTrackMidiProposal("ordinary composition request")
             .startsWith("BOSS-1 FI MIDI proposal rejected"));
 
+        beginTest("Arrangement composer does not silently impose a major scale");
+        ArrangementComposer::Settings neutralSettings;
+        neutralSettings.rootNote = 62;
+        const auto neutral = ArrangementComposer::compose(neutralSettings);
+        expect(neutral.valid);
+        const auto neutralMelody = std::find_if(neutral.tracks.begin(), neutral.tracks.end(), [](const auto& track) { return track.role == ArrangementComposer::Role::Melody; });
+        expect(neutralMelody != neutral.tracks.end());
+        if (neutralMelody != neutral.tracks.end()) for (const auto& note : neutralMelody->notes) expectEquals(note.pitch, 62);
+        const auto neutralHarmony = std::find_if(neutral.tracks.begin(), neutral.tracks.end(), [](const auto& track) { return track.role == ArrangementComposer::Role::Chords; });
+        expect(neutralHarmony != neutral.tracks.end());
+        if (neutralHarmony != neutral.tracks.end()) expectEquals(static_cast<int>(neutralHarmony->notes.size()), 64);
+        ArrangementComposer::Settings majorSettings;
+        majorSettings.rootNote = 62;
+        majorSettings.scalePitchClasses.addArray({ 0, 2, 4, 5, 7, 9, 11 });
+        const auto majorArrangement = ArrangementComposer::compose(majorSettings);
+        expect(majorArrangement.valid);
+        const auto majorMelody = std::find_if(majorArrangement.tracks.begin(), majorArrangement.tracks.end(), [](const auto& track) { return track.role == ArrangementComposer::Role::Melody; });
+        expect(majorMelody != majorArrangement.tracks.end());
+        if (majorMelody != majorArrangement.tracks.end())
+            for (const auto& note : majorMelody->notes)
+            {
+                const int pitchClass = (note.pitch - 62) % 12;
+                expect(pitchClass == 0 || pitchClass == 2 || pitchClass == 4 || pitchClass == 5
+                    || pitchClass == 7 || pitchClass == 9 || pitchClass == 11);
+            }
+
+        ArrangementComposer::Settings quietSettings;
+        quietSettings.velocity = 1;
+        const auto quietArrangement = ArrangementComposer::compose(quietSettings);
+        expect(quietArrangement.valid);
+        for (const auto& track : quietArrangement.tracks)
+            for (const auto& note : track.notes) expect(note.velocity >= 1 && note.velocity <= 127);
+
+        beginTest("Four-role arrangement proposal is serialized for the approval-gated FI path");
+        const auto arrangementReport = Boss1ComposerEngine::buildArrangementProposal(
+            "ARRANGEMENT REQUEST: compose Sambalpuri folk\nTempo BPM: 108\nMeter: 6/8\nRoot MIDI note: 60\nScale: Kafi\n");
+        expect(arrangementReport.contains("ARRANGEMENT_ROLE_DATA_V1"));
+        expect(arrangementReport.contains("ARRANGEMENT_ROLE_DATA_END"));
+        expect(arrangementReport.contains("ROLE,0,1,Main Melody"));
+        expect(arrangementReport.contains("ROLE,1,2,Bass"));
+        expect(arrangementReport.contains("ROLE,2,3,Harmony"));
+        expect(arrangementReport.contains("ROLE,3,10,Percussion Guide"));
+        expect(arrangementReport.contains("No scale imposed"));
+        expect(arrangementReport.contains("108 BPM"));
+        expect(arrangementReport.contains("Section length beats: 12.000"));
+
         beginTest("Explicit key and scale are retained");
         const auto tonal = Boss1ComposerEngine::analyseBrief(
             "Odia devotional song, key: D, scale: Kafi");
         expectEquals(tonal.requestedKey, juce::String("D"));
         expectEquals(tonal.requestedScale, juce::String("Kafi"));
         expectEquals(tonal.language, juce::String("Odia"));
+        const auto dMajorProposal = Boss1ComposerEngine::buildFiTrackMidiProposal(
+            "FI TRACK REQUEST: REGENERATE\nTrack ID: 0\nTrack: Lead\nKey: D\nScale: MAJOR\n");
+        expect(dMajorProposal.contains("62,104,0.000"));
+        expect(dMajorProposal.contains("Explicit scale constraint applied"));
+        const auto dFlatNeutralProposal = Boss1ComposerEngine::buildFiTrackMidiProposal(
+            "FI TRACK REQUEST: REGENERATE\nTrack ID: 0\nTrack: Lead\nKey: Db\nScale: Kafi\n");
+        expect(dFlatNeutralProposal.contains("61,104,0.000"));
+        expect(dFlatNeutralProposal.contains("No scale imposed"));
     }
 };
 

@@ -75,6 +75,8 @@ public:
         expect(recovered.claimNextResearchItem(claimed));
         expect(recovered.isActiveResearchItem(material.id));
         expect(recovered.setResearchEnabled(false, error));
+        expect(recovered.researchState() == ResearchQueueState::Off);
+        expect(recovered.pendingResearchIds().contains(material.id));
         expect(!recovered.isActiveResearchItem(material.id));
         expect(recovered.setResearchEnabled(true, error));
         expect(recovered.claimNextResearchItem(claimed));
@@ -96,6 +98,33 @@ public:
         expect(recovered.claimNextResearchItem(largeClaim));
         expectEquals(largeClaim.id, largeMaterial.id);
         expect(recovered.completeResearch(largeMaterial.id, "Large source integrity and intake verified.", error));
+
+        beginTest("Failed state persistence rolls research completion back without losing the active claim");
+        const auto rollbackRoot=root.getChildFile("rollback-library");
+        MusicVidyaLearningSystem rollbackLearning(rollbackRoot);
+        expect(rollbackLearning.initialise(error));
+        const auto rollbackSource=root.getChildFile("rollback-source.txt");
+        expect(rollbackSource.replaceWithText("Transactional evidence source."));
+        LearningMaterial rollbackMaterial;
+        expect(rollbackLearning.ingest(rollbackSource,"odia-folk",rollbackMaterial,error));
+        expect(rollbackLearning.setResearchEnabled(true,error));
+        LearningMaterial rollbackClaim;
+        expect(rollbackLearning.claimNextResearchItem(rollbackClaim));
+        const auto statePath=rollbackRoot.getChildFile("learning-state.json");
+        expect(statePath.deleteFile());
+        expect(statePath.createDirectory().wasOk());
+        expect(!rollbackLearning.completeResearch(rollbackMaterial.id,"This report must roll back.",error));
+        expect(rollbackLearning.isActiveResearchItem(rollbackMaterial.id));
+        bool completionWasRolledBack=false;
+        for(const auto& item:rollbackLearning.materials())
+            if(item.id==rollbackMaterial.id)
+                completionWasRolledBack=!item.deepResearchComplete && item.state==LearningReviewState::AwaitingResearch;
+        expect(completionWasRolledBack);
+        expect(!rollbackRoot.getChildFile("research-reports").getChildFile(rollbackMaterial.id+".txt").existsAsFile());
+        expect(!rollbackLearning.failResearch(rollbackMaterial.id,"This failure report must roll back.",error));
+        expect(rollbackLearning.isActiveResearchItem(rollbackMaterial.id));
+        expect(!rollbackRoot.getChildFile("research-reports").getChildFile(rollbackMaterial.id+".error.txt").existsAsFile());
+        statePath.deleteRecursively();
 
         beginTest("Preset proposals require completed source research and explicit review");
         PresetProposal proposal;

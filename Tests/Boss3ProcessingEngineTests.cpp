@@ -42,6 +42,33 @@ public:
         expect(!engine.resume(oversizedJob, checkpointError));
         expect(checkpointError.contains("2 MiB"));
 
+        beginTest("Fresh submission cannot overwrite an existing resume checkpoint");
+        const auto existingCheckpoint = root.getChildFile("existing-checkpoint.json");
+        expect(existingCheckpoint.replaceWithText(
+            R"({"schemaVersion":1,"jobId":"existing","segmentCount":1,"completedCount":0,"failedCount":0,"completedSegments":[]})"));
+        Boss3ProcessingJob duplicateJob;
+        duplicateJob.jobId = "existing";
+        duplicateJob.segmentCount = 1;
+        duplicateJob.checkpointFile = existingCheckpoint;
+        duplicateJob.processSegment = [](int, juce::String&) { return true; };
+        juce::String duplicateError;
+        expect(!engine.submit(duplicateJob, duplicateError));
+        expect(duplicateError.contains("resume()"));
+        expect(existingCheckpoint.loadFileAsString().contains("existing"));
+
+        beginTest("Checkpoint loader rejects duplicate and inconsistent segment indices");
+        const auto malformedCheckpoint = root.getChildFile("malformed-checkpoint.json");
+        expect(malformedCheckpoint.replaceWithText(
+            R"({"schemaVersion":1,"jobId":"malformed","segmentCount":2,"completedCount":1,"failedCount":0,"completedSegments":[0,0]})"));
+        Boss3ProcessingJob malformedJob;
+        malformedJob.jobId = "malformed";
+        malformedJob.segmentCount = 2;
+        malformedJob.checkpointFile = malformedCheckpoint;
+        malformedJob.processSegment = [](int, juce::String&) { return true; };
+        juce::String malformedError;
+        expect(!engine.resume(malformedJob, malformedError));
+        expect(malformedError.contains("duplicate"));
+
         std::atomic<int> active { 0 };
         std::atomic<int> maximumActive { 0 };
         Boss3ProcessingJob job;

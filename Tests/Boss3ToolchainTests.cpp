@@ -17,6 +17,9 @@ public:
         expect(report.contains("Poppler pdftotext"));
         expect(report.contains("Tesseract OCR"));
         expect(report.contains("whisper.cpp CLI"));
+        expect(report.contains("Whisper model"));
+        expect(report.contains("audio transcription"));
+        expect(status.hasAudioTranscription() == (status.whisperCpp && status.whisperModel));
         expect(report.contains("Pandoc document converter"));
         // Availability is machine-specific; absence must be reported, not treated as a test failure.
 

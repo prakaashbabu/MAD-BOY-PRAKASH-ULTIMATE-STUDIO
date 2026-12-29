@@ -6,8 +6,6 @@ namespace mbp::office
 {
 namespace
 {
-constexpr int majorScale[] = { 0, 2, 4, 5, 7, 9, 11 };
-constexpr int minorScale[] = { 0, 2, 3, 5, 7, 8, 10 };
 constexpr int folkDegrees[] = { 0, 2, 4, 2, 1, 3, 5, 3, 0, 4, 5, 4, 2, 1, 3, 2 };
 constexpr int classicalDegrees[] = { 0, 1, 2, 4, 3, 2, 1, 0, 2, 3, 4, 5, 4, 2, 1, 0 };
 constexpr int rockDegrees[] = { 0, 0, 4, 4, 5, 5, 4, 4, 0, 0, 3, 3, 4, 4, 3, 3 };
@@ -17,10 +15,16 @@ constexpr int progressions[][4] = {
     { 0, 4, 5, 3 }, { 0, 5, 3, 4 }, { 0, 3, 4, 0 }, { 0, 5, 0, 4 }
 };
 
-int scalePitch(int root, int degree, const int* scale)
+int velocityWithOffset(int velocity, int offset)
 {
-    const int octave = degree / 7;
-    return juce::jlimit(0, 127, root + octave * 12 + scale[degree % 7]);
+    return juce::jlimit(1, 127, velocity + offset);
+}
+
+int scalePitch(int root, int degree, const juce::Array<int>& scale)
+{
+    if (scale.isEmpty()) return juce::jlimit(0, 127, root);
+    const int octave = degree / scale.size();
+    return juce::jlimit(0, 127, root + octave * 12 + scale[degree % scale.size()]);
 }
 }
 
@@ -52,7 +56,13 @@ ArrangementComposer::Arrangement ArrangementComposer::compose(const Settings& in
 
     const double beatsPerBar = static_cast<double>(s.meterNumerator) * 4.0 / s.meterDenominator;
     const double sectionLength = beatsPerBar * s.barsPerSection;
-    const int* scale = s.minor ? minorScale : majorScale;
+    juce::Array<int> scale;
+    if (s.minor && s.scalePitchClasses.isEmpty()) scale.addArray({ 0, 2, 3, 5, 7, 8, 10 });
+    else for (const auto pitchClass : s.scalePitchClasses)
+    {
+        const int normalized = (pitchClass % 12 + 12) % 12;
+        if (!scale.contains(normalized)) scale.add(normalized);
+    }
     const int* degrees = generalDegrees;
     int degreeCount = 8;
     switch (s.style)
@@ -84,15 +94,15 @@ ArrangementComposer::Arrangement ArrangementComposer::compose(const Settings& in
         const double barStart = bar * beatsPerBar;
 
         // Harmony and bass change with the section progression, keeping a stable tonal centre.
-        const int third = scalePitch(s.rootNote, tonicDegree + (s.minor ? 2 : 2), scale);
-        const int fifth = scalePitch(s.rootNote, tonicDegree + 4, scale);
+        const int fifth = scale.isEmpty() ? juce::jlimit(0, 127, chordRoot + 7) : scalePitch(s.rootNote, tonicDegree + 4, scale);
+        const int third = scale.isEmpty() ? -1 : scalePitch(s.rootNote, tonicDegree + 2, scale);
         const double chordGate = s.style == Style::Rock ? beatsPerBar * 0.72 : beatsPerBar * 0.94;
-        chords.notes.push_back({ chordRoot, s.velocity - 8, barStart, chordGate });
-        chords.notes.push_back({ third, s.velocity - 14, barStart, chordGate });
-        chords.notes.push_back({ fifth, s.velocity - 12, barStart, chordGate });
+        chords.notes.push_back({ chordRoot, velocityWithOffset(s.velocity, -8), barStart, chordGate });
+        if (third >= 0) chords.notes.push_back({ third, velocityWithOffset(s.velocity, -14), barStart, chordGate });
+        chords.notes.push_back({ fifth, velocityWithOffset(s.velocity, -12), barStart, chordGate });
         bass.notes.push_back({ juce::jlimit(0, 127, chordRoot - 24), s.velocity, barStart, beatsPerBar * 0.82 });
         if (s.style == Style::Electronic || s.style == Style::Rock)
-            bass.notes.push_back({ juce::jlimit(0, 127, chordRoot - 12), s.velocity - 10, barStart + beatsPerBar * 0.5, beatsPerBar * 0.35 });
+            bass.notes.push_back({ juce::jlimit(0, 127, chordRoot - 12), velocityWithOffset(s.velocity, -10), barStart + beatsPerBar * 0.5, beatsPerBar * 0.35 });
 
         const int stepsPerBar = juce::jmax(4, s.meterNumerator * 4);
         const double step = beatsPerBar / stepsPerBar;

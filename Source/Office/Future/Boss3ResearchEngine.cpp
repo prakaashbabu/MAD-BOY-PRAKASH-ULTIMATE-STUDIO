@@ -278,6 +278,8 @@ juce::String ResearchToolchainStatus::summary() const
         + (popplerPdfText ? "available" : "missing")
         + "; Tesseract OCR: " + (tesseractOcr ? "available" : "missing")
         + "; whisper.cpp CLI: " + (whisperCpp ? "available" : "missing")
+        + "; Whisper model: " + (whisperModel ? "available" : "not configured / missing")
+        + "; audio transcription: " + (hasAudioTranscription() ? "ready" : "not ready")
         + "; Pandoc document converter: " + (pandocDocument ? "available" : "missing") + ".";
 }
 
@@ -302,6 +304,9 @@ ResearchToolchainStatus Boss3ResearchEngine::detectLocalToolchain()
         || (configuredExecutable("MBP_PDFTOPPM", pdfImageNames).existsAsFile() && tesseractReady);
     status.tesseractOcr = tesseractReady;
     status.whisperCpp = configuredExecutable("MBP_WHISPER_CLI", whisperNames).existsAsFile();
+    const auto modelPath = juce::SystemStats::getEnvironmentVariable("MBP_WHISPER_MODEL", {}).trim();
+    const juce::File modelFile(modelPath);
+    status.whisperModel = modelFile.existsAsFile() && modelFile.getSize() > 0;
     status.pandocDocument = configuredExecutable("MBP_PANDOC", pandocNames).existsAsFile();
     return status;
 }

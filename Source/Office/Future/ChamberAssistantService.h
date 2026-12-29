@@ -17,6 +17,7 @@ public:
     bool exportFile(const juce::String& sourceRelativePath, const juce::File& destination);
     bool workspaceReady() const noexcept { return workspaceInitialized; }
     juce::File permittedRoot() const { return rootDirectory; }
+    static constexpr juce::int64 maximumTransferBytes = 400LL * 1024LL * 1024LL;
 
 protected:
     juce::String handleCommand(const OfficeMessage& command) override;

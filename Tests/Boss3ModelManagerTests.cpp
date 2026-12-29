@@ -1,5 +1,6 @@
 #include <JuceHeader.h>
 #include "../Source/Office/Future/Boss3ModelIntelligenceManager.h"
+#include "../Source/Office/Future/Boss3Core.h"
 class Boss3ModelManagerTests final : public juce::UnitTest {
 public:
  Boss3ModelManagerTests():UnitTest("PRO VIDYA Model Intelligence Manager","Office-BOSS3"){}
@@ -28,6 +29,52 @@ public:
   beginTest("Activation requires an explicit BOSS-2 reviewed license ID");
   juce::StringArray approved;
   expect(!Boss3ModelIntelligenceManager::activateVerifiedLocalPackage(p,approved,hardware,registry,report));
+  beginTest("Model registry round-trips active weights only with an existing file and reviewed license");
+  auto weightsFile = dir.getChildFile("valid-weights.bin");
+  expect(weightsFile.replaceWithText("verified local model weights"));
+  Boss3ModelDescriptor active;
+  active.modelId = "verified-local";
+  active.family = "test";
+  active.purpose = "registry integrity";
+  active.licenseId = "approved-license";
+  active.weightsPath = weightsFile.getFullPathName();
+  active.expectedMemoryMegabytes = 128;
+  active.state = Boss3ModelState::AvailableLocally;
+  active.enabled = true;
+  Boss3ModelRegistry sourceRegistry;
+  expect(sourceRegistry.registerModel(active, report), report);
+  auto registryFile = dir.getChildFile("model-registry.json");
+  expect(sourceRegistry.save(registryFile, report), report);
+  Boss3ModelRegistry restoredRegistry;
+  expect(restoredRegistry.load(registryFile, report), report);
+  const auto* restored = restoredRegistry.find("verified-local");
+  expect(restored != nullptr);
+  if (restored != nullptr) {
+   expect(restored->enabled);
+   expect(restored->state == Boss3ModelState::AvailableLocally);
+   expectEquals(restored->licenseId, juce::String("approved-license"));
+  }
+
+  beginTest("Model registry rejects duplicate IDs instead of silently overwriting entries");
+  auto duplicateRegistry = dir.getChildFile("duplicate-registry.json");
+  duplicateRegistry.replaceWithText(
+   "{\"schemaVersion\":1,\"models\":["
+   "{\"modelId\":\"same\",\"family\":\"test\",\"purpose\":\"one\",\"state\":\"catalog-only\",\"enabled\":false},"
+   "{\"modelId\":\"SAME\",\"family\":\"test\",\"purpose\":\"two\",\"state\":\"catalog-only\",\"enabled\":false}]}");
+  Boss3ModelRegistry duplicateTarget;
+  expect(!duplicateTarget.load(duplicateRegistry, report));
+  expect(report.containsIgnoreCase("duplicate model ID"));
+
+  beginTest("Model registry cannot restore an enabled model with missing weights or unreviewed license");
+  auto unsafeRegistry = dir.getChildFile("unsafe-registry.json");
+  unsafeRegistry.replaceWithText(
+   "{\"schemaVersion\":1,\"models\":["
+   "{\"modelId\":\"unsafe\",\"family\":\"test\",\"purpose\":\"invalid activation\","
+   "\"licenseId\":\"\",\"weightsPath\":\"missing.bin\",\"state\":\"available-locally\",\"enabled\":true}]}");
+  Boss3ModelRegistry unsafeTarget;
+  expect(!unsafeTarget.load(unsafeRegistry, report));
+  expect(report.containsIgnoreCase("reviewed license"));
+
   beginTest("Activation rechecks weight integrity after manifest inspection");
   auto weights = dir.getChildFile("weights.bin");
   expect(weights.replaceWithText("tampered model weights"));

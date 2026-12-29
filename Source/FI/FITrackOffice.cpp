@@ -486,26 +486,69 @@ bool FITrackOffice::applyApprovedArrangementReport(const juce::String& taskId)
         || !task->latestReport.contains("ARRANGEMENT_ROLE_DATA_V1")
         || 4 > availableCompositionTrackCapacity())
         return false;
-    struct RoleData { juce::String name; int channel = 1; std::vector<NoteEvent> notes; };
+
+    struct RoleData
+    {
+        juce::String name;
+        int channel = 1;
+        std::array<std::vector<NoteEvent>, sectionCount> notesBySection;
+    };
     std::array<RoleData, 4> roles {};
     std::array<bool, 4> seen {};
-    juce::StringArray lines; lines.addLines(task->latestReport);
+    juce::StringArray lines;
+    lines.addLines(task->latestReport);
+    int reportSectionCount = 0;
+    double sectionLengthBeats = 0.0;
+    for (const auto& rawLine : lines)
+    {
+        const auto line = rawLine.trim();
+        if (line.startsWith("Section count:"))
+            reportSectionCount = line.fromFirstOccurrenceOf(":", false, false).trim().getIntValue();
+        else if (line.startsWith("Section length beats:"))
+            sectionLengthBeats = line.fromFirstOccurrenceOf(":", false, false).trim().getDoubleValue();
+    }
+    // Older V1 reports did not carry section metadata; preserve their historical
+    // behavior by applying the complete phrase to section zero.
+    if (reportSectionCount == 0 && sectionLengthBeats == 0.0)
+    {
+        reportSectionCount = 1;
+        sectionLengthBeats = 1.0e12;
+    }
+    if (reportSectionCount < 1 || reportSectionCount > sectionCount
+        || !std::isfinite(sectionLengthBeats) || sectionLengthBeats <= 0.0)
+        return false;
+
     bool inBlock = false, foundEnd = false;
     int currentRole = -1, completedRoles = 0;
     for (const auto& rawLine : lines)
     {
         const auto line = rawLine.trim();
-        if (line == "ARRANGEMENT_ROLE_DATA_V1") { if (inBlock) return false; inBlock = true; continue; }
+        if (line == "ARRANGEMENT_ROLE_DATA_V1")
+        {
+            if (inBlock) return false;
+            inBlock = true;
+            continue;
+        }
         if (!inBlock) continue;
-        if (line == "ARRANGEMENT_ROLE_DATA_END") { if (currentRole != -1) return false; foundEnd = true; break; }
+        if (line == "ARRANGEMENT_ROLE_DATA_END")
+        {
+            if (currentRole != -1) return false;
+            foundEnd = true;
+            break;
+        }
         if (line.startsWith("ROLE,"))
         {
             if (currentRole != -1) return false;
-            juce::StringArray fields; fields.addTokens(line, ",", "");
+            juce::StringArray fields;
+            fields.addTokens(line, ",", "");
             if (fields.size() != 4) return false;
-            const int role = fields[1].getIntValue(), channel = fields[2].getIntValue();
-            if (role < 0 || role >= 4 || seen[static_cast<size_t>(role)] || channel < 1 || channel > 16 || fields[3].trim().isEmpty()) return false;
-            currentRole = role; seen[static_cast<size_t>(role)] = true;
+            const int role = fields[1].getIntValue();
+            const int channel = fields[2].getIntValue();
+            if (role < 0 || role >= 4 || seen[static_cast<size_t>(role)]
+                || channel < 1 || channel > 16 || fields[3].trim().isEmpty())
+                return false;
+            currentRole = role;
+            seen[static_cast<size_t>(role)] = true;
             roles[static_cast<size_t>(role)].name = fields[3].trim().substring(0, 64);
             roles[static_cast<size_t>(role)].channel = channel;
             continue;
@@ -513,22 +556,49 @@ bool FITrackOffice::applyApprovedArrangementReport(const juce::String& taskId)
         if (line.startsWith("NOTE,"))
         {
             if (currentRole < 0) return false;
-            juce::StringArray fields; fields.addTokens(line, ",", "");
+            juce::StringArray fields;
+            fields.addTokens(line, ",", "");
             if (fields.size() != 5) return false;
-            auto& notes = roles[static_cast<size_t>(currentRole)].notes;
+            const int pitch = fields[1].getIntValue();
+            const int velocity = fields[2].getIntValue();
+            const double absoluteStart = fields[3].getDoubleValue();
+            const double length = fields[4].getDoubleValue();
+            if (pitch < 0 || pitch > 127 || velocity < 1 || velocity > 127
+                || !std::isfinite(absoluteStart) || !std::isfinite(length)
+                || absoluteStart < 0.0 || length <= 0.0)
+                return false;
+            const int section = static_cast<int>(std::floor((absoluteStart + 1.0e-9) / sectionLengthBeats));
+            if (section < 0 || section >= reportSectionCount
+                || absoluteStart + length > (section + 1) * sectionLengthBeats + 1.0e-6)
+                return false;
+            auto& notes = roles[static_cast<size_t>(currentRole)].notesBySection[static_cast<size_t>(section)];
             if (notes.size() >= FINoteSnapshot::maximumNotesPerTrack) return false;
-            notes.push_back({ fields[1].getIntValue(), fields[2].getIntValue(), fields[3].getDoubleValue(), fields[4].getDoubleValue() });
+            notes.push_back({ pitch, velocity, juce::jmax(0.0, absoluteStart - section * sectionLengthBeats), length });
             continue;
         }
-        if (line == "ROLE_END") { if (currentRole < 0) return false; currentRole = -1; ++completedRoles; }
+        if (line == "ROLE_END")
+        {
+            if (currentRole < 0) return false;
+            currentRole = -1;
+            ++completedRoles;
+        }
     }
-    if (!foundEnd || completedRoles != 4 || std::find(seen.begin(), seen.end(), false) != seen.end()) return false;
-    for (const auto& role : roles) if (role.name.isEmpty() || !validateNotes(role.notes)) return false;
-    for (const auto& track : tracks) if (track.active && track.locked) return false;
 
-    // The report replaces the active section's four-role arrangement only.
-    // Other song sections keep their own notes, while removed slots are cleared
-    // in every section so stale arrangements cannot reappear after section changes.
+    if (!foundEnd || completedRoles != 4
+        || std::find(seen.begin(), seen.end(), false) != seen.end())
+        return false;
+    for (const auto& role : roles)
+    {
+        if (role.name.isEmpty()) return false;
+        for (int section = 0; section < reportSectionCount; ++section)
+            if (!validateNotes(role.notesBySection[static_cast<size_t>(section)]))
+                return false;
+    }
+    for (const auto& track : tracks)
+        if (track.active && track.locked) return false;
+
+    // Split the full-song proposal into eight independently editable FI sections.
+    // Every generated note is stored relative to its own section start.
     auto nextTracks = tracks;
     auto nextHistory = history;
     auto nextSections = sectionNotes;
@@ -537,23 +607,31 @@ bool FITrackOffice::applyApprovedArrangementReport(const juce::String& taskId)
     {
         for (int section = 0; section < sectionCount; ++section)
         {
-            auto& versions = nextHistory[static_cast<size_t>(section)][static_cast<size_t>(i)];
+            const auto sectionIndex = static_cast<size_t>(section);
+            auto& versions = nextHistory[sectionIndex][static_cast<size_t>(i)];
             Track previousVersion = tracks[static_cast<size_t>(i)];
             previousVersion.notes = section == activeSection
                 ? tracks[static_cast<size_t>(i)].notes
-                : sectionNotes[static_cast<size_t>(section)][static_cast<size_t>(i)];
+                : sectionNotes[sectionIndex][static_cast<size_t>(i)];
             versions.push_back(std::move(previousVersion));
-            if (static_cast<int>(versions.size()) > maximumHistory) versions.erase(versions.begin());
+            if (static_cast<int>(versions.size()) > maximumHistory)
+                versions.erase(versions.begin());
+
+            nextSections[sectionIndex][static_cast<size_t>(i)] =
+                section < reportSectionCount
+                    ? roles[static_cast<size_t>(i)].notesBySection[sectionIndex]
+                    : std::vector<NoteEvent> {};
+            nextInitialized[sectionIndex] = true;
         }
+
         Track replacement;
         replacement.id = i;
         replacement.name = roles[static_cast<size_t>(i)].name;
         replacement.instrumentLabel = "Assign in FL Studio";
         replacement.midiChannel = roles[static_cast<size_t>(i)].channel;
         replacement.active = true;
-        replacement.notes = roles[static_cast<size_t>(i)].notes;
+        replacement.notes = nextSections[static_cast<size_t>(activeSection)][static_cast<size_t>(i)];
         nextTracks[static_cast<size_t>(i)] = std::move(replacement);
-        nextSections[static_cast<size_t>(activeSection)][static_cast<size_t>(i)] = roles[static_cast<size_t>(i)].notes;
     }
     for (int i = 4; i < maximumTracks; ++i)
     {
@@ -564,9 +642,9 @@ bool FITrackOffice::applyApprovedArrangementReport(const juce::String& taskId)
         {
             nextSections[static_cast<size_t>(section)][static_cast<size_t>(i)].clear();
             nextHistory[static_cast<size_t>(section)][static_cast<size_t>(i)].clear();
+            nextInitialized[static_cast<size_t>(section)] = true;
         }
     }
-    nextInitialized[static_cast<size_t>(activeSection)] = true;
 
     const auto previousTracks = tracks;
     const auto previousHistory = history;
@@ -586,10 +664,12 @@ bool FITrackOffice::applyApprovedArrangementReport(const juce::String& taskId)
             history = previousHistory;
             sectionNotes = previousSections;
             sectionInitialized = previousInitialized;
-            for (int restore = 0; restore < maximumTracks; ++restore) publishTrackSnapshot(restore);
+            for (int restore = 0; restore < maximumTracks; ++restore)
+                publishTrackSnapshot(restore);
             return false;
         }
-    requests.erase(std::remove_if(requests.begin(), requests.end(), [&taskId](const WorkRequest& request) { return request.taskId == taskId; }), requests.end());
+    requests.erase(std::remove_if(requests.begin(), requests.end(),
+        [&taskId](const WorkRequest& request) { return request.taskId == taskId; }), requests.end());
     return true;
 }
 

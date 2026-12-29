@@ -105,21 +105,38 @@ bool Boss3ProcessingEngine::loadCheckpoint(const Boss3ProcessingJob& job,
     }
 
     const auto* values = root->getProperty("completedSegments").getArray();
-    if (values == nullptr || values->size() > job.segmentCount)
+    const int declaredCompleted = static_cast<int>(root->getProperty("completedCount"));
+    const int declaredFailed = static_cast<int>(root->getProperty("failedCount"));
+    if (values == nullptr || values->size() > job.segmentCount
+        || declaredCompleted < 0 || declaredCompleted > job.segmentCount
+        || declaredFailed < 0 || declaredFailed > job.segmentCount)
     {
-        error = "Checkpoint segment list is invalid or contains too many entries.";
+        error = "Checkpoint counters or completed segment list are invalid.";
         return false;
     }
 
+    int uniqueCompleted = 0;
     for (const auto& value : *values)
     {
-        const int index = static_cast<int>(value);
-        if (index < 0 || index >= job.segmentCount)
+        if (!value.isInt() && !value.isInt64())
         {
-            error = "Checkpoint contains an out-of-range segment index.";
+            error = "Checkpoint contains a non-integer segment index.";
+            return false;
+        }
+        const int index = static_cast<int>(value);
+        if (index < 0 || index >= job.segmentCount
+            || completed[static_cast<size_t>(index)])
+        {
+            error = "Checkpoint contains a duplicate or out-of-range segment index.";
             return false;
         }
         completed[static_cast<size_t>(index)] = true;
+        ++uniqueCompleted;
+    }
+    if (uniqueCompleted != declaredCompleted)
+    {
+        error = "Checkpoint completedCount does not match its completed segment list.";
+        return false;
     }
     return true;
 }
@@ -148,9 +165,20 @@ bool Boss3ProcessingEngine::saveCheckpoint(const JobState& state, juce::String& 
         error = "Could not create checkpoint directory.";
         return false;
     }
-    if (!state.job.checkpointFile.replaceWithText(juce::JSON::toString(rootValue, true)))
+    // Write a complete sidecar first, then replace the previous checkpoint.
+    // A failed write must never truncate the last durable resume point.
+    const auto temporary = state.job.checkpointFile.getSiblingFile(
+        state.job.checkpointFile.getFileName() + ".tmp-"
+        + juce::Uuid().toString().removeCharacters("{}-"));
+    if (!temporary.replaceWithText(juce::JSON::toString(rootValue, true)))
     {
-        error = "Could not persist processing checkpoint.";
+        error = "Could not write temporary processing checkpoint.";
+        return false;
+    }
+    if (!temporary.replaceFileIn(state.job.checkpointFile))
+    {
+        temporary.deleteFile();
+        error = "Could not atomically replace the previous processing checkpoint.";
         return false;
     }
     return true;
@@ -162,6 +190,11 @@ bool Boss3ProcessingEngine::submit(const Boss3ProcessingJob& job, juce::String& 
         || job.checkpointFile == juce::File() || !job.processSegment)
     {
         error = "A processing job needs an ID, 1–100000 segments, a checkpoint path and a segment processor.";
+        return false;
+    }
+    if (job.checkpointFile.exists())
+    {
+        error = "A checkpoint already exists for this job. Use resume() to continue it safely.";
         return false;
     }
     if (!start(error))

@@ -106,7 +106,7 @@ bool ChamberAssistantService::saveRootToSettings(ConfigService& settings) const
 bool ChamberAssistantService::importFile(const juce::File& source, const juce::String& relativePath)
 {
     juce::File destination;
-    if (!source.existsAsFile() || source.getSize() > 64 * 1024 * 1024
+    if (!source.existsAsFile() || source.getSize() > maximumTransferBytes
         || !resolveSafePath(relativePath, destination) || destination.exists())
         return false;
     if (!destination.getParentDirectory().createDirectory())
@@ -118,7 +118,7 @@ bool ChamberAssistantService::exportFile(const juce::String& relativePath, const
 {
     juce::File source;
     if (!resolveSafePath(relativePath, source) || !source.existsAsFile()
-        || source.getSize() > 64 * 1024 * 1024 || destination == juce::File()
+        || source.getSize() > maximumTransferBytes || destination == juce::File()
         || destination.exists())
         return false;
     if (!destination.getParentDirectory().createDirectory())

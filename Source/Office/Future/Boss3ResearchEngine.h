@@ -21,8 +21,10 @@ struct ResearchToolchainStatus
     bool popplerPdfText = false;
     bool tesseractOcr = false;
     bool whisperCpp = false;
+    bool whisperModel = false;
     bool pandocDocument = false;
     bool hasDocumentExtraction() const noexcept { return popplerPdfText || tesseractOcr || pandocDocument; }
+    bool hasAudioTranscription() const noexcept { return whisperCpp && whisperModel; }
     juce::String summary() const;
 };
 
