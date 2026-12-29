@@ -70,8 +70,10 @@ public:
 
     void mouseDown(const juce::MouseEvent& e) override
     {
+        cancelGesture();
         if (fi.getTrack(selectedTrack).locked)
             return;
+        gestureTrackId = selectedTrack;
 
         const auto point = toGrid(e.position);
         if (point.second < 0)
@@ -84,10 +86,11 @@ public:
             if (selectedNote >= 0)
             {
                 workingNotes.erase(workingNotes.begin() + selectedNote);
-                fi.setTrackNotes(selectedTrack, workingNotes);
+                fi.setTrackNotes(gestureTrackId, workingNotes);
                 selectedNote = -1;
                 repaint();
             }
+            cancelGesture();
             return;
         }
 
@@ -97,9 +100,8 @@ public:
                 return;
             workingNotes.push_back({ point.second, 96, point.first * 0.5, 0.5 });
             selectedNote = static_cast<int>(workingNotes.size()) - 1;
-            fi.setTrackNotes(selectedTrack, workingNotes);
-            dragging = false;
-            resizing = false;
+            fi.setTrackNotes(gestureTrackId, workingNotes);
+            cancelGesture();
             repaint();
             return;
         }
@@ -121,6 +123,13 @@ public:
         if ((!dragging && !resizing) || selectedNote < 0
             || selectedNote >= static_cast<int>(workingNotes.size()))
             return;
+        // A track switch or lock transition invalidates the in-progress edit.
+        // Never commit a stale gesture into whichever slot happens to be selected later.
+        if (selectedTrack != gestureTrackId || fi.getTrack(gestureTrackId).locked)
+        {
+            cancelGesture();
+            return;
+        }
         auto& note = workingNotes[static_cast<size_t>(selectedNote)];
         const float cellW = getGridCellWidth();
         const float cellH = getGridCellHeight();
@@ -146,9 +155,12 @@ public:
     void mouseUp(const juce::MouseEvent&) override
     {
         if (dragging || resizing)
-            fi.setTrackNotes(selectedTrack, workingNotes);
-        dragging = false;
-        resizing = false;
+        {
+            if (gestureTrackId >= 0 && selectedTrack == gestureTrackId
+                && !fi.getTrack(gestureTrackId).locked)
+                fi.setTrackNotes(gestureTrackId, workingNotes);
+        }
+        cancelGesture();
         repaint();
     }
 
@@ -167,6 +179,13 @@ public:
     }
 
 private:
+    void cancelGesture() noexcept
+    {
+        dragging = false;
+        resizing = false;
+        gestureTrackId = -1;
+    }
+
     std::pair<double, int> toGrid(juce::Point<float> point) const
     {
         const float cellW = getGridCellWidth();
@@ -199,6 +218,7 @@ private:
     int& selectedTrack;
     std::vector<FITrackOffice::NoteEvent> workingNotes;
     int selectedNote = -1;
+    int gestureTrackId = -1;
     bool dragging = false;
     bool resizing = false;
     juce::Point<float> dragStart;

@@ -310,11 +310,16 @@ public:
         expectEquals(capacityOffice.getTrack(0).instrumentLabel, juce::String("FLEX - Warm Strings"));
         expectEquals(static_cast<int>(capacityOffice.getTrack(0).volume * 1000.0f), 650);
         expectEquals(static_cast<int>(capacityOffice.getTrack(0).pan * 1000.0f), -250);
+        const std::vector<mbp::fi::FITrackOffice::NoteEvent> lockedEditNotes { { 60, 90, 0.0, 1.0 } };
+        expect(!capacityOffice.setTrackNotes(0, lockedEditNotes));
+        expect(capacityOffice.getTrack(0).notes.empty());
         expect(capacityOffice.setTrackMute(0, true));
         expect(capacityOffice.setTrackSolo(0, true));
         expect(capacityOffice.getTrack(0).muted);
         expect(capacityOffice.getTrack(0).solo);
         expect(capacityOffice.setTrackLock(0, false));
+        expect(capacityOffice.setTrackNotes(0, lockedEditNotes));
+        expectEquals(static_cast<int>(capacityOffice.getTrack(0).notes.size()), 1);
         expect(capacityOffice.setTrackRouting(0, 7, "FLEX - Unlocked Edit"));
         expect(capacityOffice.setTrackVolumePan(0, 0.95f, 0.75f));
         expectEquals(capacityOffice.getTrack(0).midiChannel, 7);
