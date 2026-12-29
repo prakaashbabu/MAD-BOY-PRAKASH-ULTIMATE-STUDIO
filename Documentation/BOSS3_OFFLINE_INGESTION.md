@@ -46,3 +46,7 @@ The advanced CPU-only audio analyzer also estimates onset strength using positiv
 
 ## Audio-to-MIDI tempo consistency
 The advanced music analyzer's spectral-flux pulse estimator is reused by its MIDI exporter. When a tempo candidate is available, the exporter writes matching MIDI tempo metadata and converts note boundaries to ticks at that tempo; otherwise it uses an explicit 120 BPM fallback and reports the fallback. This is not a claim of tala recognition or beat-grid correctness for expressive/performed audio.
+
+
+## Integrated PRO VIDYA audio report
+The Office audio analysis path now includes the advanced music-analysis pass in the same result object. It surfaces harmony candidates, repeated interval fingerprints, arrangement-region candidates and a spectral-flux pulse estimate, rather than leaving the advanced analyzer as a standalone class. Audio-to-MIDI export reuses the pulse estimate for tempo metadata and tick conversion, with a clearly reported 120 BPM fallback when no reliable pulse candidate is available. These outputs are heuristic and do not constitute raga/tala recognition.

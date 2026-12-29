@@ -49,3 +49,7 @@ The `KNOWLEDGE_APPROVE` command now requires the original evidence-report file a
 
 ## Audio rhythm candidate analysis
 The advanced local audio analyzer now calculates positive spectral-flux onset strength and autocorrelation over a 60–200 BPM search range. It returns a tempo candidate, beat-period estimate, pulse-periodicity confidence and onset count alongside harmony, motif and arrangement candidates. The estimate is deliberately not labelled as tala detection: meter, sam, vibhag, layakari and tradition-specific tala identification require separate domain-aware analysis and practitioner validation. Silence or weakly periodic material may return no tempo candidate.
+
+
+## Integrated advanced audio analysis
+PRO VIDYA's OfficeAudioAnalyzer now embeds the advanced music-analysis result in each audio report. In addition to the fundamental level, pitch, chroma and tempo descriptors, reports carry harmony candidates, repeated interval motifs, arrangement regions and a spectral-flux pulse candidate. The same advanced pulse estimator is used by Audio-to-MIDI export so the written MIDI tempo and note tick positions share one tempo basis. All results remain heuristic candidates; the analyzer does not claim raga or tala identification.

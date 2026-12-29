@@ -38,3 +38,10 @@
 - The advanced audio analyzer now shares one spectral-flux/autocorrelation tempo estimator between analysis and Audio-to-MIDI export.
 - Exported MIDI tempo metadata and note tick positions now use the detected tempo candidate when confidence passes the estimator threshold; if no candidate is available, export explicitly falls back to 120 BPM and reports that fallback.
 - This remains a general pulse estimate, not tala/sam/vibhag/layakari recognition.
+
+
+## Latest PRO VIDYA integration batch
+- Advanced harmony, motif, arrangement and spectral-flux pulse analysis is now included in the regular OfficeAudioAnalyzer result used by PRO VIDYA audio reports.
+- Audio-to-MIDI export now uses the same estimated tempo for MIDI tempo metadata and note tick conversion, with a reported 120 BPM fallback when the pulse estimator cannot produce a candidate.
+- Regression tests cover a synthetic 120 BPM pulse, the integrated audio-report path, and presence of tempo/note events in exported MIDI.
+- This still does not claim raga, tala, sam, vibhag or layakari recognition.
