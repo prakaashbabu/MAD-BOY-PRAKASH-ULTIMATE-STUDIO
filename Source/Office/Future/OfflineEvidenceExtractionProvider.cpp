@@ -232,7 +232,13 @@ bool OfflineEvidenceExtractionProvider::extractPdfText(const juce::File& source,
             }
         }
         if (pageText.trim().isNotEmpty())
-            combined << "\n[Page " << (i + 1) << "]\n" << pageText.substring(0, 24000 - combined.length());
+        {
+            const auto sourcePageNumber = pages[static_cast<size_t>(i)]
+                .getFileNameWithoutExtension().getTrailingIntValue();
+            const auto pageNumber = sourcePageNumber > 0 ? sourcePageNumber : i + 1;
+            combined << "\n[Page " << pageNumber << "]\n"
+                     << pageText.substring(0, 24000 - combined.length());
+        }
         if (combined.length() >= 24000) break;
     }
 
