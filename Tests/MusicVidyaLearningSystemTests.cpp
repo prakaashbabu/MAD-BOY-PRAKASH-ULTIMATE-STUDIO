@@ -109,6 +109,14 @@ public:
         juce::String review;
         expect(recovered.validatePresetProposal(proposals.getReference(0).id, true, review, error));
         expect(recovered.approvePresetProposal(proposals.getReference(0).id, true, error));
+        expect(recovered.setCategory(material.id, "odia-folk", true, error));
+        const invalidatedProposals = recovered.proposals();
+        expect(!invalidatedProposals.getReference(0).validatedByBoss2);
+        expect(!invalidatedProposals.getReference(0).approvedByUser);
+        LearningMaterial finalReview;
+        expect(recovered.claimNextResearchItem(finalReview));
+        expectEquals(finalReview.id, material.id);
+        expect(recovered.completeResearch(material.id, "Research refreshed after source reclassification.", error));
 
         beginTest("Research refuses managed material modified after ingestion");
         const auto tamperSource = root.getChildFile("tamper-source.txt");
