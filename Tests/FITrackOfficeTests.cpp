@@ -172,6 +172,44 @@ public:
             }
         }
 
+        beginTest("Batch MIDI import splits mixed-channel source tracks into separate FI slots");
+        {
+            office::OfficeRuntime splitRuntime(root, root.getChildFile("split-channel-events.jsonl"));
+            FITrackOffice splitFi(splitRuntime.boss2());
+            juce::MidiMessageSequence combined;
+            auto channelTwoOn = juce::MidiMessage::noteOn(2, 74, static_cast<juce::uint8>(100));
+            auto channelTwoOff = juce::MidiMessage::noteOff(2, 74);
+            channelTwoOn.setTimeStamp(0.0); channelTwoOff.setTimeStamp(960.0);
+            combined.addEvent(channelTwoOn); combined.addEvent(channelTwoOff);
+            auto channelFiveOn = juce::MidiMessage::noteOn(5, 41, static_cast<juce::uint8>(90));
+            auto channelFiveOff = juce::MidiMessage::noteOff(5, 41);
+            channelFiveOn.setTimeStamp(480.0); channelFiveOff.setTimeStamp(1440.0);
+            combined.addEvent(channelFiveOn); combined.addEvent(channelFiveOff);
+            combined.addEvent(juce::MidiMessage::textMetaEvent("Combined Parts"));
+            juce::MidiFile mixedMidi;
+            mixedMidi.setTicksPerQuarterNote(960);
+            mixedMidi.addTrack(combined);
+            const auto mixedPath = root.getChildFile("mixed-channel-track.mid");
+            auto output = mixedPath.createOutputStream();
+            expect(output != nullptr);
+            if (output != nullptr) { expect(mixedMidi.writeTo(*output, 1)); output->flush(); }
+            expect(splitFi.setExternalMidiReference(mixedPath));
+            std::vector<int> imported;
+            juce::String report;
+            expect(splitFi.importExternalMidiTracks(imported, report));
+            expectEquals(static_cast<int>(imported.size()), 2);
+            if (imported.size() == 2)
+            {
+                expect(splitFi.getTrack(imported[0]).name.contains("Ch 2"));
+                expect(splitFi.getTrack(imported[1]).name.contains("Ch 5"));
+                expectEquals(splitFi.getTrack(imported[0]).midiChannel, 2);
+                expectEquals(splitFi.getTrack(imported[1]).midiChannel, 5);
+                expectEquals(splitFi.getTrack(imported[0]).notes[0].note, 74);
+                expectEquals(splitFi.getTrack(imported[1]).notes[0].note, 41);
+                expectWithinAbsoluteError(splitFi.getTrack(imported[1]).notes[0].startBeat, 0.5, 0.001);
+            }
+        }
+
         beginTest("Composition plan requires BOSS-2 approval and applies atomically");
         const auto planTask = runtime.boss2().delegateTask(office::MemberId::Boss1Composer,
             "Approve FI composition layout", "Prepare a three-track composition plan.");

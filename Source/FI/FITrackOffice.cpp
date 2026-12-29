@@ -990,10 +990,11 @@ bool FITrackOffice::setExternalMidiReference(const juce::File& file)
     return true;
 }
 
-bool FITrackOffice::importExternalMidiToTrack(int targetTrackId, int sourceMidiTrack, bool replaceExisting)
+bool FITrackOffice::importExternalMidiToTrack(int targetTrackId, int sourceMidiTrack, bool replaceExisting, int sourceMidiChannel)
 {
     if (!isValidTrack(targetTrackId) || tracks[static_cast<size_t>(targetTrackId)].locked
-        || reference != ReferenceMode::ExternalMidi || sourceMidiTrack < 0)
+        || reference != ReferenceMode::ExternalMidi || sourceMidiTrack < 0
+        || sourceMidiChannel < 0 || sourceMidiChannel > 16)
         return false;
 
     const juce::File source(externalMidiPath);
@@ -1023,7 +1024,8 @@ bool FITrackOffice::importExternalMidiToTrack(int targetTrackId, int sourceMidiT
     for (int eventIndex = 0; eventIndex < sequence.getNumEvents(); ++eventIndex)
     {
         const auto* event = sequence.getEventPointer(eventIndex);
-        if (event == nullptr || !event->message.isNoteOn())
+        if (event == nullptr || !event->message.isNoteOn()
+            || (sourceMidiChannel > 0 && event->message.getChannel() != sourceMidiChannel))
             continue;
         const int noteOffIndex = sequence.getIndexOfMatchingKeyUp(eventIndex);
         if (noteOffIndex < 0)
@@ -1099,8 +1101,7 @@ bool FITrackOffice::importExternalMidiTracks(std::vector<int>& importedTrackIds,
         const auto* sequence = midi.getTrack(index);
         if (sequence == nullptr)
             continue;
-        int firstChannel = 0;
-        bool mixedChannels = false;
+        std::array<bool, 17> channelsWithNotes {};
         int noteOns = 0;
         juce::String trackName;
         for (int event = 0; event < sequence->getNumEvents(); ++event)
@@ -1114,21 +1115,17 @@ bool FITrackOffice::importExternalMidiTracks(std::vector<int>& importedTrackIds,
             if (!message.isNoteOn())
                 continue;
             ++noteOns;
-            if (firstChannel == 0)
-                firstChannel = message.getChannel();
-            else if (firstChannel != message.getChannel())
-                mixedChannels = true;
+            channelsWithNotes[static_cast<size_t>(juce::jlimit(1, 16, message.getChannel()))] = true;
         }
         if (noteOns == 0)
             continue; // Tempo/name-only conductor tracks do not consume FI slots.
-        if (mixedChannels)
-        {
-            report = "MIDI track " + juce::String(index + 1)
-                + " contains multiple MIDI channels. Split it into channel-specific tracks before batch import.";
-            return false;
-        }
-        noteTracks.push_back({ index, firstChannel > 0 ? firstChannel : 1,
-            (trackName.isNotEmpty() ? trackName : "MIDI Track " + juce::String(index + 1)).substring(0, 52) });
+        const auto baseName = (trackName.isNotEmpty()
+            ? trackName : "MIDI Track " + juce::String(index + 1)).substring(0, 44);
+        for (int channel = 1; channel <= 16; ++channel)
+            if (channelsWithNotes[static_cast<size_t>(channel)])
+                noteTracks.push_back({ index, channel,
+                    channelsWithNotes[1] && std::count(channelsWithNotes.begin() + 1, channelsWithNotes.end(), true) == 1
+                        ? baseName : (baseName + " (Ch " + juce::String(channel) + ")").substring(0, 52) });
     }
 
     if (noteTracks.empty())
@@ -1154,7 +1151,7 @@ bool FITrackOffice::importExternalMidiTracks(std::vector<int>& importedTrackIds,
     for (const auto& sourceTrack : noteTracks)
     {
         const auto id = createTrack(sourceTrack.name, sourceTrack.channel);
-        if (id < 0 || !importExternalMidiToTrack(id, sourceTrack.index, true))
+        if (id < 0 || !importExternalMidiToTrack(id, sourceTrack.index, true, sourceTrack.channel))
         {
             tracks = previousTracks;
             sectionNotes = previousSections;
@@ -1173,8 +1170,8 @@ bool FITrackOffice::importExternalMidiTracks(std::vector<int>& importedTrackIds,
     importedTrackIds = std::move(created);
     report = "Imported " + juce::String(static_cast<int>(importedTrackIds.size()))
         + " note-bearing MIDI tracks into separate FI composition slots. "
-        + "Source track names, PPQ beat positions, note lengths, velocities and single-channel routing are retained. "
-        + "Conductor/meta-only tracks were skipped.";
+        + "Source track names, PPQ beat positions, note lengths, velocities and channel-specific routing are retained. "
+        + "Mixed-channel source tracks were split into one FI slot per used channel; conductor/meta-only tracks were skipped.";
     return true;
 }
 

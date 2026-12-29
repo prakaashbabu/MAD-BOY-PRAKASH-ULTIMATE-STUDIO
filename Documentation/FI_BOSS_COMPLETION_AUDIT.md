@@ -70,3 +70,8 @@ Chamber import/export now use the same 400 MiB maximum file size as the shared p
 ## Follow-up batch MIDI import (2026-12-30)
 
 FI now imports all note-bearing tracks from a Standard MIDI file into separate composition slots in one transaction. It skips conductor/meta-only tracks, preserves track names, PPQ beat timing, note lengths, velocities and a single source MIDI channel per track, preflights the available 20-slot budget, and restores the complete FI slot/section/history state if any track fails. Mixed-channel tracks and SMPTE timing are rejected explicitly. Regression coverage verifies multi-track separation, source channel mapping and beat alignment. Windows CI for this change is pending.
+
+
+### Mixed-channel MIDI import extension (2026-12-30)
+
+Batch MIDI import now splits each note-bearing source track by its used MIDI channels. Every channel becomes a distinct FI composition slot with a channel-labelled track name, while note positions, durations and velocities remain tied to the original PPQ timeline. Capacity is calculated after splitting and the complete import remains rollback-safe. Regression coverage includes a single source track carrying two MIDI channels. This does not create more than 16 MIDI channels or 20 logical FI slots, and does not claim 20 independent host instrument destinations.
