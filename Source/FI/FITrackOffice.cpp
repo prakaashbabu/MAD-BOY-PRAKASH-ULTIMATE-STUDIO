@@ -523,7 +523,10 @@ bool FITrackOffice::applyApprovedArrangementReport(const juce::String& taskId)
     };
     const auto isUnsignedDecimal = [](const juce::String& value)
     {
-        return value.trim().matchesRegex("[0-9]+(\\\\.[0-9]+)?");
+        const auto token = value.trim();
+        return token.isNotEmpty() && token.containsOnly("0123456789.")
+            && token.getNumOccurrencesOf('.') <= 1
+            && !token.startsWith(".") && !token.endsWith(".");
     };
     int reportSectionCount = 0;
     double sectionLengthBeats = 0.0;
