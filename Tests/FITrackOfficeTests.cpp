@@ -143,8 +143,8 @@ public:
             auto bassOff = juce::MidiMessage::noteOff(4, 36);
             bassOn.setTimeStamp(480.0); bassOff.setTimeStamp(1440.0);
             bassSequence.addEvent(bassOn); bassSequence.addEvent(bassOff); bassSequence.updateMatchedPairs();
-            leadSequence.addEvent(juce::MidiMessage::textMetaEvent("Lead"));
-            bassSequence.addEvent(juce::MidiMessage::textMetaEvent("Bass"));
+            leadSequence.addEvent(juce::MidiMessage::textMetaEvent(0x03, "Lead"));
+            bassSequence.addEvent(juce::MidiMessage::textMetaEvent(0x03, "Bass"));
             juce::MidiFile multiTrackMidi;
             multiTrackMidi.setTicksPerQuarterNote(960);
             multiTrackMidi.addTrack(conductorSequence);
@@ -185,7 +185,7 @@ public:
             auto channelFiveOff = juce::MidiMessage::noteOff(5, 41);
             channelFiveOn.setTimeStamp(480.0); channelFiveOff.setTimeStamp(1440.0);
             combined.addEvent(channelFiveOn); combined.addEvent(channelFiveOff);
-            combined.addEvent(juce::MidiMessage::textMetaEvent("Combined Parts"));
+            combined.addEvent(juce::MidiMessage::textMetaEvent(0x03, "Combined Parts"));
             juce::MidiFile mixedMidi;
             mixedMidi.setTicksPerQuarterNote(960);
             mixedMidi.addTrack(combined);

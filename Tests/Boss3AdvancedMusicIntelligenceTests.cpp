@@ -62,7 +62,7 @@ public:
             {
                 juce::FileInputStream input(destination);
                 juce::MidiFile exported;
-                expect(input.openedOk() && exported.readFrom(&input));
+                expect(input.openedOk() && exported.readFrom(input));
                 const auto* sequence = exported.getTrack(0);
                 bool hasTempo = false, hasNote = false;
                 if (sequence != nullptr)
