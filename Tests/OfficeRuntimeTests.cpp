@@ -180,6 +180,50 @@ public:
         expect(selectedJournal.existsAsFile());
         expectEquals(occupiedJournal.loadFileAsString(), juce::String("pre-existing destination journal"));
 
+        beginTest("Approved task report must match the latest durable journal payload");
+        const auto tamperRoot = root.getChildFile("approved-report-tamper-case");
+        const auto tamperAssistant = tamperRoot.getChildFile("assistant");
+        expect(tamperAssistant.createDirectory().wasOk());
+        const auto tamperJournal = tamperRoot.getChildFile("office-events.jsonl");
+        const auto tamperSnapshot = tamperJournal.getSiblingFile("office-events.snapshot.json");
+        juce::String approvedTaskId;
+        {
+            OfficeRuntime tamperRuntime(tamperAssistant, tamperJournal);
+            tamperRuntime.boss2().setReviewerIdentityProvider([] { return juce::String("runtime-test-reviewer"); });
+            approvedTaskId = tamperRuntime.boss2().delegateTask(MemberId::Boss1Composer,
+                "Approve immutable composition report", "Prepare a composition plan for approval.");
+            expect(approvedTaskId.isNotEmpty());
+            expectEquals(tamperRuntime.tick(), 1);
+            const auto* pendingApproval = tamperRuntime.boss2().findTask(approvedTaskId);
+            expect(pendingApproval != nullptr);
+            if (pendingApproval != nullptr) expect(pendingApproval->status == TaskStatus::AwaitingReview);
+            expect(tamperRuntime.boss2().reviewTask(approvedTaskId, true, "Reviewed the original composition report."));
+            expect(tamperRuntime.saveOfficeSnapshot());
+        }
+        auto tamperedSnapshot = juce::JSON::parse(tamperSnapshot.loadFileAsString());
+        auto* tamperedSnapshotObject = tamperedSnapshot.getDynamicObject();
+        expect(tamperedSnapshotObject != nullptr);
+        if (tamperedSnapshotObject != nullptr)
+        {
+            auto taskValues = tamperedSnapshotObject->getProperty("tasks");
+            auto* taskArray = taskValues.getArray();
+            expect(taskArray != nullptr);
+            bool changedApprovedReport = false;
+            if (taskArray != nullptr)
+                for (auto& taskValue : *taskArray)
+                    if (taskValue.getProperty("taskId", {}).toString() == approvedTaskId)
+                        if (auto* taskObject = taskValue.getDynamicObject())
+                        {
+                            taskObject->setProperty("latestReport", "Proposed roles: Substitute");
+                            changedApprovedReport = true;
+                        }
+            expect(changedApprovedReport);
+            expect(tamperSnapshot.replaceWithText(juce::JSON::toString(tamperedSnapshot, true)));
+        }
+        OfficeRuntime tamperedRuntime(tamperAssistant, tamperJournal);
+        expect(!tamperedRuntime.startupRestoreSucceeded());
+        expect(tamperedRuntime.startupRecoveryMessage().containsIgnoreCase("journal"));
+
         beginTest("Corrupt snapshot is rejected and recovery reason is explicit");
         const auto corruptRoot = root.getChildFile("corrupt-snapshot-case");
         const auto corruptAssistant = corruptRoot.getChildFile("assistant");

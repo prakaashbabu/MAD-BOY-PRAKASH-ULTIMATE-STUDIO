@@ -1,5 +1,6 @@
 #include "OfficeRuntime.h"
 #include <algorithm>
+#include <unordered_map>
 namespace mbp::office {
 namespace {
 juce::var makeDecisionEvent(const OfficeDecisionRecord& decision) {
@@ -12,6 +13,20 @@ juce::var makeDecisionEvent(const OfficeDecisionRecord& decision) {
  event->setProperty("event", static_cast<int>(decision.event));
  event->setProperty("note", decision.note);
  return juce::var(event);
+}
+bool hasMatchingTaskState(const juce::var& snapshotTask, const juce::var& journalTask) {
+ if (!snapshotTask.isObject() || !journalTask.isObject()) return false;
+ const juce::String fields[] = {
+  "taskId", "assignee", "title", "instructions", "prerequisiteTaskId",
+  "status", "priority", "latestReport", "latestStatusUpdate",
+  "lastAcceptedMessageTimestampMilliseconds", "lastAcceptedMessageId",
+  "reviewNote", "failureReason", "reportSchemaVersion", "reportComponent",
+  "reportSucceeded", "reportRequiresReview"
+ };
+ for (const auto& field : fields)
+  if (snapshotTask.getProperty(field, {}) != journalTask.getProperty(field, {}))
+   return false;
+ return true;
 }
 bool hasConsistentTaskLifecycleStatus(const juce::var& decision, const juce::var& task) {
  const int event = static_cast<int>(decision.getProperty("event", -1));
@@ -258,6 +273,16 @@ bool OfficeRuntime::restoreOfficeSnapshot() {
  // Keep the journal's decision payloads so the snapshot prefix can be compared
  // field-by-field, not merely by sequence number.
  const auto journalEvents = store.loadEvents();
+ std::unordered_map<juce::String, juce::var> latestJournalTaskStates;
+ for (const auto& event : journalEvents) {
+  if (event.getProperty("recordType", {}).toString() != "office-task-transition")
+   continue;
+  const auto taskValue = event.getProperty("task", {});
+  const auto taskId = taskValue.getProperty("taskId", {}).toString();
+  if (!taskValue.isObject() || taskId.isEmpty())
+   return failRestore("the journal contains a task transition without a valid task state");
+  latestJournalTaskStates[taskId] = taskValue;
+ }
  juce::Array<juce::var> journalDecisions;
  juce::int64 previousJournalSequence = 0;
  juce::int64 latestJournalSequence = 0;
@@ -358,6 +383,17 @@ bool OfficeRuntime::restoreOfficeSnapshot() {
  if (latestJournalSequence > snapshotDecisionSequence
      && expectedReplaySequence != latestJournalSequence + 1)
   return failRestore("the journal ends with an incomplete decision sequence");
+ // Bind each persisted task payload, including approved reports, to the
+ // latest full task transition in the append-only journal.
+ if (latestJournalTaskStates.size() != static_cast<size_t>(tasks.size()))
+  return failRestore("the snapshot task set differs from the complete audit journal");
+ for (const auto& taskValue : tasks) {
+  const auto taskId = taskValue.getProperty("taskId", {}).toString();
+  const auto journalState = latestJournalTaskStates.find(taskId);
+  if (journalState == latestJournalTaskStates.end()
+      || !hasMatchingTaskState(taskValue, journalState->second))
+   return failRestore("a snapshot task payload differs from its latest journal transition: " + taskId);
+ }
  merged->setProperty("tasks", tasks);
  merged->setProperty("decisions", decisions);
  const auto transportSnapshot = snapshot.getProperty("transport", {});
