@@ -210,7 +210,7 @@ bool OfflineEvidenceExtractionProvider::extractPdfText(const juce::File& source,
         // contains no recognized glyphs). Treat empty output like a failed
         // combined-language attempt so installed individual packs can still help.
         juce::StringArray fallbackLanguages;
-        fallbackLanguages.addTokens(tesseractLanguages, "+", "\\\"");
+        fallbackLanguages.addTokens(tesseractLanguages, "+", "");
         fallbackLanguages.removeEmptyStrings();
         fallbackLanguages.removeDuplicates(true);
         if (!primaryHasText && fallbackLanguages.size() > 1)
