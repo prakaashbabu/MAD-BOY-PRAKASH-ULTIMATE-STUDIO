@@ -172,6 +172,18 @@ bool writeStagedLearningReview(const juce::File& extractedText, const juce::Stri
     return true;
 }
 
+void appendDocumentLearningSummary(const juce::String& text, const juce::String& sourceName,
+                                    juce::String& report)
+{
+    Boss3DocumentLearningResult result;
+    juce::String review;
+    if (Boss3DocumentLearningIntelligence::review(text, sourceName, result, review))
+        report << "\n" << review
+               << "\nBoundary: glossary matches and script counts only; no semantic conclusion or automatic approval.";
+    else
+        report << "\nStructured learning review unavailable: " << review;
+}
+
 bool extractStagedDocumentText(const juce::File& source, const juce::File& destination,
                                bool isPdf, juce::String& report)
 {
@@ -772,6 +784,7 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
             report = executed ? providerName + " extracted " + juce::String(destination.getSize())
                 + " bytes of UTF-8 text.\nExtracted source text:\n" + extracted.substring(0, 80000)
                 : "PDF text was extracted but the destination file could not be written.";
+            if (executed) appendDocumentLearningSummary(extracted, source.getFileName(), report);
         }
         else report = "Local Poppler/Tesseract PDF extraction failed. Check the installed executables and OCR language packs.";
     }
@@ -815,7 +828,13 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
         juce::ChildProcess process;
         if (source.existsAsFile() && process.start({ tool, source.getFullPathName(), "-t", "plain", "-o", outputFile.getFullPathName() })
             && process.waitForProcessToFinish(120000) && process.getExitCode() == 0 && outputFile.existsAsFile())
-        { report = "Document converted with Pandoc: " + outputFile.getFullPathName() + "\nExtracted text:\n" + outputFile.loadFileAsString().substring(0, 80000); executed = true; }
+        {
+            const auto extracted = outputFile.loadFileAsString();
+            report = "Document converted with Pandoc: " + outputFile.getFullPathName()
+                + "\nExtracted text:\n" + extracted.substring(0, 80000);
+            appendDocumentLearningSummary(extracted, source.getFileName(), report);
+            executed = true;
+        }
         else report = "Pandoc extraction failed. Install Pandoc and verify the document format; content was not guessed.";
     }
     else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("TEXT"))
@@ -831,6 +850,7 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
                     + "Bytes: " + juce::String(source.getSize()) + "\n"
                     + "Extracted UTF-8 text:\n" + extracted.substring(0, 80000)
                     + "\n\nEvidence boundary: source text was extracted locally; musical claims still require BOSS-2 review and corroboration.";
+                appendDocumentLearningSummary(extracted, source.getFileName(), report);
                 executed = true;
             }
             else report = "Text file is empty or could not be decoded as UTF-8.";
@@ -840,8 +860,15 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
     else if (fields.size() >= 3 && fields[0].equalsIgnoreCase("OCR"))
     {
         operation = "Image OCR";
-        executed = Boss3IngestionService::runImageOcr(juce::File(fields[1]), juce::File(fields[2]), report);
-        if (executed) report << "\nOCR text:\n" << juce::File(fields[2]).loadFileAsString().substring(0, 80000);
+        const auto source = juce::File(fields[1].trim());
+        const auto output = juce::File(fields[2].trim());
+        executed = Boss3IngestionService::runImageOcr(source, output, report);
+        if (executed)
+        {
+            const auto extracted = output.loadFileAsString();
+            report << "\nOCR text:\n" << extracted.substring(0, 80000);
+            appendDocumentLearningSummary(extracted, source.getFileName(), report);
+        }
     }
     else if (fields.size() >= 4 && fields[0].equalsIgnoreCase("TRANSCRIBE"))
     {
@@ -858,6 +885,7 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
             report = executed ? providerName + " transcribed " + juce::String(transcript.length())
                 + " characters; language: " + language + ".\nTranscription:\n" + transcript.substring(0, 80000)
                 : "Transcription completed but the transcript file could not be written.";
+            if (executed) appendDocumentLearningSummary(transcript, source.getFileName(), report);
         }
         else report = "Local whisper.cpp transcription failed. Check the executable and supplied model file.";
     }
