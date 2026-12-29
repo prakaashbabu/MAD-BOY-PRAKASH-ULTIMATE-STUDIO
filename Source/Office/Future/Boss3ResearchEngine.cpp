@@ -440,12 +440,72 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
                 else if (descriptor.kind == Boss3InputKind::Audio)
                 {
                     AudioAnalysisResult audioAnalysis;
-                    juce::String audioReport;
+                    juce::String audioReport, advancedReport, classicalReport, regionalReport;
                     reviewed = OfficeAudioAnalyzer::analyseAudioFile(stagedSource, audioAnalysis, audioReport);
                     report = audioReport;
+                    juce::AudioBuffer<float> audioWindow;
+                    double sampleRate = 0.0;
+                    if (reviewed && loadBoss3AudioWindow(stagedSource, audioWindow, sampleRate, advancedReport))
+                    {
+                        const auto advanced = Boss3AdvancedMusicIntelligence::analyse(audioWindow, sampleRate);
+                        advancedReport = advanced.summary();
+                        for (int i = 0; i < juce::jmin(8, advanced.harmony.size()); ++i)
+                        {
+                            const auto& chord = advanced.harmony.getReference(i);
+                            advancedReport << "\nChord candidate: " << chord.chordName << " at "
+                                << juce::String(chord.startSeconds, 1) << "s (confidence "
+                                << juce::String(chord.confidence, 2) << ")";
+                        }
+                        for (int i = 0; i < juce::jmin(6, advanced.repeatedMotifs.size()); ++i)
+                        {
+                            const auto& motif = advanced.repeatedMotifs.getReference(i);
+                            advancedReport << "\nRepeated motif candidate: " << motif.intervalFingerprint
+                                << " at " << juce::String(motif.startSeconds, 1) << "s";
+                        }
+                        juce::Array<IndianRagaProfile> ragaProfiles;
+                        juce::Array<IndianTalaProfile> talaProfiles;
+                        const auto classical = Boss3IndianClassicalIntelligence::analyse(
+                            audioWindow, sampleRate, -1, ragaProfiles, talaProfiles);
+                        classicalReport = classical.summary()
+                            + "\nObserved swara sequence: " + classical.swaraSequence.joinIntoString(" ")
+                            + "\nNamed raga/tala identification requires reviewed reference profiles; none were supplied.";
+                        juce::Array<RegionalMusicProfile> regionalProfiles;
+                        const auto regional = Boss3RegionalMusicIntelligence::analyseAudio(
+                            audioWindow, sampleRate, regionalProfiles);
+                        regionalReport = regional.summary()
+                            + "\nNo Odia/Sambalpuri style label is assigned without a reviewed regional reference profile.";
+                        report << "\nADVANCED ANALYSIS (first 60 seconds maximum):\n" << advancedReport
+                               << "\nINDIAN CLASSICAL DESCRIPTORS:\n" << classicalReport
+                               << "\nREGIONAL DESCRIPTORS:\n" << regionalReport
+                               << "\nAll pitch, chord, swara, tempo and motif outputs are heuristic candidates, not verified musical facts.";
+                    }
+                    if (reviewed)
+                    {
+                        auto* audioJson = new juce::DynamicObject();
+                        audioJson->setProperty("schemaVersion", 1);
+                        audioJson->setProperty("sourceName", descriptor.sourceName);
+                        audioJson->setProperty("sourceSha256", descriptor.sha256);
+                        audioJson->setProperty("durationSeconds", audioAnalysis.durationSeconds);
+                        audioJson->setProperty("rms", audioAnalysis.rms);
+                        audioJson->setProperty("peak", audioAnalysis.peak);
+                        audioJson->setProperty("estimatedPitchHz", audioAnalysis.estimatedPitchHz);
+                        audioJson->setProperty("pitchConfidence", audioAnalysis.pitchConfidence);
+                        audioJson->setProperty("estimatedTempoBpm", audioAnalysis.estimatedTempoBpm);
+                        audioJson->setProperty("tempoConfidence", audioAnalysis.tempoConfidence);
+                        audioJson->setProperty("estimatedKey", audioAnalysis.estimatedKey);
+                        audioJson->setProperty("keyConfidence", audioAnalysis.keyConfidence);
+                        audioJson->setProperty("advancedAnalysis", advancedReport);
+                        audioJson->setProperty("indianClassicalDescriptors", classicalReport);
+                        audioJson->setProperty("regionalDescriptors", regionalReport);
+                        audioJson->setProperty("analysisWindow", "first 60 seconds maximum");
+                        audioJson->setProperty("evidenceBoundary", "Heuristic audio descriptors; not verified raga/tala/style identification.");
+                        reviewed = reportFile.getParentDirectory().createDirectory()
+                            && reportFile.replaceWithText(juce::JSON::toString(juce::var(audioJson), true));
+                    }
                     if (reviewed && modelPath.isNotEmpty() && modelPath != "NONE")
                     {
                         const auto transcriptFile = stagedSource.getSiblingFile(stagedSource.getFileNameWithoutExtension() + ".transcript.txt");
+                        const auto transcriptReportFile = stagedSource.getSiblingFile(stagedSource.getFileNameWithoutExtension() + ".transcript-review.json");
                         juce::String transcript, language, providerName, transcriptionReport;
                         OfflineEvidenceExtractionProvider provider(modelPath);
                         if (provider.transcribeAudio(stagedSource, transcript, language, providerName)
@@ -453,9 +513,10 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
                         {
                             Boss3DocumentLearningResult result;
                             if (Boss3DocumentLearningIntelligence::review(transcript, descriptor.sourceName, result, transcriptionReport)
-                                && Boss3DocumentLearningIntelligence::writeReport(result, reportFile, transcriptionReport))
+                                && Boss3DocumentLearningIntelligence::writeReport(result, transcriptReportFile, transcriptionReport))
                                 report << "\n" << providerName << " transcription (" << language << "): "
-                                       << transcript.substring(0, 12000) << "\n" << transcriptionReport;
+                                       << transcript.substring(0, 12000) << "\n" << transcriptionReport
+                                       << "\nTranscript review: " << transcriptReportFile.getFullPathName();
                             else report << "\nTranscription completed, but structured transcript review failed: " << transcriptionReport;
                         }
                         else report << "\nOptional Whisper transcription unavailable; bounded audio analysis completed without a transcript.";
