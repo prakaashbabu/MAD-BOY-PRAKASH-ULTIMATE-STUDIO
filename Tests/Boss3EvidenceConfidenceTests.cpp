@@ -12,6 +12,11 @@ public:
    e.independentlyCorroborated=true;c.evidence.add(e);}
   auto r=Boss3EvidenceConfidenceValidator::evaluate(c);
   expect(r.tier==EvidenceConfidenceTier::AcceptanceEligible); expectEquals(r.independentSourceCount,2);
+  beginTest("Configured confidence threshold controls acceptance eligibility");
+  auto thresholdClaim=c; for(auto& item:thresholdClaim.evidence)item.confidence=0.88;
+  expect(Boss3EvidenceConfidenceValidator::evaluate(thresholdClaim).tier==EvidenceConfidenceTier::AcceptanceEligible);
+  const auto strictResult=Boss3EvidenceConfidenceValidator::evaluate(thresholdClaim,0.90);
+  expect(strictResult.tier==EvidenceConfidenceTier::Provisional); expectEquals(strictResult.acceptanceThreshold,0.90);
   beginTest("Duplicate evidence IDs cannot manufacture independent corroboration");
   EvidenceClaimInput duplicate; duplicate.claimId="duplicate-claim";
   duplicate.claimText="Repeated source must not count twice.";

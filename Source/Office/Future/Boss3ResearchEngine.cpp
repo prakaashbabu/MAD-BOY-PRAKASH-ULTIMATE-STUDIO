@@ -510,7 +510,7 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
         operation = "Evidence and confidence validation";
         Boss3EvidenceValidationReport validation;
         executed = Boss3EvidenceConfidenceValidator::validateFile(
-            juce::File(fields[1].trim()), validation, report);
+            juce::File(fields[1].trim()), validation, report, boss3Core.config().confidenceThreshold);
         if (executed && !Boss3EvidenceConfidenceValidator::writeReport(
                 validation, juce::File(fields[2].trim()), report))
             executed = false;

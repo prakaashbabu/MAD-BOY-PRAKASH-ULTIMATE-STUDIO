@@ -15,6 +15,7 @@ struct EvidenceClaimInput {
 struct EvidenceClaimResult {
  juce::String claimId, taskType, claimText;
  double confidence = 0.0;
+ double acceptanceThreshold = 0.85;
  EvidenceConfidenceTier tier = EvidenceConfidenceTier::Uncertain;
  int validEvidenceCount = 0, independentSourceCount = 0;
  bool conflictDetected = false;
@@ -24,14 +25,15 @@ struct EvidenceClaimResult {
 struct Boss3EvidenceValidationReport {
  juce::Array<EvidenceClaimResult> claims;
  int acceptanceEligible = 0, provisional = 0, uncertain = 0, conflicts = 0;
+ double acceptanceThreshold = 0.85;
  juce::String summary() const;
 };
 /** Deterministic evidence gate. Acceptance-eligible means BOSS-2 review only, never auto-approval. */
 class Boss3EvidenceConfidenceValidator final {
 public:
- static EvidenceClaimResult evaluate(const EvidenceClaimInput& claim);
+ static EvidenceClaimResult evaluate(const EvidenceClaimInput& claim, double acceptanceThreshold = 0.85);
  static bool validateFile(const juce::File& input, Boss3EvidenceValidationReport& result,
-                          juce::String& report);
+                          juce::String& report, double acceptanceThreshold = 0.85);
  static bool writeReport(const Boss3EvidenceValidationReport& result,
                          const juce::File& output, juce::String& report);
 };

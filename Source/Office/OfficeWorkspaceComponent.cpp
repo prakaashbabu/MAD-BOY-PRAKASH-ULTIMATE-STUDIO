@@ -448,7 +448,10 @@ void OfficeWorkspaceComponent::refreshLearning()
     researchToggleButton.setButtonText(running ? "RESEARCH ON" : "RESEARCH OFF");
     const auto queueLabel = running ? "QUEUE RUNNING"
         : (queueState == ResearchQueueState::Paused ? "QUEUE PAUSED" : "QUEUE OFF");
-    learningStatusLabel.setText("MUSIC VIDYA • " + juce::String(items.size()) + " sources • " + juce::String(done)
+    const auto& researchConfig = officeRuntime.coordinator().boss3().core().config();
+    const auto modeLabel = researchConfig.researchMode == Boss3ResearchMode::Ultra ? "ULTRA" : "BALANCED";
+    learningStatusLabel.setText("PRO VIDYA " + juce::String(modeLabel) + " • ≥" + juce::String(researchConfig.confidenceThreshold * 100.0, 0)
+        + "% confidence • " + juce::String(items.size()) + " sources • " + juce::String(done)
         + " researched • " + juce::String(pending.size()) + " waiting • " + queueLabel,
         juce::dontSendNotification);
     processResearchButton.setEnabled(running && activeLearningTaskId.isEmpty() && !pending.isEmpty());

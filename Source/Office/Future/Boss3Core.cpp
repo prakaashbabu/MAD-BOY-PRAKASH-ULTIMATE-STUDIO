@@ -1,5 +1,6 @@
 #include "Boss3Core.h"
 #include <algorithm>
+#include <cmath>
 
 namespace mbp::office {
 namespace {
@@ -153,6 +154,12 @@ bool Boss3Config::validate(juce::String& error) const {
     if (maximumInputBytes <= 0 || maximumInputBytes > 400LL * 1024LL * 1024LL) {
         error = "Maximum input size must be between 1 byte and 400 MiB."; return false;
     }
+    if (researchMode != Boss3ResearchMode::Balanced && researchMode != Boss3ResearchMode::Ultra) {
+        error = "BOSS-3 research mode is invalid."; return false;
+    }
+    if (!std::isfinite(confidenceThreshold) || confidenceThreshold < 0.50 || confidenceThreshold > 1.0) {
+        error = "Confidence threshold must be between 0.50 and 1.00."; return false;
+    }
     if (maximumCpuWorkers < 0 || maximumCpuWorkers > 256 || minimumFreeWorkers < 0 || minimumFreeWorkers > 64) {
         error = "CPU worker limits are outside the supported range."; return false;
     }
@@ -195,6 +202,12 @@ bool Boss3Core::loadSettings(juce::String& error) {
         return false;
     }
     settings.maximumInputBytes = (juce::int64)object->getProperty("maximumInputBytes");
+    const auto researchMode = object->getProperty("researchMode").toString().trim().toLowerCase();
+    if (researchMode == "ultra") settings.researchMode = Boss3ResearchMode::Ultra;
+    else if (researchMode == "balanced") settings.researchMode = Boss3ResearchMode::Balanced;
+    else if (researchMode.isNotEmpty()) { error = "BOSS-3 research mode is invalid."; return false; }
+    const auto thresholdValue = object->getProperty("confidenceThreshold");
+    if (!thresholdValue.isVoid()) settings.confidenceThreshold = (double)thresholdValue;
     settings.maximumCpuWorkers = (int)object->getProperty("maximumCpuWorkers");
     settings.minimumFreeWorkers = (int)object->getProperty("minimumFreeWorkers");
     settings.offlineFirst = (bool)object->getProperty("offlineFirst");
@@ -210,6 +223,8 @@ bool Boss3Core::saveSettings(juce::String& error) const {
     auto* object = new juce::DynamicObject();
     object->setProperty("schemaVersion", 1);
     object->setProperty("maximumInputBytes", settings.maximumInputBytes);
+    object->setProperty("researchMode", settings.researchMode == Boss3ResearchMode::Ultra ? "ultra" : "balanced");
+    object->setProperty("confidenceThreshold", settings.confidenceThreshold);
     object->setProperty("maximumCpuWorkers", settings.maximumCpuWorkers);
     object->setProperty("minimumFreeWorkers", settings.minimumFreeWorkers);
     object->setProperty("offlineFirst", settings.offlineFirst);
@@ -239,7 +254,12 @@ bool Boss3Core::initialise(juce::String& error) {
     if (!settings.validate(error) || !saveSettings(error)) return false;
     Boss3SystemHardwareProbe probe;
     profile = probe.detect();
-    speed.configure(profile, settings.maximumCpuWorkers);
+    int requestedWorkers = settings.maximumCpuWorkers;
+    if (requestedWorkers <= 0)
+        requestedWorkers = settings.researchMode == Boss3ResearchMode::Ultra
+            ? static_cast<int>(profile.recommendedCpuWorkers)
+            : juce::jmax(1, static_cast<int>(profile.recommendedCpuWorkers) / 2);
+    speed.configure(profile, requestedWorkers);
     speed.setBackendPreference(settings.gpuRequested ? Boss3ComputeBackend::Gpu
                                                      : Boss3ComputeBackend::Automatic);
     registry.addRecommendedCatalog();
@@ -248,7 +268,9 @@ bool Boss3Core::initialise(juce::String& error) {
     return registry.save(root.getChildFile("model-registry.json"), error);
 }
 juce::String Boss3Core::statusSummary() const {
-    return "PRO VIDYA Core ready. Offline-first: " + juce::String(settings.offlineFirst ? "yes" : "no")
+    return "PRO VIDYA Core ready. Mode: " + juce::String(settings.researchMode == Boss3ResearchMode::Ultra ? "ULTRA" : "BALANCED")
+        + "; confidence threshold: " + juce::String(settings.confidenceThreshold * 100.0, 0) + "%"
+        + "; offline-first: " + juce::String(settings.offlineFirst ? "yes" : "no")
         + "; network model downloads: " + juce::String(settings.allowNetworkModelDownloads ? "explicitly enabled" : "disabled")
         + "; max input: " + juce::String(settings.maximumInputBytes / (1024 * 1024)) + " MiB"
         + "; CPU workers: " + juce::String(speed.maximumWorkers())

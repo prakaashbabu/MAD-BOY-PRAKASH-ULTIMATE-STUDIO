@@ -9,7 +9,7 @@ juce::String tierName(EvidenceConfidenceTier t) {
 juce::var encodeClaim(const EvidenceClaimResult& c) {
  auto* o=new juce::DynamicObject(); o->setProperty("claimId",c.claimId);
  o->setProperty("taskType",c.taskType); o->setProperty("claim",c.claimText);
- o->setProperty("confidence",c.confidence); o->setProperty("tier",tierName(c.tier));
+ o->setProperty("confidence",c.confidence); o->setProperty("acceptanceThreshold",c.acceptanceThreshold); o->setProperty("tier",tierName(c.tier));
  o->setProperty("validEvidenceCount",c.validEvidenceCount);
  o->setProperty("independentSourceCount",c.independentSourceCount);
  o->setProperty("conflictDetected",c.conflictDetected);
@@ -26,8 +26,13 @@ juce::var encodeClaim(const EvidenceClaimResult& c) {
  return juce::var(o);
 }
 }
-EvidenceClaimResult Boss3EvidenceConfidenceValidator::evaluate(const EvidenceClaimInput& claim) {
+EvidenceClaimResult Boss3EvidenceConfidenceValidator::evaluate(const EvidenceClaimInput& claim, double acceptanceThreshold) {
  EvidenceClaimResult r; r.claimId=claim.claimId; r.taskType=claim.taskType; r.claimText=claim.claimText;
+ if (!std::isfinite(acceptanceThreshold) || acceptanceThreshold < 0.50 || acceptanceThreshold > 1.0) {
+  r.limitations.add("Acceptance threshold must be between 0.50 and 1.00.");
+  r.decision="BLOCKED: invalid acceptance threshold."; return r;
+ }
+ r.acceptanceThreshold=acceptanceThreshold;
  if(claim.claimId.trim().isEmpty()||claim.claimText.trim().isEmpty()||claim.evidence.isEmpty()) {
   r.limitations.add("Claim ID, claim text and at least one evidence item are required.");
   r.decision="BLOCKED: insufficient claim/evidence input."; return r;
@@ -67,7 +72,7 @@ EvidenceClaimResult Boss3EvidenceConfidenceValidator::evaluate(const EvidenceCla
  if(r.validEvidenceCount==0) {
   r.tier=EvidenceConfidenceTier::Uncertain;
   r.decision="BLOCKED: no evidence item passed source-integrity and metadata checks.";
- } else if(r.confidence>=0.85 && !r.conflictDetected && r.independentSourceCount>=2) {
+ } else if(r.confidence>=acceptanceThreshold && !r.conflictDetected && r.independentSourceCount>=2) {
   r.tier=EvidenceConfidenceTier::AcceptanceEligible;
   r.decision="Eligible for BOSS-2 review only; never automatically approved.";
  } else if(r.confidence>=0.70) {
@@ -78,7 +83,7 @@ EvidenceClaimResult Boss3EvidenceConfidenceValidator::evaluate(const EvidenceCla
   r.decision="Uncertain; blocked from automatic approval and downstream authoritative use.";
  }
  if(r.independentSourceCount<2) r.limitations.add("Fewer than two independently corroborated evidence items.");
- if(r.confidence<0.85) r.limitations.add("Confidence is below the acceptance-eligible threshold.");
+ if(r.confidence<acceptanceThreshold) r.limitations.add("Confidence is below the configured acceptance-eligible threshold.");
  if(r.limitations.isEmpty()) r.limitations.add("No structural validation limitation detected; domain truth still requires BOSS-2 review.");
  return r;
 }
@@ -86,11 +91,15 @@ juce::String Boss3EvidenceValidationReport::summary() const {
  return "Claims: "+juce::String(claims.size())+"; acceptance-eligible for BOSS-2 review: "
   +juce::String(acceptanceEligible)+"; provisional: "+juce::String(provisional)
   +"; uncertain: "+juce::String(uncertain)+"; conflicts: "+juce::String(conflicts)
-  +". Confidence is a deterministic evidence score, not a calibrated probability.";
+  +"; acceptance threshold: "+juce::String(acceptanceThreshold*100.0,0)+"%. Confidence is a deterministic evidence score, not a calibrated probability.";
 }
 bool Boss3EvidenceConfidenceValidator::validateFile(const juce::File& input,
- Boss3EvidenceValidationReport& result,juce::String& report) {
+ Boss3EvidenceValidationReport& result,juce::String& report, double acceptanceThreshold) {
  result={};
+ if (!std::isfinite(acceptanceThreshold) || acceptanceThreshold < 0.50 || acceptanceThreshold > 1.0) {
+  report="Acceptance threshold must be between 0.50 and 1.00."; return false;
+ }
+ result.acceptanceThreshold=acceptanceThreshold;
  if(!input.existsAsFile()||input.getSize()<=0||input.getSize()>4*1024*1024) {
   report="Evidence input JSON must exist and be between 1 byte and 4 MiB."; return false;
  }
@@ -121,7 +130,7 @@ bool Boss3EvidenceConfidenceValidator::validateFile(const juce::File& input,
    x.independentlyCorroborated=false;
    c.evidence.add(x);
   }
-  auto r=evaluate(c);
+  auto r=evaluate(c, acceptanceThreshold);
   switch(r.tier){case EvidenceConfidenceTier::AcceptanceEligible:++result.acceptanceEligible;break;
    case EvidenceConfidenceTier::Provisional:++result.provisional;break;default:++result.uncertain;break;}
   if(r.conflictDetected)++result.conflicts;
@@ -135,7 +144,8 @@ bool Boss3EvidenceConfidenceValidator::writeReport(const Boss3EvidenceValidation
  if(output==juce::File()||output.isDirectory()){report="A valid output JSON file is required.";return false;}
  auto* root=new juce::DynamicObject(); root->setProperty("schemaVersion",1);
  root->setProperty("summary",result.summary());
- root->setProperty("policy",">=0.85 plus at least two independent integrity-verified evidence items and no label conflict: eligible for BOSS-2 review; 0.70-0.849: provisional; below 0.70: uncertain.");
+ root->setProperty("acceptanceThreshold", result.acceptanceThreshold);
+ root->setProperty("policy",">=" + juce::String(result.acceptanceThreshold, 2) + " plus at least two independent integrity-verified evidence items and no label conflict: eligible for BOSS-2 review; 0.70 to threshold: provisional; below 0.70: uncertain.");
  root->setProperty("automaticApproval",false);
  juce::Array<juce::var> claims; for(const auto& c:result.claims) claims.add(encodeClaim(c));
  root->setProperty("claims",claims);

@@ -25,10 +25,13 @@ public:
   expectEquals(speed.maximumWorkers(),7);expectEquals(speed.workerCountForTask(99,false),7);
   expectEquals(speed.workerCountForTask(99,true),3);
   speed.setBackendPreference(Boss3ComputeBackend::Gpu);expect(speed.selectedBackend() == Boss3ComputeBackend::Cpu);
+  beginTest("Core configuration defaults to Ultra mode and an 85 percent evidence threshold");
+  Boss3Config defaults; expect(defaults.researchMode == Boss3ResearchMode::Ultra); expectEquals(defaults.confidenceThreshold, 0.85);
   beginTest("Core configuration keeps the 400 MiB intake ceiling and offline-first network guard");
   Boss3Config config;config.stagingDirectory=juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("pro-vidya-test-staging");
   expect(config.validate(error));config.maximumInputBytes=401LL*1024*1024;expect(!config.validate(error));
-  config.maximumInputBytes=400LL*1024*1024;config.allowNetworkModelDownloads=true;config.offlineFirst=true;expect(!config.validate(error));
+  config.maximumInputBytes=400LL*1024*1024;config.confidenceThreshold=1.01;expect(!config.validate(error));
+  config.confidenceThreshold=0.85;config.allowNetworkModelDownloads=true;config.offlineFirst=true;expect(!config.validate(error));
   beginTest("Core persists validated offline-first settings and restores them on restart");
   const auto dataRoot=juce::File::createTempFile("pro-vidya-core").getSiblingFile("pro-vidya-core-"+juce::Uuid().toString().removeCharacters("{}-"));
   Boss3Core first(dataRoot); first.config().maximumCpuWorkers=2; first.config().minimumFreeWorkers=1;
@@ -38,6 +41,7 @@ public:
   Boss3Core restored(dataRoot); expect(restored.initialise(error));
   expectEquals(restored.config().maximumCpuWorkers,2);
   expect(restored.config().offlineFirst); expect(restored.config().gpuRequested);
+  expect(restored.config().researchMode == Boss3ResearchMode::Ultra); expectEquals(restored.config().confidenceThreshold, 0.85);
   expectEquals(restored.config().stagingDirectory.getFullPathName(),dataRoot.getChildFile("Staging").getFullPathName());
   dataRoot.deleteRecursively();
  }

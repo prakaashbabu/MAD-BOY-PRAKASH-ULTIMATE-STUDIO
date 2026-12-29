@@ -5,6 +5,7 @@
 
 namespace mbp::office {
 enum class Boss3ComputeBackend { Cpu, Gpu, Automatic };
+enum class Boss3ResearchMode { Balanced = 0, Ultra = 1 };
 enum class Boss3ModelState { CatalogOnly, AvailableLocally, Disabled, LicenseUnverified };
 
 struct Boss3HardwareProfile {
@@ -55,6 +56,8 @@ private:
 
 struct Boss3Config {
     juce::int64 maximumInputBytes = 400LL * 1024LL * 1024LL;
+    Boss3ResearchMode researchMode = Boss3ResearchMode::Ultra;
+    double confidenceThreshold = 0.85;
     int maximumCpuWorkers = 0; // zero means automatic
     int minimumFreeWorkers = 1;
     bool offlineFirst = true;
