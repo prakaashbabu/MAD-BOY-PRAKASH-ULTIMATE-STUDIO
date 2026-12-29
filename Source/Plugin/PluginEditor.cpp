@@ -125,7 +125,7 @@ public:
         libraryRefresh.onClick = [this] { refreshLibraryIndex(); };
         addAndMakeVisible(libraryRefresh);
         librarySearch.setTextToShowWhenEmpty("Search indexed files…", mbp::Theme::muted);
-        librarySearch.onTextChange = [this] { refreshLibraryIndex(); };
+        librarySearch.onTextChange = [this] { renderLibraryResults(); };
         addAndMakeVisible(librarySearch);
         libraryResults.setMultiLine(true);
         libraryResults.setReadOnly(true);
@@ -722,6 +722,8 @@ private:
         const auto root = juce::File(config.getString("library.root",
             juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getFullPathName()));
         libraryRoot.setText("LIBRARY FOLDER: " + root.getFullPathName(), juce::dontSendNotification);
+        libraryIndexedFiles.clear();
+        libraryScanLimitReached = false;
         if (!root.isDirectory())
         {
             libraryResults.setText("The selected folder is unavailable. Choose another local folder.",
@@ -729,30 +731,43 @@ private:
             return;
         }
 
-        const auto query = librarySearch.getText().trim().toLowerCase();
-        juce::StringArray lines;
-        int indexed = 0;
-        int matched = 0;
         constexpr int maximumIndexedFiles = 5000;
         juce::DirectoryIterator iterator(root, true, "*", juce::File::findFiles);
-        while (iterator.next() && indexed < maximumIndexedFiles)
+        while (iterator.next())
         {
             const auto file = iterator.getFile();
             if (!isLibraryFile(file))
                 continue;
-            ++indexed;
+            if (libraryIndexedFiles.size() >= maximumIndexedFiles)
+            {
+                libraryScanLimitReached = true;
+                break;
+            }
+            libraryIndexedFiles.add(file.getFullPathName());
+        }
+        renderLibraryResults();
+    }
+
+    void renderLibraryResults()
+    {
+        const auto query = librarySearch.getText().trim().toLowerCase();
+        juce::StringArray lines;
+        int matched = 0;
+        for (const auto& path : libraryIndexedFiles)
+        {
+            const juce::File file(path);
             const auto name = file.getFileName();
             if (query.isNotEmpty() && !name.toLowerCase().contains(query))
                 continue;
             ++matched;
             if (lines.size() < 500)
                 lines.add(name + "    •    " + juce::File::descriptionOfSizeInBytes(file.getSize())
-                    + "    •    " + file.getFullPathName());
+                    + "    •    " + path);
         }
 
-        juce::String report = "INDEXED FILES: " + juce::String(indexed)
+        juce::String report = "INDEXED FILES: " + juce::String(libraryIndexedFiles.size())
             + "    •    MATCHES: " + juce::String(matched);
-        if (indexed >= maximumIndexedFiles)
+        if (libraryScanLimitReached)
             report += "    •    SCAN LIMIT REACHED (5000 FILES)";
         report += "\n\n";
         report += lines.isEmpty() ? "No matching audio, MIDI or preset files were found."
@@ -836,6 +851,8 @@ private:
     juce::Label libraryRoot;
     juce::TextButton libraryChooseFolder, libraryRefresh;
     juce::TextEditor librarySearch, libraryResults;
+    juce::StringArray libraryIndexedFiles;
+    bool libraryScanLimitReached = false;
     std::unique_ptr<juce::FileChooser> libraryChooser;
     juce::Label chamberRootStatus;
     juce::TextButton chamberChooseRoot, chamberImport, chamberExport;
