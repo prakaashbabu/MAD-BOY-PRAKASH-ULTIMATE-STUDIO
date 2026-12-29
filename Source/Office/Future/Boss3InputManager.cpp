@@ -193,8 +193,9 @@ bool Boss3InputManager::loadStagedDescriptor(const juce::String& rawInputId,
   const auto expectedHash = item->getProperty("sha256").toString();
   const auto segmentFile = folder.getChildFile(expectedName);
   if (byteCount != expectedBytes || !isLowerHexDigest(expectedHash)
-      || !segmentFile.existsAsFile() || segmentFile.getSize() != byteCount)
-  { error = "A staged segment is missing or has invalid size/hash metadata."; return false; }
+      || !segmentFile.existsAsFile() || segmentFile.getSize() != byteCount
+      || juce::SHA256(segmentFile).toHexString() != expectedHash)
+  { error = "A staged segment is missing, has invalid size metadata, or failed SHA-256 verification."; return false; }
 
   Boss3InputSegment segment;
   segment.file = segmentFile;

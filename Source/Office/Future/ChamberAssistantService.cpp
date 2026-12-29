@@ -17,8 +17,8 @@ bool writeNewFileExclusive(const juce::File& file, const juce::String& contents)
 {
     const auto utf8 = contents.toUTF8();
     const auto* data = utf8.getAddress();
-    const auto byteCount = static_cast<DWORD>(utf8.sizeInBytes() - 1);
 #if JUCE_WINDOWS
+    const auto byteCount = static_cast<DWORD>(utf8.sizeInBytes() - 1);
     const auto handle = CreateFileW(file.getFullPathName().toWideCharPointer(), GENERIC_WRITE,
         0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (handle == INVALID_HANDLE_VALUE)
