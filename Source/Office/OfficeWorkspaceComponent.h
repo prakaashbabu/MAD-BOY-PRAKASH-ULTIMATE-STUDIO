@@ -38,6 +38,12 @@ private:
     juce::String activeLearningTaskId, activeLearningMaterialId;
     juce::File whisperModelFile;
     juce::TextButton chooseWhisperModelButton { "WHISPER MODEL" };
+    juce::ComboBox boss3ModeChoice, boss3InputLimitChoice, boss3WorkerChoice;
+    juce::Slider boss3ConfidenceSlider;
+    juce::ToggleButton boss3OfflineFirstToggle { "OFFLINE FIRST" };
+    juce::ToggleButton boss3NetworkDownloadsToggle { "ALLOW MODEL DOWNLOADS" };
+    juce::TextButton saveBoss3SettingsButton { "SAVE BOSS-3 SETTINGS" };
+    juce::Label boss3SettingsStatusLabel;
     juce::ComboBox presetStyleChoice, presetFamilyChoice;
     juce::TextButton buildPresetButton { "BUILD PRESET" }, approvePresetButton { "APPROVE PRESET" };
     juce::Label presetStatusLabel;
