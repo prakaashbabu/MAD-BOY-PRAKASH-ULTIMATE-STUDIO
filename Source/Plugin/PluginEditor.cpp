@@ -331,8 +331,7 @@ public:
             fiWorkspace->setVisible(isFIOfficePage);
         for (int i = 0; i < 4; ++i)
         {
-            const bool showPreview = !isPatcherAssistantPage && !isBossOfficePage && !isFIOfficePage
-                && current != 0 && current != 5 && current != 8;
+            const bool showPreview = isPatcherAssistantPage;
             labels[(size_t)i].setVisible(showPreview);
             sliders[(size_t)i].setVisible(showPreview);
         }
