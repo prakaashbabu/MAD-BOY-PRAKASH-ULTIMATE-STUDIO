@@ -80,11 +80,23 @@ public:
         expect(recovered.claimNextResearchItem(claimed));
         expect(recovered.isActiveResearchItem(material.id));
         expect(recovered.completeResearch(material.id, "Evidence-backed research report.", error));
+        expect(recovered.setCategory(material.id, "sambalpuri-folk", true, error));
+        bool reclassificationResetResearch = false;
+        for (const auto& item : recovered.materials())
+            if (item.id == material.id)
+                reclassificationResetResearch = !item.deepResearchComplete
+                    && item.state == LearningReviewState::AwaitingResearch;
+        expect(reclassificationResetResearch);
+        expect(recovered.pendingResearchIds().contains(material.id));
+        LearningMaterial reclassified;
+        expect(recovered.claimNextResearchItem(reclassified));
+        expectEquals(reclassified.id, material.id);
+        expect(recovered.completeResearch(material.id, "Re-reviewed after category change.", error));
 
         beginTest("Preset proposals require completed source research and explicit review");
         PresetProposal proposal;
-        proposal.name = "Odia folk starter";
-        proposal.categoryId = "odia-folk";
+        proposal.name = "Sambalpuri folk starter";
+        proposal.categoryId = "sambalpuri-folk";
         proposal.summary = "User-reviewed starter profile";
         proposal.sourceMaterialIds.add(material.id);
         expect(recovered.submitPresetProposal(proposal, error));
