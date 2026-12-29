@@ -38,6 +38,47 @@ public:
             expect(analysis.summary().contains("tempo candidate"));
         }
 
+        beginTest("Audio-to-MIDI export writes a tempo event and note events");
+        {
+            constexpr double rate = 48000.0;
+            juce::AudioBuffer<float> pulse(1, 48000 * 8);
+            pulse.clear();
+            for (int beat = 0; beat < 16; ++beat)
+            {
+                const int start = beat * 24000;
+                for (int i = 0; i < 1800; ++i)
+                {
+                    const float decay = std::exp(-static_cast<float>(i) / 350.0f);
+                    pulse.setSample(0, start + i, 0.8f * decay
+                        * std::sin(static_cast<float>(juce::MathConstants<double>::twoPi * 1200.0 * i / rate)));
+                }
+            }
+            const auto destination = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                .getChildFile("mbp-pro-vidya-tempo-" + juce::Uuid().toString() + ".mid");
+            juce::String report;
+            expect(Boss3AdvancedMusicIntelligence::exportAudioToMidi(pulse, rate, destination, report));
+            expect(destination.existsAsFile() && destination.getSize() > 0);
+            if (destination.existsAsFile())
+            {
+                juce::FileInputStream input(destination);
+                juce::MidiFile exported;
+                expect(input.openedOk() && exported.readFrom(&input));
+                const auto* sequence = exported.getTrack(0);
+                bool hasTempo = false, hasNote = false;
+                if (sequence != nullptr)
+                    for (int i = 0; i < sequence->getNumEvents(); ++i)
+                    {
+                        const auto& message = sequence->getEventPointer(i)->message;
+                        hasTempo = hasTempo || message.isTempoMetaEvent();
+                        hasNote = hasNote || message.isNoteOn();
+                    }
+                expect(hasTempo, "Export must include explicit tempo metadata.");
+                expect(hasNote, "Export must include note events.");
+                expect(report.contains("BPM"));
+                destination.deleteFile();
+            }
+        }
+
         beginTest("Stereo polarity inversion does not cancel the analysis signal");
         constexpr double sampleRate = 48000.0;
         constexpr int sampleCount = 48000;
