@@ -91,7 +91,7 @@ public:
         expect(recovered.approvePresetProposal(proposals.getReference(0).id, true, error));
 
         beginTest("Research refuses managed material modified after ingestion");
-        const tamperSource = root.getChildFile("tamper-source.txt");
+        const auto tamperSource = root.getChildFile("tamper-source.txt");
         expect(tamperSource.replaceWithText("Original verified research source."));
         LearningMaterial tamperMaterial;
         expect(recovered.ingest(tamperSource, "odia-folk", tamperMaterial, error));
@@ -106,6 +106,14 @@ public:
         expect(tamperMarkedRejected);
         expect(root.getChildFile("library").getChildFile("research-reports")
             .getChildFile(tamperMaterial.id + ".error.txt").existsAsFile());
+        MusicVidyaLearningSystem tamperReload(root.getChildFile("library"));
+        expect(tamperReload.initialise(error));
+        bool rejectedStatePersisted = false;
+        for (const auto& item : tamperReload.materials())
+            if (item.id == tamperMaterial.id)
+                rejectedStatePersisted = item.state == LearningReviewState::Rejected;
+        expect(rejectedStatePersisted);
+        expect(!tamperReload.pendingResearchIds().contains(tamperMaterial.id));
 
         source.deleteFile();
         root.deleteRecursively();
