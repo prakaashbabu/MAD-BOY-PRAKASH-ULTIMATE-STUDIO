@@ -513,9 +513,13 @@ bool FITrackOffice::applyApprovedComposerReport(const juce::String& taskId)
     const auto isUnsignedDecimal = [](const juce::String& value)
     {
         const auto token = value.trim();
-        return token.isNotEmpty() && token.containsOnly("0123456789.")
-            && token.getNumOccurrencesOf('.') <= 1
-            && !token.startsWith(".") && !token.endsWith(".");
+        if (token.isEmpty() || !token.containsOnly("0123456789.")
+            || token.startsWith(".") || token.endsWith("."))
+            return false;
+        int decimalPoints = 0;
+        for (int i = 0; i < token.length(); ++i)
+            if (token[i] == '.') ++decimalPoints;
+        return decimalPoints <= 1;
     };
 
     std::vector<NoteEvent> notes;
@@ -565,9 +569,13 @@ bool FITrackOffice::applyApprovedArrangementReport(const juce::String& taskId)
     const auto isUnsignedDecimal = [](const juce::String& value)
     {
         const auto token = value.trim();
-        return token.isNotEmpty() && token.containsOnly("0123456789.")
-            && token.getNumOccurrencesOf('.') <= 1
-            && !token.startsWith(".") && !token.endsWith(".");
+        if (token.isEmpty() || !token.containsOnly("0123456789.")
+            || token.startsWith(".") || token.endsWith("."))
+            return false;
+        int decimalPoints = 0;
+        for (int i = 0; i < token.length(); ++i)
+            if (token[i] == '.') ++decimalPoints;
+        return decimalPoints <= 1;
     };
     int reportSectionCount = 0;
     double sectionLengthBeats = 0.0;
