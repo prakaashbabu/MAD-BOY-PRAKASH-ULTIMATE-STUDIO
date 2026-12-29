@@ -133,8 +133,15 @@ public:
         if (classicalHarmony != classicalArrangement.tracks.end())
         {
             expect(classicalHarmony->name.contains("Drone"));
-            expectEquals(static_cast<int>(classicalHarmony->notes.size()), 8);
+            expectEquals(static_cast<int>(classicalHarmony->notes.size()), 4);
+            for (const auto& note : classicalHarmony->notes) expectEquals(note.pitch, classicalSettings.rootNote);
         }
+        const auto classicalMelody = std::find_if(classicalArrangement.tracks.begin(), classicalArrangement.tracks.end(),
+            [](const auto& track) { return track.role == ArrangementComposer::Role::Melody; });
+        if (classicalMelody != classicalArrangement.tracks.end())
+            for (const auto& note : classicalMelody->notes)
+                expect(note.pitch == classicalSettings.rootNote || note.pitch == classicalSettings.rootNote + 12,
+                       "Unknown raga drafts must not invent scale degrees.");
         if (classicalRhythm != classicalArrangement.tracks.end())
         {
             expect(classicalRhythm->name.contains("Tala Pulse"));

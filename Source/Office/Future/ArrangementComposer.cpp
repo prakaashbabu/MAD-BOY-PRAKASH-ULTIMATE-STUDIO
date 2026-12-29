@@ -106,8 +106,11 @@ ArrangementComposer::Arrangement ArrangementComposer::compose(const Settings& in
 
         // Indian classical drafts hold a tonic/fifth drone; they do not invent
         // a Western triadic chord progression for an unspecified raga.
-        const int fifth = scale.isEmpty() ? juce::jlimit(0, 127, chordRoot + 7)
-                                          : scalePitch(s.rootNote, tonicDegree + 4, scale);
+        // An unidentified Indian raga must not silently acquire Pa (Pancham).
+    // Keep the draft at Sa until a reviewed raga/scale explicitly supplies its notes.
+    const int fifth = scale.isEmpty()
+        ? (s.style == Style::IndianClassical ? -1 : juce::jlimit(0, 127, chordRoot + 7))
+        : scalePitch(s.rootNote, tonicDegree + 4, scale);
         const int third = scale.isEmpty() ? -1 : scalePitch(s.rootNote, tonicDegree + 2, scale);
         const double chordGate = s.style == Style::Rock ? beatsPerBar * 0.72 : beatsPerBar * 0.94;
         if (s.style == Style::IndianClassical)
@@ -115,7 +118,8 @@ ArrangementComposer::Arrangement ArrangementComposer::compose(const Settings& in
             if (barInSection == 0)
             {
                 chords.notes.push_back({ chordRoot, velocityWithOffset(s.velocity, -8), barStart, sectionLength });
-                chords.notes.push_back({ fifth, velocityWithOffset(s.velocity, -12), barStart, sectionLength });
+                if (fifth >= 0)
+                    chords.notes.push_back({ fifth, velocityWithOffset(s.velocity, -12), barStart, sectionLength });
                 bass.notes.push_back({ juce::jlimit(0, 127, chordRoot - 24), s.velocity, barStart, sectionLength });
             }
         }
@@ -146,7 +150,9 @@ ArrangementComposer::Arrangement ArrangementComposer::compose(const Settings& in
             if (section == 7 && stepIndex > stepsPerBar / 2)
                 degree = 0;
             const int octave = (s.style == Style::IndianClassical && stepIndex % 8 == 7) ? 12 : 0;
-            const int pitch = scalePitch(s.rootNote + octave, degree, scale);
+            const int pitch = s.style == Style::IndianClassical && scale.isEmpty()
+                ? juce::jlimit(0, 127, s.rootNote + octave)
+                : scalePitch(s.rootNote + octave, degree, scale);
             double gate = s.style == Style::Rock ? 0.44
                 : (s.style == Style::IndianClassical ? 0.92 : 0.78);
             if (section == 0 || section == 7) gate *= 0.72;
