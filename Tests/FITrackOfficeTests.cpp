@@ -154,6 +154,27 @@ public:
         expectEquals(fi->getTrack(2).name, juce::String("Drums"));
         expectEquals(fi->totalUsedSlots(), 3);
         expect(!fi->applyApprovedCompositionPlan(planTask, { "Lead", "Bass", "Drums" }));
+
+        beginTest("Composition-plan report parser rejects empty role tokens and malformed prefix");
+        const auto rejectsMalformedPlan = [&](const juce::String& report,
+                                               const std::vector<juce::String>& proposedRoles)
+        {
+            const auto malformedTask = runtime.boss2().delegateTask(office::MemberId::Boss1Composer,
+                "Approve malformed FI layout", "Validate strict role declaration parsing.");
+            expect(malformedTask.isNotEmpty());
+            expect(runtime.transport().send(office::MemberId::Boss1Composer,
+                office::MemberId::Boss2IntelligentCore, office::MessageKind::Report,
+                "Malformed composition plan", report, malformedTask));
+            expectEquals(runtime.boss2().collectReports(), 1);
+            expect(runtime.boss2().reviewTask(malformedTask, true, "Review test fixture."));
+            FITrackOffice isolatedFi(runtime.boss2());
+            expect(!isolatedFi.applyApprovedCompositionPlan(malformedTask, proposedRoles));
+            expectEquals(isolatedFi.compositionTrackCount(), 0);
+        };
+        rejectsMalformedPlan("Proposed roles: Lead,,Drums", { "Lead", "Drums" });
+        rejectsMalformedPlan("Proposed roles: Lead, ,Drums", { "Lead", "Drums" });
+        rejectsMalformedPlan("Proposed roles:bad", { "bad" });
+
         ConfigService consumedApprovalConfig;
         fi->saveToConfig(consumedApprovalConfig);
         FITrackOffice approvalRestoredFi(runtime.boss2());

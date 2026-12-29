@@ -105,8 +105,12 @@ bool FITrackOffice::applyApprovedCompositionPlan(const juce::String& approvedTas
         const auto line = rawLine.trim();
         if (line.startsWith("Proposed roles:"))
         {
-            approvedRoleLine = line.fromFirstOccurrenceOf(":", false, false).trim();
             ++approvedRoleLineCount;
+            const auto declaration = line.substring(15);
+            // The colon must be followed by whitespace; reject glued-on values.
+            if (declaration.isEmpty() || declaration[0] != ' ')
+                return false;
+            approvedRoleLine = declaration.trim();
         }
     }
     if (approvedRoleLineCount != 1 || approvedRoleLine.isEmpty())
@@ -114,9 +118,18 @@ bool FITrackOffice::applyApprovedCompositionPlan(const juce::String& approvedTas
     juce::StringArray approvedRoles;
     approvedRoles.addTokens(approvedRoleLine, ",", "");
     approvedRoles.trim();
-    approvedRoles.removeEmptyStrings();
-    if (approvedRoles.isEmpty() || approvedRoles.size() != static_cast<int>(roles.size()))
+    // addTokens may omit empty tokens; compare against the literal comma count
+    // so "Lead,,Drums" and "Lead, ,Drums" cannot be normalized into valid roles.
+    int expectedRoleCount = 1;
+    for (int i = 0; i < approvedRoleLine.length(); ++i)
+        if (approvedRoleLine[i] == ',')
+            ++expectedRoleCount;
+    if (approvedRoles.size() != expectedRoleCount
+        || approvedRoles.size() != static_cast<int>(roles.size()))
         return false;
+    for (const auto& approvedRole : approvedRoles)
+        if (approvedRole.trim().isEmpty())
+            return false;
 
     // Validate every role before touching project state.
     std::vector<juce::String> validated;
