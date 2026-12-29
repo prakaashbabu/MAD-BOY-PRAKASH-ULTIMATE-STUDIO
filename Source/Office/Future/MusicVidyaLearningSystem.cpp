@@ -100,12 +100,22 @@ bool MusicVidyaLearningSystem::setCategory(const juce::String& mid,const juce::S
  for(const auto& c:categoryItems)if(c.id==cid)found=true;if(!found){error="Category not found.";return false;}
  auto& m=materialItems.getReference(i);
  const auto previous=m;
+ const auto previousPresets=presetItems;
  const bool categoryChanged = m.categoryId != cid || m.categoryConfirmed != confirmed;
  m.categoryId=cid;m.categoryConfirmed=confirmed;
- if(categoryChanged) m.deepResearchComplete=false;
+ if(categoryChanged)
+ {
+  m.deepResearchComplete=false;
+  for(auto& proposal:presetItems)
+   if(proposal.sourceMaterialIds.contains(mid))
+   {
+    proposal.validatedByBoss2=false;
+    proposal.approvedByUser=false;
+   }
+ }
  m.state=!confirmed?LearningReviewState::Classified
      :(m.deepResearchComplete?LearningReviewState::Researched:LearningReviewState::AwaitingResearch);
- if(!saveState(error)){m=previous;return false;}
+ if(!saveState(error)){m=previous;presetItems=previousPresets;return false;}
  return true;
 }
 bool MusicVidyaLearningSystem::setResearchEnabled(bool on, juce::String& error){
