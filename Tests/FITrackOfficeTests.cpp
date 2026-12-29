@@ -552,6 +552,24 @@ public:
         expect(fi->setPercussionPad(0, pad));
         expect(fi->getPercussionPad(0).enabled);
 
+        beginTest("Track creation rolls back if the realtime snapshot cannot be published");
+        {
+            office::OfficeRuntime snapshotRuntime(root, root.getChildFile("snapshot-create-events.jsonl"));
+            FITrackOffice snapshotFi(snapshotRuntime.boss2());
+            int readers[3] { -1, -1, -1 };
+            expect(snapshotFi.noteSnapshot().acquireRead(readers[0]) != nullptr);
+            expect(snapshotFi.noteSnapshot().publishTrack(0, nullptr, 0, 1, false, false, false));
+            expect(snapshotFi.noteSnapshot().acquireRead(readers[1]) != nullptr);
+            expect(snapshotFi.noteSnapshot().publishTrack(1, nullptr, 0, 1, false, false, false));
+            expect(snapshotFi.noteSnapshot().acquireRead(readers[2]) != nullptr);
+            expect(readers[0] != readers[1] && readers[1] != readers[2] && readers[0] != readers[2]);
+            expectEquals(snapshotFi.createTrack("Must roll back"), -1);
+            expectEquals(snapshotFi.activeTrackCount(), 0);
+            for (const int token : readers) snapshotFi.noteSnapshot().releaseRead(token);
+            expectEquals(snapshotFi.createTrack("Retry after release"), 0);
+            expectEquals(snapshotFi.activeTrackCount(), 1);
+        }
+
         beginTest("FI requests are delegated through BOSS-2 to BOSS-1");
         const auto task = fi->requestTrackWork(1, FITrackOffice::Operation::Regenerate, "Preserve melody contour.");
         expect(task.isNotEmpty());

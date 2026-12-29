@@ -194,6 +194,8 @@ int FITrackOffice::createTrack(const juce::String& name, int midiChannel)
         track.instrumentLabel = "Assign in FL Studio";
         track.midiChannel = juce::jlimit(1, 16, midiChannel);
         track.active = true;
+        const auto previousSections = sectionNotes;
+        const auto previousHistory = history;
         for (int section = 0; section < sectionCount; ++section)
         {
             sectionNotes[static_cast<size_t>(section)][static_cast<size_t>(i)].clear();
@@ -201,7 +203,14 @@ int FITrackOffice::createTrack(const juce::String& name, int midiChannel)
             Track previous; previous.id = i;
             history[static_cast<size_t>(section)][static_cast<size_t>(i)].push_back(std::move(previous));
         }
-        publishTrackSnapshot(i);
+        if (!publishTrackSnapshot(i))
+        {
+            track = {};
+            track.id = i;
+            sectionNotes = previousSections;
+            history = previousHistory;
+            return -1;
+        }
         return i;
     }
     return -1;
@@ -236,7 +245,17 @@ int FITrackOffice::duplicateTrack(int id)
             Track previous; previous.id = i;
             history[static_cast<size_t>(section)][static_cast<size_t>(i)].push_back(std::move(previous));
         }
-        publishTrackSnapshot(i);
+        if (!publishTrackSnapshot(i))
+        {
+            tracks[static_cast<size_t>(i)] = {};
+            tracks[static_cast<size_t>(i)].id = i;
+            for (int section = 0; section < sectionCount; ++section)
+            {
+                sectionNotes[static_cast<size_t>(section)][static_cast<size_t>(i)].clear();
+                history[static_cast<size_t>(section)][static_cast<size_t>(i)].clear();
+            }
+            return -1;
+        }
         return i;
     }
     return -1;
