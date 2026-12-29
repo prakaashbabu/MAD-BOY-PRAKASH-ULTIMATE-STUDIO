@@ -37,7 +37,7 @@ public:
         expect(learning.ingest(autoSource, {}, autoClassified, error));
         expect(!autoClassified.categoryConfirmed);
         expectEquals(autoClassified.suggestedCategoryId, juce::String("odia-folk"));
-        const auto categoryReload = MusicVidyaLearningSystem(root.getChildFile("library"));
+        auto categoryReload = MusicVidyaLearningSystem(root.getChildFile("library"));
         juce::String categoryReloadError;
         expect(categoryReload.initialise(categoryReloadError));
         bool customCategoryFound = false;
@@ -110,7 +110,7 @@ public:
         expect(recovered.validatePresetProposal(proposals.getReference(0).id, true, review, error));
         expect(recovered.approvePresetProposal(proposals.getReference(0).id, true, error));
         expect(recovered.setCategory(material.id, "odia-folk", true, error));
-        const invalidatedProposals = recovered.proposals();
+        const auto invalidatedProposals = recovered.proposals();
         expect(!invalidatedProposals.getReference(0).validatedByBoss2);
         expect(!invalidatedProposals.getReference(0).approvedByUser);
         LearningMaterial finalReview;
