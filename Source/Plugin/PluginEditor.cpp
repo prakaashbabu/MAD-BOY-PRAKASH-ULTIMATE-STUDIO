@@ -158,7 +158,7 @@ public:
         patcherAssistantStatus.setJustificationType(juce::Justification::centredLeft);
         addAndMakeVisible(patcherAssistantStatus);
         patcherAssistantNotice.setText(
-            "GUIDED CHECKLIST ONLY  •  Native Patcher modules/cables are not created or inspected automatically.",
+            "FI SLOT → MIDI CHANNEL TAG  •  Native Patcher cables/audio buses still require host-side setup and verification.",
             juce::dontSendNotification);
         patcherAssistantNotice.setColour(juce::Label::textColourId, mbp::Theme::muted);
         patcherAssistantNotice.setFont(juce::Font(juce::FontOptions(11.0f)));
@@ -195,6 +195,58 @@ public:
             };
             addAndMakeVisible(sliders[(size_t)i]);
         }
+        // Instrument Rack is connected to FI's persisted 20-slot routing model.
+        routeTrackChoice.setTooltip("Select one of the 20 FI composition slots.");
+        for (int slot = 0; slot < mbp::fi::FITrackOffice::maximumTracks; ++slot)
+            routeTrackChoice.addItem("COMPOSITION SLOT " + juce::String(slot + 1), slot + 1);
+        routeTrackChoice.onChange = [this] { refreshInstrumentRoute(); };
+        addAndMakeVisible(routeTrackChoice);
+        routeInstrumentEditor.setTextToShowWhenEmpty("Destination instrument name", mbp::Theme::muted);
+        routeInstrumentEditor.setTooltip("A descriptive destination label for your FL Studio instrument/Patcher connection.");
+        addAndMakeVisible(routeInstrumentEditor);
+        routeChannelChoice.setTooltip("MIDI channel tag emitted for this FI composition slot. It is not an independent audio bus.");
+        for (int channel = 1; channel <= 16; ++channel)
+            routeChannelChoice.addItem("MIDI CH " + juce::String(channel), channel);
+        addAndMakeVisible(routeChannelChoice);
+        routeCreateButton.onClick = [this]
+        {
+            const int slot = audioProcessor.getFIOffice().createTrack(
+                "Instrument " + juce::String(audioProcessor.getFIOffice().compositionTrackCount() + 1),
+                juce::jlimit(1, 16, routeChannelChoice.getSelectedId() > 0 ? routeChannelChoice.getSelectedId() : 1));
+            if (slot < 0)
+            {
+                routeStatus.setText("No free FI composition slots remain (maximum 20).", juce::dontSendNotification);
+                return;
+            }
+            routeTrackChoice.setSelectedId(slot + 1, juce::sendNotification);
+            routeStatus.setText("Created FI composition slot " + juce::String(slot + 1) + ".", juce::dontSendNotification);
+        };
+        addAndMakeVisible(routeCreateButton);
+        routeApplyButton.onClick = [this]
+        {
+            const int slot = routeTrackChoice.getSelectedId() - 1;
+            const auto destination = routeInstrumentEditor.getText().trim();
+            const int channel = routeChannelChoice.getSelectedId();
+            if (slot < 0 || slot >= mbp::fi::FITrackOffice::maximumTracks
+                || destination.isEmpty() || channel < 1 || channel > 16)
+            {
+                routeStatus.setText("Select a slot, destination name and MIDI channel 1–16.", juce::dontSendNotification);
+                return;
+            }
+            if (!audioProcessor.getFIOffice().setTrackRouting(slot, channel, destination))
+            {
+                routeStatus.setText("Routing not applied. Create/activate this FI slot first.", juce::dontSendNotification);
+                return;
+            }
+            routeStatus.setText("Saved FI slot " + juce::String(slot + 1) + " → "
+                + destination + " • MIDI CH " + juce::String(channel)
+                + ". Host project state saves this routing.", juce::dontSendNotification);
+        };
+        addAndMakeVisible(routeApplyButton);
+        routeStatus.setColour(juce::Label::textColourId, mbp::Theme::sky);
+        routeStatus.setJustificationType(juce::Justification::centredLeft);
+        addAndMakeVisible(routeStatus);
+        routeTrackChoice.setSelectedId(1, juce::sendNotification);
         mbp::writeUiStartupDiagnostic("StudioPage: constructor completed");
     }
 
@@ -206,6 +258,8 @@ public:
         const bool isPatcherAssistantPage = current == 3;
         const bool isBossOfficePage = current == 6;
         const bool isFIOfficePage = current == 1 || current == 2 || current == 4 || current == 7;
+        if (isPatcherAssistantPage)
+            refreshInstrumentRoute();
         if (isBossOfficePage)
             ensureOfficeWorkspace();
         if (officeWorkspace != nullptr)
@@ -349,6 +403,12 @@ public:
                 config.getInt("patcher.assistant.step." + juce::String(i), 0) != 0,
                 juce::dontSendNotification);
         }
+        routeTrackChoice.setVisible(isPatcherAssistantPage);
+        routeInstrumentEditor.setVisible(isPatcherAssistantPage);
+        routeChannelChoice.setVisible(isPatcherAssistantPage);
+        routeCreateButton.setVisible(isPatcherAssistantPage);
+        routeApplyButton.setVisible(isPatcherAssistantPage);
+        routeStatus.setVisible(isPatcherAssistantPage);
         patcherAssistantStatus.setVisible(isPatcherAssistantPage);
         patcherAssistantNotice.setVisible(isPatcherAssistantPage);
         patcherChecklistReset.setVisible(isPatcherAssistantPage);
@@ -465,7 +525,7 @@ public:
             g.drawRoundedRectangle(assistantArea.toFloat().reduced(0.5f), 10.0f, 1.0f);
             g.setColour(mbp::Theme::sky);
             g.setFont(juce::Font(juce::FontOptions(14.0f, juce::Font::bold)));
-            g.drawText("PATCHER SETUP ASSISTANT", assistantArea.removeFromTop(30).reduced(12, 0),
+            g.drawText("INSTRUMENT RACK  /  FI SLOT ROUTING", assistantArea.removeFromTop(30).reduced(12, 0),
                        juce::Justification::centredLeft);
         }
 
@@ -513,11 +573,20 @@ public:
             area.removeFromTop(8);
             patcherAssistantStatus.setBounds(area.removeFromTop(26));
             area.removeFromTop(4);
+            auto routing = area.removeFromTop(34);
+            routeTrackChoice.setBounds(routing.removeFromLeft(188).reduced(1)); routing.removeFromLeft(5);
+            routeCreateButton.setBounds(routing.removeFromLeft(105).reduced(1)); routing.removeFromLeft(5);
+            routeInstrumentEditor.setBounds(routing.removeFromLeft(juce::jmax(150, routing.getWidth() - 260)).reduced(1)); routing.removeFromLeft(5);
+            routeChannelChoice.setBounds(routing.removeFromLeft(95).reduced(1)); routing.removeFromLeft(5);
+            routeApplyButton.setBounds(routing.removeFromLeft(100).reduced(1));
+            area.removeFromTop(3);
+            routeStatus.setBounds(area.removeFromTop(26));
+            area.removeFromTop(3);
             patcherAssistantNotice.setBounds(area.removeFromTop(34));
-            area.removeFromTop(8);
+            area.removeFromTop(5);
             for (auto& item : patcherChecklist)
             {
-                item.setBounds(area.removeFromTop(48).reduced(8, 2));
+                item.setBounds(area.removeFromTop(42).reduced(8, 1));
             }
             patcherChecklistReset.setBounds(area.removeFromBottom(34).removeFromRight(170));
             return;
@@ -640,6 +709,25 @@ private:
     juce::Label patcherAssistantStatus;
     juce::Label patcherAssistantNotice;
     juce::TextButton patcherChecklistReset;
+    juce::ComboBox routeTrackChoice, routeChannelChoice;
+    juce::TextEditor routeInstrumentEditor;
+    juce::TextButton routeCreateButton { "CREATE SLOT" }, routeApplyButton { "APPLY ROUTE" };
+    juce::Label routeStatus;
+    void refreshInstrumentRoute()
+    {
+        const int slot = routeTrackChoice.getSelectedId() - 1;
+        if (slot < 0 || slot >= mbp::fi::FITrackOffice::maximumTracks)
+            return;
+        const auto& track = audioProcessor.getFIOffice().getTrack(slot);
+        routeInstrumentEditor.setText(track.instrumentLabel, juce::dontSendNotification);
+        routeChannelChoice.setSelectedId(track.midiChannel, juce::dontSendNotification);
+        routeStatus.setText(track.active
+            ? ("SLOT " + juce::String(slot + 1) + "  •  " + track.name + "  •  "
+                + (track.instrumentLabel.isNotEmpty() ? track.instrumentLabel : "NO DESTINATION LABEL")
+                + "  •  MIDI CH " + juce::String(track.midiChannel))
+            : ("SLOT " + juce::String(slot + 1) + " IS EMPTY  •  CREATE SLOT BEFORE APPLYING A DESTINATION"),
+            juce::dontSendNotification);
+    }
     int current = 0;
     std::array<juce::Label, 4> labels;
     std::array<juce::Slider, 4> sliders;
