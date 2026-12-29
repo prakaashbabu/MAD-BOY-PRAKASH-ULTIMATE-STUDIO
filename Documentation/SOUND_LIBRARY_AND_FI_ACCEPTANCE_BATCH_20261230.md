@@ -17,10 +17,12 @@
 - Enabled percussion export on MIDI channel 10.
 - Eight independent song-section arrangements with save/restore tests.
 - 20 composition slots and external-reference slot ceiling tests.
+- Batch MIDI import: every note-bearing source track gets a separate FI slot; conductor-only tracks are skipped, mixed-channel tracks are rejected, capacity is preflighted, and a failed conversion rolls the complete batch back.
 - Piano Roll edits, section switching, BOSS-2 approval and undo paths have regression coverage.
 
 ## Still not accepted as complete
 - The Sound Library is an index, not an instrument/sample loader, audition player, tag database or preset manager.
+- MIDI batch import does not implement tempo-map automation or mixed-channel track splitting; SMPTE timing is rejected.
 - Preferences still need a complete persisted settings surface; an online/offline switch must be wired through every network-capable backend before it can be represented as a true master switch.
 - PRO VIDYA still needs real target-PC validation of Poppler, Tesseract, Whisper binaries and model weights, plus independent musical pitch/rhythm/tala analysis validation.
 - BOSS-2 evidence-ledger and restart recovery still need representative real-source acceptance.

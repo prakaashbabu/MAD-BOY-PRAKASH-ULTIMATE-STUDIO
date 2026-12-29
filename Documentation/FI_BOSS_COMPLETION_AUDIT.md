@@ -65,3 +65,8 @@ The arrangement proposal serialization and approval-gated FI section mapping are
 ## Follow-up transfer and persistence hardening (2026-12-29)
 
 Chamber import/export now use the same 400 MiB maximum file size as the shared project intake contract instead of the old 64 MiB cap. Music Vidya research completion/failure and BOSS-2/user preset review transitions now roll back in-memory state and sidecar writes when persistence fails. Regression tests cover the blocked-state-file rollback path and shared transfer limit. These changes remain unverified by a Windows build and CoreTests.
+
+
+## Follow-up batch MIDI import (2026-12-30)
+
+FI now imports all note-bearing tracks from a Standard MIDI file into separate composition slots in one transaction. It skips conductor/meta-only tracks, preserves track names, PPQ beat timing, note lengths, velocities and a single source MIDI channel per track, preflights the available 20-slot budget, and restores the complete FI slot/section/history state if any track fails. Mixed-channel tracks and SMPTE timing are rejected explicitly. Regression coverage verifies multi-track separation, source channel mapping and beat alignment. Windows CI for this change is pending.
