@@ -28,6 +28,8 @@ public:
    expect(rhythm.estimatedTempoBpm>0.0,"Periodic transients should yield a tempo candidate.");
    expectWithinAbsoluteError(rhythm.estimatedTempoBpm,120.0,8.0);
    expect(rhythm.tempoConfidence>0.05);
+   expect(rhythm.advancedMusic.rhythm.tempoBpm>0.0);
+   expectWithinAbsoluteError(rhythm.advancedMusic.rhythm.tempoBpm,120.0,8.0);
   }
   beginTest("A stable tone produces measurable level, pitch and spectral features");
   juce::AudioBuffer<float> tone(1,48000);
@@ -36,6 +38,8 @@ public:
   expect(result.rms>0.1);expect(result.peak>0.2);expectEquals(result.chromaProfile.size(),12);
   expect(result.spectralCentroidHz>0.0);expect(result.zeroCrossingRate>0.0);
   expect(result.sectionEnergyRms.size()>0);
+  expect(result.advancedMusic.arrangement.size()>0);
+  expect(result.summary().contains("advanced music intelligence"));
  }
 };
 static ProVidyaAudioIntelligenceTests proVidyaAudioIntelligenceTests;

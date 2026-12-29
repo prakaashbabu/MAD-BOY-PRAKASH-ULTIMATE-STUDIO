@@ -79,7 +79,8 @@ juce::String AudioAnalysisResult::summary() const
         + "; polyphonic candidates " + [&]() { juce::String s; for (auto hz : prominentPitchHz) s << juce::String(hz, 1) << " Hz "; return s.isEmpty() ? juce::String("none") : s; }()
         + " (confidence " + juce::String(pitchConfidence, 2) + "); tempo "
         + (estimatedTempoBpm > 0.0 ? juce::String(estimatedTempoBpm, 1) + " BPM" : "not confidently detected")
-        + " (confidence " + juce::String(tempoConfidence, 2) + ").";
+        + " (confidence " + juce::String(tempoConfidence, 2) + "); advanced music intelligence: "
+        + advancedMusic.summary();
 }
 
 AudioAnalysisResult OfficeAudioAnalyzer::analyse(const juce::AudioBuffer<float>& audio,
@@ -240,6 +241,9 @@ AudioAnalysisResult OfficeAudioAnalyzer::analyse(const juce::AudioBuffer<float>&
         result.estimatedTempoBpm = 60.0 / (bestBeatLag * 0.01);
         result.tempoConfidence = juce::jlimit(0.0, 1.0, bestBeat);
     }
+    // Run the advanced harmony/motif/arrangement/pulse pass as part of the
+    // same PRO VIDYA analysis result, rather than leaving it as an isolated API.
+    result.advancedMusic = Boss3AdvancedMusicIntelligence::analyse(audio, sampleRate);
     return result;
 }
 

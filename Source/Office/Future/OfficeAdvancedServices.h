@@ -1,6 +1,7 @@
 #pragma once
 #include <JuceHeader.h>
 #include "Boss1ComposerEngine.h"
+#include "Boss3AdvancedMusicIntelligence.h"
 
 namespace mbp::office
 {
@@ -22,6 +23,7 @@ struct AudioAnalysisResult
     juce::String estimatedKey;
     double keyConfidence = 0.0;
     juce::Array<double> sectionEnergyRms; // coarse 10-second windows
+    AdvancedMusicAnalysis advancedMusic; // harmony, motifs, arrangement and pulse candidates
     juce::String summary() const;
 };
 
