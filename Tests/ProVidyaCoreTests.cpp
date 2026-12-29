@@ -32,6 +32,25 @@ public:
   expect(config.validate(error));config.maximumInputBytes=401LL*1024*1024;expect(!config.validate(error));
   config.maximumInputBytes=400LL*1024*1024;config.confidenceThreshold=1.01;expect(!config.validate(error));
   config.confidenceThreshold=0.85;config.allowNetworkModelDownloads=true;config.offlineFirst=true;expect(!config.validate(error));
+  beginTest("Live settings update validates, persists and restores atomically");
+  const auto updateRoot=juce::File::createTempFile("pro-vidya-update").getSiblingFile("pro-vidya-update-"+juce::Uuid().toString().removeCharacters("{}-"));
+  Boss3Core live(updateRoot); expect(live.initialise(error));
+  auto updated=live.config(); updated.researchMode=Boss3ResearchMode::Balanced;
+  updated.confidenceThreshold=0.92; updated.maximumInputBytes=256LL*1024*1024;
+  updated.maximumCpuWorkers=2; updated.offlineFirst=true; updated.allowNetworkModelDownloads=false;
+  expect(live.updateConfig(updated,error));
+  expectEquals(live.config().confidenceThreshold,0.92);
+  expectEquals(live.config().maximumInputBytes,256LL*1024*1024);
+  expect(live.config().researchMode==Boss3ResearchMode::Balanced);
+  auto invalidUpdate=live.config(); invalidUpdate.confidenceThreshold=0.2;
+  expect(!live.updateConfig(invalidUpdate,error));
+  expectEquals(live.config().confidenceThreshold,0.92);
+  Boss3Core liveRestored(updateRoot); expect(liveRestored.initialise(error));
+  expectEquals(liveRestored.config().confidenceThreshold,0.92);
+  expectEquals(liveRestored.config().maximumInputBytes,256LL*1024*1024);
+  expect(liveRestored.config().researchMode==Boss3ResearchMode::Balanced);
+  updateRoot.deleteRecursively();
+
   beginTest("Core persists validated offline-first settings and restores them on restart");
   const auto dataRoot=juce::File::createTempFile("pro-vidya-core").getSiblingFile("pro-vidya-core-"+juce::Uuid().toString().removeCharacters("{}-"));
   Boss3Core first(dataRoot); first.config().maximumCpuWorkers=2; first.config().minimumFreeWorkers=1;
