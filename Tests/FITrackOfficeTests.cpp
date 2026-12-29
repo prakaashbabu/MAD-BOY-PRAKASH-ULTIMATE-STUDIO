@@ -616,6 +616,30 @@ public:
             flowRoot.deleteRecursively();
         }
 
+        beginTest("Approved BOSS-1 MIDI report rejects malformed numeric fields without changing FI");
+        {
+            const auto strictRoot = root.getChildFile("boss1-midi-strict-parser");
+            strictRoot.createDirectory();
+            office::OfficeRuntime strictRuntime(strictRoot, strictRoot.getChildFile("events.jsonl"));
+            strictRuntime.boss2().setReviewerIdentityProvider([] { return juce::String("strict-parser-reviewer"); });
+            FITrackOffice strictFi(strictRuntime.boss2());
+            const int track = strictFi.createTrack("Parser guard");
+            expect(strictFi.setTrackNotes(track, {{48, 90, 0.0, 1.0}}));
+            const auto malformedTask = strictFi.requestTrackWork(track, FITrackOffice::Operation::Regenerate,
+                "Strict parser regression fixture.");
+            expect(malformedTask.isNotEmpty());
+            expect(strictRuntime.transport().send(office::MemberId::Boss1Composer,
+                office::MemberId::Boss2IntelligentCore, office::MessageKind::Report,
+                "Malformed MIDI report",
+                "MIDI_NOTE_DATA_V1\\n60junk,96,0.0,1.0\\nMIDI_NOTE_DATA_END", malformedTask));
+            expectEquals(strictRuntime.boss2().collectReports(), 1);
+            expect(strictRuntime.boss2().reviewTask(malformedTask, true, "Approved only to exercise the FI parser."));
+            expect(!strictFi.applyApprovedComposerReport(malformedTask));
+            expectEquals(static_cast<int>(strictFi.getTrack(track).notes.size()), 1);
+            expectEquals(strictFi.getTrack(track).notes[0].note, 48);
+            strictRoot.deleteRecursively();
+        }
+
         beginTest("Approved result application preserves versions and supports undo");
         // BOSS-2 can only review a delivered report, not a task that is still dispatched.
         expect(runtime.transport().send(office::MemberId::Boss1Composer,

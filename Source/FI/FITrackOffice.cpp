@@ -483,15 +483,56 @@ bool FITrackOffice::applyApprovedComposerReport(const juce::String& taskId)
 {
     const auto* task = boss2.findTask(taskId);
     if (task == nullptr || task->assignee != office::MemberId::Boss1Composer || task->status != office::TaskStatus::Approved) return false;
-    juce::StringArray lines; lines.addLines(task->latestReport);
-    int start = -1, end = -1;
-    for (int i = 0; i < lines.size(); ++i) { if (lines[i].trim() == "MIDI_NOTE_DATA_V1") start = i + 1; else if (lines[i].trim() == "MIDI_NOTE_DATA_END") { end = i; break; } }
-    if (start < 0 || end <= start) return false;
+    juce::StringArray lines;
+    lines.addLines(task->latestReport);
+    int start = -1, end = -1, markerCount = 0;
+    for (int i = 0; i < lines.size(); ++i)
+    {
+        const auto marker = lines[i].trim();
+        if (marker == "MIDI_NOTE_DATA_V1")
+        {
+            if (start >= 0 || end >= 0) return false;
+            start = i + 1;
+            ++markerCount;
+        }
+        else if (marker == "MIDI_NOTE_DATA_END")
+        {
+            if (start < 0 || end >= 0) return false;
+            end = i;
+            ++markerCount;
+        }
+    }
+    if (markerCount != 2 || start < 0 || end <= start)
+        return false;
+
+    const auto isUnsignedInteger = [](const juce::String& value)
+    {
+        const auto token = value.trim();
+        return token.isNotEmpty() && token.containsOnly("0123456789");
+    };
+    const auto isUnsignedDecimal = [](const juce::String& value)
+    {
+        const auto token = value.trim();
+        return token.isNotEmpty() && token.containsOnly("0123456789.")
+            && token.getNumOccurrencesOf('.') <= 1
+            && !token.startsWith(".") && !token.endsWith(".");
+    };
+
     std::vector<NoteEvent> notes;
-    for (int i = start; i < end; ++i) {
-        juce::StringArray fields; fields.addTokens(lines[i].trim(), ",", "");
-        if (fields.size() != 4) return false;
-        notes.push_back({ fields[0].getIntValue(), fields[1].getIntValue(), fields[2].getDoubleValue(), fields[3].getDoubleValue() });
+    for (int i = start; i < end; ++i)
+    {
+        const auto row = lines[i].trim();
+        if (row.isEmpty()) return false;
+        juce::StringArray fields;
+        fields.addTokens(row, ",", "");
+        if (fields.size() != 4
+            || !isUnsignedInteger(fields[0]) || !isUnsignedInteger(fields[1])
+            || !isUnsignedDecimal(fields[2]) || !isUnsignedDecimal(fields[3]))
+            return false;
+        notes.push_back({ fields[0].getIntValue(), fields[1].getIntValue(),
+            fields[2].getDoubleValue(), fields[3].getDoubleValue() });
+        if (notes.size() > FINoteSnapshot::maximumNotesPerTrack)
+            return false;
     }
     return applyApprovedResult(taskId, notes);
 }
