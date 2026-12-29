@@ -303,6 +303,35 @@ bool Boss3Core::initialise(juce::String& error) {
     registry.addRecommendedCatalog();
     return registry.save(root.getChildFile("model-registry.json"), error);
 }
+bool Boss3Core::updateConfig(const Boss3Config& candidate, juce::String& error) {
+    error.clear();
+    auto validated = candidate;
+    if (!validated.validate(error))
+        return false;
+    if (!validated.stagingDirectory.createDirectory().wasOk()
+        && !validated.stagingDirectory.isDirectory()) {
+        error = "BOSS-3 staging directory could not be created.";
+        return false;
+    }
+
+    const auto previous = settings;
+    settings = validated;
+    if (!saveSettings(error)) {
+        settings = previous;
+        return false;
+    }
+
+    int requestedWorkers = settings.maximumCpuWorkers;
+    if (requestedWorkers <= 0)
+        requestedWorkers = settings.researchMode == Boss3ResearchMode::Ultra
+            ? static_cast<int>(profile.recommendedCpuWorkers)
+            : juce::jmax(1, static_cast<int>(profile.recommendedCpuWorkers) / 2);
+    speed.configure(profile, requestedWorkers);
+    speed.setBackendPreference(settings.gpuRequested ? Boss3ComputeBackend::Gpu
+                                                     : Boss3ComputeBackend::Automatic);
+    return true;
+}
+
 juce::String Boss3Core::statusSummary() const {
     return "PRO VIDYA Core ready. Mode: " + juce::String(settings.researchMode == Boss3ResearchMode::Ultra ? "ULTRA" : "BALANCED")
         + "; confidence threshold: " + juce::String(settings.confidenceThreshold * 100.0, 0) + "%"
