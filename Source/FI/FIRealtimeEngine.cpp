@@ -296,14 +296,14 @@ void FIRealtimeEngine::saveToConfig(ConfigService& c) const
  c.setInt("fi.realtime.activeSection",activeSection);
  for(int section=0;section<sectionCount;++section){const auto prefix="fi.realtime.section."+juce::String(section)+".";c.setInt(prefix+"bars",sectionBars[(size_t)section]);for(int track=0;track<maximumTracks;++track)c.setInt(prefix+"track."+juce::String(track)+".mask",sectionMasks[(size_t)section][(size_t)track]);}
 
- for(int i=0;i<40;++i){const auto p=percussionPads[(size_t)i].generator.getParameters();const auto k="fi.realtime.pad."+juce::String(i)+".";c.setInt(k+"enabled",percussionPads[(size_t)i].enabled.load()?1:0);c.setInt(k+"velocity",p.velocity);c.setInt(k+"mask",p.stepMask);}
+ for(int i=0;i<40;++i){const auto p=percussionPads[(size_t)i].generator.getParameters();const auto k="fi.realtime.pad."+juce::String(i)+".";c.setInt(k+"enabled",percussionPads[(size_t)i].enabled.load()?1:0);c.setInt(k+"locked",percussionPads[(size_t)i].locked.load(std::memory_order_acquire)?1:0);c.setInt(k+"velocity",p.velocity);c.setInt(k+"mask",p.stepMask);}
  for(int i=0;i<maximumTracks;++i){const auto k="fi.realtime.track."+juce::String(i)+".";const auto p=getParameters(i);
   c.setInt(k+"mask",p.stepMask);c.setInt(k+"root",p.rootNote);c.setInt(k+"scale",p.scale);c.setInt(k+"velocity",p.velocity);
   c.setInt(k+"enabled",p.enabled);c.setInt(k+"tempo",(int)std::lround(p.tempoBpm*100.0f));c.setInt(k+"division",p.stepDivision);c.setInt(k+"gate",(int)std::lround(p.gate*1000.0f));}
 }
 void FIRealtimeEngine::loadFromConfig(const ConfigService& c) noexcept
 {
- for(int i=0;i<40;++i){const auto k="fi.realtime.pad."+juce::String(i)+".";const int velocity=juce::jlimit(1,127,c.getInt(k+"velocity",96));const auto mask=static_cast<std::uint16_t>(c.getInt(k+"mask",1u<<(i%16)));setPad(i,c.getInt(k+"enabled",0)!=0,false,false,velocity,mask);}
+ for(int i=0;i<40;++i){const auto k="fi.realtime.pad."+juce::String(i)+".";const int velocity=juce::jlimit(1,127,c.getInt(k+"velocity",96));const auto mask=static_cast<std::uint16_t>(c.getInt(k+"mask",1u<<(i%16)));setPad(i,c.getInt(k+"enabled",0)!=0,false,c.getInt(k+"locked",0)!=0,velocity,mask);}
  for(int i=0;i<maximumTracks;++i){const auto k="fi.realtime.track."+juce::String(i)+".";auto p=getParameters(i);
   p.stepMask=(std::uint16_t)c.getInt(k+"mask",p.stepMask);p.rootNote=juce::jlimit(0,127,c.getInt(k+"root",p.rootNote));
   p.scale=juce::jlimit(0,2,c.getInt(k+"scale",p.scale));p.velocity=juce::jlimit(1,127,c.getInt(k+"velocity",p.velocity));

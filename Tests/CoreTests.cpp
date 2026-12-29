@@ -340,6 +340,22 @@ public:
         expectEquals(unlockedParameters.velocity, 40);
         expectEquals(static_cast<int>(unlockedParameters.stepMask), 0x0001);
 
+        beginTest("FI realtime percussion lock and pad settings survive config restoration");
+        mbp::fi::FIRealtimeEngine padPersistenceSource;
+        padPersistenceSource.setPad(7, true, false, true, 101, 0xA55A);
+        mbp::ConfigService realtimePadConfig;
+        padPersistenceSource.saveToConfig(realtimePadConfig);
+        mbp::fi::FIRealtimeEngine padPersistenceRestored;
+        padPersistenceRestored.loadFromConfig(realtimePadConfig);
+        padPersistenceRestored.setPad(7, false, false, true, 35, 0x0001);
+        const auto restoredLockedPad = padPersistenceRestored.getPadParameters(7);
+        expectEquals(restoredLockedPad.velocity, 101);
+        expectEquals(static_cast<int>(restoredLockedPad.stepMask), 0xA55A);
+        padPersistenceRestored.setPad(7, true, false, false, 35, 0x0001);
+        const auto restoredUnlockedPad = padPersistenceRestored.getPadParameters(7);
+        expectEquals(restoredUnlockedPad.velocity, 35);
+        expectEquals(static_cast<int>(restoredUnlockedPad.stepMask), 0x0001);
+
         beginTest("FI realtime section patterns and bar lengths survive save and restore");
         mbp::fi::FIRealtimeEngine realtimeSections;
         auto introPattern = realtimeSections.getParameters(0);
