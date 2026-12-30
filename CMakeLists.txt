@@ -21,14 +21,27 @@ else()
     find_package(JUCE CONFIG REQUIRED)
 endif()
 
+# Resolve the JUCE source tree explicitly for the wrapper patch.
+if(DEFINED juce_SOURCE_DIR AND EXISTS "${juce_SOURCE_DIR}/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp")
+    set(MBP_JUCE_SOURCE_DIR "${juce_SOURCE_DIR}")
+elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/JUCE/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp")
+    set(MBP_JUCE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/JUCE")
+elseif(DEFINED JUCE_DIR AND EXISTS "${JUCE_DIR}/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp")
+    set(MBP_JUCE_SOURCE_DIR "${JUCE_DIR}")
+elseif(DEFINED JUCE_SOURCE_DIR AND EXISTS "${JUCE_SOURCE_DIR}/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp")
+    set(MBP_JUCE_SOURCE_DIR "${JUCE_SOURCE_DIR}")
+endif()
+
 # Patch only the production VST3 wrapper to expose FI's 20 composition buses plus percussion.
 option(MBP_ENABLE_PRODUCTION_VST3_MULTIBUS "Expose FI destinations as separate production VST3 event buses" ON)
 if(MBP_ENABLE_PRODUCTION_VST3_MULTIBUS)
-    if(TARGET juce::juce_audio_plugin_client)
-        include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/ApplyJuceVST3MultiBusPatch.cmake")
-    else()
+    if(NOT TARGET juce::juce_audio_plugin_client)
         message(FATAL_ERROR "MBP multi-bus patch requires the JUCE audio plugin client target")
     endif()
+    if(NOT DEFINED MBP_JUCE_SOURCE_DIR)
+        message(FATAL_ERROR "MBP multi-bus patch needs the JUCE source tree; use FetchContent or set JUCE_DIR to a source checkout")
+    endif()
+    include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/ApplyJuceVST3MultiBusPatch.cmake")
 endif()
 
 # Embed the shared curriculum in both the plug-in and test executable so it
