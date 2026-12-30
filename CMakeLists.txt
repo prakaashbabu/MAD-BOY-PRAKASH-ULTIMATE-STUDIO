@@ -60,6 +60,9 @@ if(MBP_BUILD_TESTS)
     enable_testing()
     juce_add_console_app(MBP_CoreTests PRODUCT_NAME "MBP Core Tests")
     file(GLOB_RECURSE MBP_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Tests/*.cpp")
+    # The native Steinberg SDK probe is a separate VST3 target; its entry,
+    # processor and controller sources must never be compiled into JUCE tests.
+    list(FILTER MBP_TEST_SOURCES EXCLUDE REGEX "/Tests/VST3MultiBusProbe/")
     target_sources(MBP_CoreTests PRIVATE ${MBP_TEST_SOURCES}
         Source/Core/ModuleRegistry.cpp Source/Core/ConfigService.cpp Source/Core/Logger.cpp
         Source/Modules/StepMidiGenerator.cpp Source/Modules/MultiTrackArrangement.cpp
