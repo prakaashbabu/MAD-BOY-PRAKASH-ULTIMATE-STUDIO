@@ -619,7 +619,7 @@ void OfficeWorkspaceComponent::refreshLearning()
         : (queueState == ResearchQueueState::Paused ? "QUEUE PAUSED" : "QUEUE OFF");
     const auto& researchConfig = officeRuntime.coordinator().boss3().core().config();
     const auto modeLabel = researchConfig.researchMode == Boss3ResearchMode::Ultra ? "ULTRA" : "BALANCED";
-    const auto tools = Boss3ResearchEngine::detectLocalToolchain();
+    const auto tools = Boss3ResearchEngine::detectLocalToolchain(whisperModelFile);
     const auto whisperModelStatus = whisperModelFile == juce::File() ? juce::String("not selected")
         : (whisperModelFile.existsAsFile() ? whisperModelFile.getFileName() : juce::String("saved path missing"));
     learningStatusLabel.setTooltip(tools.summary()

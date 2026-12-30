@@ -42,7 +42,7 @@ public:
     explicit Boss3ResearchEngine(OfficeCore& office, const MusicVidyaKnowledgeBase* knowledge = nullptr,
                                 juce::File dataRoot = {}) noexcept;
     static ResearchFinding prepareResearch(const juce::String& question);
-    static ResearchToolchainStatus detectLocalToolchain();
+    static ResearchToolchainStatus detectLocalToolchain(const juce::File& selectedWhisperModel = {});
     Boss3Core& core() noexcept { return boss3Core; }
     const Boss3Core& core() const noexcept { return boss3Core; }
     Boss3ProcessingEngine& processingEngine() noexcept { return processingPipeline; }

@@ -283,7 +283,7 @@ juce::String ResearchToolchainStatus::summary() const
         + "; Pandoc document converter: " + (pandocDocument ? "available" : "missing") + ".";
 }
 
-ResearchToolchainStatus Boss3ResearchEngine::detectLocalToolchain()
+ResearchToolchainStatus Boss3ResearchEngine::detectLocalToolchain(const juce::File& selectedWhisperModel)
 {
     ResearchToolchainStatus status;
 #if JUCE_WINDOWS
@@ -305,7 +305,8 @@ ResearchToolchainStatus Boss3ResearchEngine::detectLocalToolchain()
     status.tesseractOcr = tesseractReady;
     status.whisperCpp = configuredExecutable("MBP_WHISPER_CLI", whisperNames).existsAsFile();
     const auto modelPath = juce::SystemStats::getEnvironmentVariable("MBP_WHISPER_MODEL", {}).trim();
-    const juce::File modelFile(modelPath);
+    const juce::File modelFile = selectedWhisperModel == juce::File()
+        ? juce::File(modelPath) : selectedWhisperModel;
     status.whisperModel = modelFile.existsAsFile() && modelFile.getSize() > 0;
     status.pandocDocument = configuredExecutable("MBP_PANDOC", pandocNames).existsAsFile();
     return status;

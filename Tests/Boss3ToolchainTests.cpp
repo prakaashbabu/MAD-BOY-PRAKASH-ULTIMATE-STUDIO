@@ -23,6 +23,15 @@ public:
         expect(report.contains("Pandoc document converter"));
         // Availability is machine-specific; absence must be reported, not treated as a test failure.
 
+        beginTest("A model selected in the application is recognized without an environment variable");
+        const auto selectedModel = juce::File::getSpecialLocation(juce::File::tempDirectory)
+            .getChildFile("MBP-selected-whisper-" + juce::Uuid().toString().removeCharacters("{}-") + ".bin");
+        expect(selectedModel.replaceWithText("local model placeholder"));
+        const auto selectedStatus = Boss3ResearchEngine::detectLocalToolchain(selectedModel);
+        expect(selectedStatus.whisperModel);
+        expect(selectedStatus.hasAudioTranscription() == selectedStatus.whisperCpp);
+        expect(selectedModel.deleteFile());
+
         beginTest("Staged OCR and transcription commands are distinct from raw file extraction");
         expect(Boss3InputManager::classifyExtension("png") == Boss3InputKind::Image);
         expect(Boss3InputManager::classifyExtension("wav") == Boss3InputKind::Audio);
