@@ -129,8 +129,9 @@ def run_vfx_router_tests():
         # their default ranges, otherwise they can create unrelated overlaps.
         for slot in range(20):
             group = "Slot " + str(slot + 1).zfill(2)
-            state["ranges"][group + ": Low"] = 0
-            state["ranges"][group + ": High"] = -1
+            # The router clamps dialog values to 0..127; use a reversed pair.
+            state["ranges"][group + ": Low"] = 1
+            state["ranges"][group + ": High"] = 0
 
         # Overlapping zones are ambiguous and must never route by slot order.
         state["ranges"]["Slot 01: Low"] = 60
