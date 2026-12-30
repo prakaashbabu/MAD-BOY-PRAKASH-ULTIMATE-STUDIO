@@ -112,12 +112,20 @@ def run_vfx_router_tests():
         assert all(ranges[i][1] + 1 == ranges[i + 1][0] for i in range(19))
         assert all(0 <= low <= high <= 127 for low, high in ranges)
 
+        # Initialise every dialog control before asking the router to inspect
+        # a note: the production script reads all twenty controls on each call.
         for slot, (low, high) in enumerate(ranges):
             group = "Slot " + str(slot + 1).zfill(2)
             state["ranges"][group + ": Low"] = low
             state["ranges"][group + ": High"] = high
+
+        for slot, (low, high) in enumerate(ranges):
             assert router._output_for_note(low) == slot
             assert router._output_for_note(high) == slot
+
+        # Every MIDI note must resolve to exactly one output in the default map.
+        for note in range(128):
+            assert len(router._matching_outputs(note)) == 1
 
         for note in range(128):
             expected = next(i for i, (low, high) in enumerate(ranges) if low <= note <= high)
