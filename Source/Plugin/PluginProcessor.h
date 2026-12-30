@@ -25,7 +25,7 @@ public:
     void releaseResources() override;
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
-    const juce::MidiBuffer& getVST3MidiOutputBuffer(int busIndex) const noexcept override;
+    juce::MidiBuffer& getVST3MidiOutputBuffer(int busIndex) noexcept override;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }

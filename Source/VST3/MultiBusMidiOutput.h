@@ -11,6 +11,6 @@ public:
     static constexpr int percussionBusIndex = compositionBusCount;
     static constexpr int busCount = compositionBusCount + 1;
     virtual ~MultiBusMidiOutput() = default;
-    virtual const juce::MidiBuffer& getVST3MidiOutputBuffer(int busIndex) const noexcept = 0;
+    virtual juce::MidiBuffer& getVST3MidiOutputBuffer(int busIndex) noexcept = 0;
 };
 } // namespace mbp::vst3

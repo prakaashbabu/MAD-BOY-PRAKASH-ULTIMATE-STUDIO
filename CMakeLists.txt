@@ -21,6 +21,13 @@ else()
     find_package(JUCE CONFIG REQUIRED)
 endif()
 
+# Patch only the production VST3 wrapper to expose FI's 20 composition buses plus percussion.
+if(TARGET juce::juce_audio_plugin_client)
+    include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/ApplyJuceVST3MultiBusPatch.cmake")
+else()
+    message(FATAL_ERROR "MBP multi-bus patch requires the JUCE audio plugin client target")
+endif()
+
 # Embed the shared curriculum in both the plug-in and test executable so it
 # remains available offline after installation.
 juce_add_binary_data(MBP_MusicVidyaData SOURCES
