@@ -220,8 +220,17 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
                 const auto file = chooser.getResult();
                 if (file.existsAsFile())
                 {
+                    auto candidate = safeThis->officeRuntime.coordinator().boss3().core().config();
+                    candidate.whisperModelPath = file.getFullPathName();
+                    juce::String saveError;
+                    if (!safeThis->officeRuntime.coordinator().boss3().core().updateConfig(candidate, saveError))
+                    {
+                        safeThis->learningStatusLabel.setText("Whisper model path was not saved: " + saveError,
+                                                              juce::dontSendNotification);
+                        return;
+                    }
                     safeThis->whisperModelFile = file;
-                    safeThis->learningStatusLabel.setText("Whisper model: " + file.getFileName(),
+                    safeThis->learningStatusLabel.setText("Whisper model saved: " + file.getFileName(),
                                                           juce::dontSendNotification);
                 }
             });
@@ -248,6 +257,7 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
     boss3OfflineFirstToggle.setTooltip("When enabled, network model downloads are prohibited.");
     boss3NetworkDownloadsToggle.setTooltip("Explicit opt-in only. Must be disabled while Offline First is enabled.");
     const auto& initialBoss3Config = officeRuntime.coordinator().boss3().core().config();
+    whisperModelFile = juce::File(initialBoss3Config.whisperModelPath);
     boss3ModeChoice.setSelectedId(initialBoss3Config.researchMode == Boss3ResearchMode::Ultra ? 2 : 1, juce::dontSendNotification);
     const auto inputMiB = static_cast<int>(initialBoss3Config.maximumInputBytes / (1024 * 1024));
     boss3InputLimitChoice.setSelectedId(inputMiB <= 64 ? 1 : inputMiB <= 128 ? 2 : inputMiB <= 256 ? 3 : 4, juce::dontSendNotification);
@@ -610,8 +620,10 @@ void OfficeWorkspaceComponent::refreshLearning()
     const auto& researchConfig = officeRuntime.coordinator().boss3().core().config();
     const auto modeLabel = researchConfig.researchMode == Boss3ResearchMode::Ultra ? "ULTRA" : "BALANCED";
     const auto tools = Boss3ResearchEngine::detectLocalToolchain();
+    const auto whisperModelStatus = whisperModelFile == juce::File() ? juce::String("not selected")
+        : (whisperModelFile.existsAsFile() ? whisperModelFile.getFileName() : juce::String("saved path missing"));
     learningStatusLabel.setTooltip(tools.summary()
-        + " Whisper model: " + (whisperModelFile.existsAsFile() ? whisperModelFile.getFileName() : "not selected")
+        + " Whisper model: " + whisperModelStatus
         + ". Install local tools and language packs; no network download is performed.");
     learningStatusLabel.setText("PRO VIDYA " + juce::String(modeLabel) + " • ≥" + juce::String(researchConfig.confidenceThreshold * 100.0, 0)
         + "% confidence • " + juce::String(items.size()) + " sources • " + juce::String(done)

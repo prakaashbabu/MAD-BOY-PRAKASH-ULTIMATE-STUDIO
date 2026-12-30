@@ -1,6 +1,7 @@
 #include <JuceHeader.h>
 #include "../Source/Office/Future/Boss3ModelIntelligenceManager.h"
 #include "../Source/Office/Future/Boss3Core.h"
+#include "../Source/Office/Future/Boss3Core.h"
 class Boss3ModelManagerTests final : public juce::UnitTest {
 public:
  Boss3ModelManagerTests():UnitTest("PRO VIDYA Model Intelligence Manager","Office-BOSS3"){}
@@ -88,6 +89,19 @@ public:
   approved.add("approved-license");
   expect(!Boss3ModelIntelligenceManager::activateVerifiedLocalPackage(p,approved,hardware,registry,report));
   expect(report.contains("SHA-256"));
+
+  beginTest("Selected local Whisper model path persists across BOSS-3 restarts");
+  const auto settingsRoot = dir.getChildFile("boss3-settings-persistence");
+  Boss3Core settingsCore(settingsRoot);
+  expect(settingsCore.initialise(report), report);
+  auto selectedSettings = settingsCore.config();
+  const auto selectedModelPath = dir.getChildFile("local-whisper-model.bin").getFullPathName();
+  selectedSettings.whisperModelPath = selectedModelPath;
+  expect(settingsCore.updateConfig(selectedSettings, report), report);
+  Boss3Core restoredSettings(settingsRoot);
+  expect(restoredSettings.initialise(report), report);
+  expectEquals(restoredSettings.config().whisperModelPath, selectedModelPath);
+
   dir.deleteRecursively();
  }
 };

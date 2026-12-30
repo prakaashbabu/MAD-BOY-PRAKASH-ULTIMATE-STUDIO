@@ -200,6 +200,9 @@ bool Boss3Config::validate(juce::String& error) const {
         error = "CPU worker limits are outside the supported range."; return false;
     }
     if (stagingDirectory == juce::File()) { error = "BOSS-3 staging directory is not configured."; return false; }
+    if (whisperModelPath.length() > 32768) {
+        error = "Whisper model path exceeds the supported path length."; return false;
+    }
     if (allowNetworkModelDownloads && offlineFirst) {
         error = "Offline-first mode forbids background model downloads; change the explicit policy before enabling downloads."; return false;
     }
@@ -249,6 +252,7 @@ bool Boss3Core::loadSettings(juce::String& error) {
     settings.offlineFirst = (bool)object->getProperty("offlineFirst");
     settings.gpuRequested = (bool)object->getProperty("gpuRequested");
     settings.allowNetworkModelDownloads = (bool)object->getProperty("allowNetworkModelDownloads");
+    settings.whisperModelPath = object->getProperty("whisperModelPath").toString(); // Missing in schema-v1 files means no model selected.
     const auto stagingPath = object->getProperty("stagingDirectory").toString().trim();
     settings.stagingDirectory = stagingPath.isNotEmpty() ? juce::File(stagingPath)
                                                            : root.getChildFile("Staging");
@@ -266,6 +270,7 @@ bool Boss3Core::saveSettings(juce::String& error) const {
     object->setProperty("offlineFirst", settings.offlineFirst);
     object->setProperty("gpuRequested", settings.gpuRequested);
     object->setProperty("allowNetworkModelDownloads", settings.allowNetworkModelDownloads);
+    object->setProperty("whisperModelPath", settings.whisperModelPath);
     object->setProperty("stagingDirectory", settings.stagingDirectory.getFullPathName());
     const auto destination = root.getChildFile("boss3-settings.json");
     if (!destination.replaceWithText(juce::JSON::toString(juce::var(object), true))) {

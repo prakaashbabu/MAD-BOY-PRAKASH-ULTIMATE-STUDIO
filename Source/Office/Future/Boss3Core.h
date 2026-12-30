@@ -63,6 +63,7 @@ struct Boss3Config {
     bool offlineFirst = true;
     bool gpuRequested = false;
     bool allowNetworkModelDownloads = false;
+    juce::String whisperModelPath; // Optional local whisper.cpp model; empty means not selected.
     juce::File stagingDirectory;
     bool validate(juce::String& error) const;
 };
