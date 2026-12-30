@@ -86,7 +86,7 @@ The current product uses JUCE 8.0.4's standard VST3 wrapper. In the pinned upstr
 when MIDI input is enabled and exactly one event output bus when MIDI output is
 enabled (lines 3059–3078 in JUCE tag 8.0.4). Its event-bus metadata accepts only
 index 0 for each direction (lines 3132–3175). The compile-time
-`JuicePlugin_VSTNumMidiInputs/Outputs` values set the MIDI channel count of that
+`JucePlugin_VSTNumMidiInputs/Outputs` values set the MIDI channel count of that
 single bus; they do not create additional buses.
 
 This project's CMake configuration enables MIDI input/output, and
