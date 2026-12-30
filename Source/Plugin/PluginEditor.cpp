@@ -125,11 +125,25 @@ public:
         libraryRefresh.onClick = [this] { refreshLibraryIndex(); };
         addAndMakeVisible(libraryRefresh);
         libraryPreviewButton.setButtonText("PREVIEW AUDIO");
-        libraryPreviewButton.onClick = [this] { chooseLibraryPreview(); };
+        libraryPreviewButton.onClick = [this]
+        {
+            const auto selected = selectedLibraryFile();
+            if (selected.existsAsFile())
+                previewLibraryFile(selected);
+            else
+                chooseLibraryPreview();
+        };
         addAndMakeVisible(libraryPreviewButton);
         libraryInstrumentButton.setButtonText("LOAD SAMPLE INSTRUMENT");
         libraryInstrumentButton.setTooltip("Load a WAV/AIFF/FLAC/MP3/OGG sample as a 16-voice MIDI-triggered instrument (root C4).");
-        libraryInstrumentButton.onClick = [this] { chooseLibraryInstrument(); };
+        libraryInstrumentButton.onClick = [this]
+        {
+            const auto selected = selectedLibraryFile();
+            if (selected.existsAsFile())
+                loadLibraryInstrumentFile(selected);
+            else
+                chooseLibraryInstrument();
+        };
         addAndMakeVisible(libraryInstrumentButton);
         libraryStopButton.setButtonText("STOP");
         libraryStopButton.onClick = [this]
@@ -144,6 +158,9 @@ public:
         librarySearch.setTextToShowWhenEmpty("Search indexed files…", mbp::Theme::muted);
         librarySearch.onTextChange = [this] { renderLibraryResults(); };
         addAndMakeVisible(librarySearch);
+        libraryFileChoice.setTextWhenNothingSelected("Select an indexed file to preview or load…");
+        libraryFileChoice.setTooltip("Choose a file from the current search results. Preview and Load use this selection; if nothing is selected, they open the file chooser.");
+        addAndMakeVisible(libraryFileChoice);
         libraryResults.setMultiLine(true);
         libraryResults.setReadOnly(true);
         libraryResults.setScrollbarsShown(true);
@@ -504,6 +521,7 @@ public:
         libraryResults.setVisible(isLibraryPage);
         libraryPreviewButton.setVisible(isLibraryPage);
         libraryInstrumentButton.setVisible(isLibraryPage);
+        libraryFileChoice.setVisible(isLibraryPage);
         libraryStopButton.setVisible(isLibraryPage);
         libraryPreviewStatus.setVisible(isLibraryPage);
         const bool isSettingsPage = current == 8;
@@ -663,6 +681,8 @@ public:
             controls.removeFromLeft(6);
             librarySearch.setBounds(controls.reduced(1));
             area.removeFromTop(4);
+            libraryFileChoice.setBounds(area.removeFromTop(32));
+            area.removeFromTop(4);
             libraryPreviewStatus.setBounds(area.removeFromTop(24));
             area.removeFromTop(4);
             libraryResults.setBounds(area);
@@ -763,6 +783,29 @@ private:
             || extension == ".fxb" || extension == ".nki" || extension == ".nksf";
     }
 
+    juce::File selectedLibraryFile() const
+    {
+        const int selected = libraryFileChoice.getSelectedId() - 1;
+        return selected >= 0 && selected < libraryVisibleFiles.size()
+            ? juce::File(libraryVisibleFiles[selected]) : juce::File();
+    }
+
+    void previewLibraryFile(const juce::File& file)
+    {
+        juce::String report;
+        if (!audioProcessor.loadSoundLibraryPreview(file, report))
+            audioProcessor.stopSoundLibraryPreview();
+        libraryPreviewStatus.setText(report, juce::dontSendNotification);
+    }
+
+    void loadLibraryInstrumentFile(const juce::File& file)
+    {
+        juce::String report;
+        if (!audioProcessor.loadSoundLibraryInstrument(file, report))
+            audioProcessor.stopSoundLibraryPreview();
+        libraryPreviewStatus.setText(report, juce::dontSendNotification);
+    }
+
     void chooseLibraryInstrument()
     {
         const auto root = juce::File(config.getString("library.root",
@@ -778,10 +821,7 @@ private:
                 const auto file = chooser.getResult();
                 if (file.existsAsFile())
                 {
-                    juce::String report;
-                    if (!safeThis->audioProcessor.loadSoundLibraryInstrument(file, report))
-                        safeThis->audioProcessor.stopSoundLibraryPreview();
-                    safeThis->libraryPreviewStatus.setText(report, juce::dontSendNotification);
+                    safeThis->loadLibraryInstrumentFile(file);
                 }
             });
     }
@@ -801,10 +841,7 @@ private:
                 const auto file = chooser.getResult();
                 if (file.existsAsFile())
                 {
-                    juce::String report;
-                    if (!safeThis->audioProcessor.loadSoundLibraryPreview(file, report))
-                        safeThis->audioProcessor.stopSoundLibraryPreview();
-                    safeThis->libraryPreviewStatus.setText(report, juce::dontSendNotification);
+                    safeThis->previewLibraryFile(file);
                 }
             });
     }
@@ -866,6 +903,8 @@ private:
     {
         const auto query = librarySearch.getText().trim().toLowerCase();
         juce::StringArray lines;
+        libraryVisibleFiles.clear();
+        libraryFileChoice.clear(juce::dontSendNotification);
         int matched = 0;
         for (const auto& path : libraryIndexedFiles)
         {
@@ -875,9 +914,16 @@ private:
                 continue;
             ++matched;
             if (lines.size() < 500)
+            {
                 lines.add(name + "    •    " + juce::File::descriptionOfSizeInBytes(file.getSize())
                     + "    •    " + path);
+                libraryVisibleFiles.add(path);
+                libraryFileChoice.addItem(name, libraryVisibleFiles.size());
+            }
         }
+
+        if (libraryVisibleFiles.size() > 0)
+            libraryFileChoice.setSelectedId(1, juce::dontSendNotification);
 
         juce::String report = "INDEXED FILES: " + juce::String(libraryIndexedFiles.size())
             + "    •    MATCHES: " + juce::String(matched);
@@ -966,7 +1012,8 @@ private:
     juce::TextButton libraryChooseFolder, libraryRefresh, libraryPreviewButton, libraryInstrumentButton, libraryStopButton;
     juce::Label libraryPreviewStatus;
     juce::TextEditor librarySearch, libraryResults;
-    juce::StringArray libraryIndexedFiles;
+    juce::ComboBox libraryFileChoice;
+    juce::StringArray libraryIndexedFiles, libraryVisibleFiles;
     bool libraryScanLimitReached = false;
     std::unique_ptr<juce::FileChooser> libraryChooser;
     juce::Label chamberRootStatus;
