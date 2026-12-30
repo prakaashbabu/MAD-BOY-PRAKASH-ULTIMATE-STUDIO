@@ -108,6 +108,29 @@ public:
         expect(!engine.resume(missingCompleteJob, missingCompleteError));
         expect(missingCompleteError.contains("counters"));
 
+        beginTest("Checkpoint persistence failure cannot report a completed job");
+        const auto checkpointParentBlocker = root.getChildFile("checkpoint-parent-is-file");
+        expect(checkpointParentBlocker.replaceWithText("not a directory"));
+        Boss3ProcessingJob persistenceFailureJob;
+        persistenceFailureJob.jobId = "checkpoint-write-failure";
+        persistenceFailureJob.segmentCount = 1;
+        persistenceFailureJob.checkpointFile = checkpointParentBlocker.getChildFile("checkpoint.json");
+        persistenceFailureJob.processSegment = [](int, juce::String&) { return true; };
+        expect(engine.submit(persistenceFailureJob, error), error);
+        Boss3ProcessingStatus persistenceFailureState;
+        for (int attempt = 0; attempt < 300; ++attempt)
+        {
+            persistenceFailureState = engine.status(persistenceFailureJob.jobId);
+            if (persistenceFailureState.lastError.isNotEmpty())
+                break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        expect(!persistenceFailureState.complete,
+               "A successful callback is not durable completion when checkpoint persistence fails.");
+        expectEquals(persistenceFailureState.completedSegments, 1);
+        expectEquals(persistenceFailureState.failedSegments, 0);
+        expect(persistenceFailureState.lastError.contains("checkpoint directory"));
+
         std::atomic<int> active { 0 };
         std::atomic<int> maximumActive { 0 };
         Boss3ProcessingJob job;

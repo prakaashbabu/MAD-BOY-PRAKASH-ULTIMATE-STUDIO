@@ -407,6 +407,11 @@ void Boss3ProcessingEngine::workerLoop()
             juce::String checkpointError;
             if (!saveCheckpoint(state, checkpointError))
             {
+                // A segment may have finished in memory, but the job is not
+                // durably complete until its checkpoint is committed. Keep
+                // complete=false so status never reports success after a
+                // failed persistence operation.
+                state.complete = false;
                 state.failed = true;
                 state.lastError = checkpointError;
             }
