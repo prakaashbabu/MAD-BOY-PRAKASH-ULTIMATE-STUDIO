@@ -77,7 +77,23 @@ bool Boss2IntelligentCore::reviewTaskWithEvidence(const juce::String& taskId,
                    + juce::String(static_cast<int>(latestStatus)) + "; transaction "
                    + reviewTransactionId + ". " + latestNote);
     if (!approve) return reviewTask(taskId, false, reviewNote);
-    return approveReviewedResearchTask(taskId, reviewNote + " [Evidence " + evidenceId + " verified and reviewed.]", reviewerId);
+    const auto approvalCompleted = approveReviewedResearchTask(taskId,
+        reviewNote + " [Evidence " + evidenceId + " verified and reviewed.]", reviewerId);
+    if (approvalCompleted)
+        return true;
+
+    // The evidence decision is append-only. If final task approval fails after
+    // the evidence was accepted (for example, reviewer authentication changes
+    // during the callback), append a compensating follow-up event so the latest
+    // ledger state cannot misleadingly remain Accepted while the task is pending.
+    const auto compensationTransactionId = juce::Uuid().toString();
+    const auto compensationNote = "Task approval did not complete after evidence acceptance; follow-up review is required.";
+    if (evidenceLedger->setReviewStatusesForTask(oneEvidenceId, EvidenceReviewStatus::NeedsFollowUp,
+            compensationNote, taskId, reviewerId, compensationTransactionId))
+        recordDecision(taskId, DecisionEventType::EvidenceReviewed,
+            "Evidence " + evidenceId + " moved to NeedsFollowUp because authenticated task approval did not complete; transaction "
+            + compensationTransactionId + ".");
+    return false;
 }
 
 

@@ -140,6 +140,23 @@ public:
         runtime.boss2().setReviewerIdentityProvider([] { return juce::String("invalid\rreviewer"); });
         expect(!runtime.boss2().reviewTaskWithEvidence(queuedTaskId, queuedEvidence.evidenceId, true,
             "A reviewer identity containing a carriage return must be rejected."));
+        auto identityCalls = std::make_shared<int>(0);
+        runtime.boss2().setReviewerIdentityProvider([identityCalls]
+        {
+            return ++(*identityCalls) == 1 ? juce::String("unit-test-reviewer") : juce::String();
+        });
+        expect(!runtime.boss2().reviewTaskWithEvidence(queuedTaskId, queuedEvidence.evidenceId, true,
+            "A reviewer identity change during approval must not leave accepted evidence."));
+        auto* pendingAfterIdentityChange = runtime.boss2().findTask(queuedTaskId);
+        expect(pendingAfterIdentityChange != nullptr
+            && pendingAfterIdentityChange->status == TaskStatus::AwaitingReview);
+        EvidenceReviewStatus compensatedStatus = EvidenceReviewStatus::Unreviewed;
+        juce::String compensatedNote;
+        expect(runtime.evidenceLedger().latestReviewStatus(queuedEvidence.evidenceId,
+            compensatedStatus, compensatedNote));
+        expect(compensatedStatus == EvidenceReviewStatus::NeedsFollowUp,
+            "Failed task approval must append a compensating NeedsFollowUp evidence event.");
+
         runtime.boss2().setReviewerIdentityProvider([] { return juce::String("unit-test-reviewer"); });
         expect(runtime.boss2().reviewTaskWithEvidence(queuedTaskId, queuedEvidence.evidenceId, true,
             "Explicit BOSS-2 approval after inspecting the research report."));
