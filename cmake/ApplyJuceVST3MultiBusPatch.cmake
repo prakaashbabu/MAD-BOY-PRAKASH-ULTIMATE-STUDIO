@@ -6,6 +6,8 @@ if(NOT EXISTS "${_mbp_juce_wrapper}")
 endif()
 
 file(READ "${_mbp_juce_wrapper}" _mbp_wrapper_source)
+# GitHub's raw JUCE source uses CRLF; normalize before exact anchor matching.
+string(REPLACE "\r\n" "\n" _mbp_wrapper_source "${_mbp_wrapper_source}")
 set(_mbp_patch_marker "MBP_PRODUCTION_MULTIBUS_PATCH_V1")
 string(FIND "${_mbp_wrapper_source}" "${_mbp_patch_marker}" _mbp_already_patched)
 if(NOT _mbp_already_patched EQUAL -1)
