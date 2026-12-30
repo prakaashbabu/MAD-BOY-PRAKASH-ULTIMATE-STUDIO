@@ -130,6 +130,51 @@ public:
         expectEquals(drumNotes, 2);
         expect(drums.getPadParameters(39).enabled); // Runtime suppression must not overwrite the pad's stored enabled setting.
 
+        beginTest("Muting one FI producer preserves a shared note until the final producer releases it");
+        FIRealtimeEngine sharedVoiceEngine;
+        sharedVoiceEngine.prepare(48000.0);
+        StepMidiGenerator::Parameters sharedTrack;
+        sharedTrack.enabled = true;
+        sharedTrack.stepMask = 0x0001;
+        sharedTrack.rootNote = 36;
+        sharedTrack.velocity = 100;
+        sharedTrack.tempoBpm = 120.0f;
+        sharedTrack.gate = 1.0f;
+        sharedTrack.midiChannel = 10;
+        sharedVoiceEngine.setTrack(0, sharedTrack, true, false, false, 0.8f, 0.0f);
+        sharedVoiceEngine.setPad(0, true, false, false, 100, 0x0001);
+        juce::MidiBuffer sharedStarted;
+        sharedVoiceEngine.generateMidi(sharedStarted, 1000);
+        int sharedNoteOns = 0;
+        juce::MidiBuffer::Iterator sharedStartedIt(sharedStarted);
+        while (sharedStartedIt.getNextEvent(message, position))
+            if (message.isNoteOn() && message.getChannel() == 10 && message.getNoteNumber() == 36)
+                ++sharedNoteOns;
+        expectEquals(sharedNoteOns, 1,
+                     "Two FI producers sharing a MIDI key must emit only one Note-On.");
+
+        sharedVoiceEngine.setPad(0, true, true, false, 100, 0x0001);
+        juce::MidiBuffer sharedPadMuted;
+        sharedVoiceEngine.generateMidi(sharedPadMuted, 1000);
+        bool prematureSharedNoteOff = false;
+        juce::MidiBuffer::Iterator sharedPadMutedIt(sharedPadMuted);
+        while (sharedPadMutedIt.getNextEvent(message, position))
+            prematureSharedNoteOff = prematureSharedNoteOff
+                || (message.isNoteOff() && message.getChannel() == 10 && message.getNoteNumber() == 36);
+        expect(!prematureSharedNoteOff,
+               "Muting the pad must not silence the still-active composition track.");
+
+        sharedVoiceEngine.setTrack(0, sharedTrack, true, true, false, 0.8f, 0.0f);
+        juce::MidiBuffer sharedTrackMuted;
+        sharedVoiceEngine.generateMidi(sharedTrackMuted, 1000);
+        int finalSharedNoteOffs = 0;
+        juce::MidiBuffer::Iterator sharedTrackMutedIt(sharedTrackMuted);
+        while (sharedTrackMutedIt.getNextEvent(message, position))
+            if (message.isNoteOff() && message.getChannel() == 10 && message.getNoteNumber() == 36)
+                ++finalSharedNoteOffs;
+        expectEquals(finalSharedNoteOffs, 1,
+                     "The final producer release must emit exactly one Note-Off.");
+
         beginTest("FI percussion pad mute releases an active note without changing its enabled setting");
         FIRealtimeEngine padMuteEngine;
         padMuteEngine.prepare(48000.0);
