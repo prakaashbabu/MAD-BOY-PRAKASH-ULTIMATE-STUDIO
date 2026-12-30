@@ -69,6 +69,19 @@ public:
         expect(!engine.resume(malformedJob, malformedError));
         expect(malformedError.contains("duplicate"));
 
+        beginTest("Checkpoint loader rejects overlapping completed and failed segment counters");
+        const auto inconsistentCounters = root.getChildFile("inconsistent-counters.json");
+        expect(inconsistentCounters.replaceWithText(
+            R"({"schemaVersion":1,"jobId":"inconsistent-counters","segmentCount":2,"completedCount":1,"failedCount":2,"completedSegments":[0]})"));
+        Boss3ProcessingJob inconsistentJob;
+        inconsistentJob.jobId = "inconsistent-counters";
+        inconsistentJob.segmentCount = 2;
+        inconsistentJob.checkpointFile = inconsistentCounters;
+        inconsistentJob.processSegment = [](int, juce::String&) { return true; };
+        juce::String inconsistentError;
+        expect(!engine.resume(inconsistentJob, inconsistentError));
+        expect(inconsistentError.contains("counters"));
+
         std::atomic<int> active { 0 };
         std::atomic<int> maximumActive { 0 };
         Boss3ProcessingJob job;

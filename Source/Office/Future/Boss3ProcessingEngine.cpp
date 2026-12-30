@@ -109,7 +109,8 @@ bool Boss3ProcessingEngine::loadCheckpoint(const Boss3ProcessingJob& job,
     const int declaredFailed = static_cast<int>(root->getProperty("failedCount"));
     if (values == nullptr || values->size() > job.segmentCount
         || declaredCompleted < 0 || declaredCompleted > job.segmentCount
-        || declaredFailed < 0 || declaredFailed > job.segmentCount)
+        || declaredFailed < 0 || declaredFailed > job.segmentCount
+        || declaredCompleted + declaredFailed > job.segmentCount)
     {
         error = "Checkpoint counters or completed segment list are invalid.";
         return false;
