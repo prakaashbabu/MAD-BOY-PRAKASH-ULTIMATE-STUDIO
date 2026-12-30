@@ -131,6 +131,30 @@ public:
         expectEquals(persistenceFailureState.failedSegments, 0);
         expect(persistenceFailureState.lastError.contains("checkpoint directory"));
 
+        beginTest("A checkpoint persistence failure can be retried after storage is repaired");
+        expect(checkpointParentBlocker.deleteFile());
+        std::atomic<int> persistenceRetryCalls { 0 };
+        auto persistenceRetryJob = persistenceFailureJob;
+        persistenceRetryJob.processSegment = [&persistenceRetryCalls](int, juce::String&)
+        {
+            ++persistenceRetryCalls;
+            return true;
+        };
+        expect(engine.retryFailed(persistenceRetryJob, error), error);
+        Boss3ProcessingStatus persistenceRetryState;
+        for (int attempt = 0; attempt < 300; ++attempt)
+        {
+            persistenceRetryState = engine.status(persistenceRetryJob.jobId);
+            if (persistenceRetryState.complete || persistenceRetryState.lastError.isNotEmpty())
+                break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        expect(persistenceRetryState.complete,
+               "Retry must reprocess work that was never committed to a durable checkpoint.");
+        expectEquals(persistenceRetryState.completedSegments, 1);
+        expectEquals(persistenceRetryState.failedSegments, 0);
+        expectEquals(persistenceRetryCalls.load(), 1);
+
         beginTest("A later worker cannot overwrite an earlier checkpoint persistence failure");
         const auto recoverableParentBlocker = root.getChildFile("recoverable-checkpoint-parent");
         expect(recoverableParentBlocker.replaceWithText("temporary blocker"));
