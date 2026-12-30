@@ -102,6 +102,30 @@ public:
   expect(restoredSettings.initialise(report), report);
   expectEquals(restoredSettings.config().whisperModelPath, selectedModelPath);
 
+  beginTest("Boss3Core persists a verified model registry across restarts");
+  auto persistentWeights = dir.getChildFile("persistent-model.bin");
+  expect(persistentWeights.replaceWithText("persisted model weights"));
+  Boss3ModelDescriptor persistentModel;
+  persistentModel.modelId = "persisted-model";
+  persistentModel.family = "test";
+  persistentModel.purpose = "core registry persistence";
+  persistentModel.licenseId = "reviewed-local-license";
+  persistentModel.weightsPath = persistentWeights.getFullPathName();
+  persistentModel.expectedMemoryMegabytes = 32;
+  persistentModel.state = Boss3ModelState::AvailableLocally;
+  persistentModel.enabled = true;
+  expect(settingsCore.models().registerModel(persistentModel, report), report);
+  expect(settingsCore.persistModels(report), report);
+  Boss3Core registryRestart(settingsRoot);
+  expect(registryRestart.initialise(report), report);
+  const auto* persisted = registryRestart.models().find("persisted-model");
+  expect(persisted != nullptr);
+  if (persisted != nullptr)
+  {
+   expect(persisted->enabled);
+   expectEquals(persisted->licenseId, juce::String("reviewed-local-license"));
+  }
+
   dir.deleteRecursively();
  }
 };

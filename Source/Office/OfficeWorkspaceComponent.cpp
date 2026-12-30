@@ -1,6 +1,7 @@
 #include "OfficeWorkspaceComponent.h"
 #include "../UI/Theme.h"
 #include "Future/Boss3ResearchEngine.h"
+#include "Future/Boss3ModelIntelligenceManager.h"
 
 namespace mbp::office
 {
@@ -304,6 +305,97 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
     boss3SettingsStatusLabel.setText(officeRuntime.coordinator().boss3().core().statusSummary(),
                                      juce::dontSendNotification);
     addAndMakeVisible(boss3SettingsStatusLabel);
+
+    // Local model package management: inspect integrity first, then require an
+    // explicit user-entered license review ID before registering the package.
+    modelLicenseReviewId.setMultiLine(false);
+    modelLicenseReviewId.setTextToShowWhenEmpty("User-reviewed license ID", Theme::muted);
+    modelLicenseReviewId.setTooltip("Enter the exact license identifier after reviewing the package license. This is a local user attestation, not legal advice or an automatic BOSS-2 approval.");
+    modelLicenseReviewId.setColour(juce::TextEditor::backgroundColourId, Theme::panel);
+    modelLicenseReviewId.setColour(juce::TextEditor::textColourId, Theme::ice);
+    addAndMakeVisible(modelLicenseReviewId);
+
+    modelCatalogDetails.setMultiLine(true);
+    modelCatalogDetails.setReadOnly(true);
+    modelCatalogDetails.setScrollbarsShown(true);
+    modelCatalogDetails.setCaretVisible(false);
+    modelCatalogDetails.setColour(juce::TextEditor::backgroundColourId, Theme::panel);
+    modelCatalogDetails.setColour(juce::TextEditor::textColourId, Theme::muted);
+    modelCatalogDetails.setTooltip("Local model catalog and detected hardware. Registration does not enable inference without a compatible runtime adapter.");
+    addAndMakeVisible(modelCatalogDetails);
+    modelPackageStatusLabel.setColour(juce::Label::textColourId, Theme::sky);
+    modelPackageStatusLabel.setJustificationType(juce::Justification::centredLeft);
+    addAndMakeVisible(modelPackageStatusLabel);
+
+    inspectModelPackageButton.onClick = [this]
+    {
+        learningFileChooser = std::make_unique<juce::FileChooser>("Inspect local model package manifest", juce::File(), "*.json");
+        juce::Component::SafePointer<OfficeWorkspaceComponent> safeThis(this);
+        learningFileChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+            [safeThis](const juce::FileChooser& chooser)
+            {
+                if (safeThis == nullptr) return;
+                const auto manifest = chooser.getResult();
+                if (!manifest.existsAsFile()) return;
+                juce::String report;
+                Boss3ModelPackageInfo inspected;
+                safeThis->pendingModelPackageValid = Boss3ModelIntelligenceManager::inspectPackageManifest(
+                    manifest, inspected, report);
+                if (safeThis->pendingModelPackageValid)
+                {
+                    safeThis->pendingModelPackage = inspected;
+                    safeThis->modelPackageStatusLabel.setText("INTEGRITY VERIFIED — " + inspected.summary()
+                        + ". Review license and compatibility before registration.", juce::dontSendNotification);
+                    safeThis->activateModelPackageButton.setEnabled(true);
+                }
+                else
+                {
+                    safeThis->pendingModelPackage = {};
+                    safeThis->modelPackageStatusLabel.setText("MANIFEST REJECTED — " + report, juce::dontSendNotification);
+                    safeThis->activateModelPackageButton.setEnabled(false);
+                }
+            });
+    };
+    activateModelPackageButton.setEnabled(false);
+    activateModelPackageButton.onClick = [this]
+    {
+        if (!pendingModelPackageValid) return;
+        const auto reviewedLicense = modelLicenseReviewId.getText().trim();
+        if (reviewedLicense.isEmpty() || !reviewedLicense.equalsIgnoreCase(pendingModelPackage.licenseId))
+        {
+            modelPackageStatusLabel.setText("REGISTRATION BLOCKED — enter the exact license ID after review.", juce::dontSendNotification);
+            return;
+        }
+        juce::StringArray reviewedIds;
+        reviewedIds.add(reviewedLicense);
+        auto& core = officeRuntime.coordinator().boss3().core();
+        juce::String report, persistenceError;
+        if (!Boss3ModelIntelligenceManager::activateVerifiedLocalPackage(
+                pendingModelPackage, reviewedIds, core.hardware(), core.models(), report))
+        {
+            modelPackageStatusLabel.setText("REGISTRATION BLOCKED — " + report, juce::dontSendNotification);
+            return;
+        }
+        if (!core.persistModels(persistenceError))
+        {
+            modelPackageStatusLabel.setText("REGISTRY SAVE FAILED — " + persistenceError, juce::dontSendNotification);
+            return;
+        }
+        modelPackageStatusLabel.setText("REGISTERED LOCALLY — " + report, juce::dontSendNotification);
+        pendingModelPackageValid = false;
+        activateModelPackageButton.setEnabled(false);
+        refreshModelCatalogButton.onClick();
+    };
+    refreshModelCatalogButton.onClick = [this]
+    {
+        auto& core = officeRuntime.coordinator().boss3().core();
+        modelCatalogDetails.setText(Boss3ModelIntelligenceManager::catalogSummary(core.models(), core.hardware()),
+                                    juce::dontSendNotification);
+    };
+    addAndMakeVisible(inspectModelPackageButton);
+    addAndMakeVisible(activateModelPackageButton);
+    addAndMakeVisible(refreshModelCatalogButton);
+    refreshModelCatalogButton.onClick();
 
     presetStyleChoice.addItem("CUSTOM", 1);
     presetStyleChoice.addItem("ODIA", 2);
@@ -851,7 +943,7 @@ void OfficeWorkspaceComponent::resized()
     area.removeFromTop(8);
     taskChoice.setBounds(area.removeFromTop(30));
     area.removeFromTop(6);
-    taskReport.setBounds(area.removeFromTop(juce::jmax(70, area.getHeight() - 304)));
+    taskReport.setBounds(area.removeFromTop(juce::jmax(70, area.getHeight() - 373)));
     area.removeFromTop(6);
     reviewNote.setBounds(area.removeFromTop(30));
     area.removeFromTop(5);
@@ -889,7 +981,15 @@ void OfficeWorkspaceComponent::resized()
     boss3NetworkDownloadsToggle.setBounds(boss3Settings.removeFromLeft(150)); boss3Settings.removeFromLeft(5);
     saveBoss3SettingsButton.setBounds(boss3Settings);
     area.removeFromTop(2); boss3SettingsStatusLabel.setBounds(area.removeFromTop(22));
-    area.removeFromTop(4);
+    area.removeFromTop(3);
+    auto modelActions = area.removeFromTop(28);
+    inspectModelPackageButton.setBounds(modelActions.removeFromLeft(150)); modelActions.removeFromLeft(5);
+    modelLicenseReviewId.setBounds(modelActions.removeFromLeft(170)); modelActions.removeFromLeft(5);
+    activateModelPackageButton.setBounds(modelActions.removeFromLeft(150)); modelActions.removeFromLeft(5);
+    refreshModelCatalogButton.setBounds(modelActions);
+    area.removeFromTop(2); modelPackageStatusLabel.setBounds(area.removeFromTop(20));
+    area.removeFromTop(2); modelCatalogDetails.setBounds(area.removeFromTop(42));
+    area.removeFromTop(3);
     auto presets = area.removeFromTop(30);
     presetStyleChoice.setBounds(presets.removeFromLeft(170)); presets.removeFromLeft(5);
     presetFamilyChoice.setBounds(presets.removeFromLeft(145)); presets.removeFromLeft(5);

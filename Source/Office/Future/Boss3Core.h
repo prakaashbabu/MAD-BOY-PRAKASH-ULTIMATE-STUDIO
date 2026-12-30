@@ -90,6 +90,7 @@ public:
     const Boss3Config& config() const noexcept { return settings; }
     Boss3Config& config() noexcept { return settings; }
     const Boss3HardwareProfile& hardware() const noexcept { return profile; }
+    bool persistModels(juce::String& error) const;
     Boss3ModelRegistry& models() noexcept { return registry; }
     const Boss3ModelRegistry& models() const noexcept { return registry; }
     Boss3SpeedController& speedController() noexcept { return speed; }

@@ -2,6 +2,7 @@
 #include <JuceHeader.h>
 #include "Future/OfficeRuntime.h"
 #include "Future/Boss2MusicRuleEngine.h"
+#include "Future/Boss3ModelIntelligenceManager.h"
 
 namespace mbp::office
 {
@@ -44,6 +45,11 @@ private:
     juce::ToggleButton boss3NetworkDownloadsToggle { "ALLOW MODEL DOWNLOADS" };
     juce::TextButton saveBoss3SettingsButton { "SAVE BOSS-3 SETTINGS" };
     juce::Label boss3SettingsStatusLabel;
+    juce::TextButton inspectModelPackageButton { "INSPECT MODEL MANIFEST" }, activateModelPackageButton { "REGISTER VERIFIED MODEL" }, refreshModelCatalogButton { "REFRESH MODEL CATALOG" };
+    juce::TextEditor modelLicenseReviewId, modelCatalogDetails;
+    juce::Label modelPackageStatusLabel;
+    Boss3ModelPackageInfo pendingModelPackage;
+    bool pendingModelPackageValid = false;
     juce::ComboBox presetStyleChoice, presetFamilyChoice;
     juce::TextButton buildPresetButton { "BUILD PRESET" }, approvePresetButton { "APPROVE PRESET" };
     juce::Label presetStatusLabel;

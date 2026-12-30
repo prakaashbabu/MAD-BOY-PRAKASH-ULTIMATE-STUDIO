@@ -337,6 +337,10 @@ bool Boss3Core::updateConfig(const Boss3Config& candidate, juce::String& error) 
     return true;
 }
 
+bool Boss3Core::persistModels(juce::String& error) const {
+    return registry.save(root.getChildFile("model-registry.json"), error);
+}
+
 juce::String Boss3Core::statusSummary() const {
     return "PRO VIDYA Core ready. Mode: " + juce::String(settings.researchMode == Boss3ResearchMode::Ultra ? "ULTRA" : "BALANCED")
         + "; confidence threshold: " + juce::String(settings.confidenceThreshold * 100.0, 0) + "%"
