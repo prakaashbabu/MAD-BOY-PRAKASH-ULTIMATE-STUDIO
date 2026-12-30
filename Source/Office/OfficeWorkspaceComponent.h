@@ -35,7 +35,7 @@ private:
     juce::TextButton addMaterialButton { "ADD MATERIAL" }, researchToggleButton { "RESEARCH OFF" }, processResearchButton { "PROCESS NEXT" };
     juce::Label learningStatusLabel;
     std::unique_ptr<juce::FileChooser> learningFileChooser;
-    juce::String activeLearningTaskId, activeLearningMaterialId;
+    juce::String activeLearningTaskId, activeLearningMaterialId, activeLearningEvidenceId;
     juce::File whisperModelFile;
     juce::TextButton chooseWhisperModelButton { "WHISPER MODEL" };
     juce::ComboBox boss3ModeChoice, boss3InputLimitChoice, boss3WorkerChoice;

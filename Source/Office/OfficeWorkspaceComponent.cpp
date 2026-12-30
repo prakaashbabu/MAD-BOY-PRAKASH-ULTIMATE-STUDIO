@@ -455,6 +455,12 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
                                     juce::dontSendNotification);
                 return;
             }
+            if (activeLearningEvidenceId.isEmpty() || evidenceId != activeLearningEvidenceId)
+            {
+                statusLabel.setText("PRO VIDYA approval blocked: use the source evidence ID captured for this active research item.",
+                                    juce::dontSendNotification);
+                return;
+            }
         }
         if (officeRuntime.boss2().reviewTaskWithEvidence(selectedTaskId, evidenceId, true,
                 note.isNotEmpty() ? note : "Evidence verified and approved in Office workspace."))
@@ -588,7 +594,9 @@ void OfficeWorkspaceComponent::refreshSelectedTask()
     {
         const auto materialId = task->title.fromFirstOccurrenceOf("[MV:", false, false)
             .upToFirstOccurrenceOf("]", false, false);
-        canApproveEvidence = officeRuntime.learningSystem().isActiveResearchItem(materialId);
+        canApproveEvidence = officeRuntime.learningSystem().isActiveResearchItem(materialId)
+            && activeLearningEvidenceId.isNotEmpty()
+            && evidenceIdEditor.getText().trim() == activeLearningEvidenceId;
     }
     approveEvidenceButton.setEnabled(canApproveEvidence);
     reviseButton.setEnabled(canOperate && awaiting);
@@ -647,8 +655,15 @@ void OfficeWorkspaceComponent::processNextResearchItem()
     const auto modelPath = whisperModelFile.existsAsFile() ? whisperModelFile.getFullPathName() : "NONE";
     command = "PROCESS_LEARNING_MATERIAL|" + file.getFullPathName() + "|" + modelPath + "|" + reportFile.getFullPathName();
     activeLearningMaterialId = item.id;
+    activeLearningEvidenceId.clear();
+    evidenceIdEditor.clear();
     activeLearningTaskId = officeRuntime.boss2().delegateTask(MemberId::Boss3Research, "[MV:" + item.id + "] " + item.fileName, command, TaskPriority::High);
-    if (activeLearningTaskId.isEmpty()) { juce::String error; officeRuntime.learningSystem().failResearch(item.id, "BOSS-2 dispatch failed.", error); activeLearningMaterialId.clear(); }
+    if (activeLearningTaskId.isEmpty())
+    {
+        juce::String error;
+        officeRuntime.learningSystem().failResearch(item.id, "BOSS-2 dispatch failed.", error);
+        activeLearningMaterialId.clear();
+    }
     refreshLearning();
 }
 
@@ -664,51 +679,100 @@ void OfficeWorkspaceComponent::timerCallback()
             const auto* envelopeObject = parsedEnvelope.getDynamicObject();
             const auto reportText = envelopeObject != nullptr
                 ? envelopeObject->getProperty("reportText").toString() : report;
+
             if (!officeRuntime.learningSystem().isActiveResearchItem(activeLearningMaterialId))
             {
                 officeRuntime.boss2().reviewTask(activeLearningTaskId, false,
                     "Research result discarded because the PRO VIDYA research queue was disabled or its active claim was withdrawn.");
                 learningStatusLabel.setText("Research result discarded: RESEARCH OFF is a hard processing/approval gate.",
                     juce::dontSendNotification);
+                activeLearningTaskId.clear();
+                activeLearningMaterialId.clear();
+                activeLearningEvidenceId.clear();
             }
             else if (task->reportSucceeded)
             {
-                juce::String evidenceError;
-                ResearchEvidenceRecord evidenceRecord;
-                juce::File originalSource;
-                for (const auto& material : officeRuntime.learningSystem().materials())
-                    if (material.id == activeLearningMaterialId)
-                        originalSource = juce::File(material.path);
+                // Capture source provenance once, but never turn an extraction result
+                // into an approval. The Office user must explicitly invoke
+                // VERIFY + APPROVE EVIDENCE after reviewing the report.
+                if (activeLearningEvidenceId.isEmpty())
+                {
+                    juce::String evidenceError;
+                    ResearchEvidenceRecord evidenceRecord;
+                    juce::File originalSource;
+                    for (const auto& material : officeRuntime.learningSystem().materials())
+                        if (material.id == activeLearningMaterialId)
+                            originalSource = juce::File(material.path);
 
-                const bool captured = originalSource.existsAsFile()
-                    && officeRuntime.evidenceLedger().recordSource(originalSource,
-                        originalSource.getFileExtension().trimCharactersAtStart("."),
-                        "BOSS-3 local extraction; report captured for BOSS-2 review",
-                        reportText, "Automated local extraction is provisional; musical authenticity and interpretation require expert review.",
-                        &evidenceRecord);
-                if (captured)
-                    evidenceIdEditor.setText(evidenceRecord.evidenceId, juce::dontSendNotification);
-
-                const bool accepted = captured && officeRuntime.boss2().reviewTaskWithEvidence(
-                    activeLearningTaskId, evidenceRecord.evidenceId, true,
-                    "BOSS-2 reviewed BOSS-3 local extraction; source SHA-256 and byte size verified.");
-                juce::String error;
-                if (accepted)
-                    officeRuntime.learningSystem().completeResearch(activeLearningMaterialId, report, error);
-                else
-                    evidenceError = captured ? "BOSS-2 evidence review rejected the report."
-                                             : "Could not capture source evidence: " + originalSource.getFullPathName();
-                learningStatusLabel.setText(accepted
-                    ? "BOSS-2 approved BOSS-3 report with verified source evidence: " + evidenceRecord.evidenceId
-                    : evidenceError, juce::dontSendNotification);
+                    const bool captured = originalSource.existsAsFile()
+                        && officeRuntime.evidenceLedger().recordSource(originalSource,
+                            originalSource.getFileExtension().trimCharactersAtStart("."),
+                            "BOSS-3 local extraction; report captured for BOSS-2 review",
+                            reportText, "Automated local extraction is provisional; musical authenticity and interpretation require expert review.",
+                            &evidenceRecord);
+                    if (captured)
+                    {
+                        activeLearningEvidenceId = evidenceRecord.evidenceId;
+                        evidenceIdEditor.setText(activeLearningEvidenceId, juce::dontSendNotification);
+                        learningStatusLabel.setText("Research report ready. Review it, then explicitly select VERIFY + APPROVE EVIDENCE. Evidence: "
+                            + activeLearningEvidenceId, juce::dontSendNotification);
+                    }
+                    else
+                    {
+                        learningStatusLabel.setText("Could not capture source evidence for BOSS-2 review: "
+                            + originalSource.getFullPathName() + ". The report remains unapproved.",
+                            juce::dontSendNotification);
+                    }
+                }
             }
             else
             {
-                officeRuntime.boss2().reviewTask(activeLearningTaskId, false, "BOSS-3 extraction failed; configure local tools and retry.");
-                juce::String error; officeRuntime.learningSystem().failResearch(activeLearningMaterialId, report, error);
-                learningStatusLabel.setText("BOSS-3 extraction failed; inspect the task report.", juce::dontSendNotification);
+                officeRuntime.boss2().reviewTask(activeLearningTaskId, false,
+                    "BOSS-3 extraction failed; configure local tools and retry.");
+                juce::String error;
+                officeRuntime.learningSystem().failResearch(activeLearningMaterialId, report, error);
+                learningStatusLabel.setText("BOSS-3 extraction failed; inspect the task report.",
+                    juce::dontSendNotification);
+                activeLearningTaskId.clear();
+                activeLearningMaterialId.clear();
+                activeLearningEvidenceId.clear();
             }
-            activeLearningTaskId.clear(); activeLearningMaterialId.clear(); refreshLearning();
+        }
+        else if (task != nullptr && task->status == TaskStatus::Approved
+            && activeLearningMaterialId.isNotEmpty())
+        {
+            // The only path to Approved for a PRO VIDYA task is the user's
+            // explicit evidence-approval action in the Office workspace.
+            juce::String error;
+            if (officeRuntime.learningSystem().completeResearch(
+                    activeLearningMaterialId, task->latestReport, error))
+            {
+                learningStatusLabel.setText("BOSS-2 explicitly approved the evidence-backed research report: "
+                    + activeLearningEvidenceId, juce::dontSendNotification);
+                activeLearningTaskId.clear();
+                activeLearningMaterialId.clear();
+                activeLearningEvidenceId.clear();
+            }
+            else
+            {
+                // Keep the active claim and task association so the durable
+                // completion write can be retried on the next Office heartbeat.
+                learningStatusLabel.setText("BOSS-2 approval is recorded, but PRO VIDYA completion could not be saved: "
+                    + error, juce::dontSendNotification);
+            }
+        }
+        else if (task != nullptr && (task->status == TaskStatus::NeedsRevision
+            || task->status == TaskStatus::Failed || task->status == TaskStatus::Cancelled))
+        {
+            juce::String error;
+            const auto reason = task->reviewNote.isNotEmpty() ? task->reviewNote
+                : (task->failureReason.isNotEmpty() ? task->failureReason : "BOSS-2 returned the research task without approval.");
+            officeRuntime.learningSystem().failResearch(activeLearningMaterialId, reason, error);
+            learningStatusLabel.setText("Research was not approved; queue paused. " + reason,
+                juce::dontSendNotification);
+            activeLearningTaskId.clear();
+            activeLearningMaterialId.clear();
+            activeLearningEvidenceId.clear();
         }
     }
     refreshTasks();
