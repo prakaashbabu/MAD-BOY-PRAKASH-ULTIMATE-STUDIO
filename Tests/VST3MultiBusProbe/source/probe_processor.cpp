@@ -31,7 +31,7 @@ tresult PLUGIN_API MBPMultiBusProbeProcessor::initialize(FUnknown* context)
             name.push_back(u'0');
         name.push_back(static_cast<char16_t>(u'0' + ((index + 1) / 10)));
         name.push_back(static_cast<char16_t>(u'0' + ((index + 1) % 10)));
-        addEventOutput(reinterpret_cast<const TChar*>(name.c_str()), 16,
+        addEventOutput(name.c_str(), 16,
                        index == 0 ? Vst::kMain : Vst::kAux,
                        Vst::BusInfo::kDefaultActive);
     }

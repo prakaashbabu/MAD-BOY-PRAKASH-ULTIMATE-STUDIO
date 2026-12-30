@@ -1,7 +1,7 @@
 #pragma once
 
 #include "pluginterfaces/base/fplatform.h"
-#include "projectversion.h"
+#define FULL_VERSION_STR "0.1.0"
 
 #define stringOriginalFilename "MBP_VST3_MultiBus_Probe.vst3"
 #if SMTG_PLATFORM_64
