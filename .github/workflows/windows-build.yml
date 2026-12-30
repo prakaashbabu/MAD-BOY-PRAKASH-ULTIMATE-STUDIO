@@ -37,7 +37,23 @@ jobs:
         run: python Tests/validate_patcher_manifest.py
 
       - name: Configure
-        run: cmake -S . -B build -A x64 -DMBP_BUILD_TESTS=ON -DMBP_BUILD_VST3_MULTIBUS_PROBE=ON
+        run: cmake -S . -B build -A x64 -DMBP_BUILD_TESTS=ON -DMBP_BUILD_VST3_MULTIBUS_PROBE=ON -DMBP_ENABLE_PRODUCTION_VST3_MULTIBUS=ON
+
+      - name: Verify production VST3 multi-bus patch
+        shell: pwsh
+        run: |
+          $wrapper = "build/_deps/juce-src/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp"
+          if (-not (Test-Path $wrapper)) { throw "Fetched JUCE VST3 wrapper was not found at $wrapper" }
+          $source = Get-Content -Path $wrapper -Raw
+          $required = @(
+            "MBP_PRODUCTION_MULTIBUS_PATCH_V1",
+            "MultiBusMidiOutput::busCount",
+            "FI Percussion",
+            "event.busIndex = busIndex"
+          )
+          foreach ($marker in $required) {
+            if (-not $source.Contains($marker)) { throw "Production VST3 multi-bus patch marker missing: $marker" }
+          }
 
       - name: Build
         run: cmake --build build --config Release --parallel
