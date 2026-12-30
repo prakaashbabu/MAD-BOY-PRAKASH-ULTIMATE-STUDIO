@@ -77,3 +77,55 @@ The exposed audio buses are host connection points only; they do not mean the pl
 - Patcher manual: https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/plugins/Patcher.htm
 - MIDI Scripting API: https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/midi_scripting.htm
 - Channel Rack note/event recording and Patcher Event output: https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/channelrack.htm
+
+## JUCE 8.0.4 VST3 event-bus constraint (verified against pinned source)
+
+The current product uses JUCE 8.0.4's standard VST3 wrapper. In the pinned upstream file
+`modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp`, the
+`getBusCount(kEvent, dir)` implementation returns exactly one event input bus
+when MIDI input is enabled and exactly one event output bus when MIDI output is
+enabled (lines 3059–3078 in JUCE tag 8.0.4). Its event-bus metadata accepts only
+index 0 for each direction (lines 3132–3175). The compile-time
+`JuicePlugin_VSTNumMidiInputs/Outputs` values set the MIDI channel count of that
+single bus; they do not create additional buses.
+
+This project's CMake configuration enables MIDI input/output, and
+`MadBoyPrakashAudioProcessor::processBlock` receives one `juce::MidiBuffer`
+and appends FI-generated events to that buffer. Consequently, the present
+VST3 build exposes one MIDI Event Input and one MIDI Event Output, each carrying
+up to 16 MIDI channels. It does **not** expose 20 independent VST3 Event Output
+Buses or 20 independently addressable FI track streams.
+
+The 20-output VFX Script is a separate FL Studio Patcher-side pitch-zone router.
+It can split one incoming event stream by note range into up to 20 Patcher
+outputs, but that is not equivalent to 20 independent FI tracks: overlapping
+zones are ambiguous, and each note is assigned by pitch rather than by its
+originating FI slot. Do not describe it as a 20-track MIDI bus bridge.
+
+### Engineering decision gate for true independent destinations
+
+A future implementation must select and validate one of these architectures
+before advertising independent slot routing:
+
+1. **Native VST3 SDK wrapper/adapter:** implement multiple event output buses
+   using Steinberg's VST3 SDK and preserve the existing JUCE processor/editor
+   through a tested adapter. This requires a deliberate packaging, lifecycle,
+   parameter/state, threading, and host-compatibility design; it is not a
+   compile-definition-only change.
+2. **Separate plugin instances / explicit host routing:** keep the standard
+   JUCE wrapper and expose a documented per-instance or per-channel workflow.
+   This is not equivalent to one plugin instance with 20 independent buses.
+3. **Patcher-side router:** retain the 20-zone VFX router only as a pitch-range
+   splitter, with that limitation clearly shown in the UI and documentation.
+
+Before choosing option 1, build a minimal VST3 SDK multi-event-bus prototype
+and verify bus enumeration, activation, event delivery, state restore, and
+instrument routing in FL Studio 20.7.2+ and at least one independent VST3 host.
+Do not infer FL Studio support from its 256 MIDI port numbers; MIDI ports and
+VST3 Event Buses are different host concepts.
+
+### Release acceptance wording
+
+Until a multi-bus wrapper passes host tests, use this exact capability boundary:
+**“One VST3 MIDI Event Output with 16 MIDI channels; optional Patcher pitch-zone
+splitting is a separate host-side routing aid.”**
