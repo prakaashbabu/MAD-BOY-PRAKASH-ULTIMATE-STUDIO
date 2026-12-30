@@ -129,6 +129,18 @@ public:
             "Synthetic PRO VIDYA source captured for review.", "Automated extraction is provisional.",
             &queuedEvidence));
         expect(queuedEvidence.evidenceId.isNotEmpty());
+        runtime.boss2().setReviewerIdentityProvider([] { return juce::String(); });
+        expect(!runtime.boss2().reviewTaskWithEvidence(queuedTaskId, queuedEvidence.evidenceId, true,
+            "Approval without an authenticated reviewer must fail closed."));
+        auto* stillPending = runtime.boss2().findTask(queuedTaskId);
+        expect(stillPending != nullptr && stillPending->status == TaskStatus::AwaitingReview);
+        runtime.boss2().setReviewerIdentityProvider([] { return juce::String("invalid\\nreviewer"); });
+        expect(!runtime.boss2().reviewTaskWithEvidence(queuedTaskId, queuedEvidence.evidenceId, true,
+            "A reviewer identity containing a newline must be rejected."));
+        runtime.boss2().setReviewerIdentityProvider([] { return juce::String("invalid\\rreviewer"); });
+        expect(!runtime.boss2().reviewTaskWithEvidence(queuedTaskId, queuedEvidence.evidenceId, true,
+            "A reviewer identity containing a carriage return must be rejected."));
+        runtime.boss2().setReviewerIdentityProvider([] { return juce::String("unit-test-reviewer"); });
         expect(runtime.boss2().reviewTaskWithEvidence(queuedTaskId, queuedEvidence.evidenceId, true,
             "Explicit BOSS-2 approval after inspecting the research report."));
         const auto* approvedQueuedTask = runtime.boss2().findTask(queuedTaskId);

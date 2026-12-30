@@ -46,7 +46,7 @@ public:
 
         beginTest("Malformed or truncated JSONL fails closed");
         auto corruptLedgerFile = root.getChildFile("corrupt-evidence.jsonl");
-        expect(corruptLedgerFile.replaceWithText("{\"recordType\":\"research-evidence\"}\\n{\"recordType\":"));
+        expect(corruptLedgerFile.replaceWithText("{\"recordType\":\"research-evidence\"}\n{\"recordType\":"));
         ResearchEvidenceLedger corruptLedger(corruptLedgerFile);
         const auto corruptDiagnostics = corruptLedger.inspectIntegrity();
         expect(!corruptDiagnostics.readable);
