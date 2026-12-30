@@ -733,6 +733,73 @@ public:
         expectEquals(static_cast<int>(restoredSections.getParameters(19).stepMask), 0x00f0);
         restoredSections.setActiveSection(0);
         expectEquals(static_cast<int>(restoredSections.getParameters(19).stepMask), 0x0003);
+        beginTest("All twenty composition destinations and the separate percussion destination remain isolated");
+        FIRealtimeEngine allDestinationsEngine;
+        allDestinationsEngine.prepare(48000.0);
+        StepMidiGenerator::Parameters allSlotsParameters;
+        allSlotsParameters.enabled = true;
+        allSlotsParameters.stepMask = 0x0001;
+        allSlotsParameters.rootNote = 60;
+        allSlotsParameters.velocity = 90;
+        allSlotsParameters.tempoBpm = 120.0f;
+        allSlotsParameters.gate = 0.5f;
+        allSlotsParameters.midiChannel = 1;
+        for (int slot = 0; slot < FIRealtimeEngine::maximumTracks; ++slot)
+            allDestinationsEngine.setTrack(slot, allSlotsParameters, true, false, false, 0.8f, 0.0f);
+        for (int pad = 0; pad < 40; ++pad)
+            allDestinationsEngine.setPad(pad, true, false, false, 90,
+                static_cast<std::uint16_t>(0x0001));
+        std::array<juce::MidiBuffer, FIRealtimeEngine::maximumTracks> allSlotOutputs;
+        juce::MidiBuffer allPadOutput;
+        allDestinationsEngine.generateMidiByDestination(allSlotOutputs, allPadOutput, 6000);
+        const auto hasNotePair = [](const juce::MidiBuffer& buffer, int channel, int pitch)
+        {
+            bool on = false;
+            bool off = false;
+            juce::MidiBuffer::Iterator iterator(buffer);
+            juce::MidiMessage event;
+            int sample = 0;
+            while (iterator.getNextEvent(event, sample))
+            {
+                if (event.getChannel() != channel || event.getNoteNumber() != pitch)
+                    continue;
+                on = on || event.isNoteOn();
+                off = off || event.isNoteOff();
+            }
+            return on && off;
+        };
+        for (int slot = 0; slot < FIRealtimeEngine::maximumTracks; ++slot)
+        {
+            expect(hasNotePair(allSlotOutputs[static_cast<std::size_t>(slot)], 1, 60),
+                   "Each composition slot must receive its own Note-On/Note-Off pair.");
+            for (int other = 0; other < FIRealtimeEngine::maximumTracks; ++other)
+                if (other != slot)
+                    expectEquals(countMatching(allSlotOutputs[static_cast<std::size_t>(other)], true), 1,
+                                 "Equal pitches may exist independently on other destinations.");
+        }
+        int percussionNoteOns = 0;
+        int percussionNoteOffs = 0;
+        juce::MidiBuffer::Iterator allPadIterator(allPadOutput);
+        while (allPadIterator.getNextEvent(message, position))
+        {
+            if (message.isNoteOn()) ++percussionNoteOns;
+            if (message.isNoteOff()) ++percussionNoteOffs;
+            expectEquals(message.getChannel(), 10,
+                         "All percussion pad events must remain on MIDI channel 10.");
+        }
+        expectEquals(percussionNoteOns, 40,
+                     "All forty enabled pads should reach the separate percussion stream.");
+        expectEquals(percussionNoteOffs, 40,
+                     "All forty pad note-offs should remain on the percussion stream.");
+        for (const auto& slotOutput : allSlotOutputs)
+        {
+            juce::MidiBuffer::Iterator slotIterator(slotOutput);
+            while (slotIterator.getNextEvent(message, position))
+                if (message.isNoteOn() || message.isNoteOff())
+                    expectEquals(message.getChannel(), 1,
+                                 "Composition events must not be mixed with percussion channel events.");
+        }
+
     }
 };
 static FIRealtimeEngineTests fiRealtimeEngineTests;
