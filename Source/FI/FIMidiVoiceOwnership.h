@@ -147,3 +147,79 @@ private:
     }
 };
 }
+
+
+// Per-destination reference-counted voice ownership. A separate instance is
+// used for each VST3 event output bus so equal channel/pitch notes on different
+// buses cannot suppress one another.
+template <std::size_t OwnerCount>
+class FIMidiDestinationVoiceOwnership final
+{
+public:
+    static_assert(OwnerCount > 0, "A destination ledger needs at least one owner.");
+    static constexpr std::size_t channelCount = 16;
+    static constexpr std::size_t noteCount = 128;
+    static constexpr std::size_t keyCount = channelCount * noteCount;
+    static constexpr std::size_t ownerCount = OwnerCount;
+
+    bool noteOn(std::size_t owner, int channel, int pitch) noexcept
+    {
+        if (!valid(owner, channel, pitch))
+            return false;
+        const auto key = keyIndex(channel, pitch);
+        auto& count = owners[key][owner];
+        if (count == UINT16_MAX)
+            return false;
+        const bool wasInactive = !isActive(key);
+        ++count;
+        return wasInactive;
+    }
+
+    bool noteOff(std::size_t owner, int channel, int pitch) noexcept
+    {
+        if (!valid(owner, channel, pitch))
+            return false;
+        const auto key = keyIndex(channel, pitch);
+        auto& count = owners[key][owner];
+        if (count == 0)
+            return false;
+        --count;
+        return count == 0 && !isActive(key);
+    }
+
+    void reset() noexcept
+    {
+        for (auto& keyOwners : owners)
+            keyOwners.fill(0);
+    }
+
+    bool isActive(int channel, int pitch) const noexcept
+    {
+        if (channel < 1 || channel > 16 || pitch < 0 || pitch > 127)
+            return false;
+        return isActive(keyIndex(channel, pitch));
+    }
+
+private:
+    std::array<std::array<std::uint16_t, OwnerCount>, keyCount> owners {};
+
+    static bool valid(std::size_t owner, int channel, int pitch) noexcept
+    {
+        return owner < OwnerCount && channel >= 1 && channel <= 16
+            && pitch >= 0 && pitch <= 127;
+    }
+
+    static constexpr std::size_t keyIndex(int channel, int pitch) noexcept
+    {
+        return static_cast<std::size_t>(channel - 1) * noteCount
+            + static_cast<std::size_t>(pitch);
+    }
+
+    bool isActive(std::size_t key) const noexcept
+    {
+        for (const auto count : owners[key])
+            if (count != 0)
+                return true;
+        return false;
+    }
+};

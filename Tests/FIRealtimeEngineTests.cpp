@@ -31,6 +31,81 @@ public:
         }
         expect(noteOn); expect(noteOff); expect(volumeCC); expect(panCC);
 
+        beginTest("Per-destination MIDI keeps composition slots and percussion on independent outputs");
+        FIRealtimeEngine destinationEngine;
+        destinationEngine.prepare(48000.0);
+        StepMidiGenerator::Parameters destinationParameters;
+        destinationParameters.enabled = true;
+        destinationParameters.stepMask = 0x0001;
+        destinationParameters.rootNote = 36;
+        destinationParameters.velocity = 100;
+        destinationParameters.tempoBpm = 120.0f;
+        destinationParameters.gate = 0.5f;
+        destinationParameters.midiChannel = 10;
+        destinationEngine.setTrack(0, destinationParameters, true, false, false, 0.8f, 0.0f);
+        destinationEngine.setTrack(1, destinationParameters, true, false, false, 0.8f, 0.0f);
+        destinationEngine.setPad(0, true, false, false, 100, 0x0001);
+
+        std::array<juce::MidiBuffer, FIRealtimeEngine::maximumTracks> destinationTracks;
+        juce::MidiBuffer destinationPercussion;
+        destinationEngine.generateMidiByDestination(destinationTracks, destinationPercussion, 6000);
+        const auto countMatching = [](const juce::MidiBuffer& buffer, bool noteOn)
+        {
+            int count = 0;
+            juce::MidiBuffer::Iterator iterator(buffer);
+            juce::MidiMessage item;
+            int offset = 0;
+            while (iterator.getNextEvent(item, offset))
+                if (noteOn ? item.isNoteOn() : item.isNoteOff())
+                    if (item.getChannel() == 10 && item.getNoteNumber() == 36)
+                        ++count;
+            return count;
+        };
+        expectEquals(countMatching(destinationTracks[0], true), 1,
+                     "Composition slot 1 must receive its own note-on.");
+        expectEquals(countMatching(destinationTracks[1], true), 1,
+                     "Composition slot 2 must receive the same pitch independently.");
+        expectEquals(countMatching(destinationTracks[0], false), 1);
+        expectEquals(countMatching(destinationTracks[1], false), 1);
+        expectEquals(countMatching(destinationPercussion, true), 1,
+                     "Percussion must use its dedicated destination stream.");
+        expectEquals(countMatching(destinationPercussion, false), 1);
+        expectEquals(countMatching(destinationTracks[2], true), 0,
+                     "Unused composition slots must not receive another slot's notes.");
+
+        beginTest("Per-destination path emits volume and pan controllers on the owning slot stream");
+        bool slotZeroVolume = false, slotOneVolume = false, slotZeroPan = false;
+        juce::MidiBuffer::Iterator slotZeroIt(destinationTracks[0]);
+        while (slotZeroIt.getNextEvent(message, position))
+        {
+            slotZeroVolume = slotZeroVolume
+                || (message.isController() && message.getControllerNumber() == 7);
+            slotZeroPan = slotZeroPan
+                || (message.isController() && message.getControllerNumber() == 10);
+        }
+        juce::MidiBuffer::Iterator slotOneIt(destinationTracks[1]);
+        while (slotOneIt.getNextEvent(message, position))
+            slotOneVolume = slotOneVolume
+                || (message.isController() && message.getControllerNumber() == 7);
+        expect(slotZeroVolume);
+        expect(slotOneVolume);
+        expect(slotZeroPan);
+
+        beginTest("Switching from merged MIDI to destination streams sends an all-notes-off safety reset");
+        FIRealtimeEngine modeSwitchEngine;
+        modeSwitchEngine.prepare(48000.0);
+        modeSwitchEngine.setTrack(0, destinationParameters, true, false, false, 0.8f, 0.0f);
+        juce::MidiBuffer mergedBeforeSwitch;
+        modeSwitchEngine.generateMidi(mergedBeforeSwitch, 6000);
+        std::array<juce::MidiBuffer, FIRealtimeEngine::maximumTracks> switchedTracks;
+        juce::MidiBuffer switchedPercussion;
+        modeSwitchEngine.generateMidiByDestination(switchedTracks, switchedPercussion, 6000);
+        bool resetSeen = false;
+        juce::MidiBuffer::Iterator switchIt(switchedTracks[0]);
+        while (switchIt.getNextEvent(message, position))
+            resetSeen = resetSeen || message.isAllNotesOff();
+        expect(resetSeen, "The new output topology must release voices from the previous merged stream.");
+
         beginTest("Changing a live track's MIDI channel resends its volume and pan controllers");
         FIRealtimeEngine channelEngine;
         channelEngine.prepare(48000.0);

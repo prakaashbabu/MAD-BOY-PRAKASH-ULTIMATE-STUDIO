@@ -109,6 +109,112 @@ void FIRealtimeEngine::collectGeneratorEvents(std::size_t owner)
     }
 }
 
+void FIRealtimeEngine::resetDestinationVoiceOwnership() noexcept
+{
+    if (destinationTrackOwnership != nullptr)
+        for (auto& ledger : *destinationTrackOwnership)
+            ledger.reset();
+    if (destinationPercussionOwnership != nullptr)
+        destinationPercussionOwnership->reset();
+}
+
+void FIRealtimeEngine::flushOwnedVoiceEventsByDestination(
+    std::array<juce::MidiBuffer, maximumTracks>& trackOutputs,
+    juce::MidiBuffer& percussionOutput)
+{
+    const auto silenceAllDestinations = [&]
+    {
+        for (auto& output : trackOutputs)
+            for (int channel = 1; channel <= 16; ++channel)
+                output.addEvent(juce::MidiMessage::allNotesOff(channel), 0);
+        for (int channel = 1; channel <= 16; ++channel)
+            percussionOutput.addEvent(juce::MidiMessage::allNotesOff(channel), 0);
+    };
+
+    if (voiceEventOverflow || voiceEvents == nullptr
+        || destinationTrackOwnership == nullptr
+        || destinationPercussionOwnership == nullptr)
+    {
+        silenceAllDestinations();
+        resetDestinationVoiceOwnership();
+        voiceEventCount = 0;
+        return;
+    }
+
+    std::sort(voiceEvents.get(), voiceEvents.get() + voiceEventCount,
+        [](const VoiceEvent& a, const VoiceEvent& b)
+        {
+            if (a.sampleOffset != b.sampleOffset) return a.sampleOffset < b.sampleOffset;
+            if (a.noteOn != b.noteOn) return !a.noteOn;
+            return a.order < b.order;
+        });
+
+    for (std::size_t i = 0; i < voiceEventCount; ++i)
+    {
+        const auto& event = voiceEvents[i];
+        FIMidiDestinationVoiceOwnership<2>* trackLedger = nullptr;
+        FIMidiDestinationVoiceOwnership<40>* padLedger = nullptr;
+        juce::MidiBuffer* output = nullptr;
+        std::size_t localOwner = 0;
+
+        if (event.owner < FIMidiVoiceOwnership::trackOwnerCount)
+        {
+            const auto track = event.owner;
+            trackLedger = &(*destinationTrackOwnership)[track];
+            output = &trackOutputs[track];
+            localOwner = 0; // Snapshot owner for this composition slot.
+        }
+        else if (event.owner < FIMidiVoiceOwnership::padOwnerBase)
+        {
+            const auto track = event.owner - FIMidiVoiceOwnership::stepOwnerBase;
+            if (track >= maximumTracks)
+            {
+                voiceEventOverflow = true;
+                break;
+            }
+            trackLedger = &(*destinationTrackOwnership)[track];
+            output = &trackOutputs[track];
+            localOwner = 1; // Step-generator owner for this composition slot.
+        }
+        else if (event.owner < FIMidiVoiceOwnership::ownerCount)
+        {
+            padLedger = destinationPercussionOwnership.get();
+            output = &percussionOutput;
+            localOwner = event.owner - FIMidiVoiceOwnership::padOwnerBase;
+        }
+        else
+        {
+            voiceEventOverflow = true;
+            break;
+        }
+
+        if (event.noteOn)
+        {
+            const bool shouldEmit = trackLedger != nullptr
+                ? trackLedger->noteOn(localOwner, event.channel, event.pitch)
+                : padLedger != nullptr && padLedger->noteOn(localOwner, event.channel, event.pitch);
+            if (shouldEmit && output != nullptr)
+                output->addEvent(juce::MidiMessage::noteOn(event.channel, event.pitch,
+                    static_cast<juce::uint8>(event.velocity)), event.sampleOffset);
+        }
+        else
+        {
+            const bool shouldEmit = trackLedger != nullptr
+                ? trackLedger->noteOff(localOwner, event.channel, event.pitch)
+                : padLedger != nullptr && padLedger->noteOff(localOwner, event.channel, event.pitch);
+            if (shouldEmit && output != nullptr)
+                output->addEvent(juce::MidiMessage::noteOff(event.channel, event.pitch), event.sampleOffset);
+        }
+    }
+
+    if (voiceEventOverflow)
+    {
+        silenceAllDestinations();
+        resetDestinationVoiceOwnership();
+    }
+    voiceEventCount = 0;
+}
+
 void FIRealtimeEngine::flushOwnedVoiceEvents(juce::MidiBuffer& output)
 {
     if (voiceEventOverflow || voiceOwnership == nullptr || voiceEvents == nullptr)
@@ -256,8 +362,90 @@ void FIRealtimeEngine::generateSnapshotMidi(int samples)
     noteSnapshot->releaseRead(token);
 }
 
+void FIRealtimeEngine::generateMidiByDestination(
+    std::array<juce::MidiBuffer, maximumTracks>& trackOutputs,
+    juce::MidiBuffer& percussionOutput, int samples)
+{
+    for (auto& output : trackOutputs)
+        output.clear();
+    percussionOutput.clear();
+
+    if (outputMode == OutputMode::Merged)
+    {
+        // A wrapper must not leave notes sounding on the previous output topology.
+        for (auto& output : trackOutputs)
+            for (int channel = 1; channel <= 16; ++channel)
+                output.addEvent(juce::MidiMessage::allNotesOff(channel), 0);
+        for (int channel = 1; channel <= 16; ++channel)
+            percussionOutput.addEvent(juce::MidiMessage::allNotesOff(channel), 0);
+        if (voiceOwnership != nullptr)
+            voiceOwnership->reset();
+        resetDestinationVoiceOwnership();
+    }
+    outputMode = OutputMode::PerDestination;
+
+    voiceEventCount = 0;
+    nextVoiceEventOrder = 0;
+    voiceEventOverflow = false;
+    generateSnapshotMidi(samples);
+
+    bool anySolo = false;
+    for (const auto& track : tracks)
+        anySolo = anySolo || (track.active.load(std::memory_order_relaxed)
+            && track.solo.load(std::memory_order_relaxed));
+
+    for (int i = 0; i < maximumTracks; ++i)
+    {
+        auto& track = tracks[static_cast<std::size_t>(i)];
+        const bool active = track.active.load(std::memory_order_relaxed);
+        const auto parameters = track.generator.getParameters();
+        const int channel = parameters.midiChannel;
+        const int volume = juce::jlimit(0, 127, static_cast<int>(std::lround(
+            track.volume.load(std::memory_order_relaxed) * 127.0f)));
+        const int pan = juce::jlimit(0, 127, static_cast<int>(std::lround(
+            (track.pan.load(std::memory_order_relaxed) + 1.0f) * 63.5f)));
+
+        auto& output = trackOutputs[static_cast<std::size_t>(i)];
+        if (active && track.lastVolumeCC.exchange(volume) != volume)
+            output.addEvent(juce::MidiMessage::controllerEvent(channel, 7, volume), 0);
+        if (active && track.lastPanCC.exchange(pan) != pan)
+            output.addEvent(juce::MidiMessage::controllerEvent(channel, 10, pan), 0);
+
+        const bool snapshotHasNotes = noteSnapshot != nullptr
+            && (!snapshotReadSucceeded || snapshotTrackHasNotes[static_cast<std::size_t>(i)]);
+        const bool suppressed = !active || snapshotHasNotes
+            || track.muted.load(std::memory_order_relaxed)
+            || (anySolo && !track.solo.load(std::memory_order_relaxed));
+        track.generator.setRuntimeSuppressed(suppressed);
+        generatorScratch.clear();
+        track.generator.generateMidi(generatorScratch, samples);
+        collectGeneratorEvents(FIMidiVoiceOwnership::stepTrackOwner(static_cast<std::size_t>(i)));
+    }
+
+    for (int i = 0; i < 40; ++i)
+    {
+        auto& pad = percussionPads[static_cast<std::size_t>(i)];
+        const bool suppressed = !pad.enabled.load(std::memory_order_relaxed)
+            || pad.muted.load(std::memory_order_relaxed);
+        pad.generator.setRuntimeSuppressed(suppressed);
+        generatorScratch.clear();
+        pad.generator.generateMidi(generatorScratch, samples);
+        collectGeneratorEvents(FIMidiVoiceOwnership::percussionPadOwner(static_cast<std::size_t>(i)));
+    }
+
+    flushOwnedVoiceEventsByDestination(trackOutputs, percussionOutput);
+}
+
 void FIRealtimeEngine::generateMidi(juce::MidiBuffer& out,int samples)
 {
+ if (outputMode == OutputMode::PerDestination)
+ {
+  for (int channel = 1; channel <= 16; ++channel)
+   out.addEvent(juce::MidiMessage::allNotesOff(channel), 0);
+  if (voiceOwnership) voiceOwnership->reset();
+  resetDestinationVoiceOwnership();
+ }
+ outputMode = OutputMode::Merged;
  voiceEventCount = 0; nextVoiceEventOrder = 0; voiceEventOverflow = false;
  generateSnapshotMidi(samples);
  bool anySolo=false;for(const auto& t:tracks)anySolo=anySolo||(t.active.load(std::memory_order_relaxed)&&t.solo.load(std::memory_order_relaxed));
