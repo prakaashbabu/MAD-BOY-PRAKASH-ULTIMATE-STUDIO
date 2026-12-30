@@ -125,18 +125,26 @@ def run_vfx_router_tests():
         assert router._output_for_note(-1) == -1
         assert router._output_for_note(128) == -1
 
+        # Isolate the two test zones; the remaining slots must not retain
+        # their default ranges, otherwise they can create unrelated overlaps.
+        for slot in range(20):
+            group = "Slot " + str(slot + 1).zfill(2)
+            state["ranges"][group + ": Low"] = 0
+            state["ranges"][group + ": High"] = -1
+
         # Overlapping zones are ambiguous and must never route by slot order.
         state["ranges"]["Slot 01: Low"] = 60
         state["ranges"]["Slot 01: High"] = 72
         state["ranges"]["Slot 02: Low"] = 65
         state["ranges"]["Slot 02: High"] = 80
+        assert router._matching_outputs(59) == ()
         assert router._matching_outputs(64) == (0,)
         assert router._matching_outputs(65) == (0, 1)
         assert router._output_for_note(65) == -1
         assert router._output_for_note(72) == -1
         assert router._output_for_note(73) == 1
 
-        # Reversed ranges are ignored.
+        # Reversed ranges are ignored, while the other slot remains valid.
         state["ranges"]["Slot 01: Low"] = 90
         state["ranges"]["Slot 01: High"] = 80
         state["ranges"]["Slot 02: Low"] = 0
