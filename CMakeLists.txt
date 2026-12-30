@@ -22,10 +22,13 @@ else()
 endif()
 
 # Patch only the production VST3 wrapper to expose FI's 20 composition buses plus percussion.
-if(TARGET juce::juce_audio_plugin_client)
-    include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/ApplyJuceVST3MultiBusPatch.cmake")
-else()
-    message(FATAL_ERROR "MBP multi-bus patch requires the JUCE audio plugin client target")
+option(MBP_ENABLE_PRODUCTION_VST3_MULTIBUS "Expose FI destinations as separate production VST3 event buses" ON)
+if(MBP_ENABLE_PRODUCTION_VST3_MULTIBUS)
+    if(TARGET juce::juce_audio_plugin_client)
+        include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/ApplyJuceVST3MultiBusPatch.cmake")
+    else()
+        message(FATAL_ERROR "MBP multi-bus patch requires the JUCE audio plugin client target")
+    endif()
 endif()
 
 # Embed the shared curriculum in both the plug-in and test executable so it
