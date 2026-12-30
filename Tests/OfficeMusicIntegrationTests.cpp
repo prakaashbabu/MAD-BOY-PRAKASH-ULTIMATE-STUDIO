@@ -96,6 +96,54 @@ public:
         expect(runtime.boss2().reviewTaskWithEvidence(researchId, researchEvidence.evidenceId, true,
             "BOSS-2 accepts the research intake protocol after evidence integrity review."));
 
+        beginTest("PRO VIDYA extraction remains pending until explicit BOSS-2 evidence approval");
+        const auto queuedSource = root.getChildFile("queued-pro-vidya-source.txt");
+        expect(queuedSource.replaceWithText("Synthetic local source for explicit research approval lifecycle."));
+        LearningMaterial queuedMaterial;
+        juce::String learningError;
+        expect(runtime.learningSystem().ingest(queuedSource, {}, queuedMaterial, learningError), learningError);
+        const auto learningCategories = runtime.learningSystem().categories();
+        expect(!learningCategories.isEmpty());
+        if (!learningCategories.isEmpty())
+            expect(runtime.learningSystem().setCategory(queuedMaterial.id,
+                learningCategories.getReference(0).id, true, learningError), learningError);
+        expect(runtime.learningSystem().setResearchEnabled(true, learningError), learningError);
+        LearningMaterial claimedMaterial;
+        expect(runtime.learningSystem().claimNextResearchItem(claimedMaterial));
+        expectEquals(claimedMaterial.id, queuedMaterial.id);
+        const auto queuedTaskId = runtime.boss2().delegateTask(MemberId::Boss3Research,
+            "[MV:" + queuedMaterial.id + "] " + queuedMaterial.fileName,
+            "Research this local source and return a structured evidence review.", TaskPriority::High);
+        expect(queuedTaskId.isNotEmpty());
+        expect(runtime.tick() > 0);
+        const auto* queuedTask = runtime.boss2().findTask(queuedTaskId);
+        expect(queuedTask != nullptr);
+        if (queuedTask != nullptr)
+            expect(queuedTask->status == TaskStatus::AwaitingReview,
+                "A completed extraction must remain awaiting review until the explicit approval action.");
+        expect(runtime.learningSystem().isActiveResearchItem(queuedMaterial.id),
+            "The material claim remains active while BOSS-2 review is pending.");
+        ResearchEvidenceRecord queuedEvidence;
+        const auto managedSource = juce::File(queuedMaterial.path);
+        expect(runtime.evidenceLedger().recordSource(managedSource, "text", "unit-test",
+            "Synthetic PRO VIDYA source captured for review.", "Automated extraction is provisional.",
+            &queuedEvidence));
+        expect(queuedEvidence.evidenceId.isNotEmpty());
+        expect(runtime.boss2().reviewTaskWithEvidence(queuedTaskId, queuedEvidence.evidenceId, true,
+            "Explicit BOSS-2 approval after inspecting the research report."));
+        const auto* approvedQueuedTask = runtime.boss2().findTask(queuedTaskId);
+        expect(approvedQueuedTask != nullptr);
+        if (approvedQueuedTask != nullptr)
+            expect(approvedQueuedTask->status == TaskStatus::Approved);
+        expect(runtime.learningSystem().completeResearch(queuedMaterial.id,
+            approvedQueuedTask != nullptr ? approvedQueuedTask->latestReport : juce::String(), learningError),
+            learningError);
+        bool queuedResearchComplete = false;
+        for (const auto& material : runtime.learningSystem().materials())
+            if (material.id == queuedMaterial.id) queuedResearchComplete = material.deepResearchComplete;
+        expect(queuedResearchComplete);
+        expect(!runtime.learningSystem().isActiveResearchItem(queuedMaterial.id));
+
         beginTest("BOSS-1 FI proposal is reviewed by BOSS-2 before atomic application");
         FITrackOffice fi(runtime.boss2());
         const int bassTrack = fi.createTrack("Bass", 2);
