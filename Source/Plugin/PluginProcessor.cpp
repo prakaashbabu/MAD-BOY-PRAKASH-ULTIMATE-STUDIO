@@ -347,6 +347,7 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                     [](const auto& a, const auto& b) { return a.position > b.position; });
             target->active = true;
             target->midiNote = message.getNoteNumber();
+            target->midiChannel = message.getChannel();
             target->velocity = message.getFloatVelocity();
             target->position = 0.0;
             target->step = (source.sourceSampleRate / outputRate)
@@ -356,13 +357,15 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
         else if (message.isNoteOff())
         {
             for (auto& voice : soundInstrumentVoices)
-                if (voice.active && voice.midiNote == message.getNoteNumber())
+                if (voice.active && voice.midiChannel == message.getChannel()
+                    && voice.midiNote == message.getNoteNumber())
                     voice.releaseSamples = 128;
         }
         else if (message.isAllNotesOff() || message.isAllSoundOff())
         {
             for (auto& voice : soundInstrumentVoices)
-                voice.active = false;
+                if (voice.active && voice.midiChannel == message.getChannel())
+                    voice.active = false;
         }
     }
     renderRange(renderedUntil, buffer.getNumSamples());

@@ -70,6 +70,7 @@ private:
     {
         bool active = false;
         int midiNote = -1;
+        int midiChannel = 1;
         float velocity = 0.0f;
         double position = 0.0;
         double step = 1.0;
