@@ -128,6 +128,45 @@ public:
         expect(!ledger.noteOn(0, 0, 60));
         expect(!ledger.noteOn(0, 1, 128));
         expect(!ledger.noteOff(0, 1, 60));
+
+        beginTest("Equal channel and pitch on separate destination buses remain independent");
+        FIMidiDestinationVoiceOwnership<2> compositionBus;
+        FIMidiDestinationVoiceOwnership<40> percussionBus;
+        expect(compositionBus.noteOn(0, 10, 36),
+               "The first composition-bus owner must start its voice.");
+        expect(percussionBus.noteOn(0, 10, 36),
+               "The percussion bus must independently start the same MIDI key.");
+        expect(compositionBus.isActive(10, 36));
+        expect(percussionBus.isActive(10, 36));
+        expect(compositionBus.noteOff(0, 10, 36));
+        expect(percussionBus.isActive(10, 36),
+               "Releasing the composition bus must not silence percussion.");
+        expect(percussionBus.noteOff(0, 10, 36));
+        expect(!compositionBus.isActive(10, 36));
+        expect(!percussionBus.isActive(10, 36));
+
+        beginTest("Snapshot and step-generator owners share a composition destination ledger");
+        FIMidiDestinationVoiceOwnership<2> sharedCompositionBus;
+        expect(sharedCompositionBus.noteOn(0, 5, 60),
+               "Snapshot owner starts the destination voice.");
+        expect(!sharedCompositionBus.noteOn(1, 5, 60),
+               "Step owner must share the already sounding voice on that destination.");
+        expect(!sharedCompositionBus.noteOff(0, 5, 60),
+               "Snapshot release must preserve the step-owned voice.");
+        expect(sharedCompositionBus.isActive(5, 60));
+        expect(sharedCompositionBus.noteOff(1, 5, 60),
+               "The final destination owner must emit the Note-Off.");
+        expect(!sharedCompositionBus.isActive(5, 60));
+
+        beginTest("Resetting one destination ledger cannot clear another destination");
+        FIMidiDestinationVoiceOwnership<2> firstDestination;
+        FIMidiDestinationVoiceOwnership<2> secondDestination;
+        expect(firstDestination.noteOn(0, 1, 48));
+        expect(secondDestination.noteOn(0, 1, 48));
+        firstDestination.reset();
+        expect(!firstDestination.isActive(1, 48));
+        expect(secondDestination.isActive(1, 48));
+        expect(secondDestination.noteOff(0, 1, 48));
     }
 };
 static FIMidiVoiceOwnershipTests fiMidiVoiceOwnershipTests;
