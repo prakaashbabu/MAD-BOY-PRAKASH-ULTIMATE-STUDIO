@@ -41,7 +41,8 @@
     "The companion VFX Script creates 20 Event output indices. Each output is assigned a configurable MIDI-note range; this is a pitch-zone router, not 20 VST3 MIDI event buses or arbitrary per-track channel routing.",
     "In Patcher, add VFX Script, load/compile the supplied script, activate Event outputs 1–20 from its right-click menu, and connect each output to the corresponding user-loaded instrument module.",
     "Instrument plugins must be selected and loaded by the user. The manifest does not instantiate plugins, load samples into FL Studio instruments, or create Patcher cables automatically.",
-    "Audio returns are logically summed to the host output. Separate per-instrument audio Mixer returns require additional host routing."
+    "Audio returns are logically summed to the host output. Separate per-instrument audio Mixer returns require additional host routing.",
+    "If user-edited pitch zones overlap, the VFX router drops ambiguous notes rather than selecting the first matching slot; reversed ranges are ignored."
   ],
   "nodes": [
     {

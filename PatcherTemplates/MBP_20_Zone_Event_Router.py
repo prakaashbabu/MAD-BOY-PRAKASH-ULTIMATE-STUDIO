@@ -24,17 +24,28 @@ def _default_note_range(slot):
     return (low, high)
 
 
-def _output_for_note(note):
+def _matching_outputs(note):
+    """Return every configured output covering this note.
+
+    Overlapping or invalid ranges are never resolved by slot order: ambiguity
+    is dropped so one note cannot silently trigger multiple instruments.
+    """
     note_number = int(round(note))
     if note_number < MIDI_NOTE_MIN or note_number > MIDI_NOTE_MAX:
-        return -1
+        return ()
+    matches = []
     for slot in range(SLOT_COUNT):
         group = "Slot " + str(slot + 1).zfill(2)
         low = max(MIDI_NOTE_MIN, min(MIDI_NOTE_MAX, int(vfx.context.form.getInputValue(group + ": Low"))))
         high = max(MIDI_NOTE_MIN, min(MIDI_NOTE_MAX, int(vfx.context.form.getInputValue(group + ": High"))))
-        if low <= note_number <= high:
-            return slot
-    return -1
+        if low <= high and low <= note_number <= high:
+            matches.append(slot)
+    return tuple(matches)
+
+
+def _output_for_note(note):
+    matches = _matching_outputs(note)
+    return matches[0] if len(matches) == 1 else -1
 
 def onTriggerVoice(incomingVoice):
     output_index = _output_for_note(incomingVoice.note)
