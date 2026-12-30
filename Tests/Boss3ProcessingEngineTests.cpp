@@ -131,6 +131,45 @@ public:
         expectEquals(persistenceFailureState.failedSegments, 0);
         expect(persistenceFailureState.lastError.contains("checkpoint directory"));
 
+        beginTest("A later worker cannot overwrite an earlier checkpoint persistence failure");
+        const auto recoverableParentBlocker = root.getChildFile("recoverable-checkpoint-parent");
+        expect(recoverableParentBlocker.replaceWithText("temporary blocker"));
+        Boss3ProcessingJob concurrentPersistenceFailureJob;
+        concurrentPersistenceFailureJob.jobId = "concurrent-checkpoint-write-failure";
+        concurrentPersistenceFailureJob.segmentCount = 2;
+        concurrentPersistenceFailureJob.checkpointFile = recoverableParentBlocker.getChildFile("checkpoint.json");
+        concurrentPersistenceFailureJob.processSegment = [&engine, recoverableParentBlocker,
+            jobId = concurrentPersistenceFailureJob.jobId](int index, juce::String&)
+        {
+            if (index == 1)
+            {
+                for (int attempt = 0; attempt < 300; ++attempt)
+                {
+                    if (engine.status(jobId).lastError.isNotEmpty())
+                        break;
+                    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                }
+                // Make subsequent writes possible. They must not erase the
+                // earlier failure of the durable checkpoint transaction.
+                recoverableParentBlocker.deleteFile();
+                recoverableParentBlocker.createDirectory();
+            }
+            return true;
+        };
+        expect(engine.submit(concurrentPersistenceFailureJob, error), error);
+        Boss3ProcessingStatus concurrentPersistenceState;
+        for (int attempt = 0; attempt < 400; ++attempt)
+        {
+            concurrentPersistenceState = engine.status(concurrentPersistenceFailureJob.jobId);
+            if (concurrentPersistenceState.completedSegments == 2)
+                break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        expectEquals(concurrentPersistenceState.completedSegments, 2);
+        expect(!concurrentPersistenceState.complete,
+               "A later successful checkpoint write must not erase an earlier persistence failure.");
+        expect(concurrentPersistenceState.lastError.contains("checkpoint directory"));
+
         std::atomic<int> active { 0 };
         std::atomic<int> maximumActive { 0 };
         Boss3ProcessingJob job;

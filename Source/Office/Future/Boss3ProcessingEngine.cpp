@@ -16,6 +16,7 @@ struct Boss3ProcessingEngine::JobState
     juce::String lastError;
     bool complete = false;
     bool failed = false;
+    bool checkpointPersistenceFailed = false;
 };
 
 Boss3ProcessingEngine::Boss3ProcessingEngine(Boss3SpeedController& controller)
@@ -394,7 +395,8 @@ void Boss3ProcessingEngine::workerLoop()
             {
                 state.completed[static_cast<size_t>(task.index)] = true;
                 ++state.completedCount;
-                state.complete = state.completedCount == state.job.segmentCount;
+                state.complete = state.completedCount == state.job.segmentCount
+                    && !state.failed && !state.checkpointPersistenceFailed;
             }
             else
             {
@@ -404,16 +406,20 @@ void Boss3ProcessingEngine::workerLoop()
                     : "Segment processor failed without a diagnostic.";
             }
 
-            juce::String checkpointError;
-            if (!saveCheckpoint(state, checkpointError))
+            // Once checkpoint persistence fails, a later worker must not
+            // recreate the directory and accidentally turn an undurable job
+            // into a reported success. The last known durable checkpoint is
+            // the only safe resume point.
+            if (!state.checkpointPersistenceFailed)
             {
-                // A segment may have finished in memory, but the job is not
-                // durably complete until its checkpoint is committed. Keep
-                // complete=false so status never reports success after a
-                // failed persistence operation.
-                state.complete = false;
-                state.failed = true;
-                state.lastError = checkpointError;
+                juce::String checkpointError;
+                if (!saveCheckpoint(state, checkpointError))
+                {
+                    state.complete = false;
+                    state.failed = true;
+                    state.checkpointPersistenceFailed = true;
+                    state.lastError = checkpointError;
+                }
             }
         }
         wake.notify_all();
