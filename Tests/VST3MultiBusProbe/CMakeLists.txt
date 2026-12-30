@@ -14,8 +14,9 @@ smtg_target_configure_version_file(MBP_VST3_MultiBus_Probe)
 
 # The SDK validator is excluded from the default SDK build, so make its
 # dependency explicit for this opt-in CI-only probe.
-add_custom_target(MBP_VST3_MultiBus_Probe_ValidateBuild ALL
-    DEPENDS validator MBP_VST3_MultiBus_Probe)
+add_custom_target(MBP_VST3_MultiBus_Probe_ValidateBuild ALL)
+add_dependencies(MBP_VST3_MultiBus_Probe_ValidateBuild
+    validator MBP_VST3_MultiBus_Probe)
 
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 add_test(NAME MBP_VST3_MultiBus_Probe_Validator

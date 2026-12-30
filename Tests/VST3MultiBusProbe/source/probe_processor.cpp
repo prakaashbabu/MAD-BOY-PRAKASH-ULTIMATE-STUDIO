@@ -64,14 +64,16 @@ tresult PLUGIN_API MBPMultiBusProbeProcessor::canProcessSampleSize(int32 symboli
 tresult PLUGIN_API MBPMultiBusProbeProcessor::process(Vst::ProcessData& data)
 {
     if (data.outputs != nullptr)
-    for (int bus = 0; bus < data.numOutputs; ++bus)
     {
-        auto& audioBus = data.outputs[bus];
-        if (audioBus.channelBuffers32 == nullptr)
-            continue;
-        for (int channel = 0; channel < audioBus.numChannels; ++channel)
-            if (audioBus.channelBuffers32[channel] != nullptr)
-                std::fill_n(audioBus.channelBuffers32[channel], data.numSamples, 0.0f);
+        for (int bus = 0; bus < data.numOutputs; ++bus)
+        {
+            auto& audioBus = data.outputs[bus];
+            if (audioBus.channelBuffers32 == nullptr)
+                continue;
+            for (int channel = 0; channel < audioBus.numChannels; ++channel)
+                if (audioBus.channelBuffers32[channel] != nullptr)
+                    std::fill_n(audioBus.channelBuffers32[channel], data.numSamples, 0.0f);
+        }
     }
 
     if (data.outputEvents == nullptr || data.numSamples <= 0)
@@ -97,7 +99,8 @@ tresult PLUGIN_API MBPMultiBusProbeProcessor::process(Vst::ProcessData& data)
         event.noteOn.velocity = 0.75f;
         event.noteOn.length = 0;
         event.noteOn.noteId = bus;
-        data.outputEvents->addEvent(event);
+        if (data.outputEvents->addEvent(event) != kResultOk)
+            return kResultFalse;
     }
 
     for (int bus = 0; bus < totalEventBusCount; ++bus)
@@ -130,7 +133,7 @@ tresult PLUGIN_API MBPMultiBusProbeProcessor::setState(IBStream* state)
     IBStreamer stream(state, kLittleEndian);
     int32 marker = 0;
     if (!stream.readInt32(marker))
-        return kResultFalse;
+        return kResultOk; // Empty state restores the deterministic default probe state.
     return marker == stateMagic ? kResultOk : kResultFalse;
 }
 
