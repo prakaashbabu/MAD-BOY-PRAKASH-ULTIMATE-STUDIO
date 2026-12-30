@@ -1,26 +1,26 @@
 # Apply a narrowly-scoped JUCE 8.0.4 VST3 event-bus extension for MBP.
 # This modifies only the fetched JUCE VST3 wrapper; Standalone remains unchanged.
-set(_mbp_juce_wrapper "\${JUCE_SOURCE_DIR}/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp")
-if(NOT EXISTS "\${_mbp_juce_wrapper}")
-    message(FATAL_ERROR "MBP multi-bus patch: JUCE VST3 wrapper not found: \${_mbp_juce_wrapper}")
+set(_mbp_juce_wrapper "${JUCE_SOURCE_DIR}/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp")
+if(NOT EXISTS "${_mbp_juce_wrapper}")
+    message(FATAL_ERROR "MBP multi-bus patch: JUCE VST3 wrapper not found: ${_mbp_juce_wrapper}")
 endif()
 
-file(READ "\${_mbp_juce_wrapper}" _mbp_wrapper_source)
+file(READ "${_mbp_juce_wrapper}" _mbp_wrapper_source)
 set(_mbp_patch_marker "MBP_PRODUCTION_MULTIBUS_PATCH_V1")
-string(FIND "\${_mbp_wrapper_source}" "\${_mbp_patch_marker}" _mbp_already_patched)
+string(FIND "${_mbp_wrapper_source}" "${_mbp_patch_marker}" _mbp_already_patched)
 if(NOT _mbp_already_patched EQUAL -1)
     message(STATUS "MBP multi-bus patch already applied")
     return()
 endif()
 
 function(mbp_replace_once source_var old_text new_text label)
-    set(_source "\${\${source_var}}")
-    string(FIND "\${_source}" "\${old_text}" _found)
+    set(_source "${${source_var}}")
+    string(FIND "${_source}" "${old_text}" _found)
     if(_found EQUAL -1)
-        message(FATAL_ERROR "MBP multi-bus patch anchor missing: \${label}; JUCE source differs from pinned 8.0.4")
+        message(FATAL_ERROR "MBP multi-bus patch anchor missing: ${label}; JUCE source differs from pinned 8.0.4")
     endif()
-    string(REPLACE "\${old_text}" "\${new_text}" _source "\${_source}")
-    set(\${source_var} "\${_source}" PARENT_SCOPE)
+    string(REPLACE "${old_text}" "${new_text}" _source "${_source}")
+    set(${source_var} "${_source}" PARENT_SCOPE)
 endfunction()
 
 mbp_replace_once(_mbp_wrapper_source
@@ -185,5 +185,5 @@ mbp_replace_once(_mbp_wrapper_source
     #endif"
 "multi-bus wrapper state")
 
-file(WRITE "\${_mbp_juce_wrapper}" "\${_mbp_wrapper_source}")
+file(WRITE "${_mbp_juce_wrapper}" "${_mbp_wrapper_source}")
 message(STATUS "Applied MBP production VST3 multi-bus adapter to JUCE 8.0.4")
