@@ -103,6 +103,9 @@ void MadBoyPrakashAudioProcessor::prepareToPlay(double sampleRate, int samplesPe
     modules.prepareAll();
     midiGenerator.prepare(sampleRate);
     fiRealtime.prepare(sampleRate);
+    for (auto& output : vst3TrackMidiOutputs)
+        output.ensureSize(8192);
+    vst3PercussionMidiOutput.ensureSize(8192);
 }
 
 void MadBoyPrakashAudioProcessor::releaseResources()
@@ -167,9 +170,16 @@ void MadBoyPrakashAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     fiRealtime.setHostTransport(hasHostTransport, hostIsPlaying, hostBpm,
                                 hostPpq, hasHostPpq);
 
-    // Preserve incoming host MIDI and append generated events when enabled.
-    // The optional Sound Library instrument consumes the resulting MIDI stream.
-    fiRealtime.generateMidi(midi, buffer.getNumSamples());
+    // Keep generated destinations isolated for the VST3 multi-event-bus adapter.
+    // Merge copies into JUCE's standard MIDI buffer for Standalone and audition.
+    for (auto& output : vst3TrackMidiOutputs)
+        output.clear();
+    vst3PercussionMidiOutput.clear();
+    fiRealtime.generateMidiByDestination(vst3TrackMidiOutputs, vst3PercussionMidiOutput,
+                                         buffer.getNumSamples());
+    for (const auto& output : vst3TrackMidiOutputs)
+        midi.addEvents(output, 0, buffer.getNumSamples(), 0);
+    midi.addEvents(vst3PercussionMidiOutput, 0, buffer.getNumSamples(), 0);
     if (soundLibraryInstrumentMode.load(std::memory_order_acquire))
         renderSoundLibraryInstrument(buffer, midi);
     else
@@ -177,6 +187,17 @@ void MadBoyPrakashAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
 }
 
 
+const juce::MidiBuffer& MadBoyPrakashAudioProcessor::getVST3MidiOutputBuffer(int busIndex) const noexcept
+{
+    if (busIndex == mbp::vst3::MultiBusMidiOutput::percussionBusIndex)
+        return vst3PercussionMidiOutput;
+
+    if (busIndex >= 0 && busIndex < mbp::vst3::MultiBusMidiOutput::compositionBusCount)
+        return vst3TrackMidiOutputs[static_cast<std::size_t>(busIndex)];
+
+    static const juce::MidiBuffer empty;
+    return empty;
+}
 bool MadBoyPrakashAudioProcessor::loadSoundLibraryPreview(const juce::File& file, juce::String& report)
 {
     constexpr std::int64_t maximumPreviewBytes = 256ll * 1024ll * 1024ll;
