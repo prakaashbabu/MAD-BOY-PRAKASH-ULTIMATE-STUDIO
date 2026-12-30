@@ -12,6 +12,11 @@ on:
     types: [opened, synchronize, reopened]
   workflow_dispatch:
 
+# Keep only the newest Windows validation run for this branch/ref.
+concurrency:
+  group: windows-build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: windows-latest
