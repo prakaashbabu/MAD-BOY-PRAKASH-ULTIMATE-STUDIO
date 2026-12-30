@@ -35,13 +35,13 @@ bool ResearchEvidenceLedger::isReady() const
 }
 
 bool ResearchEvidenceLedger::recordSource(const juce::File& source,
-    std::lock_guard<std::recursive_mutex> ledgerLock(ledgerMutex);
                                           const juce::String& type,
                                           const juce::String& method,
                                           const juce::String& text,
                                           const juce::String& limits,
                                           ResearchEvidenceRecord* output)
 {
+    std::lock_guard<std::recursive_mutex> ledgerLock(ledgerMutex);
     if (!isReady() || hasCorruptRecords() || !source.existsAsFile() || source.getSize() <= 0
         || source.getSize() > maximumEvidenceBytes || type.trim().isEmpty()
         || method.trim().isEmpty())
@@ -75,9 +75,9 @@ bool ResearchEvidenceLedger::recordSource(const juce::File& source,
 }
 
 bool ResearchEvidenceLedger::setSourceProvenanceReview(const juce::StringArray& ids,
-    std::lock_guard<std::recursive_mutex> ledgerLock(ledgerMutex);
     const juce::StringArray& groups, const juce::String& reviewer, const juce::String& note)
 {
+    std::lock_guard<std::recursive_mutex> ledgerLock(ledgerMutex);
     if (!isReady() || hasCorruptRecords() || ids.size() < 2 || ids.size() > 100
         || ids.size() != groups.size() || reviewer.trim().isEmpty() || note.trim().isEmpty()) return false;
     const auto records = loadRecords();
@@ -134,28 +134,28 @@ juce::String ResearchEvidenceLedger::reviewedSourceGroup(const juce::String& id)
 }
 
 bool ResearchEvidenceLedger::setReviewStatus(const juce::String& id,
-    std::lock_guard<std::recursive_mutex> ledgerLock(ledgerMutex);
                                              EvidenceReviewStatus status,
                                              const juce::String& note)
 {
+    std::lock_guard<std::recursive_mutex> ledgerLock(ledgerMutex);
     juce::StringArray ids;
     ids.add(id);
     return setReviewStatuses(ids, status, note);
 }
 
 bool ResearchEvidenceLedger::setReviewStatuses(const juce::StringArray& ids,
-    std::lock_guard<std::recursive_mutex> ledgerLock(ledgerMutex);
                                                EvidenceReviewStatus status,
                                                const juce::String& note)
 {
+    std::lock_guard<std::recursive_mutex> ledgerLock(ledgerMutex);
     return setReviewStatusesForTask(ids, status, note, {}, {}, juce::Uuid().toString());
 }
 
 bool ResearchEvidenceLedger::setReviewStatusesForTask(const juce::StringArray& ids,
-    std::lock_guard<std::recursive_mutex> ledgerLock(ledgerMutex);
     EvidenceReviewStatus status, const juce::String& note, const juce::String& taskId,
     const juce::String& reviewerId, const juce::String& transactionId)
 {
+    std::lock_guard<std::recursive_mutex> ledgerLock(ledgerMutex);
     if (!isReady() || hasCorruptRecords() || ids.isEmpty() || ids.size() > 100
         || static_cast<int>(status) < 0 || static_cast<int>(status) > 3
         || note.trim().isEmpty())
@@ -341,10 +341,10 @@ bool ResearchEvidenceLedger::verifySourceIntegrity(const juce::String& id, juce:
 }
 
 bool ResearchEvidenceLedger::latestReviewStatus(const juce::String& id,
-    std::lock_guard<std::recursive_mutex> ledgerLock(ledgerMutex);
                                                 EvidenceReviewStatus& status,
                                                 juce::String& note) const
 {
+    std::lock_guard<std::recursive_mutex> ledgerLock(ledgerMutex);
     if (hasCorruptRecords())
         return false;
     bool found = false;
