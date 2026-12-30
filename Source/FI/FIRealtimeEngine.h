@@ -30,7 +30,12 @@ public:
     StepMidiGenerator::Parameters getParameters(int index) const noexcept;
     StepMidiGenerator::Parameters getPadParameters(int index) const noexcept;
     void setPad(int index, bool enabled, bool muted, bool locked, int velocity, std::uint16_t stepMask) noexcept;
-    void generateMidi(juce::MidiBuffer& output, int numSamples);\n    // Generates 20 isolated composition-slot streams plus one shared percussion stream.\n    // Host MIDI input is not copied into these generated-only destination buffers.\n    void generateMidiByDestination(\n        std::array<juce::MidiBuffer, maximumTracks>& trackOutputs,\n        juce::MidiBuffer& percussionOutput, int numSamples);
+    void generateMidi(juce::MidiBuffer& output, int numSamples);
+    // Generates 20 isolated composition-slot streams plus one shared percussion stream.
+    // Host MIDI input is not copied into these generated-only destination buffers.
+    void generateMidiByDestination(
+        std::array<juce::MidiBuffer, maximumTracks>& trackOutputs,
+        juce::MidiBuffer& percussionOutput, int numSamples);
     void saveToConfig(ConfigService& config) const;
     void loadFromConfig(const ConfigService& config) noexcept;
 private:
@@ -60,7 +65,12 @@ private:
     double sectionPpqOrigin = 0.0;
     bool sectionPpqOriginInitialised = false;
     FINoteSnapshot* noteSnapshot = nullptr;
-    std::unique_ptr<FIMidiVoiceOwnership> voiceOwnership;\n    using TrackDestinationLedgers = std::array<FIMidiDestinationVoiceOwnership<2>, maximumTracks>;\n    std::unique_ptr<TrackDestinationLedgers> destinationTrackOwnership;\n    std::unique_ptr<FIMidiDestinationVoiceOwnership<40>> destinationPercussionOwnership;\n    enum class OutputMode { Unset, Merged, PerDestination };\n    OutputMode outputMode = OutputMode::Unset;
+    std::unique_ptr<FIMidiVoiceOwnership> voiceOwnership;
+    using TrackDestinationLedgers = std::array<FIMidiDestinationVoiceOwnership<2>, maximumTracks>;
+    std::unique_ptr<TrackDestinationLedgers> destinationTrackOwnership;
+    std::unique_ptr<FIMidiDestinationVoiceOwnership<40>> destinationPercussionOwnership;
+    enum class OutputMode { Unset, Merged, PerDestination };
+    OutputMode outputMode = OutputMode::Unset;
     struct VoiceEvent { std::size_t owner = 0; int channel = 1; int pitch = 0; int velocity = 0; int sampleOffset = 0; std::uint32_t order = 0; bool noteOn = false; };
     static constexpr std::size_t maximumVoiceEvents = 32768;
     std::unique_ptr<VoiceEvent[]> voiceEvents;
@@ -70,7 +80,11 @@ private:
     juce::MidiBuffer generatorScratch;
     void queueVoiceEvent(std::size_t owner, bool noteOn, int channel, int pitch, int velocity, int sampleOffset) noexcept;
     void collectGeneratorEvents(std::size_t owner);
-    void flushOwnedVoiceEvents(juce::MidiBuffer& output);\n    void flushOwnedVoiceEventsByDestination(\n        std::array<juce::MidiBuffer, maximumTracks>& trackOutputs,\n        juce::MidiBuffer& percussionOutput);\n    void resetDestinationVoiceOwnership() noexcept;
+    void flushOwnedVoiceEvents(juce::MidiBuffer& output);
+    void flushOwnedVoiceEventsByDestination(
+        std::array<juce::MidiBuffer, maximumTracks>& trackOutputs,
+        juce::MidiBuffer& percussionOutput);
+    void resetDestinationVoiceOwnership() noexcept;
     double sampleRateHz = 44100.0;
     double hostBpm = 0.0, hostPpq = 0.0;
     bool hostPlaying = true, hostPpqAvailable = false;

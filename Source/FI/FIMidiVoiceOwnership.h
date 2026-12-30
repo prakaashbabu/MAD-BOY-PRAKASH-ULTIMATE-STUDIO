@@ -148,7 +148,8 @@ private:
 };
 }
 
-
+namespace mbp::fi
+{
 // Per-destination reference-counted voice ownership. A separate instance is
 // used for each VST3 event output bus so equal channel/pitch notes on different
 // buses cannot suppress one another.
@@ -223,3 +224,4 @@ private:
         return false;
     }
 };
+}
