@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <mutex>
 
 namespace mbp::office
 {
@@ -79,5 +80,8 @@ public:
 
 private:
     juce::File ledgerFile;
+    // Serializes JSONL validation and append operations across Office workers.
+    // Recursive because public operations intentionally compose other public checks.
+    mutable std::recursive_mutex ledgerMutex;
 };
 }

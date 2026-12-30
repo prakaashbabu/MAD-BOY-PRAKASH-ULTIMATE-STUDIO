@@ -1,4 +1,7 @@
 #include <JuceHeader.h>
+#include <atomic>
+#include <thread>
+#include <vector>
 #include "../Source/Office/Future/ResearchEvidenceLedger.h"
 
 class ResearchEvidenceLedgerTests final : public juce::UnitTest
@@ -68,6 +71,42 @@ public:
                      static_cast<int>(EvidenceReviewStatus::Accepted));
         expect(!ledger.setReviewStatus(record.evidenceId,
                                        EvidenceReviewStatus::Accepted, {}));
+
+        beginTest("Concurrent Office workers append complete, non-interleaved JSONL records");
+        constexpr int concurrentWriters = 12;
+        std::vector<juce::File> concurrentSources;
+        concurrentSources.reserve(concurrentWriters);
+        for (int i = 0; i < concurrentWriters; ++i)
+        {
+            auto file = root.getChildFile("concurrent-" + juce::String(i) + ".txt");
+            expect(file.replaceWithText("Concurrent evidence record " + juce::String(i)));
+            concurrentSources.push_back(file);
+        }
+        std::atomic<int> successfulWrites { 0 };
+        std::vector<std::thread> writers;
+        writers.reserve(concurrentWriters);
+        for (int i = 0; i < concurrentWriters; ++i)
+        {
+            writers.emplace_back([&, i]
+            {
+                if (ledger.recordSource(concurrentSources[static_cast<size_t>(i)],
+                        "text", "concurrent UTF-8 extraction",
+                        "Concurrent evidence record " + juce::String(i),
+                        "Thread-safety regression fixture."))
+                    ++successfulWrites;
+            });
+        }
+        for (auto& writer : writers)
+            if (writer.joinable())
+                writer.join();
+
+        expectEquals(successfulWrites.load(), concurrentWriters);
+        const auto concurrentRows = ledger.loadRecords();
+        expectEquals(concurrentRows.size(), 4 + concurrentWriters,
+                     "Every successful writer must contribute one complete JSON object.");
+        const auto integrity = ledger.inspectIntegrity();
+        expect(integrity.readable, "Concurrent appends must not interleave or corrupt JSONL.");
+        expectEquals(integrity.validRecordCount, 4 + concurrentWriters);
         root.deleteRecursively();
     }
 };
