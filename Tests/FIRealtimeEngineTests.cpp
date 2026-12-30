@@ -100,11 +100,19 @@ public:
         std::array<juce::MidiBuffer, FIRealtimeEngine::maximumTracks> switchedTracks;
         juce::MidiBuffer switchedPercussion;
         modeSwitchEngine.generateMidiByDestination(switchedTracks, switchedPercussion, 6000);
-        bool resetSeen = false;
+        bool resetSeen = false, switchedVolumeCC = false, switchedPanCC = false;
         juce::MidiBuffer::Iterator switchIt(switchedTracks[0]);
         while (switchIt.getNextEvent(message, position))
+        {
             resetSeen = resetSeen || message.isAllNotesOff();
+            switchedVolumeCC = switchedVolumeCC
+                || (message.isController() && message.getControllerNumber() == 7);
+            switchedPanCC = switchedPanCC
+                || (message.isController() && message.getControllerNumber() == 10);
+        }
         expect(resetSeen, "The new output topology must release voices from the previous merged stream.");
+        expect(switchedVolumeCC, "The destination bus must receive a fresh volume CC after topology changes.");
+        expect(switchedPanCC, "The destination bus must receive a fresh pan CC after topology changes.");
 
         beginTest("Changing a live track's MIDI channel resends its volume and pan controllers");
         FIRealtimeEngine channelEngine;

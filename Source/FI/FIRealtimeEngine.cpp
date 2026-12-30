@@ -385,6 +385,11 @@ void FIRealtimeEngine::generateMidiByDestination(
         if (voiceOwnership != nullptr)
             voiceOwnership->reset();
         resetDestinationVoiceOwnership();
+        for (auto& track : tracks)
+        {
+            track.lastVolumeCC.store(-1, std::memory_order_relaxed);
+            track.lastPanCC.store(-1, std::memory_order_relaxed);
+        }
     }
     outputMode = OutputMode::PerDestination;
 
@@ -448,6 +453,11 @@ void FIRealtimeEngine::generateMidi(juce::MidiBuffer& out,int samples)
    out.addEvent(juce::MidiMessage::allNotesOff(channel), 0);
   if (voiceOwnership) voiceOwnership->reset();
   resetDestinationVoiceOwnership();
+  for (auto& track : tracks)
+  {
+   track.lastVolumeCC.store(-1, std::memory_order_relaxed);
+   track.lastPanCC.store(-1, std::memory_order_relaxed);
+  }
  }
  outputMode = OutputMode::Merged;
  voiceEventCount = 0; nextVoiceEventOrder = 0; voiceEventOverflow = false;
