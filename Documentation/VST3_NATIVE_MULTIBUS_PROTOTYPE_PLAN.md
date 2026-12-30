@@ -71,9 +71,16 @@ A no-editor prototype is not an acceptable final product. The JUCE editor and St
 
 JUCE 8.0.4's embedded modules/juce_audio_processors/format_types/VST3_SDK/LICENSE.txt states that the embedded SDK is available under the proprietary Steinberg VST3 license or GPLv3; the proprietary route requires a signed agreement before publishing. The JUCE-bundled README also describes the 3.7.x SDK.
 
-The current Steinberg vst3sdk repository root LICENSE.txt identifies an MIT license, but it is a submodule-based repository. Before adopting it, pin the SDK commit and every required submodule SHA, inspect the license of each included component, preserve all required notices, and confirm the SDK version's CMake/compiler requirements. Do not infer that every submodule is MIT solely from the root license.
+The native probe is pinned to Steinberg VST3 SDK 3.8.1 root commit 3cdf9ca5d1f5b1b21e0a86832aa4abe55607bd96. Required submodule gitlinks are pinned by that root commit:
 
-Do not ship SDK source or binaries under an unverified license path. The existing JUCE-based release's VST3 licensing status must also be resolved before public/commercial distribution.
+- base: fcf9da0bd27a16f7f03773a3a39822f28f5c8477
+- cmake: 054c9143cbb8d47fc4694e473f2ee3b4d951a8f5
+- pluginterfaces: 4f547e8e102b47de4a8b8aaf343c73b700786372
+- public.sdk: 586dc5e6c8012c3e4b01c79389375cbe96bdb1da
+
+The root SDK and each of those four required submodules were checked at the pinned revisions; each exposes the MIT license. The unused doc, tutorials and VSTGUI submodules are not fetched for this no-editor prototype. The SDK root requires CMake 3.25 or newer. The probe preserves the MIT notice in Documentation/STEINBERG_VST3_SDK_3_8_1_MIT_LICENSE.txt.
+
+Do not ship SDK source or binaries under an unverified license path. The existing JUCE 8.0.4-based release's embedded VST3 SDK remains a separate licensing question: its LICENSE.txt offers the proprietary Steinberg VST3 license or GPLv3, and the proprietary route requires a signed agreement before publishing. That existing release licensing status must be resolved before public/commercial distribution.
 
 ## Implementation order
 
