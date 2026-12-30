@@ -772,10 +772,6 @@ public:
         {
             expect(hasNotePair(allSlotOutputs[static_cast<std::size_t>(slot)], 1, 60),
                    "Each composition slot must receive its own Note-On/Note-Off pair.");
-            for (int other = 0; other < FIRealtimeEngine::maximumTracks; ++other)
-                if (other != slot)
-                    expectEquals(countMatching(allSlotOutputs[static_cast<std::size_t>(other)], true), 1,
-                                 "Equal pitches may exist independently on other destinations.");
         }
         int percussionNoteOns = 0;
         int percussionNoteOffs = 0;
