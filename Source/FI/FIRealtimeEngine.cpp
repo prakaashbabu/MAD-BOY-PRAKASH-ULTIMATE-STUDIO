@@ -12,6 +12,8 @@ const std::array<const char*, FIRealtimeEngine::sectionCount> sectionNames {
 }
 FIRealtimeEngine::FIRealtimeEngine() noexcept
     : voiceOwnership(new (std::nothrow) FIMidiVoiceOwnership()),
+      destinationTrackOwnership(new (std::nothrow) TrackDestinationLedgers()),
+      destinationPercussionOwnership(new (std::nothrow) FIMidiDestinationVoiceOwnership<40>()),
       voiceEvents(new (std::nothrow) VoiceEvent[maximumVoiceEvents])
 {
     pendingNoteOffs.reset(new (std::nothrow) PendingNoteOff[maximumPendingNoteOffs]);
@@ -33,6 +35,8 @@ void FIRealtimeEngine::prepare(double rate) noexcept
 {
     sampleRateHz = std::isfinite(rate) && rate > 0.0 ? rate : 44100.0;
     if (voiceOwnership) voiceOwnership->reset();
+    resetDestinationVoiceOwnership();
+    outputMode = OutputMode::Unset;
     for (auto& t : tracks) t.generator.prepare(sampleRateHz);
     for (auto& p : percussionPads) p.generator.prepare(sampleRateHz);
     pendingNoteOffCount = 0;
