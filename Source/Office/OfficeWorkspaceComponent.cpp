@@ -205,6 +205,8 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
                 "PRO VIDYA research queue was disabled by the user.");
             activeLearningTaskId.clear();
             activeLearningMaterialId.clear();
+            activeLearningEvidenceId.clear();
+            evidenceIdEditor.clear();
         }
         researchToggleButton.setButtonText(enabled ? "RESEARCH ON" : "RESEARCH OFF");
         refreshLearning();

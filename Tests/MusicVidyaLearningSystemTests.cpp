@@ -78,6 +78,10 @@ public:
         expect(recovered.researchState() == ResearchQueueState::Off);
         expect(recovered.pendingResearchIds().contains(material.id));
         expect(!recovered.isActiveResearchItem(material.id));
+        expect(!recovered.completeResearch(material.id,
+            "A stale BOSS-3 report must not complete after RESEARCH OFF.", error),
+            "Disabling research must invalidate the active claim and reject late completion.");
+        expect(recovered.pendingResearchIds().contains(material.id));
         expect(recovered.setResearchEnabled(true, error));
         expect(recovered.claimNextResearchItem(claimed));
         expect(recovered.isActiveResearchItem(material.id));
