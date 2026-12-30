@@ -9,6 +9,7 @@ public:
     void runTest() override
     {
         using mbp::fi::FIMidiVoiceOwnership;
+        using mbp::fi::FIMidiDestinationVoiceOwnership;
         beginTest("Two independent sources sharing a channel and pitch emit one Note-On and one final Note-Off");
         FIMidiVoiceOwnership ledger;
         expect(ledger.noteOn(0, 10, 60));
