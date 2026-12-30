@@ -134,10 +134,10 @@ public:
             "Approval without an authenticated reviewer must fail closed."));
         auto* stillPending = runtime.boss2().findTask(queuedTaskId);
         expect(stillPending != nullptr && stillPending->status == TaskStatus::AwaitingReview);
-        runtime.boss2().setReviewerIdentityProvider([] { return juce::String("invalid\\nreviewer"); });
+        runtime.boss2().setReviewerIdentityProvider([] { return juce::String("invalid\nreviewer"); });
         expect(!runtime.boss2().reviewTaskWithEvidence(queuedTaskId, queuedEvidence.evidenceId, true,
             "A reviewer identity containing a newline must be rejected."));
-        runtime.boss2().setReviewerIdentityProvider([] { return juce::String("invalid\\rreviewer"); });
+        runtime.boss2().setReviewerIdentityProvider([] { return juce::String("invalid\rreviewer"); });
         expect(!runtime.boss2().reviewTaskWithEvidence(queuedTaskId, queuedEvidence.evidenceId, true,
             "A reviewer identity containing a carriage return must be rejected."));
         runtime.boss2().setReviewerIdentityProvider([] { return juce::String("unit-test-reviewer"); });
