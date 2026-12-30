@@ -745,7 +745,11 @@ public:
         allSlotsParameters.gate = 0.5f;
         allSlotsParameters.midiChannel = 1;
         for (int slot = 0; slot < FIRealtimeEngine::maximumTracks; ++slot)
-            allDestinationsEngine.setTrack(slot, allSlotsParameters, true, false, false, 0.8f, 0.0f);
+        {
+            auto slotParameters = allSlotsParameters;
+            slotParameters.rootNote = 60 + slot;
+            allDestinationsEngine.setTrack(slot, slotParameters, true, false, false, 0.8f, 0.0f);
+        }
         for (int pad = 0; pad < 40; ++pad)
             allDestinationsEngine.setPad(pad, true, false, false, 90,
                 static_cast<std::uint16_t>(0x0001));
@@ -770,8 +774,12 @@ public:
         };
         for (int slot = 0; slot < FIRealtimeEngine::maximumTracks; ++slot)
         {
-            expect(hasNotePair(allSlotOutputs[static_cast<std::size_t>(slot)], 1, 60),
-                   "Each composition slot must receive its own Note-On/Note-Off pair.");
+            expect(hasNotePair(allSlotOutputs[static_cast<std::size_t>(slot)], 1, 60 + slot),
+                   "Each composition slot must receive only its own assigned note pair.");
+            for (int other = 0; other < FIRealtimeEngine::maximumTracks; ++other)
+                if (other != slot)
+                    expect(!hasNotePair(allSlotOutputs[static_cast<std::size_t>(slot)], 1, 60 + other),
+                           "A composition slot must not receive another slot's note pair.");
         }
         int percussionNoteOns = 0;
         int percussionNoteOffs = 0;
