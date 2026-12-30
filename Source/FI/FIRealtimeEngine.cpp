@@ -57,9 +57,25 @@ void FIRealtimeEngine::setHostTransport(bool available,bool playing,double bpm,d
 }
 void FIRealtimeEngine::setTrack(int i,const StepMidiGenerator::Parameters& p,bool active,bool muted,bool solo,float volume,float pan) noexcept
 {
- if(i<0||i>=maximumTracks)return;auto& t=tracks[(size_t)i];auto safe=p; safe.midiChannel=juce::jlimit(1,16,p.midiChannel);
- t.generator.setParameters(safe);sectionMasks[(size_t)activeSection][(size_t)i]=safe.stepMask;t.active.store(active,std::memory_order_relaxed);t.muted.store(muted,std::memory_order_relaxed);t.solo.store(solo,std::memory_order_relaxed);
- t.volume.store(juce::jlimit(0.0f,1.0f,volume),std::memory_order_relaxed);t.pan.store(juce::jlimit(-1.0f,1.0f,pan),std::memory_order_relaxed);
+ if(i<0||i>=maximumTracks)return;
+ auto& t=tracks[(size_t)i];
+ auto safe=p;
+ safe.midiChannel=juce::jlimit(1,16,p.midiChannel);
+ const auto previous=t.generator.getParameters();
+ const bool wasActive=t.active.load(std::memory_order_relaxed);
+ // A channel change or reactivation needs fresh volume/pan CCs on the destination channel.
+ if(previous.midiChannel!=safe.midiChannel || (!wasActive && active))
+ {
+  t.lastVolumeCC.store(-1,std::memory_order_relaxed);
+  t.lastPanCC.store(-1,std::memory_order_relaxed);
+ }
+ t.generator.setParameters(safe);
+ sectionMasks[(size_t)activeSection][(size_t)i]=safe.stepMask;
+ t.muted.store(muted,std::memory_order_relaxed);
+ t.solo.store(solo,std::memory_order_relaxed);
+ t.volume.store(juce::jlimit(0.0f,1.0f,volume),std::memory_order_relaxed);
+ t.pan.store(juce::jlimit(-1.0f,1.0f,pan),std::memory_order_relaxed);
+ t.active.store(active,std::memory_order_relaxed);
 }
 StepMidiGenerator::Parameters FIRealtimeEngine::getParameters(int i) const noexcept { return i>=0&&i<maximumTracks?tracks[(size_t)i].generator.getParameters():StepMidiGenerator::Parameters{}; }
 StepMidiGenerator::Parameters FIRealtimeEngine::getPadParameters(int i) const noexcept { return i>=0&&i<40?percussionPads[(size_t)i].generator.getParameters():StepMidiGenerator::Parameters{}; }

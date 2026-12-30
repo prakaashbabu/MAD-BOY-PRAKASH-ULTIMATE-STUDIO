@@ -31,6 +31,50 @@ public:
         }
         expect(noteOn); expect(noteOff); expect(volumeCC); expect(panCC);
 
+        beginTest("Changing a live track's MIDI channel resends its volume and pan controllers");
+        FIRealtimeEngine channelEngine;
+        channelEngine.prepare(48000.0);
+        auto channelParameters = p;
+        channelParameters.enabled = false;
+        channelParameters.midiChannel = 2;
+        channelEngine.setTrack(0, channelParameters, true, false, false, 0.55f, 0.25f);
+        juce::MidiBuffer channelInitial;
+        channelEngine.generateMidi(channelInitial, 128);
+        channelParameters.midiChannel = 7;
+        channelEngine.setTrack(0, channelParameters, true, false, false, 0.55f, 0.25f);
+        juce::MidiBuffer channelChanged;
+        channelEngine.generateMidi(channelChanged, 128);
+        bool channelVolume = false, channelPan = false;
+        juce::MidiBuffer::Iterator channelIt(channelChanged);
+        while (channelIt.getNextEvent(message, position))
+        {
+            if (message.isController() && message.getChannel() == 7
+                && message.getControllerNumber() == 7) channelVolume = true;
+            if (message.isController() && message.getChannel() == 7
+                && message.getControllerNumber() == 10) channelPan = true;
+        }
+        expect(channelVolume, "Volume must be sent on the newly selected MIDI channel.");
+        expect(channelPan, "Pan must be sent on the newly selected MIDI channel.");
+
+        beginTest("Reactivating a track resends its cached MIDI controllers");
+        channelEngine.setTrack(0, channelParameters, false, false, false, 0.55f, 0.25f);
+        juce::MidiBuffer deactivated;
+        channelEngine.generateMidi(deactivated, 128);
+        channelEngine.setTrack(0, channelParameters, true, false, false, 0.55f, 0.25f);
+        juce::MidiBuffer reactivated;
+        channelEngine.generateMidi(reactivated, 128);
+        bool reactivatedVolume = false, reactivatedPan = false;
+        juce::MidiBuffer::Iterator reactivatedIt(reactivated);
+        while (reactivatedIt.getNextEvent(message, position))
+        {
+            if (message.isController() && message.getChannel() == 7
+                && message.getControllerNumber() == 7) reactivatedVolume = true;
+            if (message.isController() && message.getChannel() == 7
+                && message.getControllerNumber() == 10) reactivatedPan = true;
+        }
+        expect(reactivatedVolume);
+        expect(reactivatedPan);
+
         beginTest("Inactive and muted FI slots do not generate note events");
         engine.setTrack(19, p, false, false, false, 0.8f, 0.0f);
         events.clear(); engine.generateMidi(events, 6000);
