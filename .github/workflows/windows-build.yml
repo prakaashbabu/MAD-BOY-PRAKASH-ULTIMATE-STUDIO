@@ -37,7 +37,7 @@ jobs:
         run: python Tests/validate_patcher_manifest.py
 
       - name: Configure
-        run: cmake -S . -B build -A x64 -DMBP_BUILD_TESTS=ON
+        run: cmake -S . -B build -A x64 -DMBP_BUILD_TESTS=ON -DMBP_BUILD_VST3_MULTIBUS_PROBE=ON
 
       - name: Build
         run: cmake --build build --config Release --parallel

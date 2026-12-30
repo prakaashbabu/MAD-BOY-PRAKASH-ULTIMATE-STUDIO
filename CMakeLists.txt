@@ -87,3 +87,36 @@ if(MBP_BUILD_TESTS)
     juce_generate_juce_header(MBP_CoreTests)
     add_test(NAME MBP_CoreTests COMMAND MBP_CoreTests)
 endif()
+
+
+# Test-only native VST3 SDK prototype. This is deliberately excluded from the
+# release VST3 + Standalone package until its host compatibility is proven.
+option(MBP_BUILD_VST3_MULTIBUS_PROBE "Build the isolated Steinberg SDK multi-event-bus probe" OFF)
+if(MBP_BUILD_VST3_MULTIBUS_PROBE)
+    if(CMAKE_VERSION VERSION_LESS "3.25")
+        message(FATAL_ERROR "The pinned Steinberg VST3 SDK 3.8.1 requires CMake 3.25 or newer.")
+    endif()
+
+    include(FetchContent)
+    set(SMTG_ENABLE_VSTGUI_SUPPORT OFF CACHE BOOL "" FORCE)
+    set(SMTG_ENABLE_VST3_PLUGIN_EXAMPLES OFF CACHE BOOL "" FORCE)
+    set(SMTG_ENABLE_VST3_HOSTING_EXAMPLES ON CACHE BOOL "" FORCE)
+    set(SMTG_RUN_VST_VALIDATOR OFF CACHE BOOL "" FORCE)
+    set(SMTG_CREATE_PLUGIN_LINK OFF CACHE BOOL "" FORCE)
+
+    FetchContent_Declare(MBP_VST3SDK
+        GIT_REPOSITORY https://github.com/steinbergmedia/vst3sdk.git
+        GIT_TAG 3cdf9ca5d1f5b1b21e0a86832aa4abe55607bd96
+        GIT_SUBMODULES base cmake pluginterfaces public.sdk
+        GIT_SUBMODULES_RECURSE TRUE
+        GIT_SHALLOW FALSE)
+
+    FetchContent_GetProperties(MBP_VST3SDK)
+    if(NOT mbp_vst3sdk_POPULATED)
+        FetchContent_Populate(MBP_VST3SDK)
+        add_subdirectory(${mbp_vst3sdk_SOURCE_DIR} ${mbp_vst3sdk_BINARY_DIR} EXCLUDE_FROM_ALL)
+    endif()
+
+    smtg_enable_vst3_sdk()
+    add_subdirectory(Tests/VST3MultiBusProbe)
+endif()
