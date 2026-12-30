@@ -657,7 +657,27 @@ void OfficeWorkspaceComponent::processNextResearchItem()
     activeLearningMaterialId = item.id;
     activeLearningEvidenceId.clear();
     evidenceIdEditor.clear();
-    activeLearningTaskId = officeRuntime.boss2().delegateTask(MemberId::Boss3Research, "[MV:" + item.id + "] " + item.fileName, command, TaskPriority::High);
+    const auto recoveryMarker = "[MV:" + item.id + "]";
+    for (const auto& existingTask : officeRuntime.boss2().tasks())
+    {
+        const bool reviewable = existingTask.status == TaskStatus::AwaitingReview
+            || existingTask.status == TaskStatus::Approved;
+        if (existingTask.assignee == MemberId::Boss3Research
+            && reviewable && existingTask.title.contains(recoveryMarker))
+        {
+            // A previous session may have closed after BOSS-3 returned its
+            // report. Rebind the newly reclaimed queue item to that report
+            // instead of dispatching duplicate extraction work.
+            activeLearningTaskId = existingTask.taskId;
+            learningStatusLabel.setText("Recovered pending PRO VIDYA review for "
+                + item.fileName + ". Review the report and approve explicitly.",
+                juce::dontSendNotification);
+            refreshLearning();
+            return;
+        }
+    }
+    activeLearningTaskId = officeRuntime.boss2().delegateTask(MemberId::Boss3Research,
+        recoveryMarker + " " + item.fileName, command, TaskPriority::High);
     if (activeLearningTaskId.isEmpty())
     {
         juce::String error;

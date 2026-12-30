@@ -144,6 +144,37 @@ public:
         expect(queuedResearchComplete);
         expect(!runtime.learningSystem().isActiveResearchItem(queuedMaterial.id));
 
+        beginTest("PRO VIDYA queue restart reclaims an unapproved material without losing its identity");
+        const auto recoveryRoot = root.getChildFile("pro-vidya-queue-recovery");
+        MusicVidyaLearningSystem firstSession(recoveryRoot);
+        juce::String recoveryError;
+        expect(firstSession.initialise(recoveryError), recoveryError);
+        const auto recoverySource = root.getChildFile("pro-vidya-recovery-source.txt");
+        expect(recoverySource.replaceWithText("Source retained for queue restart recovery."));
+        LearningMaterial recoveryMaterial;
+        expect(firstSession.ingest(recoverySource, {}, recoveryMaterial, recoveryError), recoveryError);
+        const auto recoveryCategories = firstSession.categories();
+        expect(!recoveryCategories.isEmpty());
+        if (!recoveryCategories.isEmpty())
+            expect(firstSession.setCategory(recoveryMaterial.id,
+                recoveryCategories.getReference(0).id, true, recoveryError), recoveryError);
+        expect(firstSession.setResearchEnabled(true, recoveryError), recoveryError);
+        LearningMaterial firstClaim;
+        expect(firstSession.claimNextResearchItem(firstClaim));
+        expectEquals(firstClaim.id, recoveryMaterial.id);
+
+        MusicVidyaLearningSystem restoredSession(recoveryRoot);
+        expect(restoredSession.initialise(recoveryError), recoveryError);
+        expect(restoredSession.researchState() == ResearchQueueState::Paused,
+            "Restart must restore a running queue as paused.");
+        expect(!restoredSession.isActiveResearchItem(recoveryMaterial.id),
+            "An interrupted claim must not remain silently active after restart.");
+        expect(restoredSession.setResearchEnabled(true, recoveryError), recoveryError);
+        LearningMaterial restoredClaim;
+        expect(restoredSession.claimNextResearchItem(restoredClaim));
+        expectEquals(restoredClaim.id, recoveryMaterial.id,
+            "The same unfinished source must be reclaimed before another item is dispatched.");
+
         beginTest("BOSS-1 FI proposal is reviewed by BOSS-2 before atomic application");
         FITrackOffice fi(runtime.boss2());
         const int bassTrack = fi.createTrack("Bass", 2);
