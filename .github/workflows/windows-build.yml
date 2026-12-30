@@ -144,6 +144,15 @@ jobs:
         continue-on-error: true
         run: ctest --test-dir build -C Release --output-on-failure
 
+      - name: Upload native multi-bus SDK validation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MBP-Native-VST3-MultiBus-Probe-Validation
+          path: build/MBP_VST3_MultiBus_Probe_validation.log
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Package VST3 and Standalone
         shell: pwsh
         run: |

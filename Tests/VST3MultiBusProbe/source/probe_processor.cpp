@@ -63,6 +63,7 @@ tresult PLUGIN_API MBPMultiBusProbeProcessor::canProcessSampleSize(int32 symboli
 
 tresult PLUGIN_API MBPMultiBusProbeProcessor::process(Vst::ProcessData& data)
 {
+    if (data.outputs != nullptr)
     for (int bus = 0; bus < data.numOutputs; ++bus)
     {
         auto& audioBus = data.outputs[bus];
