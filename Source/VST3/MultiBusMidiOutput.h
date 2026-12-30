@@ -10,6 +10,9 @@ public:
     static constexpr int compositionBusCount = 20;
     static constexpr int percussionBusIndex = compositionBusCount;
     static constexpr int busCount = compositionBusCount + 1;
+    static_assert(compositionBusCount == 20, "FI exposes exactly 20 composition MIDI destinations");
+    static_assert(percussionBusIndex == 20 && busCount == 21,
+                  "FI percussion is the dedicated 21st VST3 MIDI event bus");
     virtual ~MultiBusMidiOutput() = default;
     virtual juce::MidiBuffer& getVST3MidiOutputBuffer(int busIndex) noexcept = 0;
 };
