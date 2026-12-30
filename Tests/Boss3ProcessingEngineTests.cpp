@@ -16,6 +16,7 @@ public:
     void runTest() override
     {
         using namespace mbp::office;
+        juce::String error;
         beginTest("Memory-heavy jobs respect the reduced per-job concurrency cap");
 
         Boss3HardwareProfile hardware;
@@ -211,7 +212,6 @@ public:
             return true;
         };
 
-        juce::String error;
         expect(engine.submit(job, error), error);
         Boss3ProcessingStatus state;
         for (int attempt = 0; attempt < 500; ++attempt)
