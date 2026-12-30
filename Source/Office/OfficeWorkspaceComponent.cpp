@@ -577,10 +577,10 @@ void OfficeWorkspaceComponent::refreshSelectedTask()
         {
             const auto operation = envelope->getProperty("operation").toString();
             const auto detail = envelope->getProperty("reportText").toString();
-            report = "PRO VIDYA / " + operation + "\\n"
-                + "RESULT: " + (task->reportSucceeded ? "SUCCESS" : "FAILED") + "\\n"
+            report = "PRO VIDYA / " + operation + "\n"
+                + "RESULT: " + (task->reportSucceeded ? "SUCCESS" : "FAILED") + "\n"
                 + "BOSS-2 REVIEW: " + (task->reportRequiresReview ? "REQUIRED" : "NOT REQUIRED")
-                + "\\n\\n" + detail;
+                + "\n\n" + detail;
         }
     }
     taskReport.setText(report, juce::dontSendNotification);
