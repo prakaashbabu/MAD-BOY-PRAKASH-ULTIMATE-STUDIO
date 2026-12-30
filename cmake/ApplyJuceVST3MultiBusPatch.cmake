@@ -1,6 +1,6 @@
 # Apply a narrowly-scoped JUCE 8.0.4 VST3 event-bus extension for MBP.
 # This modifies only the fetched JUCE VST3 wrapper; Standalone remains unchanged.
-set(_mbp_juce_wrapper "${JUCE_SOURCE_DIR}/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp")
+set(_mbp_juce_wrapper "${MBP_JUCE_SOURCE_DIR}/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp")
 if(NOT EXISTS "${_mbp_juce_wrapper}")
     message(FATAL_ERROR "MBP multi-bus patch: JUCE VST3 wrapper not found: ${_mbp_juce_wrapper}")
 endif()
