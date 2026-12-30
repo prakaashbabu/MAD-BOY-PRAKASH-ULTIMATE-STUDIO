@@ -34,6 +34,29 @@ public:
         expectEquals(record.sha256.length(), 64);
         expectEquals(record.byteSize, source.getSize());
 
+        beginTest("Captured source integrity detects same-size tampering");
+        juce::String integrityReport;
+        expect(ledger.verifySourceIntegrity(record.evidenceId, integrityReport));
+        expect(source.replaceWithText("Dulduli rhythm and tala!"));
+        expectEquals(source.getSize(), record.byteSize);
+        expect(!ledger.verifySourceIntegrity(record.evidenceId, integrityReport));
+        expect(integrityReport.contains("SHA-256"));
+        expect(source.replaceWithText("Dulduli rhythm and tala."));
+        expect(ledger.verifySourceIntegrity(record.evidenceId, integrityReport));
+
+        beginTest("Malformed or truncated JSONL fails closed");
+        auto corruptLedgerFile = root.getChildFile("corrupt-evidence.jsonl");
+        expect(corruptLedgerFile.replaceWithText("{\"recordType\":\"research-evidence\"}\\n{\"recordType\":"));
+        ResearchEvidenceLedger corruptLedger(corruptLedgerFile);
+        const auto corruptDiagnostics = corruptLedger.inspectIntegrity();
+        expect(!corruptDiagnostics.readable);
+        expectEquals(corruptDiagnostics.malformedLineNumber, 2);
+        expect(corruptLedger.hasCorruptRecords());
+        expect(corruptLedger.loadRecords().isEmpty());
+        expect(!corruptLedger.recordSource(source, "text", "UTF-8 extraction",
+            "Should not be appended.", "Corrupt ledger must remain unchanged."));
+        expect(!corruptLedger.verifySourceIntegrity(record.evidenceId, integrityReport));
+
         beginTest("SHA-256 matches the standard known-answer vector");
         auto knownAnswer = root.getChildFile("sha256-known-answer.txt");
         expect(knownAnswer.replaceWithText("abc"));

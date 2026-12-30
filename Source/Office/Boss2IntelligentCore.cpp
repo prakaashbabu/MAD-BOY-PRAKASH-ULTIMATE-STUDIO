@@ -86,7 +86,7 @@ juce::String Boss2IntelligentCore::authenticatedReviewerId() const
     if (!reviewerIdentityProvider) return {};
     const auto identity = reviewerIdentityProvider().trim();
     if (identity.isEmpty() || identity.length() > 128
-        || identity.contains("|") || identity.contains("\\n") || identity.contains("\\r"))
+        || identity.contains("|") || identity.containsChar('\n') || identity.containsChar('\r'))
         return {};
     return identity;
 }
