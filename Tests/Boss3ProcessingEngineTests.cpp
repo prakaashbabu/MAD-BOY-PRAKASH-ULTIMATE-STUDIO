@@ -45,7 +45,7 @@ public:
         beginTest("Fresh submission cannot overwrite an existing resume checkpoint");
         const auto existingCheckpoint = root.getChildFile("existing-checkpoint.json");
         expect(existingCheckpoint.replaceWithText(
-            R"({"schemaVersion":1,"jobId":"existing","segmentCount":1,"completedCount":0,"failedCount":0,"completedSegments":[]})"));
+            R"({"schemaVersion":1,"jobId":"existing","segmentCount":1,"completedCount":0,"failedCount":0,"complete":false,"completedSegments":[]})"));
         Boss3ProcessingJob duplicateJob;
         duplicateJob.jobId = "existing";
         duplicateJob.segmentCount = 1;
@@ -59,7 +59,7 @@ public:
         beginTest("Checkpoint loader rejects duplicate and inconsistent segment indices");
         const auto malformedCheckpoint = root.getChildFile("malformed-checkpoint.json");
         expect(malformedCheckpoint.replaceWithText(
-            R"({"schemaVersion":1,"jobId":"malformed","segmentCount":2,"completedCount":1,"failedCount":0,"completedSegments":[0,0]})"));
+            R"({"schemaVersion":1,"jobId":"malformed","segmentCount":2,"completedCount":1,"failedCount":0,"complete":false,"completedSegments":[0,0]})"));
         Boss3ProcessingJob malformedJob;
         malformedJob.jobId = "malformed";
         malformedJob.segmentCount = 2;
@@ -72,7 +72,7 @@ public:
         beginTest("Checkpoint loader rejects overlapping completed and failed segment counters");
         const auto inconsistentCounters = root.getChildFile("inconsistent-counters.json");
         expect(inconsistentCounters.replaceWithText(
-            R"({"schemaVersion":1,"jobId":"inconsistent-counters","segmentCount":2,"completedCount":1,"failedCount":2,"completedSegments":[0]})"));
+            R"({"schemaVersion":1,"jobId":"inconsistent-counters","segmentCount":2,"completedCount":1,"failedCount":2,"complete":false,"completedSegments":[0]})"));
         Boss3ProcessingJob inconsistentJob;
         inconsistentJob.jobId = "inconsistent-counters";
         inconsistentJob.segmentCount = 2;
@@ -81,6 +81,32 @@ public:
         juce::String inconsistentError;
         expect(!engine.resume(inconsistentJob, inconsistentError));
         expect(inconsistentError.contains("counters"));
+
+        beginTest("Checkpoint loader rejects a completion flag that disagrees with its counters");
+        const auto inconsistentComplete = root.getChildFile("inconsistent-complete.json");
+        expect(inconsistentComplete.replaceWithText(
+            R"({"schemaVersion":1,"jobId":"inconsistent-complete","segmentCount":2,"completedCount":1,"failedCount":0,"complete":true,"completedSegments":[0]})"));
+        Boss3ProcessingJob inconsistentCompleteJob;
+        inconsistentCompleteJob.jobId = "inconsistent-complete";
+        inconsistentCompleteJob.segmentCount = 2;
+        inconsistentCompleteJob.checkpointFile = inconsistentComplete;
+        inconsistentCompleteJob.processSegment = [](int, juce::String&) { return true; };
+        juce::String inconsistentCompleteError;
+        expect(!engine.resume(inconsistentCompleteJob, inconsistentCompleteError));
+        expect(inconsistentCompleteError.contains("counters"));
+
+        beginTest("Checkpoint loader rejects a missing completion flag");
+        const auto missingComplete = root.getChildFile("missing-complete.json");
+        expect(missingComplete.replaceWithText(
+            R"({"schemaVersion":1,"jobId":"missing-complete","segmentCount":1,"completedCount":0,"failedCount":0,"completedSegments":[]})"));
+        Boss3ProcessingJob missingCompleteJob;
+        missingCompleteJob.jobId = "missing-complete";
+        missingCompleteJob.segmentCount = 1;
+        missingCompleteJob.checkpointFile = missingComplete;
+        missingCompleteJob.processSegment = [](int, juce::String&) { return true; };
+        juce::String missingCompleteError;
+        expect(!engine.resume(missingCompleteJob, missingCompleteError));
+        expect(missingCompleteError.contains("counters"));
 
         std::atomic<int> active { 0 };
         std::atomic<int> maximumActive { 0 };
