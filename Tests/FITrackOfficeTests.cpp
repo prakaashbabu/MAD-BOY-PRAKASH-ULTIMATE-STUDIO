@@ -11,6 +11,23 @@ public:
         using namespace mbp::fi;
         juce::File root = juce::File::getSpecialLocation(juce::File::tempDirectory)
             .getChildFile("MBP-FI-Office-Test");
+        beginTest("FI mixer controls persist across project save and restore");
+        FITrackOffice mixerFi(runtime.boss2());
+        const int mixerTrack = mixerFi.createTrack("Mixer Test", 4);
+        expect(mixerTrack >= 0);
+        expect(mixerFi.setTrackMute(mixerTrack, true));
+        expect(mixerFi.setTrackSolo(mixerTrack, true));
+        expect(mixerFi.setTrackVolumePan(mixerTrack, 0.35f, -0.6f));
+        ConfigService mixerSnapshot;
+        mixerFi.saveToConfig(mixerSnapshot);
+        FITrackOffice mixerRestored(runtime.boss2());
+        expect(mixerRestored.loadFromConfig(mixerSnapshot));
+        const auto& restoredMixerTrack = mixerRestored.getTrack(mixerTrack);
+        expect(restoredMixerTrack.muted);
+        expect(restoredMixerTrack.solo);
+        expectWithinAbsoluteError(restoredMixerTrack.volume, 0.35f, 0.001f);
+        expectWithinAbsoluteError(restoredMixerTrack.pan, -0.6f, 0.001f);
+
         root.deleteRecursively();
         root.createDirectory();
         office::OfficeRuntime runtime(root, root.getChildFile("events.jsonl"));

@@ -43,6 +43,38 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner)
 
     addAndMakeVisible(addTrack); addAndMakeVisible(duplicate);
     addAndMakeVisible(recreate); addAndMakeVisible(regenerate);
+    volumeLabel.setText("VOLUME", juce::dontSendNotification);
+    panLabel.setText("PAN", juce::dontSendNotification);
+    for (auto* label : { &volumeLabel, &panLabel })
+    {
+        label->setColour(juce::Label::textColourId, Theme::muted);
+        label->setJustificationType(juce::Justification::centredLeft);
+        addAndMakeVisible(*label);
+    }
+    volumeSlider.setSliderStyle(juce::Slider::LinearHorizontal);
+    volumeSlider.setTextBoxStyle(juce::Slider::TextBoxRight, false, 48, 20);
+    volumeSlider.setRange(0.0, 100.0, 1.0);
+    volumeSlider.setTextValueSuffix(" %");
+    panSlider.setSliderStyle(juce::Slider::LinearHorizontal);
+    panSlider.setTextBoxStyle(juce::Slider::TextBoxRight, false, 48, 20);
+    panSlider.setRange(-100.0, 100.0, 1.0);
+    panSlider.setTextValueSuffix(" %");
+    addAndMakeVisible(volumeSlider);
+    addAndMakeVisible(panSlider);
+    volumeSlider.onValueChange = [this]
+    {
+        const auto& track = fi.getTrack(selectedTrack);
+        if (track.active)
+            fi.setTrackVolumePan(selectedTrack, static_cast<float>(volumeSlider.getValue() / 100.0),
+                                 track.pan);
+    };
+    panSlider.onValueChange = [this]
+    {
+        const auto& track = fi.getTrack(selectedTrack);
+        if (track.active)
+            fi.setTrackVolumePan(selectedTrack, track.volume,
+                                 static_cast<float>(panSlider.getValue() / 100.0));
+    };
     addAndMakeVisible(mute); addAndMakeVisible(solo); addAndMakeVisible(lock); addAndMakeVisible(undo);
     addTrack.onClick = [this]
     {
@@ -121,6 +153,12 @@ void FIWorkspaceComponent::refresh()
     mute.setButtonText(selected.muted ? "UNMUTE" : "MUTE");
     solo.setButtonText(selected.solo ? "UNSOLO" : "SOLO");
     lock.setButtonText(selected.locked ? "UNLOCK" : "LOCK");
+    volumeSlider.setValue(static_cast<double>(selected.volume) * 100.0,
+                          juce::dontSendNotification);
+    panSlider.setValue(static_cast<double>(selected.pan) * 100.0,
+                       juce::dontSendNotification);
+    volumeSlider.setEnabled(selected.active && !selected.locked);
+    panSlider.setEnabled(selected.active && !selected.locked);
     duplicate.setEnabled(selected.active && fi.activeTrackCount() < fi.availableCompositionTrackCapacity());
     addTrack.setEnabled(fi.activeTrackCount() < fi.availableCompositionTrackCapacity());
     undo.setEnabled(fi.historyDepth(selectedTrack) > 0 && !selected.locked);
@@ -177,6 +215,12 @@ void FIWorkspaceComponent::resized()
     const int widths[] = { 104, 112, 76, 76, 76, 76 };
     for (size_t i=0;i<6;++i) { controls[i]->setBounds(actions.removeFromLeft(widths[i]).reduced(2)); actions.removeFromLeft(4); }
     area.removeFromTop(5);
+    auto mixer = area.removeFromTop(28);
+    volumeLabel.setBounds(mixer.removeFromLeft(58));
+    volumeSlider.setBounds(mixer.removeFromLeft(juce::jmax(120, (mixer.getWidth() - 130) / 2)));
+    panLabel.setBounds(mixer.removeFromLeft(38));
+    panSlider.setBounds(mixer);
+    area.removeFromTop(4);
     status.setBounds(area.removeFromTop(26));
     area.removeFromTop(6);
     const int gap = 5;

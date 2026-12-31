@@ -45,3 +45,8 @@ Each exported FI composition track now carries its FI track name as the Standard
 ### FI mixer behavior in MIDI export
 
 The FI Standard MIDI File exporter applies active track mute and solo rules: muted tracks are omitted, and when one or more active tracks are soloed only soloed tracks are exported. Each included track receives MIDI CC7 volume and CC10 pan events at the start, and note-on velocity is scaled by the FI track volume. This behavior is covered by automated MIDI parsing tests. These controls currently affect FI MIDI export; they are not yet a live FI audio mixer or a replacement for the legacy arrangement audio callback.
+
+
+### FI workspace mixer controls
+
+The FI workspace exposes per-track Volume (0–100%) and Pan (-100% to +100%) sliders. They update the selected FI track model immediately, are disabled for locked or inactive tracks, and refresh from the selected track without generating change callbacks. The mixer values, mute and solo state are persisted in FI project state. These workspace controls currently affect FI MIDI export via CC7/CC10 and velocity scaling; live audio mixing is still pending until the legacy arrangement path is migrated to FI execution.
