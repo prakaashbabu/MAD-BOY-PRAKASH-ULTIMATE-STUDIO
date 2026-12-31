@@ -65,6 +65,12 @@ public:
         pad.enabled = true;
         expect(fi.setPercussionPad(0, pad));
         expect(fi.getPercussionPad(0).enabled);
+        beginTest("Percussion pad rejects an invalid layer without corrupting its preset");
+        auto invalidLayerPad = fi.getPercussionPad(1);
+        invalidLayerPad.layer = static_cast<PadLayer>(99);
+        expect(!fi.setPercussionPad(1, invalidLayerPad));
+        expectEquals(static_cast<int>(fi.getPercussionPad(1).layer),
+                     static_cast<int>(PadLayer::Low));
 
         beginTest("FI requests are delegated through BOSS-2 to BOSS-1");
         const auto task = fi.requestTrackWork(1, FITrackOffice::Operation::Regenerate, "Preserve melody contour.");
@@ -98,6 +104,7 @@ public:
             "FI revised composition", "Proposed MIDI notes are ready.", task));
         expectEquals(runtime.boss2().collectReports(), 1);
         expect(runtime.boss2().reviewTask(task, true, "Approved by BOSS-2."));
+        expect(!fi.applyApprovedResult(task, {{60, 90, 1.0e308, 1.0e308}}));
         expect(fi.applyApprovedResult(task, {{60, 90, 0.0, 1.0}, {64, 88, 1.0, 1.0}}));
         expectEquals(static_cast<int>(fi.getTrack(1).notes.size()), 2);
         expect(fi.undoTrack(1));
