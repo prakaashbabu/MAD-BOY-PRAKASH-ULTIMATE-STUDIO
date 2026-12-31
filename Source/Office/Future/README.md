@@ -10,6 +10,9 @@ The Hindi, Odia and Sambalpuri curriculum JSON files and manifest are embedded i
 BOSS-2 owns Boss2MusicRuleEngine and exposes preset construction, melody evaluation and rule-catalog export. Composer work orders include the selected preset and rule catalog. Melody evaluation is an explicit API; it does not imply that the current composer scaffold has generated audio or MIDI.
 
 ## Runtime services
+- `OfficeRuntime` now owns and initialises `Boss3Core` under the configured Assistant workspace (`BOSS-3/`), exposing its offline-first settings, hardware profile, model catalog and readiness message to the rest of the application. A BOSS-3 core initialisation failure is reported without silently claiming readiness; BOSS-2 persistence and host loading remain independently recoverable.
+- The core catalog is metadata only until compatible local weights, reviewed licenses and an inference backend are installed. Runtime wiring does not claim that catalog entries are executable models.
+
 - OfficeWorker accepts executable instructions only from BOSS-2 and returns correlated reports.
 - OfficeCoordinator services BOSS-1, BOSS-3 and Chamber Assistant with a rotating first-seat order.
 - OfficePersistenceStore maintains an append-only JSON-lines journal and validated snapshot.

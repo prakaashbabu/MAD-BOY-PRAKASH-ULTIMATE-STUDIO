@@ -1,5 +1,6 @@
 #pragma once
 #include "OfficeCoordinator.h"
+#include "Boss3Core.h"
 #include "OfficePersistenceStore.h"
 #include "MusicVidyaKnowledgeBase.h"
 #include "MusicVidyaLearningSystem.h"
@@ -14,6 +15,10 @@ public:
     OfficeRuntime(juce::File assistantRoot, juce::File persistenceFile);
     OfficeCore& transport() noexcept { return office; }
     Boss2IntelligentCore& boss2() noexcept { return intelligentCore; }
+    Boss3Core& boss3() noexcept { return boss3Engine; }
+    const Boss3Core& boss3() const noexcept { return boss3Engine; }
+    bool boss3Initialised() const noexcept { return boss3Ready; }
+    juce::String boss3InitialisationMessage() const { return boss3Message; }
     OfficeCoordinator& coordinator() noexcept { return workers; }
     OfficePersistenceStore& persistence() noexcept { return store; }
     MusicVidyaKnowledgeBase& musicKnowledge() noexcept { return knowledge; }
@@ -33,6 +38,7 @@ private:
     OfficeCore office;
     MusicVidyaKnowledgeBase knowledge;
     ResearchEvidenceLedger evidence;
+    Boss3Core boss3Engine;
     Boss2IntelligentCore intelligentCore;
     OfficeCoordinator workers;
     OfficePersistenceStore store;
@@ -40,6 +46,8 @@ private:
     std::uint64_t lastSavedTransportRevision = 0;
     std::size_t lastSavedDecisionCount = 0;
     bool startupRestoreOk = true;
+    bool boss3Ready = false;
+    juce::String boss3Message;
     bool decisionJournalWriteFailed = false;
     juce::String startupRestoreMessage;
 };
