@@ -837,7 +837,7 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
                 auto job = makeStagedAudioTranscriptionJob(inputManager, descriptor,
                     juce::File(fields[2].trim()), juce::File(fields[3].trim()));
                 const auto jobId = job.jobId;
-                executed = processingPipeline.submit(job, report);
+                executed = submitOrResumeProcessingJob(processingPipeline, job, report);
                 if (executed)
                     report = "Audio transcription queued on the bounded BOSS-3 worker pool. Job: " + jobId
                         + "\nReview report target: " + fields[3].trim()
