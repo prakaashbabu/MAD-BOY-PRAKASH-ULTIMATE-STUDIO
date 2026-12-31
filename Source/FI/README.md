@@ -36,3 +36,8 @@ These are known replacement tasks, not completed features. Do not describe the n
 The first code cut-over now separates the 40 percussion pads from composition slots. Composition tracks use IDs 0–19 and are counted independently; selecting an external MIDI reference reserves one of the shared 20 slots, reducing composition capacity to 19. The FI workspace now labels composition slots and applies the same capacity rule. FI state schema version 2 is written, and the previous FI layout (percussion stored at track 0) is shifted into the new composition index range while preserving the 40-pad array.
 
 This is a partial implementation, not the final replacement: the legacy fixed 8-track MultiTrackArrangement is still connected to the audio callback and parts of the main editor. BOSS-2 composition planning, external MIDI parsing/alignment, and the full legacy-arrangement migration/removal remain pending. A Windows build/test run is required before treating this code cut-over as validated.
+
+
+### External MIDI reference validation
+
+The FI external-reference slot accepts only readable Standard MIDI Files (.mid / .midi) with at least one parsed MIDI track. Files must be non-empty and no larger than 64 MiB. A renamed text file, truncated/corrupt MIDI file, missing file, or unsupported extension is rejected and FI falls back to the Vocal/Main Melody reference. The same validation is applied when restoring a saved project, so stale or corrupted paths do not remain active references.

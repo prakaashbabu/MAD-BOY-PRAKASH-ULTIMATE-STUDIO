@@ -8,6 +8,20 @@ namespace mbp::fi
 {
 namespace
 {
+bool isReadableStandardMidiFile(const juce::File& file)
+{
+    constexpr juce::int64 maximumReferenceBytes = 64LL * 1024LL * 1024LL;
+    if (!file.existsAsFile() || file.getSize() <= 0 || file.getSize() > maximumReferenceBytes)
+        return false;
+
+    juce::FileInputStream input(file);
+    if (!input.openedOk())
+        return false;
+
+    juce::MidiFile midi;
+    return midi.readFrom(input) && midi.getNumTracks() > 0;
+}
+
 juce::String operationName(FITrackOffice::Operation operation)
 {
     return operation == FITrackOffice::Operation::Recreate ? "RECREATE" : "REGENERATE";
@@ -250,7 +264,8 @@ bool FITrackOffice::setExternalMidiReference(const juce::File& file)
     // An external reference occupies one of the twenty shared slots.
     if (activeTrackCount() >= maximumTracks)
         return false;
-    if (!file.existsAsFile() || !(file.hasFileExtension(".mid") || file.hasFileExtension(".midi")))
+    if (!(file.hasFileExtension(".mid") || file.hasFileExtension(".midi"))
+        || !isReadableStandardMidiFile(file))
     {
         useVocalMainMelodyReference();
         return false;
@@ -518,7 +533,8 @@ bool FITrackOffice::loadFromConfig(const ConfigService& config)
     pads = std::move(loadedPads);
     reference = static_cast<ReferenceMode>(mode);
     externalMidiPath = parsed.getProperty("externalMidiPath", {}).toString();
-    if (reference == ReferenceMode::ExternalMidi && !juce::File(externalMidiPath).existsAsFile())
+    if (reference == ReferenceMode::ExternalMidi
+        && !isReadableStandardMidiFile(juce::File(externalMidiPath)))
         useVocalMainMelodyReference();
     for (auto& versions : history) versions.clear();
     requests.clear();

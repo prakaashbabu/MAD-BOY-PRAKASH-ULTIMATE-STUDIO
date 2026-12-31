@@ -28,7 +28,18 @@ public:
         expectEquals(fi.activeTrackCount(), 19);
         expectEquals(last, 18);
         const auto capacityMidi = root.getChildFile("capacity.mid");
-        capacityMidi.replaceWithText("MIDI placeholder");
+        {
+            juce::MidiFile sourceMidi;
+            sourceMidi.setTicksPerQuarterNote(960);
+            juce::MidiMessageSequence sequence;
+            sequence.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(96)), 0.0);
+            sequence.addEvent(juce::MidiMessage::noteOff(1, 60), 960.0);
+            sourceMidi.addTrack(sequence);
+            juce::FileOutputStream output(capacityMidi);
+            expect(output.openedOk());
+            expect(sourceMidi.writeTo(output));
+            output.flush();
+        }
         expect(fi.setExternalMidiReference(capacityMidi));
         expectEquals(fi.externalReferenceSlotCount(), 1);
         expectEquals(fi.totalUsedSlots(), 20);
@@ -46,7 +57,22 @@ public:
         expect(referenceFi.referenceDescription().contains("Vocal/Main Melody"));
         const auto fakeMidi = root.getChildFile("reference.mid");
         fakeMidi.replaceWithText("not a real MIDI file");
-        expect(referenceFi.setExternalMidiReference(fakeMidi));
+        expect(!referenceFi.setExternalMidiReference(fakeMidi));
+        expect(referenceFi.referenceMode() == FITrackOffice::ReferenceMode::VocalMainMelody);
+        const auto validMidi = root.getChildFile("valid-reference.mid");
+        {
+            juce::MidiFile sourceMidi;
+            sourceMidi.setTicksPerQuarterNote(480);
+            juce::MidiMessageSequence sequence;
+            sequence.addEvent(juce::MidiMessage::noteOn(2, 64, static_cast<juce::uint8>(88)), 0.0);
+            sequence.addEvent(juce::MidiMessage::noteOff(2, 64), 480.0);
+            sourceMidi.addTrack(sequence);
+            juce::FileOutputStream output(validMidi);
+            expect(output.openedOk());
+            expect(sourceMidi.writeTo(output));
+            output.flush();
+        }
+        expect(referenceFi.setExternalMidiReference(validMidi));
         expect(referenceFi.referenceMode() == FITrackOffice::ReferenceMode::ExternalMidi);
         expectEquals(referenceFi.totalUsedSlots(), 1);
         expect(!referenceFi.setExternalMidiReference(root.getChildFile("missing.mid")));
