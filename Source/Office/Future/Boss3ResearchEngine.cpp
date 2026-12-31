@@ -190,6 +190,16 @@ bool writeStagedLearningReview(const juce::File& extractedText, const juce::Stri
 bool extractStagedDocumentText(const juce::File& source, const juce::File& destination,
                                bool isPdf, juce::String& report);
 
+bool submitOrResumeProcessingJob(Boss3ProcessingEngine& engine,
+                                   const Boss3ProcessingJob& job,
+                                   juce::String& error)
+{
+    // Reuse a durable checkpoint after restart; otherwise create a fresh job.
+    return job.checkpointFile.existsAsFile()
+        ? engine.resume(job, error)
+        : engine.submit(job, error);
+}
+
 Boss3ProcessingJob makeStagedDocumentExtractionJob(Boss3InputManager& intake,
                                                     const Boss3InputDescriptor& descriptor,
                                                     const juce::File& reportFile)
@@ -494,7 +504,7 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
         {
             auto job = makeStagedVerificationJob(descriptor);
             const auto jobId = job.jobId;
-            executed = processingPipeline.submit(job, report);
+            executed = submitOrResumeProcessingJob(processingPipeline, job, report);
             if (executed)
                 report = "Integrity verification queued. Job: " + jobId
                     + "\nSegments queued: " + juce::String(job.segmentCount)
