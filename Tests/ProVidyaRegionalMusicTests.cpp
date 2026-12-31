@@ -104,6 +104,7 @@ public:
         const juce::uint8 audioBytes[]={0x52,0x49,0x46,0x46,0x08,0x00,0x00,0x00};
         expect(sampleFile.replaceWithData(audioBytes,sizeof(audioBytes)));
         auto assetAnnotation=annotation;
+        assetAnnotation.audioRelativePath="samples/one.wav";
         assetAnnotation.audioSha256=juce::SHA256(sampleFile).toHexString();
         juce::File resolved;
         expect(Boss3RegionalMusicIntelligence::resolveAndVerifySampleAsset(annotationRoot,assetAnnotation,resolved,reason));

@@ -14,6 +14,7 @@ public:
         root.deleteRecursively();
         root.createDirectory();
         office::OfficeRuntime runtime(root, root.getChildFile("events.jsonl"));
+        runtime.boss2().setReviewerIdentityProvider([] { return juce::String("test-reviewer-fi-suite"); });
         FITrackOffice fi(runtime.boss2());
 
         beginTest("Composition tracks and external reference share a twenty-slot ceiling");
