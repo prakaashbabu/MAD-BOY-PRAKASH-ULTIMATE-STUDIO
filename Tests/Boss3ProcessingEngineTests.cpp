@@ -114,6 +114,32 @@ public:
         expectEquals(failedState.failedSegments, 1);
         expect(failedState.lastError.contains("simulated adapter failure"));
 
+        beginTest("Long-running segment adapters execute on worker threads");
+        std::atomic<bool> adapterRanOnWorker { false };
+        const auto submittingThread = std::this_thread::get_id();
+        Boss3ProcessingJob asynchronousJob;
+        asynchronousJob.jobId = "async-adapter-dispatch";
+        asynchronousJob.segmentCount = 1;
+        asynchronousJob.memoryHeavy = true;
+        asynchronousJob.checkpointFile = root.getChildFile("async-adapter-checkpoint.json");
+        asynchronousJob.processSegment = [&adapterRanOnWorker, submittingThread](int, juce::String&)
+        {
+            adapterRanOnWorker.store(std::this_thread::get_id() != submittingThread);
+            std::this_thread::sleep_for(std::chrono::milliseconds(25));
+            return true;
+        };
+        expect(engine.submit(asynchronousJob, error), error);
+        Boss3ProcessingStatus asynchronousState;
+        for (int attempt = 0; attempt < 200; ++attempt)
+        {
+            asynchronousState = engine.status(asynchronousJob.jobId);
+            if (asynchronousState.complete || asynchronousState.failedSegments > 0)
+                break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        expect(asynchronousState.complete, "Queued adapter should complete through the worker pool.");
+        expect(adapterRanOnWorker.load(), "A long-running adapter must not execute on the command-submitting thread.");
+
         engine.stop();
         expect(root.deleteRecursively());
     }
