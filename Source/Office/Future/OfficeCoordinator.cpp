@@ -5,7 +5,7 @@
 namespace mbp::office {
 OfficeCoordinator::OfficeCoordinator(OfficeCore& office, juce::File assistantRoot,
                                      const MusicVidyaKnowledgeBase* knowledge)
- : composer(office, knowledge), research(office, knowledge),
+ : composer(office, knowledge), research(office, knowledge, assistantRoot.getChildFile("BOSS-3")),
    chamberAssistant(office, std::move(assistantRoot)) {}
 int OfficeCoordinator::tick(int maximumPerMember) {
  if (maximumPerMember <= 0) return 0;

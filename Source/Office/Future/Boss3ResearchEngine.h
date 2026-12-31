@@ -29,12 +29,17 @@ struct ResearchFinding
 class Boss3ResearchEngine final : public OfficeWorker
 {
 public:
-    explicit Boss3ResearchEngine(OfficeCore& office, const MusicVidyaKnowledgeBase* knowledge = nullptr) noexcept;
+    explicit Boss3ResearchEngine(OfficeCore& office, const MusicVidyaKnowledgeBase* knowledge = nullptr,
+                                 juce::File dataRoot = {}) noexcept;
     static ResearchFinding prepareResearch(const juce::String& question);
     static ResearchToolchainStatus detectLocalToolchain();
     Boss3Core& core() noexcept { return boss3Core; }
     const Boss3Core& core() const noexcept { return boss3Core; }
     Boss3ProcessingEngine& processingEngine() noexcept { return processingPipeline; }
+    Boss3InputManager& inputManager() noexcept { return inputManager; }
+    bool isReady() const noexcept { return coreReady; }
+    bool pipelineReady() const noexcept { return coreReady && inputReady && processingReady; }
+    juce::String initialisationMessage() const { return coreInitialisationError; }
 
 protected:
     juce::String handleCommand(const OfficeMessage& command) override;
@@ -47,6 +52,8 @@ private:
     Boss3ProcessingEngine processingPipeline;
     Boss3MusicKnowledgeMemory knowledgeMemory;
     bool coreReady = false;
+    bool inputReady = false;
+    bool processingReady = false;
     juce::String coreInitialisationError;
 };
 }

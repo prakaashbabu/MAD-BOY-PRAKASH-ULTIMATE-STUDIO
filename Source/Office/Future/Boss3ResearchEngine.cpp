@@ -269,23 +269,28 @@ ResearchToolchainStatus Boss3ResearchEngine::detectLocalToolchain()
     return status;
 }
 
-Boss3ResearchEngine::Boss3ResearchEngine(OfficeCore& office, const MusicVidyaKnowledgeBase* knowledge) noexcept
-    : OfficeWorker(office, MemberId::Boss3Research), knowledgeBase(knowledge), boss3Core(defaultBoss3Root()),
-      inputManager(boss3Core.config().stagingDirectory), processingPipeline(boss3Core.speedController()), knowledgeMemory(defaultBoss3Root().getChildFile("Knowledge"))
+Boss3ResearchEngine::Boss3ResearchEngine(OfficeCore& office, const MusicVidyaKnowledgeBase* knowledge,
+                                         juce::File dataRoot) noexcept
+    : OfficeWorker(office, MemberId::Boss3Research), knowledgeBase(knowledge),
+      boss3Core(dataRoot == juce::File() ? defaultBoss3Root() : dataRoot),
+      inputManager(boss3Core.config().stagingDirectory), processingPipeline(boss3Core.speedController()),
+      knowledgeMemory((dataRoot == juce::File() ? defaultBoss3Root() : dataRoot).getChildFile("Knowledge"))
 {
     juce::String error;
     coreReady = boss3Core.initialise(error);
     if (coreReady)
     {
-        // Settings may override the default staging directory during core
-        // initialization; keep intake pointed at the resolved persisted path.
+        // Settings may override the staging directory during core initialization.
         inputManager.setStagingRoot(boss3Core.config().stagingDirectory);
-        coreReady = inputManager.initialise(error);
+        inputReady = inputManager.initialise(error);
     }
-    if (!coreReady)
+    if (coreReady && inputReady)
+        processingReady = processingPipeline.start(error);
+
+    if (!coreReady || !inputReady || !processingReady)
     {
-        coreInitialisationError = error.isNotEmpty() ? error : "Unknown BOSS-3 core initialisation failure.";
-        juce::Logger::writeToLog("PRO VIDYA core initialisation failed: " + coreInitialisationError);
+        coreInitialisationError = error.isNotEmpty() ? error : "Unknown BOSS-3 runtime initialisation failure.";
+        juce::Logger::writeToLog("PRO VIDYA runtime initialisation failed: " + coreInitialisationError);
     }
 }
 

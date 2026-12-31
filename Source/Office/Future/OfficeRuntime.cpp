@@ -60,30 +60,12 @@ OfficeRuntime::OfficeRuntime(juce::File assistantRoot, juce::File persistenceFil
  : evidence(juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
        .getChildFile("MAD BOY PRAKASH").getChildFile("Ultimate Studio")
        .getChildFile("Office").getChildFile("research-evidence.jsonl")),
-   boss3Engine(assistantRoot.getChildFile("BOSS-3")),
-   boss3Intake(assistantRoot.getChildFile("BOSS-3").getChildFile("Staging")),
-   boss3Workers(boss3Engine.speedController()),
    intelligentCore(office, &knowledge), workers(office, std::move(assistantRoot), &knowledge),
    store(std::move(persistenceFile)),
    learning(juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
        .getChildFile("MAD BOY PRAKASH").getChildFile("Ultimate Studio")
        .getChildFile("Office").getChildFile("Music Vidya")) {
  intelligentCore.setResearchEvidenceLedger(&evidence);
- // BOSS-3 core configuration and model catalog are part of the same installed
- // Office runtime. Optional model weights and inference backends remain external.
- boss3Ready = boss3Engine.initialise(boss3Message);
- if (!boss3Ready)
-  juce::Logger::writeToLog("BOSS-3 core initialisation failed: " + boss3Message);
- if (boss3Ready) {
-  juce::String intakeError;
-  boss3IntakeReady = boss3Intake.initialise(intakeError);
-  if (!boss3IntakeReady)
-   juce::Logger::writeToLog("BOSS-3 input staging initialisation failed: " + intakeError);
-  juce::String workerError;
-  boss3WorkersReady = boss3Workers.start(workerError);
-  if (!boss3WorkersReady)
-   juce::Logger::writeToLog("BOSS-3 processing worker pool failed to start: " + workerError);
- }
  juce::String learningError;
  if (!learning.initialise(learningError))
   juce::Logger::writeToLog("Music Vidya initialisation failed: " + learningError);
