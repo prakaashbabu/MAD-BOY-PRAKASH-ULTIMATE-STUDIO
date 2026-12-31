@@ -50,7 +50,7 @@ public:
         expect(referenceFi.referenceMode() == FITrackOffice::ReferenceMode::ExternalMidi);
         expectEquals(referenceFi.totalUsedSlots(), 1);
         expect(!referenceFi.setExternalMidiReference(root.getChildFile("missing.mid")));
-        expect(referenceFi.referenceMode() == FITrackOffice::FITrackOffice::ReferenceMode::VocalMainMelody);
+        expect(referenceFi.referenceMode() == FITrackOffice::ReferenceMode::VocalMainMelody);
         expect(!fi.setExternalMidiReference(fakeMidi)); // 20 composition tracks already occupy all slots.
 
         beginTest("Forty pads are individually configurable and lock protected");
@@ -70,7 +70,7 @@ public:
         invalidLayerPad.layer = static_cast<FITrackOffice::PadLayer>(99);
         expect(!fi.setPercussionPad(1, invalidLayerPad));
         expectEquals(static_cast<int>(fi.getPercussionPad(1).layer),
-                     static_cast<int>(PadLayer::Low));
+                     static_cast<int>(FITrackOffice::PadLayer::Low));
 
         beginTest("FI requests are delegated through BOSS-2 to BOSS-1");
         const auto task = fi.requestTrackWork(1, FITrackOffice::Operation::Regenerate, "Preserve melody contour.");
