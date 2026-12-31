@@ -654,7 +654,7 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
                     const auto& match = result.matches.getReference(i);
                     output << "\nCandidate " << match.tradition << " / " << match.styleName
                            << " (profile " << match.profileId << ", descriptor similarity "
-                           << juce::String(match.confidence, 2) << "): " << match.evidence;
+                           << juce::String(match.confidence, 2) << ") (not a probability): " << match.evidence;
                 }
                 return true;
             });
@@ -823,7 +823,7 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
                 const auto& match = result.matches.getReference(i);
                 report << "\nCandidate " << match.tradition << " / " << match.styleName
                        << " (profile " << match.profileId << ", descriptor similarity "
-                       << juce::String(match.confidence, 2) << "): " << match.evidence;
+                       << juce::String(match.confidence, 2) << ") (not a probability): " << match.evidence;
             }
         }
     }

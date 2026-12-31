@@ -18,9 +18,21 @@ public:
         RegionalMusicProfile reviewed;
         reviewed.profileId="fixture-1";reviewed.tradition="Odia";reviewed.styleName="reviewed fixture";
         reviewed.reviewStatus="reviewed";reviewed.sourceTitle="Test reference";reviewed.sourceCreator="Test author";
-        reviewed.sourceLocation="Test archive";
+        reviewed.sourceLocation="Test archive";reviewed.sourceUrl="https://example.org/archive/item-1";
         reviewed.tempoMinBpm=90.0;reviewed.tempoMaxBpm=120.0;
         expect(Boss3RegionalMusicIntelligence::validateProfile(reviewed,reason));
+        beginTest("Source URL must be a plausible HTTP(S) authority");
+        auto invalidSource=reviewed;
+        invalidSource.sourceUrl.clear();
+        expect(!Boss3RegionalMusicIntelligence::validateProfile(invalidSource,reason));
+        invalidSource.sourceUrl="file:///private/archive";
+        expect(!Boss3RegionalMusicIntelligence::validateProfile(invalidSource,reason));
+        invalidSource.sourceUrl="https://";
+        expect(!Boss3RegionalMusicIntelligence::validateProfile(invalidSource,reason));
+        invalidSource.sourceUrl="https://?query=missing-host";
+        expect(!Boss3RegionalMusicIntelligence::validateProfile(invalidSource,reason));
+        invalidSource.sourceUrl="https://example.org/item";
+        expect(Boss3RegionalMusicIntelligence::validateProfile(invalidSource,reason));
 
         beginTest("Non-finite descriptor tolerances are rejected");
         auto invalidTolerance=reviewed;

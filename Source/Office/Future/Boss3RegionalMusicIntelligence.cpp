@@ -19,8 +19,14 @@ bool isHttpSourceUrl(const juce::String& value) {
     const bool secure=url.startsWithIgnoreCase("https://");
     const bool plain=url.startsWithIgnoreCase("http://");
     if(!secure&&!plain) return false;
-    const auto authority=url.fromFirstOccurrenceOf("://",false,false).upToFirstOccurrenceOf("/",false,false);
-    return authority.isNotEmpty() && !authority.startsWith(".") && !authority.endsWith(".");
+    auto authority=url.fromFirstOccurrenceOf("://",false,false)
+        .upToFirstOccurrenceOf("/",false,false)
+        .upToFirstOccurrenceOf("?",false,false)
+        .upToFirstOccurrenceOf("#",false,false);
+    if(authority.isEmpty()||authority.startsWith(".")||authority.endsWith(".")
+       ||authority.containsAnyOf("@?#")||!authority.containsOnly("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-:[]"))
+        return false;
+    return true;
 }
 void readStringArray(const juce::var& object,const juce::Identifier& key,juce::StringArray& out) {
     const auto value=object.getProperty(key,{});
