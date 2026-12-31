@@ -346,6 +346,99 @@ void FITrackOffice::saveToConfig(ConfigService& config) const
     config.setString("fi.office.state", juce::JSON::toString(juce::var(root), false));
 }
 
+
+bool FITrackOffice::exportMidiFile(const juce::File& destination, double tempoBpm,
+                                   int ticksPerQuarterNote, juce::String* report) const
+{
+    const auto fail = [report](const juce::String& message)
+    {
+        if (report != nullptr) *report = message;
+        return false;
+    };
+
+    if (!std::isfinite(tempoBpm) || tempoBpm < 30.0 || tempoBpm > 300.0)
+        return fail("MIDI export tempo must be between 30 and 300 BPM.");
+    if (ticksPerQuarterNote < 24 || ticksPerQuarterNote > 9600)
+        return fail("MIDI PPQ must be between 24 and 9600.");
+    if (destination == juce::File() || destination.isDirectory()
+        || !(destination.hasFileExtension(".mid") || destination.hasFileExtension(".midi")))
+        return fail("Choose a .mid or .midi destination file.");
+
+    juce::MidiFile midi;
+    midi.setTicksPerQuarterNote(ticksPerQuarterNote);
+
+    juce::MidiMessageSequence tempoTrack;
+    const auto microsPerQuarter = juce::jlimit(1, 0x00ffffff,
+        static_cast<int>(std::lround(60000000.0 / tempoBpm)));
+    tempoTrack.addEvent(juce::MidiMessage::tempoMetaEvent(microsPerQuarter), 0.0);
+    midi.addTrack(tempoTrack);
+
+    int exportedTracks = 0;
+    for (const auto& track : tracks)
+    {
+        if (!track.active)
+            continue;
+
+        juce::MidiMessageSequence sequence;
+        const int channel = juce::jlimit(1, 16, track.midiChannel);
+        for (const auto& note : track.notes)
+        {
+            if (note.note < 0 || note.note > 127 || note.velocity < 1 || note.velocity > 127
+                || !std::isfinite(note.startBeat) || !std::isfinite(note.lengthBeats)
+                || note.startBeat < 0.0 || note.lengthBeats <= 0.0
+                || note.startBeat > 1.0e9 || note.lengthBeats > 1.0e9)
+                return fail("A track contains an invalid or out-of-range note event.");
+
+            const auto startTick = note.startBeat * ticksPerQuarterNote;
+            const auto endTick = (note.startBeat + note.lengthBeats) * ticksPerQuarterNote;
+            if (!std::isfinite(startTick) || !std::isfinite(endTick)
+                || endTick > static_cast<double>(std::numeric_limits<int>::max()))
+                return fail("A note event exceeds the Standard MIDI File tick range.");
+
+            sequence.addEvent(juce::MidiMessage::noteOn(channel, note.note,
+                static_cast<juce::uint8>(note.velocity)), static_cast<int>(std::llround(startTick)));
+            sequence.addEvent(juce::MidiMessage::noteOff(channel, note.note),
+                static_cast<int>(std::llround(endTick)));
+        }
+        sequence.updateMatchedPairs();
+        midi.addTrack(sequence);
+        ++exportedTracks;
+    }
+
+    if (exportedTracks == 0)
+        return fail("No active FI composition tracks are available to export.");
+
+    const auto parent = destination.getParentDirectory();
+    if (!parent.isDirectory())
+        return fail("The MIDI destination folder does not exist.");
+
+    auto temporary = destination.getSiblingFile(destination.getFileName() + ".tmp");
+    temporary.deleteFile();
+    auto output = temporary.createOutputStream();
+    if (output == nullptr)
+        return fail("Could not create the temporary MIDI file.");
+    const bool written = midi.writeTo(*output);
+    output->flush();
+    output.reset();
+    if (!written || !temporary.existsAsFile() || temporary.getSize() <= 0)
+    {
+        temporary.deleteFile();
+        return fail("Standard MIDI File encoding failed.");
+    }
+
+    if (!temporary.replaceFileIn(destination))
+    {
+        temporary.deleteFile();
+        return fail("Could not replace the destination with the completed MIDI file.");
+    }
+
+    if (report != nullptr)
+        *report = "Exported " + juce::String(exportedTracks)
+            + " independent FI track(s) plus tempo track at "
+            + juce::String(tempoBpm, 2) + " BPM, " + juce::String(ticksPerQuarterNote) + " PPQ.";
+    return true;
+}
+
 bool FITrackOffice::loadFromConfig(const ConfigService& config)
 {
     const auto parsed = juce::JSON::parse(config.getString("fi.office.state"));

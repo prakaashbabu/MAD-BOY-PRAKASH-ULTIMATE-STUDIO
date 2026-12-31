@@ -95,6 +95,10 @@ public:
     void saveToConfig(ConfigService& config) const;
     bool loadFromConfig(const ConfigService& config);
 
+    // Export each active FI slot as an independent Standard MIDI File track.
+    bool exportMidiFile(const juce::File& destination, double tempoBpm = 110.0,
+                        int ticksPerQuarterNote = 960, juce::String* report = nullptr) const;
+
 private:
     bool isValidTrack(int trackId) const noexcept;
     void pushHistory(int trackId);
