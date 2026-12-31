@@ -1035,27 +1035,47 @@ private:
         const int slot = routeTrackChoice.getSelectedId() - 1;
         if (slot < 0 || slot >= mbp::fi::FITrackOffice::maximumTracks)
             return;
+
         const auto& track = audioProcessor.getFIOffice().getTrack(slot);
+        const bool canEditTrack = track.active && !track.locked;
         routeInstrumentEditor.setText(track.instrumentLabel, juce::dontSendNotification);
         routeChannelChoice.setSelectedId(track.midiChannel, juce::dontSendNotification);
+        routeInstrumentEditor.setEnabled(canEditTrack);
+        routeChannelChoice.setEnabled(canEditTrack);
+        routeApplyButton.setEnabled(canEditTrack);
+        routeCreateButton.setEnabled(
+            audioProcessor.getFIOffice().compositionTrackCount()
+                < audioProcessor.getFIOffice().availableCompositionTrackCapacity());
+
+        std::array<double, 4> values { 60.0, 96.0, 50.0, 80.0 };
         if (track.active)
         {
             const auto parameters = audioProcessor.getFIRealtimeEngine().getParameters(slot);
-            const std::array<double, 4> values {
+            values = {
                 static_cast<double>(parameters.rootNote),
                 static_cast<double>(parameters.velocity),
                 static_cast<double>(parameters.gate * 100.0f),
                 static_cast<double>(track.volume * 100.0f)
             };
-            for (int i = 0; i < 4; ++i)
-                sliders[(size_t)i].setValue(values[(size_t)i], juce::dontSendNotification);
         }
-        routeStatus.setText(track.active
-            ? ("SLOT " + juce::String(slot + 1) + "  •  " + track.name + "  •  "
+
+        for (int i = 0; i < 4; ++i)
+        {
+            sliders[(size_t)i].setValue(values[(size_t)i], juce::dontSendNotification);
+            sliders[(size_t)i].setEnabled(canEditTrack);
+        }
+
+        juce::String status;
+        if (!track.active)
+            status = "SLOT " + juce::String(slot + 1)
+                + " IS EMPTY  •  CREATE SLOT BEFORE APPLYING A DESTINATION";
+        else
+            status = "SLOT " + juce::String(slot + 1) + "  •  " + track.name + "  •  "
                 + (track.instrumentLabel.isNotEmpty() ? track.instrumentLabel : "NO DESTINATION LABEL")
-                + "  •  MIDI CH " + juce::String(track.midiChannel))
-            : ("SLOT " + juce::String(slot + 1) + " IS EMPTY  •  CREATE SLOT BEFORE APPLYING A DESTINATION"),
-            juce::dontSendNotification);
+                + "  •  MIDI CH " + juce::String(track.midiChannel)
+                + (track.locked ? "  •  LOCKED — UNLOCK IN FI WORKSPACE TO EDIT" : "");
+
+        routeStatus.setText(status, juce::dontSendNotification);
     }
     int current = 0;
     std::array<juce::Label, 4> labels;
