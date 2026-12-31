@@ -83,12 +83,12 @@ juce::String MusicVidyaKnowledgeBase::summarize(const Dataset& dataset) const
 
     const auto status = dataset.document.getProperty("status", {}).toString();
     if (status.isNotEmpty())
-        result << "\\nDataset status: " << status << ".";
+        result << "\nDataset status: " << status << ".";
 
     const auto sources = dataset.document.getProperty("sources", {});
     if (const auto* array = sources.getArray())
     {
-        result << "\\nSource references (verify the cited material before making a tradition claim): ";
+        result << "\nSource references (verify the cited material before making a tradition claim): ";
         for (int i = 0; i < array->size(); ++i)
         {
             const auto source = array->getReference(i);
@@ -104,7 +104,7 @@ juce::String MusicVidyaKnowledgeBase::summarize(const Dataset& dataset) const
     const auto gaps = dataset.document.getProperty("research_gaps", {});
     if (const auto* array = gaps.getArray())
     {
-        result << "\\nKnown research gaps: ";
+        result << "\nKnown research gaps: ";
         for (int i = 0; i < array->size(); ++i)
         {
             if (i != 0) result << "; ";
@@ -115,7 +115,7 @@ juce::String MusicVidyaKnowledgeBase::summarize(const Dataset& dataset) const
     const auto quality = dataset.document.getProperty("quality_rules", {});
     if (const auto* array = quality.getArray())
     {
-        result << "\\nQuality rules: ";
+        result << "\nQuality rules: ";
         for (int i = 0; i < array->size(); ++i)
         {
             if (i != 0) result << "; ";
@@ -123,7 +123,7 @@ juce::String MusicVidyaKnowledgeBase::summarize(const Dataset& dataset) const
         }
     }
 
-    result << "\\nUse boundary: curriculum descriptions and creative production notes are not validated audio-recognition profiles. Do not infer raga, tala, theka, dialect or community provenance from tempo/spectral descriptors alone.";
+    result << "\nUse boundary: curriculum descriptions and creative production notes are not validated audio-recognition profiles. Do not infer raga, tala, theka, dialect or community provenance from tempo/spectral descriptors alone.";
     return result;
 }
 
