@@ -20,6 +20,7 @@ struct RegionalMusicProfile {
     juce::String sourceTitle;
     juce::String sourceCreator;
     juce::String sourceLocation;
+    juce::String sourceUrl;      // Canonical HTTP(S) URL for independent source verification.
     juce::String sourceDate;
     juce::String sourceSha256;
     juce::String reviewStatus; // Only "reviewed" profiles are eligible for matching.

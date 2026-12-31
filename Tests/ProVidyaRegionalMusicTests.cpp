@@ -1,6 +1,7 @@
 #include <JuceHeader.h>
 #include "../Source/Office/Future/Boss3RegionalMusicIntelligence.h"
-#include <cmath>\n#include <limits>
+#include <cmath>
+#include <limits>
 
 class ProVidyaRegionalMusicTests final : public juce::UnitTest {
 public:

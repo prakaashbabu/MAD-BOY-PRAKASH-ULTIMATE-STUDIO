@@ -13,6 +13,15 @@ double bandSimilarity(double value,double mean,double tolerance) {
     return std::exp(-0.5*std::pow((value-mean)/tolerance,2.0));
 }
 juce::String jsonString(const juce::var& v,const juce::Identifier& key) { return v.getProperty(key,{}).toString().trim(); }
+bool isHttpSourceUrl(const juce::String& value) {
+    const auto url=value.trim();
+    if(url.containsAnyOf(" \\t\\r\\n")) return false;
+    const bool secure=url.startsWithIgnoreCase("https://");
+    const bool plain=url.startsWithIgnoreCase("http://");
+    if(!secure&&!plain) return false;
+    const auto authority=url.fromFirstOccurrenceOf("://",false,false).upToFirstOccurrenceOf("/",false,false);
+    return authority.isNotEmpty() && !authority.startsWith(".") && !authority.endsWith(".");
+}
 void readStringArray(const juce::var& object,const juce::Identifier& key,juce::StringArray& out) {
     const auto value=object.getProperty(key,{});
     if(const auto* array=value.getArray())for(const auto& item:*array){const auto s=item.toString().trim();if(s.isNotEmpty())out.add(s);}
@@ -24,6 +33,9 @@ bool Boss3RegionalMusicIntelligence::validateProfile(const RegionalMusicProfile&
     if(p.reviewStatus!="reviewed"){reason="Only source-reviewed profiles may participate in style matching.";return false;}
     if(p.sourceTitle.trim().isEmpty()||p.sourceCreator.trim().isEmpty()||p.sourceLocation.trim().isEmpty()){
         reason="Source title, creator and source location are required for provenance.";return false;
+    }
+    if(!isHttpSourceUrl(p.sourceUrl)){
+        reason="A canonical HTTP(S) source URL is required for independent provenance verification.";return false;
     }
     if(!p.sourceSha256.isEmpty()&&(p.sourceSha256.length()!=64||!p.sourceSha256.containsOnly("0123456789abcdefABCDEF"))){
         reason="Source SHA-256 must contain exactly 64 hexadecimal characters.";return false;
@@ -134,7 +146,7 @@ bool Boss3RegionalMusicIntelligence::loadProfiles(const juce::File& file,juce::A
         RegionalMusicProfile p;
         p.profileId=jsonString(item,"id");p.tradition=jsonString(item,"tradition");p.styleName=jsonString(item,"style");
         p.eraLabel=jsonString(item,"era");p.sourceTitle=jsonString(item,"sourceTitle");p.sourceCreator=jsonString(item,"sourceCreator");
-        p.sourceLocation=jsonString(item,"sourceLocation");p.sourceDate=jsonString(item,"sourceDate");p.sourceSha256=jsonString(item,"sourceSha256");
+        p.sourceLocation=jsonString(item,"sourceLocation");p.sourceUrl=jsonString(item,"sourceUrl");p.sourceDate=jsonString(item,"sourceDate");p.sourceSha256=jsonString(item,"sourceSha256");
         p.reviewStatus=jsonString(item,"reviewStatus");
         readStringArray(item,"languageTags",p.languageTags);readStringArray(item,"formTags",p.formTags);
         readStringArray(item,"instrumentTags",p.instrumentTags);readStringArray(item,"referenceTerms",p.referenceTerms);
