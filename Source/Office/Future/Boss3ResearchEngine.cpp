@@ -186,6 +186,149 @@ bool writeStagedLearningReview(const juce::File& extractedText, const juce::Stri
     return true;
 }
 
+
+Boss3ProcessingJob makeStagedDocumentExtractionJob(Boss3InputManager& intake,
+                                                    const Boss3InputDescriptor& descriptor,
+                                                    const juce::File& reportFile)
+{
+    Boss3ProcessingJob job;
+    job.jobId = "extract-" + descriptor.inputId;
+    job.segmentCount = 1;
+    job.memoryHeavy = true;
+    job.checkpointFile = descriptor.manifestFile.getParentDirectory()
+        .getChildFile(job.jobId + ".checkpoint.json");
+    const auto inputId = descriptor.inputId;
+    const auto sourceName = descriptor.sourceName;
+    auto* inputManager = &intake;
+    job.processSegment = [inputManager, inputId, sourceName, reportFile](int, juce::String& error)
+    {
+        if (reportFile.existsAsFile())
+        {
+            error = "Refusing to overwrite an existing document review report.";
+            return false;
+        }
+        Boss3InputDescriptor current;
+        if (!inputManager->loadStagedDescriptor(inputId, current, error))
+            return false;
+        const bool isPdf = current.kind == Boss3InputKind::Pdf;
+        const bool isDocx = current.kind == Boss3InputKind::Document && current.extension == "docx";
+        if (!isPdf && !isDocx)
+        {
+            error = "Document extraction accepts staged PDF and DOCX files only.";
+            return false;
+        }
+        juce::File source;
+        if (!inputManager->reassembleStagedInput(inputId, source, error))
+            return false;
+        const auto extracted = source.getSiblingFile(source.getFileNameWithoutExtension() + ".extracted.txt");
+        juce::String extraction;
+        if (!extractStagedDocumentText(source, extracted, isPdf, extraction))
+        {
+            error = extraction;
+            return false;
+        }
+        Boss3DocumentLearningResult result;
+        if (!Boss3DocumentLearningIntelligence::review(extracted.loadFileAsString(), sourceName, result, error))
+            return false;
+        if (!Boss3DocumentLearningIntelligence::writeReport(result, reportFile, error))
+            return false;
+        return true;
+    };
+    return job;
+}
+
+Boss3ProcessingJob makeStagedImageOcrJob(Boss3InputManager& intake,
+                                         const Boss3InputDescriptor& descriptor,
+                                         const juce::File& reportFile,
+                                         const juce::String& language)
+{
+    Boss3ProcessingJob job;
+    job.jobId = "ocr-" + descriptor.inputId;
+    job.segmentCount = 1;
+    job.memoryHeavy = true;
+    job.checkpointFile = descriptor.manifestFile.getParentDirectory()
+        .getChildFile(job.jobId + ".checkpoint.json");
+    const auto inputId = descriptor.inputId;
+    const auto sourceName = descriptor.sourceName;
+    auto* inputManager = &intake;
+    job.processSegment = [inputManager, inputId, sourceName, reportFile, language](int, juce::String& error)
+    {
+        if (reportFile.existsAsFile())
+        {
+            error = "Refusing to overwrite an existing OCR review report.";
+            return false;
+        }
+        Boss3InputDescriptor current;
+        if (!inputManager->loadStagedDescriptor(inputId, current, error))
+            return false;
+        if (current.kind != Boss3InputKind::Image)
+        {
+            error = "OCR accepts staged image inputs only.";
+            return false;
+        }
+        juce::File source;
+        if (!inputManager->reassembleStagedInput(inputId, source, error))
+            return false;
+        const auto output = source.getSiblingFile(source.getFileNameWithoutExtension() + ".ocr.txt");
+        juce::String extraction;
+        if (!runStagedImageOcr(source, output, language, extraction))
+        {
+            error = extraction;
+            return false;
+        }
+        if (!writeStagedLearningReview(output, sourceName, reportFile, error))
+            return false;
+        return true;
+    };
+    return job;
+}
+
+Boss3ProcessingJob makeStagedAudioTranscriptionJob(Boss3InputManager& intake,
+                                                    const Boss3InputDescriptor& descriptor,
+                                                    const juce::File& model,
+                                                    const juce::File& reportFile)
+{
+    Boss3ProcessingJob job;
+    job.jobId = "transcribe-" + descriptor.inputId;
+    job.segmentCount = 1;
+    job.memoryHeavy = true;
+    job.checkpointFile = descriptor.manifestFile.getParentDirectory()
+        .getChildFile(job.jobId + ".checkpoint.json");
+    const auto inputId = descriptor.inputId;
+    const auto sourceName = descriptor.sourceName;
+    auto* inputManager = &intake;
+    job.processSegment = [inputManager, inputId, sourceName, model, reportFile](int, juce::String& error)
+    {
+        if (reportFile.existsAsFile())
+        {
+            error = "Refusing to overwrite an existing transcription review report.";
+            return false;
+        }
+        Boss3InputDescriptor current;
+        if (!inputManager->loadStagedDescriptor(inputId, current, error))
+            return false;
+        if (current.kind != Boss3InputKind::Audio)
+        {
+            error = "Transcription accepts staged audio inputs only.";
+            return false;
+        }
+        juce::File source;
+        if (!inputManager->reassembleStagedInput(inputId, source, error))
+            return false;
+        const auto output = source.getSiblingFile(source.getFileNameWithoutExtension() + ".transcript.txt");
+        juce::String extraction;
+        if (!runStagedAudioTranscription(source, model, output, extraction))
+        {
+            error = extraction;
+            return false;
+        }
+        if (!writeStagedLearningReview(output, sourceName, reportFile, error))
+            return false;
+        return true;
+    };
+    return job;
+}
+
 bool extractStagedDocumentText(const juce::File& source, const juce::File& destination,
                                bool isPdf, juce::String& report)
 {
@@ -616,97 +759,76 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
     }
     else if (fields.size() >= 3 && fields[0].equalsIgnoreCase("EXTRACT_STAGED_DOCUMENT"))
     {
-        operation = "Staged PDF/DOCX extraction and music-theory review";
+        operation = "Queue staged PDF/DOCX extraction and review";
         Boss3InputDescriptor descriptor;
-        if (inputManager.loadStagedDescriptor(fields[1].trim(), descriptor, report))
+        executed = inputManager.loadStagedDescriptor(fields[1].trim(), descriptor, report);
+        if (executed)
         {
-            const bool isPdf = descriptor.kind == Boss3InputKind::Pdf;
-            const bool isDocx = descriptor.kind == Boss3InputKind::Document
-                && descriptor.extension == "docx";
-            if (!isPdf && !isDocx)
-                report = "EXTRACT_STAGED_DOCUMENT accepts staged PDF and DOCX files only. Use the dedicated OCR/transcription command for images/audio.";
+            const bool supported = descriptor.kind == Boss3InputKind::Pdf
+                || (descriptor.kind == Boss3InputKind::Document && descriptor.extension == "docx");
+            if (!supported)
+            {
+                report = "EXTRACT_STAGED_DOCUMENT accepts staged PDF and DOCX files only.";
+                executed = false;
+            }
             else
             {
-                juce::File reassembledSource;
-                if (inputManager.reassembleStagedInput(descriptor.inputId, reassembledSource, report))
-                {
-                    const auto extractedFile = reassembledSource.getSiblingFile(
-                        reassembledSource.getFileNameWithoutExtension() + ".extracted.txt");
-                    juce::String extractionReport;
-                    if (extractStagedDocumentText(reassembledSource, extractedFile, isPdf, extractionReport))
-                    {
-                        Boss3DocumentLearningResult result;
-                        const auto extractedText = extractedFile.loadFileAsString();
-                        executed = Boss3DocumentLearningIntelligence::review(
-                            extractedText, descriptor.sourceName, result, report);
-                        if (executed && !Boss3DocumentLearningIntelligence::writeReport(
-                                result, juce::File(fields[2].trim()), report))
-                            executed = false;
-                        if (executed)
-                            report << "\n" << extractionReport
-                                   << "\nVerified original source SHA-256: " << descriptor.sha256
-                                   << "\nExtracted text: " << extractedFile.getFullPathName()
-                                   << "\nStructured review: " << juce::File(fields[2].trim()).getFullPathName()
-                                   << "\nBoundary: multilingual glossary and script-count evidence only; no semantic conclusion or automatic approval.";
-                    }
-                    else report = extractionReport;
-                }
+                auto job = makeStagedDocumentExtractionJob(inputManager, descriptor, juce::File(fields[2].trim()));
+                const auto jobId = job.jobId;
+                executed = processingPipeline.submit(job, report);
+                if (executed)
+                    report = "Document extraction queued on the bounded BOSS-3 worker pool. Job: " + jobId
+                        + "\nReview report target: " + fields[2].trim()
+                        + "\nUse PROCESS_STATUS|" + jobId + " to inspect progress and any processing error.";
             }
         }
     }
     else if (fields.size() >= 4 && fields[0].equalsIgnoreCase("OCR_STAGED_IMAGE"))
     {
-        operation = "Staged image OCR and music-theory review";
+        operation = "Queue staged image OCR and review";
         Boss3InputDescriptor descriptor;
-        if (inputManager.loadStagedDescriptor(fields[1].trim(), descriptor, report))
+        executed = inputManager.loadStagedDescriptor(fields[1].trim(), descriptor, report);
+        if (executed)
         {
             if (descriptor.kind != Boss3InputKind::Image)
+            {
                 report = "OCR_STAGED_IMAGE accepts staged image inputs only.";
+                executed = false;
+            }
             else
             {
-                juce::File source;
-                if (inputManager.reassembleStagedInput(descriptor.inputId, source, report))
-                {
-                    const auto output = source.getSiblingFile(source.getFileNameWithoutExtension() + ".ocr.txt");
-                    juce::String extraction;
-                    if (runStagedImageOcr(source, output, fields[3].trim(), extraction))
-                    {
-                        executed = writeStagedLearningReview(output, descriptor.sourceName,
-                            juce::File(fields[2].trim()), report);
-                        if (executed) report = extraction + "\n" + report
-                            + "\nOriginal source SHA-256 verified: " + descriptor.sha256
-                            + "\nBoundary: OCR and glossary/script counts only; image meaning is not inferred.";
-                    }
-                    else report = extraction;
-                }
+                auto job = makeStagedImageOcrJob(inputManager, descriptor, juce::File(fields[2].trim()), fields[3].trim());
+                const auto jobId = job.jobId;
+                executed = processingPipeline.submit(job, report);
+                if (executed)
+                    report = "Image OCR queued on the bounded BOSS-3 worker pool. Job: " + jobId
+                        + "\nReview report target: " + fields[2].trim()
+                        + "\nUse PROCESS_STATUS|" + jobId + " to inspect progress and any processing error.";
             }
         }
     }
     else if (fields.size() >= 4 && fields[0].equalsIgnoreCase("TRANSCRIBE_STAGED_AUDIO"))
     {
-        operation = "Staged audio transcription and music-theory review";
+        operation = "Queue staged audio transcription and review";
         Boss3InputDescriptor descriptor;
-        if (inputManager.loadStagedDescriptor(fields[1].trim(), descriptor, report))
+        executed = inputManager.loadStagedDescriptor(fields[1].trim(), descriptor, report);
+        if (executed)
         {
             if (descriptor.kind != Boss3InputKind::Audio)
+            {
                 report = "TRANSCRIBE_STAGED_AUDIO accepts staged audio inputs only.";
+                executed = false;
+            }
             else
             {
-                juce::File source;
-                if (inputManager.reassembleStagedInput(descriptor.inputId, source, report))
-                {
-                    const auto output = source.getSiblingFile(source.getFileNameWithoutExtension() + ".transcript.txt");
-                    juce::String extraction;
-                    if (runStagedAudioTranscription(source, juce::File(fields[2].trim()), output, extraction))
-                    {
-                        executed = writeStagedLearningReview(output, descriptor.sourceName,
-                            juce::File(fields[3].trim()), report);
-                        if (executed) report = extraction + "\n" + report
-                            + "\nOriginal source SHA-256 verified: " + descriptor.sha256
-                            + "\nBoundary: transcript text and glossary/script counts only; no musical transcription or semantic approval is implied.";
-                    }
-                    else report = extraction;
-                }
+                auto job = makeStagedAudioTranscriptionJob(inputManager, descriptor,
+                    juce::File(fields[2].trim()), juce::File(fields[3].trim()));
+                const auto jobId = job.jobId;
+                executed = processingPipeline.submit(job, report);
+                if (executed)
+                    report = "Audio transcription queued on the bounded BOSS-3 worker pool. Job: " + jobId
+                        + "\nReview report target: " + fields[3].trim()
+                        + "\nUse PROCESS_STATUS|" + jobId + " to inspect progress and any processing error.";
             }
         }
     }

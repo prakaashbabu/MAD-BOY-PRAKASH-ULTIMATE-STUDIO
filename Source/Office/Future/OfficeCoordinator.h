@@ -11,7 +11,6 @@ public:
  int tick(int maximumPerMember = 16);
  Boss1ComposerEngine& boss1() noexcept { return composer; }
  Boss3ResearchEngine& boss3() noexcept { return research; }
- const Boss3ResearchEngine& boss3() const noexcept { return research; }
  ChamberAssistantService& assistant() noexcept { return chamberAssistant; }
 private:
  Boss1ComposerEngine composer;

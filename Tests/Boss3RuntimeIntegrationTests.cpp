@@ -24,7 +24,7 @@ public:
                    "OfficeRuntime and OfficeCoordinator must expose one shared BOSS-3 core.");
             expect(runtime.boss3PipelineReady(), "BOSS-3 intake and worker pool must initialise");
             expect(runtime.boss3Processing().workerCount() >= 1);
-            expect(&runtime.boss3Input() == &runtime.coordinator().boss3().stagedInputs(),
+            expect(&runtime.boss3Input() == &runtime.coordinator().boss3().inputManager(),
                    "OfficeRuntime intake must be the same intake used by PRO VIDYA commands.");
             expect(runtime.boss3().config().offlineFirst);
             expectEquals(runtime.boss3().config().maximumInputBytes,
