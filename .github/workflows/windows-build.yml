@@ -30,11 +30,11 @@ on:
   # Manual dispatch remains available; final packaging defaults OFF.
   workflow_dispatch:
     inputs:
-      enable_final_package:
-        description: "Enable the final VST3 + Standalone ZIP package (only after all VST work is approved complete)"
+      build_windows_test_package:
+        description: "Build a downloadable VST3 + Standalone validation package after successful tests"
         required: true
         type: boolean
-        default: false
+        default: true
 
 jobs:
   build:
@@ -55,6 +55,9 @@ jobs:
       - name: Validate Patcher routing manifest
         run: python Tests/validate_patcher_manifest.py
 
+      - name: Validate Windows VST3 + Standalone packaging contract
+        run: python Tests/validate_windows_package_config.py
+
       - name: Configure
         run: cmake -S . -B build -A x64 -DMBP_BUILD_TESTS=ON
 
@@ -64,45 +67,17 @@ jobs:
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
 
-      - name: Package VST3 and Standalone
-        if: github.event_name == 'workflow_dispatch' && inputs.enable_final_package == true
+      - name: Package VST3 and Standalone test build
+        if: github.event_name == 'workflow_dispatch' && inputs.build_windows_test_package == true
         shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $stage = Join-Path $env:RUNNER_TEMP "MBP-Package"
-          $vst3Out = Join-Path $stage "VST3"
-          $standaloneOut = Join-Path $stage "Standalone"
-          New-Item -ItemType Directory -Force -Path $vst3Out, $standaloneOut | Out-Null
-
-          $vst3 = Get-ChildItem -Path build -Directory -Filter "*.vst3" -Recurse |
-            Where-Object { $_.FullName -match "MadBoyPrakash_artefacts" } |
-            Select-Object -First 1
-          if (-not $vst3) {
-            throw "VST3 bundle was not found under the JUCE build artefacts."
-          }
-          Copy-Item -Path $vst3.FullName -Destination $vst3Out -Recurse
-
-          $standalone = Get-ChildItem -Path build -File -Filter "*.exe" -Recurse |
-            Where-Object { $_.FullName -match "MadBoyPrakash_artefacts.*Standalone" } |
-            Select-Object -First 1
-          if (-not $standalone) {
-            throw "Standalone application was not found under the JUCE build artefacts."
-          }
-          Copy-Item -Path $standalone.FullName -Destination $standaloneOut
-
-          $zip = Join-Path $env:RUNNER_TEMP "MAD-BOY-PRAKASH-ULTIMATE-STUDIO-Windows-x64.zip"
-          Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zip -CompressionLevel Optimal
-          if (-not (Test-Path $zip)) {
-            throw "ZIP package was not created."
-          }
-          "PACKAGE_PATH=$zip" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+        run: ./scripts/package_windows_test.ps1 -BuildDirectory "build" -OutputDirectory "$env:RUNNER_TEMP/MBP-Windows-Test-Package"
 
       - name: Upload complete Windows package
-        if: github.event_name == 'workflow_dispatch' && inputs.enable_final_package == true
+        if: github.event_name == 'workflow_dispatch' && inputs.build_windows_test_package == true
         uses: actions/upload-artifact@v4
         with:
-          name: MAD-BOY-PRAKASH-ULTIMATE-STUDIO-Windows-x64
-          path: ${{ runner.temp }}/MAD-BOY-PRAKASH-ULTIMATE-STUDIO-Windows-x64.zip
+          name: MAD-BOY-PRAKASH-ULTIMATE-STUDIO-Windows-x64-TEST
+          path: ${{ runner.temp }}/MBP-Windows-Test-Package/MAD-BOY-PRAKASH-ULTIMATE-STUDIO-Windows-x64-TEST.zip
           if-no-files-found: error
           retention-days: 14
 
