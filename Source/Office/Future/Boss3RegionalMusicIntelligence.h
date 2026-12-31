@@ -25,6 +25,30 @@ struct RegionalMusicProfile {
     juce::String sourceSha256;
     juce::String reviewStatus; // Only "reviewed" profiles are eligible for matching.
 };
+struct RegionalRhythmEvent {
+    double timeSeconds = 0.0;
+    int beatIndex = 0;
+    int vibhagIndex = 0;
+    juce::String bol;
+    bool isSam = false;
+};
+struct RegionalSampleAnnotation {
+    juce::String sampleId;
+    juce::String tradition;
+    juce::String formName;
+    juce::String talaName;
+    juce::String audioRelativePath;
+    juce::String audioSha256;
+    double durationSeconds = 0.0;
+    juce::String sourceTitle;
+    juce::String sourceCreator;
+    juce::String sourceLocation;
+    juce::String sourceUrl;
+    juce::String rightsStatus; // granted, public_domain or licensed
+    juce::String reviewer;
+    juce::String reviewStatus; // only reviewed annotations are eligible
+    juce::Array<RegionalRhythmEvent> events;
+};
 struct RegionalAudioDescriptor {
     double durationSeconds = 0.0;
     double rms = 0.0;
@@ -59,6 +83,7 @@ struct RegionalTextReview {
 class Boss3RegionalMusicIntelligence {
 public:
     static bool validateProfile(const RegionalMusicProfile& profile, juce::String& reason);
+    static bool validateSampleAnnotation(const RegionalSampleAnnotation& annotation, juce::String& reason);
     static RegionalMusicResult analyseAudio(const juce::AudioBuffer<float>& audio, double sampleRate,
         const juce::Array<RegionalMusicProfile>& reviewedProfiles);
     static RegionalTextReview reviewText(const juce::String& text);

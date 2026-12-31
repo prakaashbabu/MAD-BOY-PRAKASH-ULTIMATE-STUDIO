@@ -60,6 +60,27 @@ public:
         expect(textReview.latinLetterCount>0);
         expect(textReview.summary().contains("not proof of language"));
 
+        beginTest("Rhythm sample annotations require provenance, rights and reviewed event sequence");
+        RegionalSampleAnnotation annotation;
+        annotation.sampleId="fixture-sample";annotation.tradition="Sambalpuri";annotation.formName="test form";
+        annotation.talaName="test tala";annotation.audioRelativePath="samples/fixture.wav";
+        annotation.audioSha256=juce::String::repeatedString("a",64);annotation.durationSeconds=12.0;
+        annotation.sourceTitle="Test field recording";annotation.sourceCreator="Test performer";
+        annotation.sourceLocation="Test archive";annotation.sourceUrl="https://example.org/recording/1";
+        annotation.rightsStatus="granted";annotation.reviewer="Test reviewer";annotation.reviewStatus="reviewed";
+        RegionalRhythmEvent first;first.timeSeconds=0.2;first.beatIndex=1;first.vibhagIndex=1;first.bol="Dha";first.isSam=true;
+        RegionalRhythmEvent second;second.timeSeconds=0.8;second.beatIndex=2;second.vibhagIndex=1;second.bol="Ge";
+        annotation.events.add(first);annotation.events.add(second);
+        expect(Boss3RegionalMusicIntelligence::validateSampleAnnotation(annotation,reason));
+        auto unsafeAnnotation=annotation;unsafeAnnotation.audioRelativePath="../outside.wav";
+        expect(!Boss3RegionalMusicIntelligence::validateSampleAnnotation(unsafeAnnotation,reason));
+        unsafeAnnotation=annotation;unsafeAnnotation.rightsStatus.clear();
+        expect(!Boss3RegionalMusicIntelligence::validateSampleAnnotation(unsafeAnnotation,reason));
+        unsafeAnnotation=annotation;unsafeAnnotation.events.getReference(1).timeSeconds=0.1;
+        expect(!Boss3RegionalMusicIntelligence::validateSampleAnnotation(unsafeAnnotation,reason));
+        unsafeAnnotation=annotation;unsafeAnnotation.reviewStatus="pending";
+        expect(!Boss3RegionalMusicIntelligence::validateSampleAnnotation(unsafeAnnotation,reason));
+
         beginTest("Audio descriptor analysis never assigns style without a reviewed profile");
         juce::AudioBuffer<float> tone(1,48000);
         for(int i=0;i<tone.getNumSamples();++i)

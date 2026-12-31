@@ -34,6 +34,43 @@ void readStringArray(const juce::var& object,const juce::Identifier& key,juce::S
 }
 }
 
+bool Boss3RegionalMusicIntelligence::validateSampleAnnotation(const RegionalSampleAnnotation& a,juce::String& reason) {
+    const auto path=a.audioRelativePath.trim();
+    const bool safeRelativePath=path.isNotEmpty()&&!path.startsWith("/")&&!path.startsWith("\\\\")
+        &&!path.contains(":")&&!path.contains("\\\\")&&!path.contains("../")&&path!="..";
+    if(a.sampleId.trim().isEmpty()||a.tradition.trim().isEmpty()||a.formName.trim().isEmpty()
+       ||a.talaName.trim().isEmpty()||!safeRelativePath) {
+        reason="Sample ID, tradition, form, tala and a safe relative audio path are required.";return false;
+    }
+    if(a.audioSha256.length()!=64||!a.audioSha256.containsOnly("0123456789abcdefABCDEF")) {
+        reason="Audio asset SHA-256 must contain exactly 64 hexadecimal characters.";return false;
+    }
+    if(!std::isfinite(a.durationSeconds)||a.durationSeconds<=0.0||a.durationSeconds>86400.0) {
+        reason="Sample duration must be finite and between 0 and 86400 seconds.";return false;
+    }
+    if(a.sourceTitle.trim().isEmpty()||a.sourceCreator.trim().isEmpty()||a.sourceLocation.trim().isEmpty()
+       ||!isHttpSourceUrl(a.sourceUrl)) {
+        reason="Sample source title, creator, location and canonical HTTP(S) URL are required.";return false;
+    }
+    if(a.rightsStatus!="granted"&&a.rightsStatus!="public_domain"&&a.rightsStatus!="licensed") {
+        reason="Explicit granted, public_domain or licensed audio rights status is required.";return false;
+    }
+    if(a.reviewStatus!="reviewed"||a.reviewer.trim().isEmpty()) {
+        reason="A named reviewer and reviewed status are required before annotation use.";return false;
+    }
+    if(a.events.size()<2) { reason="At least two timestamped rhythm events are required.";return false; }
+    double previous=-1.0;
+    for(const auto& event:a.events) {
+        if(!std::isfinite(event.timeSeconds)||event.timeSeconds<0.0||event.timeSeconds>=a.durationSeconds
+           ||event.timeSeconds<=previous||event.beatIndex<1||event.vibhagIndex<1||event.bol.trim().isEmpty()) {
+            reason="Rhythm events need increasing in-range timestamps, positive beat/vibhag indices and a non-empty bol.";return false;
+        }
+        previous=event.timeSeconds;
+    }
+    reason="Reviewed sample annotation metadata and rhythm-event sequence are valid.";
+    return true;
+}
+
 bool Boss3RegionalMusicIntelligence::validateProfile(const RegionalMusicProfile& p,juce::String& reason) {
     if(p.profileId.trim().isEmpty()||p.tradition.trim().isEmpty()||p.styleName.trim().isEmpty()){reason="Profile ID, tradition and style name are required.";return false;}
     if(p.reviewStatus!="reviewed"){reason="Only source-reviewed profiles may participate in style matching.";return false;}
