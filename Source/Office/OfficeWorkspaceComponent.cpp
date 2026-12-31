@@ -279,6 +279,18 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
     addAndMakeVisible(boss3ConfidenceSlider);
     addAndMakeVisible(boss3OfflineFirstToggle);
     addAndMakeVisible(boss3NetworkDownloadsToggle);
+    // Keep mutually exclusive privacy/network settings valid while the user edits
+    // the controls; the durable snapshot is still written only by SAVE SETTINGS.
+    boss3OfflineFirstToggle.onClick = [this]
+    {
+        if (boss3OfflineFirstToggle.getToggleState())
+            boss3NetworkDownloadsToggle.setToggleState(false, juce::dontSendNotification);
+    };
+    boss3NetworkDownloadsToggle.onClick = [this]
+    {
+        if (boss3NetworkDownloadsToggle.getToggleState())
+            boss3OfflineFirstToggle.setToggleState(false, juce::dontSendNotification);
+    };
     saveBoss3SettingsButton.onClick = [this]
     {
         auto candidate = officeRuntime.coordinator().boss3().core().config();
