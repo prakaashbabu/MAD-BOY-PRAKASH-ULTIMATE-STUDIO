@@ -15,16 +15,14 @@ double bandSimilarity(double value,double mean,double tolerance) {
 juce::String jsonString(const juce::var& v,const juce::Identifier& key) { return v.getProperty(key,{}).toString().trim(); }
 bool isHttpSourceUrl(const juce::String& value) {
     const auto url=value.trim();
-    if(url.containsAnyOf(" \\t\\r\\n")) return false;
-    const bool secure=url.startsWithIgnoreCase("https://");
-    const bool plain=url.startsWithIgnoreCase("http://");
-    if(!secure&&!plain) return false;
-    auto authority=url.fromFirstOccurrenceOf("://",false,false)
-        .upToFirstOccurrenceOf("/",false,false)
-        .upToFirstOccurrenceOf("?",false,false)
-        .upToFirstOccurrenceOf("#",false,false);
+    if(url.containsAnyOf(" \t\r\n")) return false;
+    if(!url.startsWithIgnoreCase("https://")&&!url.startsWithIgnoreCase("http://")) return false;
+    auto authority=url.fromFirstOccurrenceOf("://",false,false);
+    const int boundary=authority.indexOfAnyOf("/?#");
+    if(boundary>=0) authority=authority.substring(0,boundary);
     if(authority.isEmpty()||authority.startsWith(".")||authority.endsWith(".")
-       ||authority.containsAnyOf("@?#")||!authority.containsOnly("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-:[]"))
+       ||authority.contains("@")||!authority.contains(".")
+       ||!authority.containsOnly("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-:[]"))
         return false;
     return true;
 }
@@ -32,12 +30,26 @@ void readStringArray(const juce::var& object,const juce::Identifier& key,juce::S
     const auto value=object.getProperty(key,{});
     if(const auto* array=value.getArray())for(const auto& item:*array){const auto s=item.toString().trim();if(s.isNotEmpty())out.add(s);}
 }
+
+bool safeRelativeAudioPath(const juce::String& input,juce::String& normalised) {
+    normalised=input.trim().replaceCharacter('\\','/');
+    if(normalised.isEmpty()||normalised.startsWith("/")||normalised.contains(":")||normalised.contains("//")) return false;
+    juce::StringArray segments;segments.addTokens(normalised,"/","");
+    if(segments.isEmpty()) return false;
+    for(const auto& segment:segments) if(segment.isEmpty()||segment=="."||segment=="..") return false;
+    return true;
+}
+bool readFiniteNumber(const juce::var& object,const juce::Identifier& key,double& result) {
+    const auto value=object.getProperty(key,{});
+    if(!value.isInt()&&!value.isInt64()&&!value.isDouble()) return false;
+    result=(double)value;
+    return std::isfinite(result);
+}
 }
 
 bool Boss3RegionalMusicIntelligence::validateSampleAnnotation(const RegionalSampleAnnotation& a,juce::String& reason) {
-    const auto path=a.audioRelativePath.trim().replaceCharacter('\\\\','/');
-    const bool safeRelativePath=path.isNotEmpty()&&!path.startsWith("/")
-        &&!path.contains(":")&&!path.contains("//")&&!path.contains("../")&&path!="..";
+    juce::String normalisedPath;
+    const bool safeRelativePath=safeRelativeAudioPath(a.audioRelativePath,normalisedPath);
     if(a.sampleId.trim().isEmpty()||a.tradition.trim().isEmpty()||a.formName.trim().isEmpty()
        ||a.talaName.trim().isEmpty()||!safeRelativePath) {
         reason="Sample ID, tradition, form, tala and a safe relative audio path are required.";return false;
@@ -68,6 +80,87 @@ bool Boss3RegionalMusicIntelligence::validateSampleAnnotation(const RegionalSamp
         previous=event.timeSeconds;
     }
     reason="Reviewed sample annotation metadata and rhythm-event sequence are valid.";
+    return true;
+}
+
+
+bool Boss3RegionalMusicIntelligence::loadSampleAnnotations(const juce::File& file,
+    juce::Array<RegionalSampleAnnotation>& annotations,juce::String& report) {
+    annotations.clear();
+    if(!file.existsAsFile()||file.getSize()<=0||file.getSize()>8*1024*1024) {
+        report="Annotation JSON must exist and be between 1 byte and 8 MiB.";return false;
+    }
+    juce::var root;
+    const auto parseResult=juce::JSON::parse(file.loadFileAsString(),root);
+    if(parseResult.failed()||!root.isObject()) { report="Invalid annotation JSON object.";return false; }
+    const auto arrayValue=root.getProperty("annotations",{});
+    const auto* array=arrayValue.getArray();
+    if(array==nullptr||array->isEmpty()||array->size()>10000) {
+        report="JSON must contain 1 to 10000 annotations.";return false;
+    }
+    juce::Array<RegionalSampleAnnotation> accepted;
+    juce::StringArray ids;
+    int rejected=0;
+    for(const auto& item:*array) {
+        if(!item.isObject()) { ++rejected;continue; }
+        RegionalSampleAnnotation a;
+        a.sampleId=jsonString(item,"sampleId");a.tradition=jsonString(item,"tradition");
+        a.formName=jsonString(item,"formName");a.talaName=jsonString(item,"talaName");
+        a.audioRelativePath=jsonString(item,"audioRelativePath");a.audioSha256=jsonString(item,"audioSha256");
+        a.sourceTitle=jsonString(item,"sourceTitle");a.sourceCreator=jsonString(item,"sourceCreator");
+        a.sourceLocation=jsonString(item,"sourceLocation");a.sourceUrl=jsonString(item,"sourceUrl");
+        a.rightsStatus=jsonString(item,"rightsStatus");a.reviewer=jsonString(item,"reviewer");
+        a.reviewStatus=jsonString(item,"reviewStatus");
+        if(!readFiniteNumber(item,"durationSeconds",a.durationSeconds)) { ++rejected;continue; }
+        const auto eventsValue=item.getProperty("events",{});
+        const auto* events=eventsValue.getArray();
+        if(events==nullptr||events->size()>100000) { ++rejected;continue; }
+        bool malformed=false;
+        for(const auto& eventValue:*events) {
+            if(!eventValue.isObject()) { malformed=true;break; }
+            RegionalRhythmEvent event;
+            if(!readFiniteNumber(eventValue,"timeSeconds",event.timeSeconds)) { malformed=true;break; }
+            const auto beat=eventValue.getProperty("beatIndex",{});
+            const auto vibhag=eventValue.getProperty("vibhagIndex",{});
+            if((!beat.isInt()&&!beat.isInt64())||(!vibhag.isInt()&&!vibhag.isInt64())) { malformed=true;break; }
+            event.beatIndex=(int)beat;event.vibhagIndex=(int)vibhag;
+            event.bol=jsonString(eventValue,"bol");
+            const auto sam=eventValue.getProperty("isSam",false);
+            if(!sam.isBool()) { malformed=true;break; }
+            event.isSam=(bool)sam;
+            a.events.add(event);
+        }
+        juce::String reason;
+        if(malformed||!validateSampleAnnotation(a,reason)||ids.contains(a.sampleId)) { ++rejected;continue; }
+        ids.add(a.sampleId);accepted.add(a);
+    }
+    if(rejected!=0||accepted.size()!=array->size()) {
+        report="Annotation set rejected atomically: "+juce::String(rejected)+" invalid or duplicate record(s).";
+        return false;
+    }
+    annotations=accepted;
+    report="Loaded "+juce::String(annotations.size())+" reviewed annotation(s). Metadata passed; audio assets still require SHA-256 verification.";
+    return !annotations.isEmpty();
+}
+
+bool Boss3RegionalMusicIntelligence::resolveAndVerifySampleAsset(const juce::File& corpusRoot,
+    const RegionalSampleAnnotation& annotation,juce::File& resolvedAudioFile,juce::String& report) {
+    resolvedAudioFile=juce::File();
+    juce::String reason,relative;
+    if(!validateSampleAnnotation(annotation,reason)) { report="Annotation rejected: "+reason;return false; }
+    if(!corpusRoot.isDirectory()) { report="Corpus root must be an existing directory.";return false; }
+    if(!safeRelativeAudioPath(annotation.audioRelativePath,relative)) { report="Unsafe relative audio path.";return false; }
+    const auto candidate=corpusRoot.getChildFile(relative);
+    if(!candidate.existsAsFile()||candidate.getSize()<=0||candidate.getSize()>1024LL*1024LL*1024LL
+       ||!candidate.isAChildOf(corpusRoot)) {
+        report="Audio asset is missing, oversized or outside the corpus root.";return false;
+    }
+    const juce::SHA256 digest(candidate);
+    if(!digest.toHexString().equalsIgnoreCase(annotation.audioSha256)) {
+        report="Audio asset SHA-256 does not match the reviewed annotation.";return false;
+    }
+    resolvedAudioFile=candidate;
+    report="Audio asset path and SHA-256 verified.";
     return true;
 }
 

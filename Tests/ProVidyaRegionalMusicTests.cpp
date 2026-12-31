@@ -83,6 +83,36 @@ public:
         unsafeAnnotation=annotation;unsafeAnnotation.reviewStatus="pending";
         expect(!Boss3RegionalMusicIntelligence::validateSampleAnnotation(unsafeAnnotation,reason));
 
+
+        beginTest("Reviewed sample annotations load atomically from JSON");
+        auto annotationRoot=juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("mbp-pro-vidya-annotations");
+        annotationRoot.deleteRecursively();annotationRoot.createDirectory();
+        const auto jsonFile=annotationRoot.getChildFile("annotations.json");
+        const juce::String validJson=R"json({"annotations":[{"sampleId":"sample-1","tradition":"Sambalpuri","formName":"test form","talaName":"test tala","audioRelativePath":"samples/one.wav","audioSha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","durationSeconds":12,"sourceTitle":"Field recording","sourceCreator":"Performer","sourceLocation":"Archive","sourceUrl":"https://example.org/audio/1","rightsStatus":"granted","reviewer":"Reviewer","reviewStatus":"reviewed","events":[{"timeSeconds":0.2,"beatIndex":1,"vibhagIndex":1,"bol":"Dha","isSam":true},{"timeSeconds":0.8,"beatIndex":2,"vibhagIndex":1,"bol":"Ge","isSam":false}]}]})json";
+        expect(jsonFile.replaceWithText(validJson));
+        juce::Array<RegionalSampleAnnotation> loaded;
+        expect(Boss3RegionalMusicIntelligence::loadSampleAnnotations(jsonFile,loaded,reason));
+        expectEquals(loaded.size(),1);
+        expectEquals(loaded.getFirst().events.size(),2);
+        expect(jsonFile.replaceWithText(validJson.replace("sample-1","sample-1").replace("reviewed","pending")));
+        expect(!Boss3RegionalMusicIntelligence::loadSampleAnnotations(jsonFile,loaded,reason));
+        expect(loaded.isEmpty());
+
+        beginTest("Sample corpus resolution checks traversal and SHA-256");
+        const auto sampleDir=annotationRoot.getChildFile("samples");sampleDir.createDirectory();
+        const auto sampleFile=sampleDir.getChildFile("one.wav");
+        const juce::uint8 audioBytes[]={0x52,0x49,0x46,0x46,0x08,0x00,0x00,0x00};
+        expect(sampleFile.replaceWithData(audioBytes,sizeof(audioBytes)));
+        auto assetAnnotation=annotation;
+        assetAnnotation.audioSha256=juce::SHA256(sampleFile).toHexString();
+        juce::File resolved;
+        expect(Boss3RegionalMusicIntelligence::resolveAndVerifySampleAsset(annotationRoot,assetAnnotation,resolved,reason));
+        assetAnnotation.audioSha256=juce::String::repeatedString("b",64);
+        expect(!Boss3RegionalMusicIntelligence::resolveAndVerifySampleAsset(annotationRoot,assetAnnotation,resolved,reason));
+        assetAnnotation=annotation;assetAnnotation.audioRelativePath="samples/../../outside.wav";
+        expect(!Boss3RegionalMusicIntelligence::resolveAndVerifySampleAsset(annotationRoot,assetAnnotation,resolved,reason));
+        annotationRoot.deleteRecursively();
+
         beginTest("Audio descriptor analysis never assigns style without a reviewed profile");
         juce::AudioBuffer<float> tone(1,48000);
         for(int i=0;i<tone.getNumSamples();++i)

@@ -84,6 +84,8 @@ class Boss3RegionalMusicIntelligence {
 public:
     static bool validateProfile(const RegionalMusicProfile& profile, juce::String& reason);
     static bool validateSampleAnnotation(const RegionalSampleAnnotation& annotation, juce::String& reason);
+    static bool loadSampleAnnotations(const juce::File& jsonFile, juce::Array<RegionalSampleAnnotation>& annotations, juce::String& report);
+    static bool resolveAndVerifySampleAsset(const juce::File& corpusRoot, const RegionalSampleAnnotation& annotation, juce::File& resolvedAudioFile, juce::String& report);
     static RegionalMusicResult analyseAudio(const juce::AudioBuffer<float>& audio, double sampleRate,
         const juce::Array<RegionalMusicProfile>& reviewedProfiles);
     static RegionalTextReview reviewText(const juce::String& text);
