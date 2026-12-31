@@ -804,6 +804,42 @@ public:
                                  "Composition events must not be mixed with percussion channel events.");
         }
 
+        beginTest("Equal channel and pitch on two FI slots remain independent destination voices");
+        FIRealtimeEngine duplicatePitchEngine;
+        duplicatePitchEngine.prepare(48000.0);
+        auto duplicatePitchParameters = allSlotsParameters;
+        duplicatePitchParameters.rootNote = 48;
+        duplicatePitchParameters.midiChannel = 7;
+        duplicatePitchEngine.setTrack(2, duplicatePitchParameters, true, false, false, 0.8f, 0.0f);
+        duplicatePitchEngine.setTrack(17, duplicatePitchParameters, true, false, false, 0.8f, 0.0f);
+        std::array<juce::MidiBuffer, FIRealtimeEngine::maximumTracks> duplicatePitchOutputs;
+        juce::MidiBuffer duplicatePitchPercussion;
+        duplicatePitchEngine.generateMidiByDestination(duplicatePitchOutputs, duplicatePitchPercussion, 6000);
+        const auto countNoteEvents = [](const juce::MidiBuffer& buffer, bool noteOn)
+        {
+            int count = 0;
+            juce::MidiBuffer::Iterator iterator(buffer);
+            juce::MidiMessage event;
+            int sample = 0;
+            while (iterator.getNextEvent(event, sample))
+                if ((noteOn && event.isNoteOn()) || (!noteOn && event.isNoteOff()))
+                    if (event.getChannel() == 7 && event.getNoteNumber() == 48)
+                        ++count;
+            return count;
+        };
+        expectEquals(countNoteEvents(duplicatePitchOutputs[2], true), 1,
+                     "The first FI slot must emit its own same-pitch Note-On.");
+        expectEquals(countNoteEvents(duplicatePitchOutputs[2], false), 1,
+                     "The first FI slot must emit its own same-pitch Note-Off.");
+        expectEquals(countNoteEvents(duplicatePitchOutputs[17], true), 1,
+                     "The second FI slot must independently emit the same-pitch Note-On.");
+        expectEquals(countNoteEvents(duplicatePitchOutputs[17], false), 1,
+                     "The second FI slot must independently emit the same-pitch Note-Off.");
+        for (int slot = 0; slot < FIRealtimeEngine::maximumTracks; ++slot)
+            if (slot != 2 && slot != 17)
+                expectEquals(countNoteEvents(duplicatePitchOutputs[static_cast<std::size_t>(slot)], true), 0,
+                             "Unrelated FI destinations must not receive either slot's same-pitch Note-On.");
+
     }
 };
 static FIRealtimeEngineTests fiRealtimeEngineTests;
