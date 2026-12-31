@@ -40,3 +40,8 @@ The FI external-reference slot accepts only readable Standard MIDI Files (.mid /
 ### MIDI export metadata and workspace state
 
 Each exported FI composition track now carries its FI track name as the Standard MIDI File track-name meta event (type 0x03), so DAWs can retain recognizable Bass/Lead/etc. labels on import. The FI workspace reference selector mirrors the current FI reference mode after load/refresh, and invalid selected files show a clear validation message instead of silently appearing accepted.
+
+
+### FI mixer behavior in MIDI export
+
+The FI Standard MIDI File exporter applies active track mute and solo rules: muted tracks are omitted, and when one or more active tracks are soloed only soloed tracks are exported. Each included track receives MIDI CC7 volume and CC10 pan events at the start, and note-on velocity is scaled by the FI track volume. This behavior is covered by automated MIDI parsing tests. These controls currently affect FI MIDI export; they are not yet a live FI audio mixer or a replacement for the legacy arrangement audio callback.

@@ -395,16 +395,25 @@ bool FITrackOffice::exportMidiFile(const juce::File& destination, double tempoBp
     tempoTrack.addEvent(juce::MidiMessage::tempoMetaEvent(microsPerQuarter), 0.0);
     midi.addTrack(tempoTrack);
 
+    const bool hasSoloTrack = std::any_of(tracks.begin(), tracks.end(),
+        [](const Track& item) { return item.active && item.solo; });
+
     int exportedTracks = 0;
     for (const auto& track : tracks)
     {
-        if (!track.active)
+        if (!track.active || track.muted || (hasSoloTrack && !track.solo))
             continue;
 
         juce::MidiMessageSequence sequence;
         const int channel = juce::jlimit(1, 16, track.midiChannel);
-        // Preserve the FI slot label inside the Standard MIDI File for DAW import.
+        // Preserve the FI slot label and mixer state in the Standard MIDI File.
         sequence.addEvent(juce::MidiMessage::textMetaEvent(0x03, track.name), 0.0);
+        const int volumeController = juce::jlimit(0, 127,
+            static_cast<int>(std::lround(track.volume * 127.0f)));
+        const int panController = juce::jlimit(0, 127,
+            static_cast<int>(std::lround((track.pan + 1.0f) * 63.5f)));
+        sequence.addEvent(juce::MidiMessage::controllerEvent(channel, 7, volumeController), 0.0);
+        sequence.addEvent(juce::MidiMessage::controllerEvent(channel, 10, panController), 0.0);
         for (const auto& note : track.notes)
         {
             if (note.note < 0 || note.note > 127 || note.velocity < 1 || note.velocity > 127
@@ -419,8 +428,10 @@ bool FITrackOffice::exportMidiFile(const juce::File& destination, double tempoBp
                 || endTick > static_cast<double>(std::numeric_limits<int>::max()))
                 return fail("A note event exceeds the Standard MIDI File tick range.");
 
+            const auto scaledVelocity = juce::jlimit(1, 127,
+                static_cast<int>(std::lround(static_cast<double>(note.velocity) * track.volume)));
             sequence.addEvent(juce::MidiMessage::noteOn(channel, note.note,
-                static_cast<juce::uint8>(note.velocity)), static_cast<int>(std::llround(startTick)));
+                static_cast<juce::uint8>(scaledVelocity)), static_cast<int>(std::llround(startTick)));
             sequence.addEvent(juce::MidiMessage::noteOff(channel, note.note),
                 static_cast<int>(std::llround(endTick)));
         }
