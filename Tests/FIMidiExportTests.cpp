@@ -9,7 +9,8 @@ public:
     void runTest() override
     {
         beginTest("Exports each active FI slot as its own MIDI track");
-        mbp::office::Boss2IntelligentCore boss2;
+        mbp::office::OfficeCore officeCore;
+        mbp::office::Boss2IntelligentCore boss2(officeCore);
         mbp::fi::FITrackOffice office(boss2);
         expectEquals(office.createTrack("Bass", 1), 0);
         expectEquals(office.createTrack("Lead", 2), 1);
