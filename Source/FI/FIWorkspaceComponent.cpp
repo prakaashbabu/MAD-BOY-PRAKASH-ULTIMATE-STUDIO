@@ -72,7 +72,10 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner)
     for (int i = 0; i < FITrackOffice::percussionPadCount; ++i)
     {
         auto& button = padButtons[static_cast<size_t>(i)];
-        button.setButtonText(juce::String(i + 1));
+        const int layerIndex = i / 10;
+        const int layerPad = (i % 10) + 1;
+        const juce::String layerCode[] { "LOW", "MID", "HIGH", "FX" };
+        button.setButtonText(layerCode[layerIndex] + " " + juce::String(layerPad));
         button.setClickingTogglesState(true);
         button.onClick = [this, i]
         {
@@ -119,8 +122,12 @@ void FIWorkspaceComponent::refresh()
         auto& button = padButtons[static_cast<size_t>(i)];
         button.setToggleState(pad.enabled, juce::dontSendNotification);
         button.setEnabled(!pad.locked);
+        const juce::Colour layerColours[] {
+            Theme::warning, Theme::sky, Theme::success, Theme::ice
+        };
         button.setColour(juce::TextButton::buttonColourId,
-            pad.enabled ? Theme::sky.withAlpha(0.18f) : Theme::panelRaised);
+            pad.enabled ? layerColours[static_cast<int>(pad.layer)].withAlpha(0.20f)
+                        : Theme::panelRaised);
     }
     repaint();
 }
