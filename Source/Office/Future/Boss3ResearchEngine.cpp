@@ -812,7 +812,7 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
             {
                 auto job = makeStagedImageOcrJob(inputManager, descriptor, juce::File(fields[2].trim()), fields[3].trim());
                 const auto jobId = job.jobId;
-                executed = processingPipeline.submit(job, report);
+                executed = submitOrResumeProcessingJob(processingPipeline, job, report);
                 if (executed)
                     report = "Image OCR queued on the bounded BOSS-3 worker pool. Job: " + jobId
                         + "\nReview report target: " + fields[2].trim()
