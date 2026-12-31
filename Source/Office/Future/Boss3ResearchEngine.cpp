@@ -110,7 +110,7 @@ bool runStagedImageOcr(const juce::File& source, const juce::File& output, const
 #endif
     if (!tool.existsAsFile()) { report = "Tesseract OCR is unavailable on PATH."; return false; }
     if (language.trim().isEmpty() || language.length() > 64
-        || language.containsAnyOf(" \\t\\r\\n/\\\\|")
+        || language.containsAnyOf(" \\t\\r\n/\\\\|")
         || language.startsWithChar('-'))
     { report = "OCR language must be a short Tesseract language code or code list (for example eng+hin)."; return false; }
     const auto outputBase = output.getFullPathName().upToLastOccurrenceOf(".txt", false, false);
@@ -558,8 +558,8 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
         executed = submitOrResumeProcessingJob(processingPipeline, job, report);
         if (executed)
             report = "Audio analysis queued on the bounded BOSS-3 worker pool. Job: " + jobId
-                + "\\nReport target: " + reportFile.getFullPathName()
-                + "\\nUse PROCESS_STATUS|" + jobId + " to inspect progress.";
+                + "\nReport target: " + reportFile.getFullPathName()
+                + "\nUse PROCESS_STATUS|" + jobId + " to inspect progress.";
     }
     else if (fields.size() >= 3 && fields[0].equalsIgnoreCase("ADVANCED_AUDIO_ANALYSIS"))
     {
@@ -577,18 +577,18 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
                 for (int i = 0; i < juce::jmin(8, analysis.harmony.size()); ++i)
                 {
                     const auto& chord = analysis.harmony.getReference(i);
-                    output << "\\nChord " << chord.chordName << " at " << juce::String(chord.startSeconds, 1)
+                    output << "\nChord " << chord.chordName << " at " << juce::String(chord.startSeconds, 1)
                            << "s (confidence " << juce::String(chord.confidence, 2) << ")";
                 }
                 for (int i = 0; i < juce::jmin(6, analysis.repeatedMotifs.size()); ++i)
                 {
                     const auto& motif = analysis.repeatedMotifs.getReference(i);
-                    output << "\\nMotif " << motif.intervalFingerprint << " at " << juce::String(motif.startSeconds, 1) << "s";
+                    output << "\nMotif " << motif.intervalFingerprint << " at " << juce::String(motif.startSeconds, 1) << "s";
                 }
                 for (int i = 0; i < juce::jmin(6, analysis.arrangement.size()); ++i)
                 {
                     const auto& region = analysis.arrangement.getReference(i);
-                    output << "\\nRegion " << juce::String(region.startSeconds, 1) << "-" << juce::String(region.endSeconds, 1)
+                    output << "\nRegion " << juce::String(region.startSeconds, 1) << "-" << juce::String(region.endSeconds, 1)
                            << "s: " << region.interpretation;
                 }
                 return true;
@@ -596,8 +596,8 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
         const auto jobId = job.jobId;
         executed = submitOrResumeProcessingJob(processingPipeline, job, report);
         if (executed)
-            report = "Advanced audio analysis queued. Job: " + jobId + "\\nReport target: "
-                + reportFile.getFullPathName() + "\\nUse PROCESS_STATUS|" + jobId + " to inspect progress.";
+            report = "Advanced audio analysis queued. Job: " + jobId + "\nReport target: "
+                + reportFile.getFullPathName() + "\nUse PROCESS_STATUS|" + jobId + " to inspect progress.";
     }
     else if (fields.size() >= 4 && fields[0].equalsIgnoreCase("REGIONAL_MUSIC_ANALYSIS"))
     {
@@ -620,7 +620,7 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
                         output = profileReport;
                         return false;
                     }
-                    output = profileReport + "\\n";
+                    output = profileReport + "\n";
                 }
                 const auto result = Boss3RegionalMusicIntelligence::analyseAudio(audio, sampleRate, profiles);
                 output << "Duration: " << juce::String(result.audio.durationSeconds, 2)
@@ -633,11 +633,11 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
                        << juce::String(result.audio.highBandEnergy, 2)
                        << "; rough pulse: " << juce::String(result.audio.estimatedTempoBpm, 1) << " BPM.";
                 if (result.matches.isEmpty())
-                    output << "\\nNo eligible reviewed regional profile matched. No Odia/Sambalpuri style label was assigned.";
+                    output << "\nNo eligible reviewed regional profile matched. No Odia/Sambalpuri style label was assigned.";
                 for (int i = 0; i < juce::jmin(5, result.matches.size()); ++i)
                 {
                     const auto& match = result.matches.getReference(i);
-                    output << "\\nCandidate " << match.tradition << " / " << match.styleName
+                    output << "\nCandidate " << match.tradition << " / " << match.styleName
                            << " (profile " << match.profileId << ", descriptor similarity "
                            << juce::String(match.confidence, 2) << "): " << match.evidence;
                 }
@@ -646,8 +646,8 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
         const auto jobId = job.jobId;
         executed = submitOrResumeProcessingJob(processingPipeline, job, report);
         if (executed)
-            report = "Regional audio analysis queued. Job: " + jobId + "\\nReport target: "
-                + reportFile.getFullPathName() + "\\nUse PROCESS_STATUS|" + jobId + " to inspect progress.";
+            report = "Regional audio analysis queued. Job: " + jobId + "\nReport target: "
+                + reportFile.getFullPathName() + "\nUse PROCESS_STATUS|" + jobId + " to inspect progress.";
     }
     else if (fields.size() >= 4 && fields[0].equalsIgnoreCase("INDIAN_CLASSICAL_ANALYSIS"))
     {
@@ -666,15 +666,15 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
                 const auto result = Boss3IndianClassicalIntelligence::analyse(
                     audio, sampleRate, tonicHint, reviewedRagaProfiles, reviewedTalaProfiles);
                 output = result.summary();
-                output << "\\nSwara sequence: " << result.swaraSequence.joinIntoString(" ");
-                output << "\\nNamed raga/tala identification requires reviewed profiles; none were supplied by this command.";
+                output << "\nSwara sequence: " << result.swaraSequence.joinIntoString(" ");
+                output << "\nNamed raga/tala identification requires reviewed profiles; none were supplied by this command.";
                 return true;
             });
         const auto jobId = job.jobId;
         executed = submitOrResumeProcessingJob(processingPipeline, job, report);
         if (executed)
-            report = "Indian classical audio analysis queued. Job: " + jobId + "\\nReport target: "
-                + reportFile.getFullPathName() + "\\nUse PROCESS_STATUS|" + jobId + " to inspect progress.";
+            report = "Indian classical audio analysis queued. Job: " + jobId + "\nReport target: "
+                + reportFile.getFullPathName() + "\nUse PROCESS_STATUS|" + jobId + " to inspect progress.";
     }
     else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("REASSEMBLE_STAGED_INPUT"))
     {
