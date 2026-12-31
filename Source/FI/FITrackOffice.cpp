@@ -464,6 +464,9 @@ bool FITrackOffice::loadFromConfig(const ConfigService& config)
         const int sourceIndex = legacyPercussionSlot ? i + 1 : i;
         if (sourceIndex >= maximumTracks) break;
         const auto item = (*trackArray.getArray())[sourceIndex];
+        if (!item.isObject()
+            || static_cast<int>(item.getProperty("id", sourceIndex)) != sourceIndex)
+            return false;
         Track track;
         track.id = i;
         track.name = item.getProperty("name", {}).toString();
@@ -474,8 +477,12 @@ bool FITrackOffice::loadFromConfig(const ConfigService& config)
         track.muted = static_cast<bool>(item.getProperty("muted", false));
         track.solo = static_cast<bool>(item.getProperty("solo", false));
         track.locked = static_cast<bool>(item.getProperty("locked", false));
-        track.volume = juce::jlimit(0.0f, 1.0f, static_cast<float>(item.getProperty("volume", 0.8)));
-        track.pan = juce::jlimit(-1.0f, 1.0f, static_cast<float>(item.getProperty("pan", 0.0)));
+        const auto storedVolume = static_cast<double>(item.getProperty("volume", 0.8));
+        const auto storedPan = static_cast<double>(item.getProperty("pan", 0.0));
+        if (!std::isfinite(storedVolume) || !std::isfinite(storedPan))
+            return false;
+        track.volume = juce::jlimit(0.0f, 1.0f, static_cast<float>(storedVolume));
+        track.pan = juce::jlimit(-1.0f, 1.0f, static_cast<float>(storedPan));
         if (track.id != i || (track.active && track.name.isEmpty())) return false;
         const auto noteArray = item.getProperty("notes", {});
         if (!noteArray.isArray() || noteArray.getArray()->size() > 100000) return false;
@@ -491,6 +498,7 @@ bool FITrackOffice::loadFromConfig(const ConfigService& config)
     for (int i = 0; i < percussionPadCount; ++i)
     {
         const auto item = (*padArray.getArray())[i];
+        if (!item.isObject()) return false;
         const int layer = static_cast<int>(item.getProperty("layer", 0));
         if (layer < 0 || layer > 3) return false;
         loadedPads[static_cast<size_t>(i)] = {
