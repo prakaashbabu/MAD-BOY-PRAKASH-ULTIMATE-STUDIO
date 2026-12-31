@@ -20,7 +20,12 @@ namespace
 {
 bool loadBoss3AudioWindow(const juce::File& file, juce::AudioBuffer<float>& audio, double& sampleRate, juce::String& report)
 {
-    if (!file.existsAsFile()) { report = "Audio file does not exist."; return false; }
+    if (!file.existsAsFile() || file.getSize() <= 0
+        || file.getSize() > Boss3InputManager::maximumInputBytes)
+    {
+        report = "Audio file is missing, empty or exceeds the 400 MB BOSS-3 intake limit.";
+        return false;
+    }
     juce::AudioFormatManager formats; formats.registerBasicFormats();
     std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(file));
     if (reader == nullptr || reader->sampleRate <= 0.0 || reader->numChannels == 0 || reader->numChannels > 8 || reader->lengthInSamples < 4096)
@@ -215,6 +220,16 @@ Boss3ProcessingJob makeAudioAnalysisReportJob(const juce::String& jobId,
         if (!audioFile.existsAsFile() || audioFile.getSize() <= 0)
         {
             error = "Audio source is missing or empty.";
+            return false;
+        }
+        if (audioFile.getSize() > Boss3InputManager::maximumInputBytes)
+        {
+            error = "Audio analysis input exceeds the 400 MB BOSS-3 intake limit.";
+            return false;
+        }
+        if (reportFile.getFullPathName().trim().isEmpty())
+        {
+            error = "Audio analysis requires a non-empty report path.";
             return false;
         }
         if (audioFile.getFullPathName() == reportFile.getFullPathName())
