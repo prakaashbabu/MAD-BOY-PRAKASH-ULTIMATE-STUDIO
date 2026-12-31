@@ -187,6 +187,9 @@ bool writeStagedLearningReview(const juce::File& extractedText, const juce::Stri
 }
 
 
+bool extractStagedDocumentText(const juce::File& source, const juce::File& destination,
+                               bool isPdf, juce::String& report);
+
 Boss3ProcessingJob makeStagedDocumentExtractionJob(Boss3InputManager& intake,
                                                     const Boss3InputDescriptor& descriptor,
                                                     const juce::File& reportFile)
