@@ -109,6 +109,34 @@ public:
         expectEquals(static_cast<int>(fi.getTrack(1).notes.size()), 2);
         expect(fi.undoTrack(1));
         expect(fi.getTrack(1).notes.empty());
+
+        beginTest("FI state round-trips and malformed track identity is rejected atomically");
+        ConfigService snapshot;
+        fi.saveToConfig(snapshot);
+        FITrackOffice restored(runtime.boss2());
+        expect(restored.loadFromConfig(snapshot));
+        expectEquals(restored.activeTrackCount(), 20);
+        expect(restored.referenceMode() == ReferenceMode::VocalMainMelody);
+        auto malformed = juce::JSON::parse(snapshot.getString("fi.office.state"));
+        auto* malformedRoot = malformed.getDynamicObject();
+        expect(malformedRoot != nullptr);
+        if (malformedRoot != nullptr)
+        {
+            auto trackValues = malformedRoot->getProperty("tracks");
+            auto* trackItems = trackValues.getArray();
+            expect(trackItems != nullptr);
+            if (trackItems != nullptr && !trackItems->isEmpty())
+            {
+                auto* firstTrack = (*trackItems)[0].getDynamicObject();
+                expect(firstTrack != nullptr);
+                if (firstTrack != nullptr)
+                    firstTrack->setProperty("id", 99);
+                ConfigService invalidSnapshot;
+                invalidSnapshot.setString("fi.office.state", juce::JSON::toString(malformed, false));
+                expect(!restored.loadFromConfig(invalidSnapshot));
+                expectEquals(restored.activeTrackCount(), 20);
+            }
+        }
         root.deleteRecursively();
     }
 };
