@@ -9,7 +9,7 @@ FI is the single active composition-track system for MAD BOY PRAKASH Ultimate St
 - **External Reference MIDI:** optional and consumes one FI slot when enabled.
 - **Percussion:** a separate subsystem with exactly 40 pads in LOW, MID, HIGH and FX layers; percussion does not consume FI slots.
 - **Slot invariant:** composition track count + optional external-reference slot <= 20.
-- The old fixed 8-track arrangement is being retired as an active system. It must not run in parallel with FI Composition. Legacy code may remain only as a read-only migration adapter until migration coverage is complete.
+- The current FI data model separates the 40 percussion pads from 20 composition slots and counts an external MIDI reference against the shared 20-slot ceiling. The legacy fixed 8-track MultiTrackArrangement remains connected to parts of the audio/editor path; complete cut-over and migration are still pending.
 
 ## Features to preserve in FI
 
@@ -19,25 +19,24 @@ Per-track mute, solo, lock, MIDI channel and instrument metadata, volume/pan, du
 
 Legacy fixed 8-track projects must be migrated without silently losing track data, section patterns, instrument assignments or performance settings. Preserve a recoverable source backup and provide a migration report for unsupported or over-limit data. Migration must be versioned and idempotent; never delete legacy data until the FI state is validated and saved.
 
-## Implementation status (2026-12-09)
+## Implementation status (2026-12-31)
 
-The existing code has not yet completed this cutover:
-- FITrackOffice still models percussion as track ID 0 inside its 20-track array.
-- External MIDI is currently stored as a reference path/mode, not as a slot-counted reference lane.
-- The legacy MultiTrackArrangement still contains a fixed 8-track model and is still called by the audio callback and editor.
-- Legacy arrangement state is still serialized alongside FI state.
-- The current BOSS-1 worker does not yet produce a generated MIDI note sequence; external MIDI parsing/alignment is also incomplete.
+The current FI implementation has a 20-slot composition model, a separate 40-pad percussion model, bounded per-track history, approval-gated BOSS-1 work requests, schema-v2 persistence, and Standard MIDI File export with one tempo track plus one independent file track per active FI slot. External MIDI references are parsed before acceptance and revalidated during project restore. Windows CI has passed the current configure, build and automated test steps.
 
-These are known replacement tasks, not completed features. Do not describe the new architecture as implemented until the data model, audio path, UI, migration, and tests have all been cut over.
-
+Still incomplete: the legacy fixed 8-track arrangement remains connected to the audio callback/editor; native multi-port VST3 MIDI routing is not implemented by the single current processor MIDI buffer; full BOSS-2 composition planning, reference alignment, sample audition/instrument loading, and end-to-end FL Studio acceptance remain pending. Do not treat this as a complete product cut-over.
 
 ## Dynamic FI slot implementation status
 
-The first code cut-over now separates the 40 percussion pads from composition slots. Composition tracks use IDs 0–19 and are counted independently; selecting an external MIDI reference reserves one of the shared 20 slots, reducing composition capacity to 19. The FI workspace now labels composition slots and applies the same capacity rule. FI state schema version 2 is written, and the previous FI layout (percussion stored at track 0) is shifted into the new composition index range while preserving the 40-pad array.
+The FI data model separates the 40 percussion pads from composition slots. Composition tracks use IDs 0–19; selecting an external MIDI reference reserves one of the shared 20 slots, reducing composition capacity to 19. The workspace reflects the active reference mode after state restoration and returns to Vocal/Main Melody when an invalid external file is selected. FI state schema version 2 is written, and legacy FI state with percussion stored at track 0 is shifted into the new composition index range while preserving the pad array.
 
-This is a partial implementation, not the final replacement: the legacy fixed 8-track MultiTrackArrangement is still connected to the audio callback and parts of the main editor. BOSS-2 composition planning, external MIDI parsing/alignment, and the full legacy-arrangement migration/removal remain pending. A Windows build/test run is required before treating this code cut-over as validated.
+This remains a partial replacement: the legacy fixed 8-track MultiTrackArrangement is still connected to the audio callback and parts of the main editor. BOSS-2 composition planning, reference alignment, native multi-port VST3 MIDI routing, and full legacy-arrangement migration/removal remain pending.
 
 
 ### External MIDI reference validation
 
 The FI external-reference slot accepts only readable Standard MIDI Files (.mid / .midi) with at least one parsed MIDI track. Files must be non-empty and no larger than 64 MiB. A renamed text file, truncated/corrupt MIDI file, missing file, or unsupported extension is rejected and FI falls back to the Vocal/Main Melody reference. The same validation is applied when restoring a saved project, so stale or corrupted paths do not remain active references.
+
+
+### MIDI export metadata and workspace state
+
+Each exported FI composition track now carries its FI track name as the Standard MIDI File track-name meta event (type 0x03), so DAWs can retain recognizable Bass/Lead/etc. labels on import. The FI workspace reference selector mirrors the current FI reference mode after load/refresh, and invalid selected files show a clear validation message instead of silently appearing accepted.

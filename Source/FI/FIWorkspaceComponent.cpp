@@ -28,7 +28,12 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner)
                     if (file.existsAsFile() && fi.setExternalMidiReference(file))
                         status.setText("External MIDI reference selected: " + file.getFileName(), juce::dontSendNotification);
                     else
+                    {
                         referenceChoice.setSelectedId(1, juce::dontSendNotification);
+                        if (file.existsAsFile())
+                            status.setText("Invalid MIDI file. Select a readable Standard MIDI file under 64 MiB.",
+                                           juce::dontSendNotification);
+                    }
                     refresh();
                 });
         }
@@ -110,6 +115,9 @@ void FIWorkspaceComponent::refresh()
             trackChoice.addItem(item.name + "  •  CH " + juce::String(item.midiChannel), i + 1);
     }
     trackChoice.setSelectedId(selectedTrack + 1, juce::dontSendNotification);
+    referenceChoice.setSelectedId(
+        fi.referenceMode() == FITrackOffice::ReferenceMode::ExternalMidi ? 2 : 1,
+        juce::dontSendNotification);
     mute.setButtonText(selected.muted ? "UNMUTE" : "MUTE");
     solo.setButtonText(selected.solo ? "UNSOLO" : "SOLO");
     lock.setButtonText(selected.locked ? "UNLOCK" : "LOCK");

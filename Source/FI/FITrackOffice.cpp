@@ -403,6 +403,8 @@ bool FITrackOffice::exportMidiFile(const juce::File& destination, double tempoBp
 
         juce::MidiMessageSequence sequence;
         const int channel = juce::jlimit(1, 16, track.midiChannel);
+        // Preserve the FI slot label inside the Standard MIDI File for DAW import.
+        sequence.addEvent(juce::MidiMessage::textMetaEvent(0x03, track.name), 0.0);
         for (const auto& note : track.notes)
         {
             if (note.note < 0 || note.note > 127 || note.velocity < 1 || note.velocity > 127

@@ -34,6 +34,20 @@ public:
             expect(parsed.readFrom(*input));
             expectEquals(parsed.getNumTracks(), 3); // tempo + two independent FI slots
             expect(parsed.getTimeFormat() == 960);
+            const auto containsTrackName = [&parsed](int trackIndex, const juce::String& expectedName)
+            {
+                const auto* sequence = parsed.getTrack(trackIndex);
+                if (sequence == nullptr) return false;
+                for (int i = 0; i < sequence->getNumEvents(); ++i)
+                {
+                    const auto& message = sequence->getEventPointer(i)->message;
+                    if (message.isMetaEvent() && message.getMetaEventType() == 0x03)
+                        return message.getTextFromTextMetaEvent() == expectedName;
+                }
+                return false;
+            };
+            expect(containsTrackName(1, "Bass"));
+            expect(containsTrackName(2, "Lead"));
         }
 
         beginTest("Rejects invalid tempo, PPQ and destination extension");
