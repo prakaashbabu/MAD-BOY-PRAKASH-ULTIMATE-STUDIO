@@ -177,7 +177,10 @@ bool FITrackOffice::validateNotes(const std::vector<NoteEvent>& notes) noexcept
     for (const auto& note : notes)
         if (note.note < 0 || note.note > 127 || note.velocity < 1 || note.velocity > 127
             || !std::isfinite(note.startBeat) || !std::isfinite(note.lengthBeats)
-            || note.startBeat < 0.0 || note.lengthBeats <= 0.0)
+            || !std::isfinite(note.startBeat + note.lengthBeats)
+            || note.startBeat < 0.0 || note.lengthBeats <= 0.0
+            || note.startBeat > 1.0e9 || note.lengthBeats > 1.0e9
+            || note.startBeat + note.lengthBeats > 1.0e9)
             return false;
     return true;
 }
@@ -282,6 +285,9 @@ const FITrackOffice::Pad& FITrackOffice::getPercussionPad(int index) const noexc
 bool FITrackOffice::setPercussionPad(int index, const Pad& value) noexcept
 {
     if (index < 0 || index >= percussionPadCount)
+        return false;
+    if (static_cast<int>(value.layer) < static_cast<int>(PadLayer::Low)
+        || static_cast<int>(value.layer) > static_cast<int>(PadLayer::FX))
         return false;
     auto& pad = pads[static_cast<size_t>(index)];
     if (pad.locked) return false;
