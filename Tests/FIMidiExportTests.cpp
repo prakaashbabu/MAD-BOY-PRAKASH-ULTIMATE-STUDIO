@@ -33,7 +33,7 @@ public:
         {
             expect(parsed.readFrom(*input));
             expectEquals(parsed.getNumTracks(), 3); // tempo + two independent FI slots
-            expectEquals(parsed.getTimeFormat(), 960);
+            expect(parsed.getTimeFormat() == 960);
         }
 
         beginTest("Rejects invalid tempo, PPQ and destination extension");
