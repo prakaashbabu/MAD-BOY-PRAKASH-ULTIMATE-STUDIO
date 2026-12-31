@@ -74,6 +74,8 @@ public:
         expect(Boss3RegionalMusicIntelligence::validateSampleAnnotation(annotation,reason));
         auto unsafeAnnotation=annotation;unsafeAnnotation.audioRelativePath="../outside.wav";
         expect(!Boss3RegionalMusicIntelligence::validateSampleAnnotation(unsafeAnnotation,reason));
+        unsafeAnnotation=annotation;unsafeAnnotation.audioRelativePath="..\\\\outside.wav";
+        expect(!Boss3RegionalMusicIntelligence::validateSampleAnnotation(unsafeAnnotation,reason));
         unsafeAnnotation=annotation;unsafeAnnotation.rightsStatus.clear();
         expect(!Boss3RegionalMusicIntelligence::validateSampleAnnotation(unsafeAnnotation,reason));
         unsafeAnnotation=annotation;unsafeAnnotation.events.getReference(1).timeSeconds=0.1;

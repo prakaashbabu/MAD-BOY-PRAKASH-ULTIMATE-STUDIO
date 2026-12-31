@@ -35,9 +35,9 @@ void readStringArray(const juce::var& object,const juce::Identifier& key,juce::S
 }
 
 bool Boss3RegionalMusicIntelligence::validateSampleAnnotation(const RegionalSampleAnnotation& a,juce::String& reason) {
-    const auto path=a.audioRelativePath.trim();
-    const bool safeRelativePath=path.isNotEmpty()&&!path.startsWith("/")&&!path.startsWith("\\\\")
-        &&!path.contains(":")&&!path.contains("\\\\")&&!path.contains("../")&&path!="..";
+    const auto path=a.audioRelativePath.trim().replaceCharacter('\\\\','/');
+    const bool safeRelativePath=path.isNotEmpty()&&!path.startsWith("/")
+        &&!path.contains(":")&&!path.contains("//")&&!path.contains("../")&&path!="..";
     if(a.sampleId.trim().isEmpty()||a.tradition.trim().isEmpty()||a.formName.trim().isEmpty()
        ||a.talaName.trim().isEmpty()||!safeRelativePath) {
         reason="Sample ID, tradition, form, tala and a safe relative audio path are required.";return false;
