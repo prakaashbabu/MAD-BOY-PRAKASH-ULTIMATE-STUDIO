@@ -80,6 +80,50 @@ juce::String MusicVidyaKnowledgeBase::summarize(const Dataset& dataset) const
                    << instrument.getProperty("role", {}).toString();
         }
     }
+
+    const auto status = dataset.document.getProperty("status", {}).toString();
+    if (status.isNotEmpty())
+        result << "\\nDataset status: " << status << ".";
+
+    const auto sources = dataset.document.getProperty("sources", {});
+    if (const auto* array = sources.getArray())
+    {
+        result << "\\nSource references (verify the cited material before making a tradition claim): ";
+        for (int i = 0; i < array->size(); ++i)
+        {
+            const auto source = array->getReference(i);
+            if (i != 0) result << "; ";
+            result << source.getProperty("title", "Untitled source").toString();
+            const auto url = source.getProperty("url", {}).toString().trim();
+            if (url.isNotEmpty()) result << " [" << url << "]";
+            const auto relevance = source.getProperty("relevance", {}).toString().trim();
+            if (relevance.isNotEmpty()) result << " — " << relevance;
+        }
+    }
+
+    const auto gaps = dataset.document.getProperty("research_gaps", {});
+    if (const auto* array = gaps.getArray())
+    {
+        result << "\\nKnown research gaps: ";
+        for (int i = 0; i < array->size(); ++i)
+        {
+            if (i != 0) result << "; ";
+            result << array->getReference(i).toString();
+        }
+    }
+
+    const auto quality = dataset.document.getProperty("quality_rules", {});
+    if (const auto* array = quality.getArray())
+    {
+        result << "\\nQuality rules: ";
+        for (int i = 0; i < array->size(); ++i)
+        {
+            if (i != 0) result << "; ";
+            result << array->getReference(i).toString();
+        }
+    }
+
+    result << "\\nUse boundary: curriculum descriptions and creative production notes are not validated audio-recognition profiles. Do not infer raga, tala, theka, dialect or community provenance from tempo/spectral descriptors alone.";
     return result;
 }
 
