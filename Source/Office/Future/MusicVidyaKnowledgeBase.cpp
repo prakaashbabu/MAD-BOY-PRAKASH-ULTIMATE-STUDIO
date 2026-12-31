@@ -88,7 +88,9 @@ juce::String MusicVidyaKnowledgeBase::contextFor(const juce::String& request) co
     juce::String output;
     const bool asksSambalpuri = request.containsIgnoreCase("sambalpuri")
         || request.containsIgnoreCase("kosli") || request.containsIgnoreCase("western odisha");
-    const bool asksOdia = asksSambalpuri || request.containsIgnoreCase("odia")
+    // Sambalpuri is kept as a distinct dataset; do not silently merge it into
+    // the broader Odia curriculum just because it is spoken in Odisha.
+    const bool asksOdia = request.containsIgnoreCase("odia")
         || request.containsIgnoreCase("odissi");
     const bool asksHindi = request.containsIgnoreCase("hindi")
         || request.containsIgnoreCase("hindustani") || request.containsIgnoreCase("bhajan")
