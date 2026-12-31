@@ -1,6 +1,6 @@
 #include <JuceHeader.h>
 #include "../Source/Office/Future/Boss3RegionalMusicIntelligence.h"
-#include <cmath>
+#include <cmath>\n#include <limits>
 
 class ProVidyaRegionalMusicTests final : public juce::UnitTest {
 public:
@@ -18,7 +18,27 @@ public:
         reviewed.profileId="fixture-1";reviewed.tradition="Odia";reviewed.styleName="reviewed fixture";
         reviewed.reviewStatus="reviewed";reviewed.sourceTitle="Test reference";reviewed.sourceCreator="Test author";
         reviewed.sourceLocation="Test archive";
+        reviewed.tempoMinBpm=90.0;reviewed.tempoMaxBpm=120.0;
         expect(Boss3RegionalMusicIntelligence::validateProfile(reviewed,reason));
+
+        beginTest("Non-finite descriptor tolerances are rejected");
+        auto invalidTolerance=reviewed;
+        invalidTolerance.spectralCentroidToleranceHz=std::numeric_limits<double>::infinity();
+        expect(!Boss3RegionalMusicIntelligence::validateProfile(invalidTolerance,reason));
+        invalidTolerance=reviewed;
+        invalidTolerance.onsetRateTolerance=std::numeric_limits<double>::quiet_NaN();
+        expect(!Boss3RegionalMusicIntelligence::validateProfile(invalidTolerance,reason));
+
+        beginTest("Partial, reversed and non-finite tempo ranges are rejected");
+        auto invalidTempo=reviewed;
+        invalidTempo.tempoMaxBpm=0.0;
+        expect(!Boss3RegionalMusicIntelligence::validateProfile(invalidTempo,reason));
+        invalidTempo=reviewed;
+        invalidTempo.tempoMinBpm=130.0;invalidTempo.tempoMaxBpm=100.0;
+        expect(!Boss3RegionalMusicIntelligence::validateProfile(invalidTempo,reason));
+        invalidTempo=reviewed;
+        invalidTempo.tempoMinBpm=std::numeric_limits<double>::quiet_NaN();
+        expect(!Boss3RegionalMusicIntelligence::validateProfile(invalidTempo,reason));
 
         beginTest("Script review counts Odia and Devanagari ranges without naming language");
         const auto textReview=Boss3RegionalMusicIntelligence::reviewText(juce::String::fromUTF8("ଓଡ଼ିଆ हिन्दी English"));

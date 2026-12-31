@@ -28,13 +28,16 @@ bool Boss3RegionalMusicIntelligence::validateProfile(const RegionalMusicProfile&
     if(!p.sourceSha256.isEmpty()&&(p.sourceSha256.length()!=64||!p.sourceSha256.containsOnly("0123456789abcdefABCDEF"))){
         reason="Source SHA-256 must contain exactly 64 hexadecimal characters.";return false;
     }
-    if((p.tempoMinBpm>0.0||p.tempoMaxBpm>0.0)&&
-       (!finiteRange(p.tempoMinBpm,1.0,400.0)||!finiteRange(p.tempoMaxBpm,p.tempoMinBpm,400.0))){
-        reason="Tempo range must be a valid 1–400 BPM interval.";return false;
+    if(p.tempoMinBpm!=0.0||p.tempoMaxBpm!=0.0){
+        if(!finiteRange(p.tempoMinBpm,1.0,400.0)||!finiteRange(p.tempoMaxBpm,p.tempoMinBpm,400.0)){
+            reason="Tempo range must be a valid 1–400 BPM interval.";return false;
+        }
     }
-    if(p.spectralCentroidToleranceHz<0.0||p.onsetRateTolerance<0.0||
-       !std::isfinite(p.spectralCentroidMeanHz)||!std::isfinite(p.onsetRateMean)){
-        reason="Audio descriptor means and tolerances must be finite and tolerances non-negative.";return false;
+    if(!std::isfinite(p.spectralCentroidMeanHz)||p.spectralCentroidMeanHz<0.0
+       ||!std::isfinite(p.onsetRateMean)||p.onsetRateMean<0.0
+       ||!std::isfinite(p.spectralCentroidToleranceHz)||p.spectralCentroidToleranceHz<0.0
+       ||!std::isfinite(p.onsetRateTolerance)||p.onsetRateTolerance<0.0){
+        reason="Audio descriptor means must be finite and non-negative; tolerances must be finite and non-negative.";return false;
     }
     reason="Profile provenance and descriptor fields are valid.";return true;
 }
