@@ -788,7 +788,7 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
             {
                 auto job = makeStagedDocumentExtractionJob(inputManager, descriptor, juce::File(fields[2].trim()));
                 const auto jobId = job.jobId;
-                executed = processingPipeline.submit(job, report);
+                executed = submitOrResumeProcessingJob(processingPipeline, job, report);
                 if (executed)
                     report = "Document extraction queued on the bounded BOSS-3 worker pool. Job: " + jobId
                         + "\nReview report target: " + fields[2].trim()
