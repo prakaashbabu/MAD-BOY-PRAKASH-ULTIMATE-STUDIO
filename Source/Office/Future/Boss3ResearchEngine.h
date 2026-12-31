@@ -36,7 +36,7 @@ public:
     Boss3Core& core() noexcept { return boss3Core; }
     const Boss3Core& core() const noexcept { return boss3Core; }
     Boss3ProcessingEngine& processingEngine() noexcept { return processingPipeline; }
-    Boss3InputManager& stagedInputs() noexcept { return inputManager; }
+    Boss3InputManager& inputManager() noexcept { return inputManager; }
     bool isReady() const noexcept { return coreReady; }
     bool pipelineReady() const noexcept { return coreReady && inputReady && processingReady; }
     juce::String initialisationMessage() const { return coreInitialisationError; }
