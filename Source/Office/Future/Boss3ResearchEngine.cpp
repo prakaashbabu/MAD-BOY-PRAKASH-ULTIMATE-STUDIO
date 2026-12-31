@@ -110,7 +110,7 @@ bool runStagedImageOcr(const juce::File& source, const juce::File& output, const
 #endif
     if (!tool.existsAsFile()) { report = "Tesseract OCR is unavailable on PATH."; return false; }
     if (language.trim().isEmpty() || language.length() > 64
-        || language.containsAnyOf(" \\t\\r\n/\\\\|")
+        || language.containsAnyOf(" \\t\\r\\n/\\\\|")
         || language.startsWithChar('-'))
     { report = "OCR language must be a short Tesseract language code or code list (for example eng+hin)."; return false; }
     const auto outputBase = output.getFullPathName().upToLastOccurrenceOf(".txt", false, false);
