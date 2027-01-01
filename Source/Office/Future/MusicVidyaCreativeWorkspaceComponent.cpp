@@ -141,10 +141,30 @@ MusicVidyaCreativeWorkspaceComponent::MusicVidyaCreativeWorkspaceComponent(Offic
     };
     approveEntryButton.onClick = [this]
     {
+        const auto entryId = selectedEntryId();
+        const CreativeKnowledgeEntry* selected = nullptr;
+        for (const auto& entry : officeRuntime.creativeLibrary().entries())
+            if (entry.id == entryId) { selected = &entry; break; }
+        if (selected == nullptr) { setStatus("Select a knowledge entry first.", false); return; }
+        bool sourceVerifiedByResearch = false;
+        for (const auto& material : officeRuntime.learningSystem().materials())
+        {
+            if (material.id != selected->sourceMaterialId || !material.deepResearchComplete) continue;
+            const juce::File source(material.path);
+            sourceVerifiedByResearch = source.existsAsFile()
+                && source.getSize() == material.fileSize
+                && juce::SHA256(source).toHexString().equalsIgnoreCase(material.checksum);
+            break;
+        }
+        if (!sourceVerifiedByResearch)
+        {
+            setStatus("Approval blocked: the linked source must finish BOSS-2 evidence review and pass its stored SHA-256 check.", false);
+            return;
+        }
         juce::String error;
-        if (!officeRuntime.creativeLibrary().setEntryState(selectedEntryId(), CreativeKnowledgeState::Approved, error))
+        if (!officeRuntime.creativeLibrary().setEntryState(entryId, CreativeKnowledgeState::Approved, error))
             setStatus(error, false);
-        else { refreshEntries(); setStatus("Knowledge approved; available to BOSS-1."); }
+        else { refreshEntries(); setStatus("Knowledge approved after source integrity and completed research checks; now available to BOSS-1."); }
     };
     rejectEntryButton.onClick = [this]
     {
