@@ -91,10 +91,10 @@ inline bool hasWellFormedSfzLexicalStructure(const std::string& source) noexcept
     for (std::size_t i = 0; i < source.size(); ++i)
     {
         const char c = source[i];
-        const char next = i + 1 < source.size() ? source[i + 1] : '\\0';
+        const char next = i + 1 < source.size() ? source[i + 1] : '\0';
         if (inLineComment)
         {
-            if (c == '\\n')
+            if (c == '\n')
                 inLineComment = false;
             continue;
         }
@@ -107,7 +107,7 @@ inline bool hasWellFormedSfzLexicalStructure(const std::string& source) noexcept
             }
             continue;
         }
-        if (inQuote && c == '\\\\' && (next == '"' || next == '\\\\'))
+        if (inQuote && c == '\\' && (next == '"' || next == '\\'))
         {
             ++i;
             continue;
@@ -170,7 +170,7 @@ inline std::vector<std::string> tokenizeSfz(const std::string& source)
             ++i;
             continue;
         }
-        if (inQuote && c == '\\\\' && (next == '"' || next == '\\\\'))
+        if (inQuote && c == '\\' && (next == '"' || next == '\\'))
         {
             token.push_back(next);
             ++i;
