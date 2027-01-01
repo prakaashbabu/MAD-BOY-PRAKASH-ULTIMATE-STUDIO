@@ -500,7 +500,7 @@ MusicVidyaCreativeWorkspaceComponent::MusicVidyaCreativeWorkspaceComponent(Offic
             .getChildFile("MAD BOY PRAKASH").getChildFile("AI Instrumentals")
             .getChildFile("BOSS1-MUSICGEN-" + juce::Time::getCurrentTime().formatted("%Y%m%d-%H%M%S") + ".wav");
         juce::Component::SafePointer<MusicVidyaCreativeWorkspaceComponent> safe(this);
-        setStatus("MusicGen will download/load its model on first use. Generating a 30-second instrumental clip...");
+        setStatus("MusicGen downloads its model on first use. 30-second instrumental clip; model weights are non-commercial CC-BY-NC-4.0.");
         std::thread([safe, prompt, output]
         {
             juce::String report;

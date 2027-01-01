@@ -1575,7 +1575,8 @@ bool Boss1MidiComposer::generateMusicGenInstrumental(const juce::String& prompt,
     if (reader == nullptr || reader->lengthInSamples <= 0 || reader->sampleRate <= 0.0)
     { report = "MusicGen process ended without a readable audio file."; return false; }
     report = "Generated " + juce::String(reader->lengthInSamples / reader->sampleRate, 1)
-        + " seconds of AI instrumental audio using " + model + ". No vocal track was requested.";
+        + " seconds of AI instrumental audio using " + model
+        + ". No vocal track was requested. IMPORTANT: the published MusicGen model weights are CC-BY-NC-4.0; commercial use requires separate permission.";
     return true;
 }
 
