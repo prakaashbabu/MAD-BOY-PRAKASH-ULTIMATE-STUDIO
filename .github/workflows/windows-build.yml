@@ -33,6 +33,9 @@ jobs:
       - name: Test native Patcher chunk inspector
         run: python Tests/test_patcher_chunk_inspector.py
 
+      - name: Test native Patcher FST graph generator
+        run: python Tests/test_patcher_fst_generator.py
+
       - name: Validate Music Vidya source provenance
         run: python scripts/validate_musicvidya_sources.py
 

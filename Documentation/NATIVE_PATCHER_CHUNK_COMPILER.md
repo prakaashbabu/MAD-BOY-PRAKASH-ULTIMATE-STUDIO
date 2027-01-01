@@ -1,46 +1,63 @@
-# Native Patcher chunk inspection and host-compiler path
+# Native FL Studio Patcher .fst generator
 
-## New reverse-engineering evidence
+## Implemented binary format
 
-The public Orchard Studio research project documents a native Patcher preset decoder based on FL Studio's own factory presets. Its research describes the Patcher nested record envelope as:
+The Patcher plugin's D5 state is a versioned chunk stream:
 
-\`[chunk_id:i32][payload_size:i32][reserved_zero:i32][payload]\`
+- u32 version (v3 ANSI strings, v4 UTF-16LE strings)
+- each record: u32 chunk_id, u64 payload_size, then payload
+- chunk ID 0 is a nested group
+- 1001 is the empty end marker
 
-Records with chunk ID \`0\` contain nested records. The research also identifies the factory Default preset's From FL Studio / To FL Studio nodes, an audio connection, the Control Surface record, and distinct generator/effect port flags and I/O positions.
+Implemented records:
 
-References:
-- https://github.com/coderroleggg/orchard-studio/blob/main/docs/research/fx/patcher.md
-- https://github.com/coderroleggg/orchard-studio/blob/main/docs/research/gen/patcher.md
-- https://github.com/coderroleggg/orchard-studio/blob/main/src/model/fx/plugins/patcher/graph.ts
+| Record | Purpose |
+|---|---|
+| 1000 | 64-byte header; next-free 64-bit ID |
+| 1002, 1004, 1500 | preserved editor / Control Surface / view data |
+| 5000 / 5001 | plugin node group and terminator |
+| 5004, 5008, 5010 | plugin identifier, internal name, node label |
+| 5005 | exact plugin D5 state copied from its FL preset |
+| 5007 | node options |
+| 5009 | 28-byte input/output port records |
+| 1400 / 1401 / 1402 | Patcher I/O pins and labels |
+| 1300 / 1301 | 32-byte cable records and group terminator |
+| 1600 | node positions |
 
-This is stronger evidence than the generic FLhd/FLdt container description. It is not yet a complete native writer specification: the public research documents the envelope and graph semantics, but does not publish the ignored local chunk-walker source or a complete, versioned mapping for every module, connector, cable and hosted plugin-state record.
+The outer .fst header, Patcher wrapper event and unrelated outer events are preserved. Only the Patcher D5 payload is rebuilt. The event reader also handles FL's 0xAC extended-ID escape.
 
-## Added read-only tool
+## Effect chain
 
-\`scripts/patcher_chunk_inspector.py\`:
-- Validates the outer .fst container with the existing FST inspector.
-- Requires Patcher identity in the preset metadata.
-- Extracts a selected plugin-state event (213).
-- Walks nested chunk ID 0 containers using bounded recursion and chunk-count limits.
-- Preserves unknown non-zero chunk IDs as opaque leaves and reports only bounded hex/text hints.
-- Can optionally extract the selected opaque state blob for further analysis.
-- Never rewrites or fabricates a preset.
+Use a clean Default.fst saved by FL Studio in the Effects/Patcher folder and one native effect preset per node:
 
-Example:
+~~~powershell
+python scripts/patcher_fst_generator.py --template "C:\FL\Data\Patches\Plugin presets\Effects\Patcher\Default.fst" --plugin "C:\FL\Data\Patches\Plugin presets\Effects\Fruity Limiter\Default.fst" --plugin "C:\FL\Data\Patches\Plugin presets\Effects\Fruity Parametric EQ 2\Default.fst" --label "Limiter" --label "EQ" --output "build\MAD-BOY-Effect-Rack.fst"
+~~~
 
-\`\`\`powershell
-python scripts/patcher_chunk_inspector.py "C:\\path\\to\\Patcher.fst" --state-out build\\patcher-state.bin --output build\\patcher-chunks.json
-\`\`\`
+The first plugin connects from Audio input; plugins are chained in argument order; the last connects to Audio output.
 
-## Host-native compiler plan
+## Generator Patcher
 
-The eventual compiler should be a two-stage tool:
+Use a clean generator Patcher template and generator presets:
 
-1. **Offline graph compiler:** encode the verified Patcher chunk records for the requested module nodes, connector activation flags, cables, positions and hosted plugin states. Unknown records must be preserved byte-for-byte.
-2. **FL Studio host validation:** open the generated preset in the target FL Studio version, verify the visible Map nodes and cable endpoints, save it again from FL Studio, and compare the host-resaved graph with the requested graph.
+~~~powershell
+python scripts/patcher_fst_generator.py --mode generator --template "C:\FL\Data\Patches\Plugin presets\Generators\Patcher\Default.fst" --plugin "C:\FL\Data\Patches\Plugin presets\Generators\Sytrus\Default.fst" --output "build\MAD-BOY-Instrument-Rack.fst"
+~~~
 
-A preset is not considered generated successfully until the host round-trip passes. The current tool is deliberately an inspector, not a writer. Module chunk IDs, connector/cable payload schemas, plugin state encoders and a verified 20.7.2 round-trip remain required before writing native graphs safely.
+Each generator receives the Patcher Notes pin and its audio output is cabled to the Patcher audio output. Multiple generator nodes are wired in parallel.
 
-## Validation
+## Safety and limits
 
-Synthetic tests are in \`Tests/test_patcher_chunk_inspector.py\`. They cover nested containers, opaque leaves, malformed lengths, reserved fields, recursion and chunk-count limits. The tests are wired into the final Windows workflow but have not been run yet, per the project's deferred final-validation workflow.
+- Requires FL-saved .fst templates and plugin presets; it never fabricates plugin state.
+- Requires a clean default template. Existing non-default cables or non-Control-Surface nodes are rejected.
+- Supports effect chains and parallel generator nodes; sidechains, control cables, exposed parameters, VFX modules and custom Control Surface links are not generated by this first writer.
+- Unknown template chunks and all non-D5 outer events are preserved.
+- Synthetic tests cover effect chains, generator nodes, ID allocation, cable replacement and failure cases.
+- NOT YET HOST-VERIFIED: open the generated preset in the target FL Studio version, verify nodes/cables, save it from FL Studio, then reopen it. No host round-trip is claimed.
+
+## Reverse-engineering references
+
+- Orchard Studio Patcher graph research: https://github.com/coderroleggg/orchard-studio/blob/main/docs/research/fx/patcher.md
+- LYNX SHARE clean-room Patcher format analysis: https://github.com/Ka1-S/LYNX-SHARE/blob/main/docs/analise/REA_rodada14.md
+- Patcher implementation analysis: https://github.com/Ka1-S/LYNX-SHARE/blob/main/docs/analise/REA_rodada141.md
+- Image-Line Patcher manual: https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/plugins/Patcher.htm
