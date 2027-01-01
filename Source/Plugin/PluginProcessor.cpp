@@ -704,7 +704,9 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                     || incoming.offBy == 0)
                     continue;
                 for (auto& activeVoice : soundInstrumentVoices)
-                    if (activeVoice.active && activeVoice.exclusiveGroup == incoming.offBy)
+                    if (mbp::resources::shouldChokeExclusiveVoice(
+                            activeVoice.active, activeVoice.midiChannel, activeVoice.exclusiveGroup,
+                            message.getChannel(), incoming.offBy))
                     {
                         activeVoice.active = false;
                         activeVoice.keyDown = false;

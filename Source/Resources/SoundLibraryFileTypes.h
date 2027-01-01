@@ -34,6 +34,15 @@ inline std::size_t findOldestActiveVoiceIndex(const VoiceArray& voices) noexcept
     return selected;
 }
 
+inline bool shouldChokeExclusiveVoice(bool voiceActive, int voiceMidiChannel,
+                                        int voiceExclusiveGroup, int incomingMidiChannel,
+                                        int incomingOffBy) noexcept
+{
+    return voiceActive && incomingOffBy > 0
+        && voiceMidiChannel == incomingMidiChannel
+        && voiceExclusiveGroup == incomingOffBy;
+}
+
 template <typename VoiceArray>
 inline std::size_t findOldestMatchingVoiceIndex(
     const VoiceArray& voices, int midiChannel, int midiNote) noexcept

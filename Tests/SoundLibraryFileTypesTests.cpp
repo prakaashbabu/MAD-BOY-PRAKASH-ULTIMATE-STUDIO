@@ -123,6 +123,14 @@ public:
         expectWithinAbsoluteError(decodedAudio.getSample(1, 0), -0.25f, 0.0001f);
         expect(std::isfinite(decodedAudio.getSample(0, 1)));
 
+        beginTest("SFZ exclusive classes choke only matching voices on the same MIDI channel");
+        expect(shouldChokeExclusiveVoice(true, 1, 7, 1, 7));
+        expect(!shouldChokeExclusiveVoice(true, 2, 7, 1, 7));
+        expect(!shouldChokeExclusiveVoice(true, 1, 6, 1, 7));
+        expect(!shouldChokeExclusiveVoice(false, 1, 7, 1, 7));
+        expect(!shouldChokeExclusiveVoice(true, 1, 7, 1, 0));
+        expect(!shouldChokeExclusiveVoice(true, 1, 0, 1, 7));
+
         beginTest("MIDI modulation wheel controls bounded vibrato pitch");
         expectWithinAbsoluteError(modulationPitchRatio(0, 0.0), 1.0, 0.000001);
         expectWithinAbsoluteError(modulationPitchRatio(127, 0.0), 1.0, 0.000001);
