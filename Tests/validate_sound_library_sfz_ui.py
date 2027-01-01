@@ -62,6 +62,11 @@ checks = {
         and "groupDefaults = globalDefaults;" in SFZ
         and "SFZ global opcodes flow through groups and regions" in UNIT_TESTS
     ),
+    "SFZ parser rejects malformed bare tokens and empty opcode values": (
+        "malformed opcode token" in SFZ
+        and "opcode names and values must not be empty" in SFZ
+        and "SFZ parser rejects malformed and empty opcode values" in UNIT_TESTS
+    ),
     "SFZ parser supports bounded velocity-zone opcodes": (
         'key == "lovel" || key == "hivel"' in SFZ
         and "region.lowVelocity > region.highVelocity" in SFZ
