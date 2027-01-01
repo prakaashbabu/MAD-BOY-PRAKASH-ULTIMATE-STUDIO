@@ -12,6 +12,7 @@
 #include "../FI/FIRealtimeEngine.h"
 #include "../VST3/MultiBusMidiOutput.h"
 #include "../Resources/SoundLibraryFileTypes.h"
+#include "../Resources/SfzPreset.h"
 #include <array>
 #include <atomic>
 #include <cstdint>
@@ -88,6 +89,9 @@ private:
     };
     std::array<SoundInstrumentVoice, 16> soundInstrumentVoices {};
     std::atomic<int> soundInstrumentRootNote { 60 };
+    std::atomic<int> soundInstrumentLowKey { 0 };
+    std::atomic<int> soundInstrumentHighKey { 127 };
+    std::atomic<float> soundInstrumentSfzGain { 1.0f };
     std::atomic<float> soundInstrumentGain { 0.22f };
     std::atomic<int> soundInstrumentAttackMs { 5 };
     std::atomic<int> soundInstrumentReleaseMs { 80 };

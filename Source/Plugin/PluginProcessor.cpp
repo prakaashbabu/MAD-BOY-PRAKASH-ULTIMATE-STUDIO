@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "../Resources/SoundLibraryFileTypes.h"
+#include "../Resources/SfzPreset.h"
 #include "../Modules/FoundationModule.h"
 #include <algorithm>
 #include <cmath>
@@ -259,11 +260,34 @@ bool MadBoyPrakashAudioProcessor::loadSoundLibraryPreview(const juce::File& file
 
 bool MadBoyPrakashAudioProcessor::loadSoundLibraryInstrument(const juce::File& file, juce::String& report)
 {
-    if (!loadSoundLibraryPreview(file, report))
+    auto sampleFile = file;
+    mbp::resources::SfzSingleRegion sfzRegion;
+    const bool isSfz = file.getFileExtension().equalsIgnoreCase(".sfz");
+    if (isSfz)
+    {
+        if (!mbp::resources::parseSfzSingleRegion(file, sfzRegion, report))
+            return false;
+        sampleFile = sfzRegion.sampleFile;
+    }
+    if (!loadSoundLibraryPreview(sampleFile, report))
         return false;
+
+    soundInstrumentLowKey.store(isSfz ? sfzRegion.lowKey : 0, std::memory_order_release);
+    soundInstrumentHighKey.store(isSfz ? sfzRegion.highKey : 127, std::memory_order_release);
+    soundInstrumentSfzGain.store(isSfz ? juce::Decibels::decibelsToGain(sfzRegion.volumeDb) : 1.0f,
+                                 std::memory_order_release);
+    if (isSfz)
+    {
+        auto settings = getSoundLibraryInstrumentSettings();
+        settings.rootNote = sfzRegion.rootKey;
+        setSoundLibraryInstrumentSettings(settings);
+    }
     soundLibraryInstrumentMode.store(true, std::memory_order_release);
     const auto settings = getSoundLibraryInstrumentSettings();
-    report = "Loaded MIDI-triggered sample instrument: " + file.getFileName()
+    report = "Loaded MIDI-triggered sample instrument: " + sampleFile.getFileName()
+        + (isSfz ? " via single-region SFZ" : "")
+        + " • key range " + juce::String(soundInstrumentLowKey.load()) + "–"
+        + juce::String(soundInstrumentHighKey.load())
         + " • root " + juce::MidiMessage::getMidiNoteName(settings.rootNote, true, false, 4)
         + " • 16 voices • level " + juce::String(settings.gain * 100.0f, 0) + "%"
         + " • attack " + juce::String(settings.attackMs) + " ms"
@@ -383,7 +407,8 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                         voice.active = false;
                 }
 
-                const float value = mono * voice.velocity * envelope * instrumentSettings.gain;
+                const float value = mono * voice.velocity * envelope * instrumentSettings.gain
+                    * soundInstrumentSfzGain.load(std::memory_order_relaxed);
                 for (int channel = 0; channel < outputChannels; ++channel)
                     output.addSample(channel, sample, value);
 
@@ -404,6 +429,11 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
 
         if (message.isNoteOn())
         {
+            const int note = message.getNoteNumber();
+            if (note < soundInstrumentLowKey.load(std::memory_order_relaxed)
+                || note > soundInstrumentHighKey.load(std::memory_order_relaxed))
+                continue;
+
             SoundInstrumentVoice* target = nullptr;
             for (auto& voice : soundInstrumentVoices)
                 if (!voice.active) { target = &voice; break; }
