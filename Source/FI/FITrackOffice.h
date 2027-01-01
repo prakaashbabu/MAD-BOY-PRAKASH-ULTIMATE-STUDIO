@@ -43,7 +43,7 @@ public:
 
     struct Pad
     {
-        bool enabled = true;
+        bool enabled = false;
         bool locked = false;
         int velocity = 96;
         std::uint16_t stepMask = 0x1111;

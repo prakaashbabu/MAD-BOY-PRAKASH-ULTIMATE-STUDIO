@@ -477,6 +477,27 @@ public:
         expectEquals(static_cast<int>(sectionRestored.getParameters(0).stepMask), 0x0003);
         expectEquals(sectionRestored.getParameters(0).rootNote, 48);
 
+        beginTest("Fresh FI percussion banks stay silent until pads are enabled");
+        mbp::fi::FIRealtimeEngine silentPadBank;
+        silentPadBank.prepare(48000.0);
+        std::array<juce::MidiBuffer, mbp::fi::FIRealtimeEngine::trackCount> silentTrackOutputs;
+        juce::MidiBuffer silentPercussionOutput;
+        silentPadBank.setActiveSection(1);
+        silentPadBank.generateMidiByDestination(silentTrackOutputs, silentPercussionOutput, 256);
+        expect(silentPercussionOutput.isEmpty());
+        for (int section = 0; section < mbp::fi::FIRealtimeEngine::sectionCount; ++section)
+        {
+            silentPadBank.setActiveSection(section);
+            for (int pad = 0; pad < mbp::fi::FIRealtimeEngine::percussionPadCount; ++pad)
+                expect(!silentPadBank.getPercussionPadPattern(pad).enabled);
+        }
+        mbp::ConfigService emptyPadConfig;
+        mbp::fi::FIRealtimeEngine restoredEmptyPadBank;
+        restoredEmptyPadBank.loadFromConfig(emptyPadConfig);
+        restoredEmptyPadBank.prepare(48000.0);
+        restoredEmptyPadBank.generateMidiByDestination(silentTrackOutputs, silentPercussionOutput, 256);
+        expect(silentPercussionOutput.isEmpty());
+
         beginTest("FI section defaults preserve the four percussion pad layers");
         mbp::fi::FIRealtimeEngine defaultPadLayers;
         defaultPadLayers.setActiveSection(1);

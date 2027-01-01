@@ -1119,6 +1119,30 @@ void MadBoyPrakashAudioProcessor::setStateInformation(const void* data, int size
                 parameters.midiChannel = track.midiChannel;
                 fiRealtime.setTrack(i, parameters, track.active, track.muted, track.solo, track.volume, track.pan);
             }
+            // The realtime section bank owns pad pattern state. Reflect its active
+            // section into FI Office before the editor's periodic Office->engine sync.
+            for (int i = 0; i < mbp::fi::FITrackOffice::percussionPadCount; ++i)
+            {
+                auto pad = fiOffice->getPercussionPad(i);
+                const auto pattern = fiRealtime.getPercussionPadPattern(i);
+                pad.enabled = pattern.enabled;
+                pad.velocity = pattern.velocity;
+                pad.stepMask = pattern.stepMask;
+                if (pattern.midiNote >= 36 && pattern.midiNote <= 45)
+                    pad.layer = mbp::fi::FITrackOffice::PadLayer::Low;
+                else if (pattern.midiNote >= 48 && pattern.midiNote <= 57)
+                    pad.layer = mbp::fi::FITrackOffice::PadLayer::Mid;
+                else if (pattern.midiNote >= 60 && pattern.midiNote <= 69)
+                    pad.layer = mbp::fi::FITrackOffice::PadLayer::High;
+                else if (pattern.midiNote >= 72 && pattern.midiNote <= 81)
+                    pad.layer = mbp::fi::FITrackOffice::PadLayer::FX;
+                const bool wasLocked = pad.locked;
+                if (wasLocked)
+                    fiOffice->setPercussionPadLock(i, false);
+                fiOffice->setPercussionPad(i, pad);
+                if (wasLocked)
+                    fiOffice->setPercussionPadLock(i, true);
+            }
         }
         // Host state callbacks may run off the message thread. Defer all sample
         // decoding and region-bank replacement until JUCE dispatches this update.

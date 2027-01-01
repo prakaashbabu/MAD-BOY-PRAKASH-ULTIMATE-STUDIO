@@ -71,7 +71,7 @@ private:
         std::atomic<int> velocity { 100 };
         std::atomic<int> midiChannel { 1 };
         std::atomic<int> stepDivision { 4 };
-        std::atomic<bool> enabled { true };
+        std::atomic<bool> enabled { false };
     };
 
     struct SectionPercussionPattern

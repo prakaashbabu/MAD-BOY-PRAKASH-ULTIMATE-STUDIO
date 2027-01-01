@@ -11,7 +11,7 @@ FIRealtimeEngine::FIRealtimeEngine() noexcept
         {
             const int layerBase = pad < 10 ? 36 : (pad < 20 ? 48 : (pad < 30 ? 60 : 72));
             auto& pattern = sectionPercussionPatterns[static_cast<std::size_t>(section)][static_cast<std::size_t>(pad)];
-            pattern.enabled.store(true, std::memory_order_relaxed);
+            pattern.enabled.store(false, std::memory_order_relaxed);
             pattern.velocity.store(96, std::memory_order_relaxed);
             pattern.stepMask.store(0x1111u, std::memory_order_relaxed);
             pattern.midiNote.store(layerBase + (pad % 10), std::memory_order_relaxed);
@@ -299,7 +299,7 @@ void FIRealtimeEngine::loadFromConfig(const ConfigService& config) noexcept
         {
             const auto key = sectionPrefix + "pad." + juce::String(id) + ".";
             auto& pad = sectionPercussionPatterns[static_cast<std::size_t>(section)][static_cast<std::size_t>(id)];
-            pad.enabled.store(config.getInt(key + "enabled", 1) != 0, std::memory_order_release);
+            pad.enabled.store(config.getInt(key + "enabled", 0) != 0, std::memory_order_release);
             pad.velocity.store(juce::jlimit(1, 127, config.getInt(key + "velocity", 96)), std::memory_order_release);
             pad.stepMask.store(static_cast<unsigned int>(config.getInt(key + "mask", 0x1111)), std::memory_order_release);
             const int layerBase = id < 10 ? 36 : (id < 20 ? 48 : (id < 30 ? 60 : 72));
@@ -309,6 +309,26 @@ void FIRealtimeEngine::loadFromConfig(const ConfigService& config) noexcept
     }
 
     activeSection.store(restoredSection, std::memory_order_release);
+    // Hydrate the active percussion generators from the restored section bank.
+    // Patterns are stored independently of the FI Office's editable pad labels.
+    for (int id = 0; id < percussionPadCount; ++id)
+    {
+        auto& runtimePad = percussionPads[static_cast<std::size_t>(id)];
+        const auto& stored = sectionPercussionPatterns[static_cast<std::size_t>(restoredSection)][static_cast<std::size_t>(id)];
+        StepMidiGenerator::Parameters parameters;
+        parameters.tempoBpm = 110.0f;
+        parameters.rootNote = juce::jlimit(0, 127, stored.midiNote.load(std::memory_order_acquire));
+        parameters.scale = 0;
+        parameters.stepMask = static_cast<std::uint16_t>(stored.stepMask.load(std::memory_order_acquire));
+        parameters.gate = 0.72f;
+        parameters.velocity = juce::jlimit(1, 127, stored.velocity.load(std::memory_order_acquire));
+        parameters.midiChannel = 10;
+        parameters.stepDivision = 4;
+        parameters.enabled = true;
+        runtimePad.generator.setParameters(parameters);
+        runtimePad.enabled.store(stored.enabled.load(std::memory_order_acquire), std::memory_order_release);
+        runtimePad.generator.requestReset();
+    }
     for (int id = 0; id < trackCount; ++id)
     {
         const auto prefix = "fi.realtime.track." + juce::String(id) + ".";
