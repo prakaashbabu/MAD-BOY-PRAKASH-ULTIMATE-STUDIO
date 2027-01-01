@@ -123,6 +123,7 @@ private:
         float velocity = 0.0f;
         int exclusiveGroup = 0;
         double position = 0.0;
+        double baseStep = 1.0;
         double step = 1.0;
         int sampleEnd = 0;
         int loopStart = 0;
@@ -147,6 +148,11 @@ private:
     std::array<SoundInstrumentVoice, 16> soundInstrumentVoices {};
     std::array<bool, 16> soundInstrumentSustainPedalDown {};
     std::array<bool, 16> soundInstrumentSostenutoPedalDown {};
+    std::array<int, 16> soundInstrumentPitchWheel = [] { std::array<int, 16> values {}; values.fill(8192); return values; }();
+    std::array<int, 16> soundInstrumentPitchBendSemitones = [] { std::array<int, 16> values {}; values.fill(2); return values; }();
+    std::array<int, 16> soundInstrumentPitchBendCents {};
+    std::array<int, 16> soundInstrumentRpnMsb = [] { std::array<int, 16> values {}; values.fill(127); return values; }();
+    std::array<int, 16> soundInstrumentRpnLsb = [] { std::array<int, 16> values {}; values.fill(127); return values; }();
     static constexpr int maximumSoundInstrumentRegions = 32;
     std::array<SoundInstrumentRegion, maximumSoundInstrumentRegions> soundInstrumentRegions;
     std::atomic<int> soundInstrumentRegionCount { 0 };

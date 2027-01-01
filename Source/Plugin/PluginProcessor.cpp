@@ -483,6 +483,11 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
         soundInstrumentVoices = {};
         soundInstrumentSustainPedalDown.fill(false);
         soundInstrumentSostenutoPedalDown.fill(false);
+        soundInstrumentPitchWheel.fill(8192);
+        soundInstrumentPitchBendSemitones.fill(2);
+        soundInstrumentPitchBendCents.fill(0);
+        soundInstrumentRpnMsb.fill(127);
+        soundInstrumentRpnLsb.fill(127);
         soundInstrumentGeneration = generation;
     }
 
@@ -729,11 +734,19 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                 target->loopContinuous = source.loopContinuous;
                 target->loopSustain = source.loopSustain;
                 target->oneShot = source.oneShot;
-                target->step = (source.sourceSampleRate / outputRate)
+                target->baseStep = (source.sourceSampleRate / outputRate)
                     * mbp::resources::samplePitchRatio(target->midiNote, source.rootKey, source.pitchKeyTrack)
                     * mbp::resources::pitchVelocityRatio(target->velocity, source.pitchVelocityTrackCents)
                     * std::pow(2.0, static_cast<double>(source.tuneCents) / 1200.0)
                     * std::pow(2.0, static_cast<double>(source.transposeSemitones) / 12.0);
+                const auto channelIndex = static_cast<std::size_t>(target->midiChannel - 1);
+                const int wheel = soundInstrumentPitchWheel[channelIndex];
+                const double wheelPosition = wheel < 8192
+                    ? static_cast<double>(wheel - 8192) / 8192.0
+                    : static_cast<double>(wheel - 8192) / 8191.0;
+                const double bendSemitones = soundInstrumentPitchBendSemitones[channelIndex]
+                    + soundInstrumentPitchBendCents[channelIndex] / 100.0;
+                target->step = target->baseStep * std::pow(2.0, wheelPosition * bendSemitones / 12.0);
                 const int voiceDelay = source.delaySeconds >= 0.0f
                     ? static_cast<int>(std::round(source.delaySeconds * outputRate)) : 0;
                 const int voiceAttack = source.attackSeconds >= 0.0f
@@ -759,7 +772,9 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
             }
         }
         else if (message.isController()
-                 && (message.getControllerNumber() == 64 || message.getControllerNumber() == 66
+                 && (message.getControllerNumber() == 6 || message.getControllerNumber() == 38
+                     || message.getControllerNumber() == 64 || message.getControllerNumber() == 66
+                     || message.getControllerNumber() == 100 || message.getControllerNumber() == 101
                      || message.getControllerNumber() == 121))
         {
             const int channelIndex = message.getChannel() - 1;
@@ -767,7 +782,28 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
             {
                 const auto index = static_cast<std::size_t>(channelIndex);
                 const int controller = message.getControllerNumber();
-                if (controller == 64)
+                if (controller == 101)
+                    soundInstrumentRpnMsb[index] = message.getControllerValue();
+                else if (controller == 100)
+                    soundInstrumentRpnLsb[index] = message.getControllerValue();
+                else if ((controller == 6 || controller == 38)
+                         && soundInstrumentRpnMsb[index] == 0 && soundInstrumentRpnLsb[index] == 0)
+                {
+                    if (controller == 6)
+                        soundInstrumentPitchBendSemitones[index] = juce::jlimit(0, 24, message.getControllerValue());
+                    else
+                        soundInstrumentPitchBendCents[index] = juce::jlimit(0, 99, message.getControllerValue());
+                    const int wheel = soundInstrumentPitchWheel[index];
+                    const double wheelPosition = wheel < 8192
+                        ? static_cast<double>(wheel - 8192) / 8192.0
+                        : static_cast<double>(wheel - 8192) / 8191.0;
+                    const double bendRange = soundInstrumentPitchBendSemitones[index]
+                        + soundInstrumentPitchBendCents[index] / 100.0;
+                    for (auto& voice : soundInstrumentVoices)
+                        if (voice.active && voice.midiChannel == message.getChannel())
+                            voice.step = voice.baseStep * std::pow(2.0, wheelPosition * bendRange / 12.0);
+                }
+                else if (controller == 64)
                 {
                     const bool pedalDown = message.getControllerValue() >= 64;
                     const bool wasDown = soundInstrumentSustainPedalDown[index];
@@ -805,16 +841,42 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                             }
                     }
                 }
-                else
+                else if (controller == 121)
                 {
                     // Reset All Controllers releases pedal-held notes and clears both pedal states.
                     soundInstrumentSustainPedalDown[index] = false;
                     soundInstrumentSostenutoPedalDown[index] = false;
+                    soundInstrumentPitchWheel[index] = 8192;
+                    soundInstrumentPitchBendSemitones[index] = 2;
+                    soundInstrumentPitchBendCents[index] = 0;
+                    soundInstrumentRpnMsb[index] = 127;
+                    soundInstrumentRpnLsb[index] = 127;
+                    for (auto& voice : soundInstrumentVoices)
+                        if (voice.active && voice.midiChannel == message.getChannel())
+                            voice.step = voice.baseStep;
                     for (auto& voice : soundInstrumentVoices)
                         if (voice.active && voice.midiChannel == message.getChannel()
                             && (voice.sustainHeld || voice.sostenutoHeld))
                             releaseVoice(voice);
                 }
+            }
+        }
+        else if (message.isPitchWheel())
+        {
+            const int channelIndex = message.getChannel() - 1;
+            if (channelIndex >= 0 && channelIndex < static_cast<int>(soundInstrumentPitchWheel.size()))
+            {
+                const auto index = static_cast<std::size_t>(channelIndex);
+                const int wheel = juce::jlimit(0, 16383, message.getPitchWheelValue());
+                soundInstrumentPitchWheel[index] = wheel;
+                const double wheelPosition = wheel < 8192
+                    ? static_cast<double>(wheel - 8192) / 8192.0
+                    : static_cast<double>(wheel - 8192) / 8191.0;
+                const double bendRange = soundInstrumentPitchBendSemitones[index]
+                    + soundInstrumentPitchBendCents[index] / 100.0;
+                for (auto& voice : soundInstrumentVoices)
+                    if (voice.active && voice.midiChannel == message.getChannel())
+                        voice.step = voice.baseStep * std::pow(2.0, wheelPosition * bendRange / 12.0);
             }
         }
         else if (message.isNoteOff())
