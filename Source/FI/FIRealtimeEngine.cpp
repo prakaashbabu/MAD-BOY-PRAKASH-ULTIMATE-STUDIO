@@ -78,12 +78,10 @@ void FIRealtimeEngine::generateMidiByDestination(
     for (int id = 0; id < trackCount; ++id)
     {
         auto& state = tracks[static_cast<std::size_t>(id)];
-        auto parameters = state.generator.getParameters();
         const bool active = state.active.load(std::memory_order_acquire);
         const bool muted = state.muted.load(std::memory_order_acquire);
         const bool solo = state.solo.load(std::memory_order_acquire);
-        parameters.enabled = parameters.enabled && active && !muted && (!anySolo || solo);
-        state.generator.setParameters(parameters);
+        state.generator.setRuntimeEnabled(active && !muted && (!anySolo || solo));
         state.generator.generateMidi(outputs[static_cast<std::size_t>(id)], numSamples);
     }
 }

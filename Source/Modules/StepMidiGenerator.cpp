@@ -162,7 +162,8 @@ void StepMidiGenerator::generateMidi(juce::MidiBuffer& destination, int numSampl
     const auto noteVelocity = velocity.load(std::memory_order_relaxed);
     const auto outputChannel = midiChannel.load(std::memory_order_relaxed);
     const auto noteGate = static_cast<double>(gate.load(std::memory_order_relaxed));
-    const auto isEnabled = enabled.load(std::memory_order_relaxed);
+    const auto isEnabled = enabled.load(std::memory_order_relaxed)
+        && runtimeEnabled.load(std::memory_order_acquire);
 
     // Disabling the generator must release any note it previously started.
     // Emit the note-off at the first sample of this block to avoid stuck notes.

@@ -375,6 +375,35 @@ public:
             }
         expectEquals(audibleNotes, 1);
 
+        beginTest("FI runtime mute gate releases notes without erasing the user's generator enable setting");
+        mbp::StepMidiGenerator gatedGenerator;
+        mbp::StepMidiGenerator::Parameters gatedParameters;
+        gatedParameters.tempoBpm = 120.0f;
+        gatedParameters.stepMask = 0x0001;
+        gatedParameters.gate = 1.0f;
+        gatedParameters.enabled = true;
+        gatedGenerator.setParameters(gatedParameters);
+        gatedGenerator.prepare(48000.0);
+        juce::MidiBuffer gatedStart;
+        gatedGenerator.generateMidi(gatedStart, 128);
+        juce::MidiBuffer::Iterator gatedStartIt(gatedStart);
+        expect(gatedStartIt.getNextEvent(message, samplePosition));
+        expect(message.isNoteOn());
+        gatedGenerator.setRuntimeEnabled(false);
+        juce::MidiBuffer gatedStop;
+        gatedGenerator.generateMidi(gatedStop, 128);
+        juce::MidiBuffer::Iterator gatedStopIt(gatedStop);
+        expect(gatedStopIt.getNextEvent(message, samplePosition));
+        expect(message.isNoteOff());
+        expect(gatedGenerator.getParameters().enabled);
+        gatedGenerator.reset();
+        gatedGenerator.setRuntimeEnabled(true);
+        juce::MidiBuffer gatedResume;
+        gatedGenerator.generateMidi(gatedResume, 128);
+        juce::MidiBuffer::Iterator gatedResumeIt(gatedResume);
+        expect(gatedResumeIt.getNextEvent(message, samplePosition));
+        expect(message.isNoteOn());
+
         beginTest("Disabling generator releases an already active note");
         mbp::StepMidiGenerator releaseGenerator;
         mbp::StepMidiGenerator::Parameters releaseParameters;

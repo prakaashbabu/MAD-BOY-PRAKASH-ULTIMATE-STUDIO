@@ -92,16 +92,18 @@ public:
         officeWorkspace = std::make_unique<mbp::office::OfficeWorkspaceComponent>(audioProcessor.getOfficeRuntime());
         addAndMakeVisible(*fiWorkspace);
         addAndMakeVisible(*officeWorkspace);
-        for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
+        for (int i = 0; i < mbp::fi::FITrackOffice::maximumTracks; ++i)
         {
-            auto track = audioProcessor.getArrangement().getTrack(i);
-            trackChoice.addItem(track.name + "  •  CH " + juce::String(track.midiChannel).paddedLeft('0', 2), i + 1);
+            const auto& track = audioProcessor.getFIOffice().getTrack(i);
+            const auto name = track.active ? track.name : ("EMPTY SLOT " + juce::String(i + 1).paddedLeft('0', 2));
+            const auto channel = track.active ? track.midiChannel : (i % 16) + 1;
+            trackChoice.addItem(name + "  •  CH " + juce::String(channel).paddedLeft('0', 2), i + 1);
         }
         trackChoice.setSelectedId(1, juce::dontSendNotification);
         trackChoice.setTooltip("Select which independent instrument track you are editing.");
         trackChoice.onChange = [this]
         {
-            selectedTrack = juce::jlimit(0, mbp::MultiTrackArrangement::trackCount - 1, trackChoice.getSelectedId() - 1);
+            selectedTrack = juce::jlimit(0, mbp::fi::FITrackOffice::maximumTracks - 1, trackChoice.getSelectedId() - 1);
             refreshSelectedTrackControls();
         };
         addAndMakeVisible(trackChoice);
@@ -113,10 +115,12 @@ public:
             stepButtons[(size_t)i].setTooltip("Toggle MIDI step " + juce::String(i + 1));
             stepButtons[(size_t)i].onClick = [this, i]
             {
-                auto track = audioProcessor.getArrangement().getTrack(selectedTrack);
+                auto parameters = audioProcessor.getFIRealtimeEngine().getParameters(selectedTrack);
                 const auto bit = static_cast<std::uint16_t>(1u << i);
-                track.generator.stepMask = static_cast<std::uint16_t>(track.generator.stepMask ^ bit);
-                audioProcessor.getArrangement().setTrack(selectedTrack, track);
+                parameters.stepMask = static_cast<std::uint16_t>(parameters.stepMask ^ bit);
+                const auto& track = audioProcessor.getFIOffice().getTrack(selectedTrack);
+                audioProcessor.getFIRealtimeEngine().setTrack(selectedTrack, parameters,
+                    track.active, track.muted, track.solo, track.volume, track.pan);
                 refreshStepButtons();
             };
             addAndMakeVisible(stepButtons[(size_t)i]);
@@ -125,9 +129,9 @@ public:
         scaleChoice.addItem("NATURAL MINOR", 2);
         scaleChoice.onChange = [this]
         {
-            auto track = audioProcessor.getArrangement().getTrack(selectedTrack);
-            track.generator.scale = scaleChoice.getSelectedId() == 2 ? 1 : 0;
-            audioProcessor.getArrangement().setTrack(selectedTrack, track);
+            auto parameters = audioProcessor.getFIRealtimeEngine().getParameters(selectedTrack);
+            parameters.scale = scaleChoice.getSelectedId() == 2 ? 1 : 0;
+            publishTrackParameters(parameters);
         };
         scaleChoice.setTooltip("Choose the note scale used by the step generator.");
         addAndMakeVisible(scaleChoice);
@@ -137,10 +141,10 @@ public:
         divisionChoice.setTooltip("Choose how many generated steps fit inside one quarter-note beat.");
         divisionChoice.onChange = [this]
         {
-            auto track = audioProcessor.getArrangement().getTrack(selectedTrack);
+            auto parameters = audioProcessor.getFIRealtimeEngine().getParameters(selectedTrack);
             const auto selected = divisionChoice.getSelectedId();
-            track.generator.stepDivision = selected == 2 ? 2 : (selected == 4 ? 4 : 1);
-            audioProcessor.getArrangement().setTrack(selectedTrack, track);
+            parameters.stepDivision = selected == 2 ? 2 : (selected == 4 ? 4 : 1);
+            publishTrackParameters(parameters);
         };
         addAndMakeVisible(divisionChoice);
 
@@ -149,11 +153,11 @@ public:
         sectionChoice.setTooltip("Choose the song section whose independent track patterns you are editing.");
         sectionChoice.onChange = [this]
         {
-            auto& arrangement = audioProcessor.getArrangement();
-            arrangement.setActiveSection(sectionChoice.getSelectedId() - 1);
+            auto& engine = audioProcessor.getFIRealtimeEngine();
+            engine.setActiveSection(sectionChoice.getSelectedId() - 1);
             refreshSelectedTrackControls();
         };
-        sectionChoice.setSelectedId(audioProcessor.getArrangement().getActiveSection() + 1,
+        sectionChoice.setSelectedId(audioProcessor.getFIRealtimeEngine().getActiveSection() + 1,
                                     juce::dontSendNotification);
         addAndMakeVisible(sectionChoice);
 
@@ -166,11 +170,11 @@ public:
         sectionBarsChoice.setTooltip("Set the selected song section length.");
         sectionBarsChoice.onChange = [this]
         {
-            auto& arrangement = audioProcessor.getArrangement();
-            arrangement.setSectionBars(arrangement.getActiveSection(), sectionBarsChoice.getSelectedId());
+            auto& engine = audioProcessor.getFIRealtimeEngine();
+            engine.setSectionBars(engine.getActiveSection(), sectionBarsChoice.getSelectedId());
         };
         sectionBarsChoice.setSelectedId(
-            audioProcessor.getArrangement().getSectionBars(audioProcessor.getArrangement().getActiveSection()),
+            audioProcessor.getFIRealtimeEngine().getSectionBars(audioProcessor.getFIRealtimeEngine().getActiveSection()),
             juce::dontSendNotification);
         addAndMakeVisible(sectionBarsChoice);
 
@@ -178,9 +182,9 @@ public:
         generatorEnabled.setButtonText("GENERATOR OFF");
         generatorEnabled.onClick = [this]
         {
-            auto track = audioProcessor.getArrangement().getTrack(selectedTrack);
-            track.generator.enabled = generatorEnabled.getToggleState();
-            audioProcessor.getArrangement().setTrack(selectedTrack, track);
+            auto parameters = audioProcessor.getFIRealtimeEngine().getParameters(selectedTrack);
+            parameters.enabled = generatorEnabled.getToggleState();
+            publishTrackParameters(parameters);
             updateGeneratorButton();
         };
         generatorEnabled.setTooltip("Enable or disable generated MIDI events. Route the event output to one or more instrument nodes in FL Studio Patcher.");
@@ -313,6 +317,56 @@ public:
     }
 
     ~StudioPage() override { setLookAndFeel(nullptr); }
+
+    void syncRealtimeTracks()
+    {
+        auto& office = audioProcessor.getFIOffice();
+        auto& engine = audioProcessor.getFIRealtimeEngine();
+        for (int i = 0; i < mbp::fi::FITrackOffice::maximumTracks; ++i)
+        {
+            const auto& track = office.getTrack(i);
+            auto parameters = engine.getParameters(i);
+            if (track.active)
+                parameters.midiChannel = track.midiChannel;
+            engine.setTrack(i, parameters, track.active, track.muted, track.solo,
+                            track.volume, track.pan);
+        }
+
+        if (!trackChoice.isPopupActive())
+        {
+            const int selectedId = juce::jlimit(1, mbp::fi::FITrackOffice::maximumTracks,
+                                                 trackChoice.getSelectedId());
+            bool choicesChanged = false;
+            for (int i = 0; i < mbp::fi::FITrackOffice::maximumTracks; ++i)
+            {
+                const auto& track = office.getTrack(i);
+                const auto expectedName = track.active ? track.name
+                    : ("EMPTY SLOT " + juce::String(i + 1).paddedLeft('0', 2));
+                const auto expectedChannel = track.active ? track.midiChannel : (i % 16) + 1;
+                const auto expectedText = expectedName + "  •  CH "
+                    + juce::String(expectedChannel).paddedLeft('0', 2);
+                if (trackChoice.getItemText(i) != expectedText)
+                {
+                    choicesChanged = true;
+                    break;
+                }
+            }
+            if (choicesChanged)
+            {
+                trackChoice.clear(juce::dontSendNotification);
+                for (int i = 0; i < mbp::fi::FITrackOffice::maximumTracks; ++i)
+                {
+                    const auto& track = office.getTrack(i);
+                    const auto name = track.active ? track.name
+                        : ("EMPTY SLOT " + juce::String(i + 1).paddedLeft('0', 2));
+                    const auto channel = track.active ? track.midiChannel : (i % 16) + 1;
+                    trackChoice.addItem(name + "  •  CH "
+                        + juce::String(channel).paddedLeft('0', 2), i + 1);
+                }
+                trackChoice.setSelectedId(selectedId, juce::dontSendNotification);
+            }
+        }
+    }
 
     void setPage(int index)
     {
@@ -455,11 +509,14 @@ public:
         const bool isMidiPage = current == 4;
         for (auto& button : stepButtons) button.setVisible(isMidiPage);
         scaleChoice.setVisible(isMidiPage);
+        divisionChoice.setVisible(isMidiPage);
+        sectionChoice.setVisible(isMidiPage);
+        sectionBarsChoice.setVisible(isMidiPage);
         trackChoice.setVisible(isMidiPage);
         generatorEnabled.setVisible(isMidiPage);
         if (isMidiPage)
         {
-            auto parameters = audioProcessor.getArrangement().getTrack(selectedTrack).generator;
+            auto parameters = audioProcessor.getFIRealtimeEngine().getParameters(selectedTrack);
             sliders[0].setRange(30.0, 300.0, 1.0);
             sliders[1].setRange(36.0, 84.0, 1.0);
             sliders[2].setRange(0.05, 1.0, 0.01);
@@ -482,29 +539,36 @@ public:
         repaint();
     }
 
+    void publishTrackParameters(const mbp::StepMidiGenerator::Parameters& parameters)
+    {
+        const auto& track = audioProcessor.getFIOffice().getTrack(selectedTrack);
+        audioProcessor.getFIRealtimeEngine().setTrack(selectedTrack, parameters,
+            track.active, track.muted, track.solo, track.volume, track.pan);
+    }
+
     void publishSelectedTrackParameters()
     {
-        auto track = audioProcessor.getArrangement().getTrack(selectedTrack);
-        track.generator.tempoBpm = static_cast<float>(sliders[0].getValue());
-        track.generator.rootNote = static_cast<int>(sliders[1].getValue());
-        track.generator.gate = static_cast<float>(sliders[2].getValue());
-        track.generator.velocity = static_cast<int>(sliders[3].getValue());
-        audioProcessor.getArrangement().setTrack(selectedTrack, track);
+        auto parameters = audioProcessor.getFIRealtimeEngine().getParameters(selectedTrack);
+        parameters.tempoBpm = static_cast<float>(sliders[0].getValue());
+        parameters.rootNote = static_cast<int>(sliders[1].getValue());
+        parameters.gate = static_cast<float>(sliders[2].getValue());
+        parameters.velocity = static_cast<int>(sliders[3].getValue());
+        publishTrackParameters(parameters);
     }
 
     void refreshSelectedTrackControls()
     {
-        const auto parameters = audioProcessor.getArrangement().getTrack(selectedTrack).generator;
+        const auto parameters = audioProcessor.getFIRealtimeEngine().getParameters(selectedTrack);
         sliders[0].setValue(parameters.tempoBpm, juce::dontSendNotification);
         sliders[1].setValue(parameters.rootNote, juce::dontSendNotification);
         sliders[2].setValue(parameters.gate, juce::dontSendNotification);
         sliders[3].setValue(parameters.velocity, juce::dontSendNotification);
         scaleChoice.setSelectedId(parameters.scale == 1 ? 2 : 1, juce::dontSendNotification);
         divisionChoice.setSelectedId(parameters.stepDivision, juce::dontSendNotification);
-        const auto activeSection = audioProcessor.getArrangement().getActiveSection();
+        const auto activeSection = audioProcessor.getFIRealtimeEngine().getActiveSection();
         sectionChoice.setSelectedId(activeSection + 1, juce::dontSendNotification);
         sectionBarsChoice.setSelectedId(
-            audioProcessor.getArrangement().getSectionBars(activeSection), juce::dontSendNotification);
+            audioProcessor.getFIRealtimeEngine().getSectionBars(activeSection), juce::dontSendNotification);
         generatorEnabled.setToggleState(parameters.enabled, juce::dontSendNotification);
         updateGeneratorButton();
         refreshStepButtons();
@@ -512,7 +576,7 @@ public:
 
     void refreshStepButtons()
     {
-        const auto mask = audioProcessor.getArrangement().getTrack(selectedTrack).generator.stepMask;
+        const auto mask = audioProcessor.getFIRealtimeEngine().getParameters(selectedTrack).stepMask;
         for (int i = 0; i < 16; ++i)
         {
             const bool active = (mask & static_cast<std::uint16_t>(1u << i)) != 0;
@@ -896,6 +960,8 @@ void MadBoyPrakashAudioProcessorEditor::resized()
 void MadBoyPrakashAudioProcessorEditor::timerCallback()
 {
     processor.tickOfficeRuntime();
+    if (page != nullptr)
+        page->syncRealtimeTracks();
     const auto officeState = processor.isOfficeRuntimeReady() ? "ONLINE" : "STORAGE UNAVAILABLE";
     status.setText("OFFICE: " + juce::String(officeState)
         + "  •  TASKS: " + juce::String(processor.getOfficeTaskCount())
