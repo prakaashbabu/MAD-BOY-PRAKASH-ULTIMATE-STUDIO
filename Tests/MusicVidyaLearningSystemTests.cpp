@@ -26,6 +26,9 @@ public:
         LearningMaterial invalidCategory;
         expect(!learning.ingest(source, "category-that-does-not-exist", invalidCategory, error));
 
+        beginTest("Managed ingestion accepts the documented 400 MiB streaming ceiling");
+        expectEquals(MusicVidyaLearningSystem::maximumMaterialBytes, (juce::int64) 419430400);
+
         beginTest("Category changes roll back in-memory state when persistence fails");
     const auto statePath = root.getChildFile("library").getChildFile("learning-state.json");
     expect(statePath.deleteFile());

@@ -20,7 +20,7 @@ MusicVidyaKnowledgeBase::MusicVidyaKnowledgeBase()
     const bool hindi = load("hindi_music_curriculum_json", "Hindi");
     const bool odia = load("odia_music_curriculum_json", "Odia");
     const bool sambalpuri = load("sambalpuri_music_curriculum_json", "Sambalpuri");
-    ready = !manifest.isVoid() && hindi && odia && sambalpuri;
+    ready = manifest.isObject() && hindi && odia && sambalpuri;
 }
 
 bool MusicVidyaKnowledgeBase::load(const char* resourceName, const char* language)
@@ -28,9 +28,23 @@ bool MusicVidyaKnowledgeBase::load(const char* resourceName, const char* languag
     const auto parsed = juce::JSON::parse(resourceText(resourceName));
     if (!parsed.isObject())
         return false;
+    const auto datasetId = parsed.getProperty("dataset_id", {}).toString().trim();
+    const auto declaredLanguage = parsed.getProperty("language", {}).toString().trim();
+    const auto modules = parsed.getProperty("modules", {});
+    const auto sources = parsed.getProperty("sources", {});
+    if (datasetId.isEmpty() || declaredLanguage.isEmpty()
+        || modules.getArray() == nullptr || modules.getArray()->isEmpty()
+        || sources.getArray() == nullptr || sources.getArray()->isEmpty())
+        return false;
+    for (const auto& source : *sources.getArray())
+        if (!source.getProperty("title", {}).isString()
+            || source.getProperty("title", {}).toString().trim().isEmpty()
+            || !source.getProperty("url", {}).isString()
+            || !source.getProperty("url", {}).toString().startsWithIgnoreCase("https://"))
+            return false;
     Dataset item;
     item.language = language;
-    item.id = parsed.getProperty("dataset_id", {}).toString();
+    item.id = datasetId;
     item.document = parsed;
     datasets.push_back(std::move(item));
     return true;
@@ -66,6 +80,18 @@ juce::String MusicVidyaKnowledgeBase::summarize(const Dataset& dataset) const
         {
             if (i != 0) result << ", ";
             result << array->getReference(i).getProperty("name", "regional form").toString();
+        }
+    }
+    const auto sources = dataset.document.getProperty("sources", {});
+    if (const auto* array = sources.getArray())
+    {
+        result << ". Declared source references: ";
+        for (int i = 0; i < array->size(); ++i)
+        {
+            const auto source = array->getReference(i);
+            if (i != 0) result << "; ";
+            result << source.getProperty("title", {}).toString()
+                   << " [" << source.getProperty("url", {}).toString() << "]";
         }
     }
     const auto instruments = dataset.document.getProperty("instruments", {});

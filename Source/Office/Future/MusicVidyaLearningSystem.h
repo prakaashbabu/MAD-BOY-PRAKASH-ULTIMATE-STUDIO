@@ -18,6 +18,7 @@ struct PresetProposal {
 };
 class MusicVidyaLearningSystem {
 public:
+ static constexpr juce::int64 maximumMaterialBytes = 400ll * 1024ll * 1024ll;
  explicit MusicVidyaLearningSystem(const juce::File& libraryRoot);
  bool initialise(juce::String& error);
  juce::Array<LearningCategory> categories() const;

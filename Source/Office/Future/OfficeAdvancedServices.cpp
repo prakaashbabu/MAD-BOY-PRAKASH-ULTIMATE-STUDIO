@@ -552,55 +552,90 @@ bool Boss1MidiComposer::renderLyrics(const CompositionBrief& brief, const juce::
 bool Boss3IngestionService::extractPdfText(const juce::File& pdf, const juce::File& outputText,
                                            juce::String& report)
 {
-    if (!pdf.existsAsFile() || !pdf.hasFileExtension(".pdf")) { report = "Select an existing PDF file."; return false; }
+    constexpr juce::int64 maximumInputBytes = 400ll * 1024ll * 1024ll;
+    constexpr juce::int64 maximumExtractedBytes = 16ll * 1024ll * 1024ll;
+    if (!pdf.existsAsFile() || !pdf.hasFileExtension(".pdf")
+        || pdf.getSize() <= 0 || pdf.getSize() > maximumInputBytes)
+    { report = "Select an existing PDF no larger than 400 MiB."; return false; }
+    outputText.deleteFile();
 #if JUCE_WINDOWS
     const juce::String tool = "pdftotext.exe";
 #else
     const juce::String tool = "pdftotext";
 #endif
-    juce::StringArray args { tool, "-layout", pdf.getFullPathName(), outputText.getFullPathName() };
+    juce::StringArray args { tool, "-layout", "-enc", "UTF-8", pdf.getFullPathName(), outputText.getFullPathName() };
     juce::String output; int code = -1;
-    const bool ok = runTool(args, 120000, output, code) && outputText.existsAsFile();
+    const bool ran = runTool(args, 600000, output, code);
+    const bool ok = ran && outputText.existsAsFile() && outputText.getSize() > 0
+        && outputText.getSize() <= maximumExtractedBytes;
+    if (!ok) outputText.deleteFile();
     report = ok ? "PDF text extraction completed: " + outputText.getFullPathName()
-                : "Poppler pdftotext failed (exit " + juce::String(code) + "): " + output;
+                : "Poppler extraction failed, produced no text, or exceeded the 16 MiB text-output limit (exit "
+                    + juce::String(code) + "): " + output;
     return ok;
 }
 
 bool Boss3IngestionService::runImageOcr(const juce::File& image, const juce::File& outputText,
                                         juce::String& report)
 {
-    if (!image.existsAsFile()) { report = "Select an existing image file."; return false; }
+    constexpr juce::int64 maximumImageBytes = 100ll * 1024ll * 1024ll;
+    constexpr juce::int64 maximumExtractedBytes = 16ll * 1024ll * 1024ll;
+    const auto extension = image.getFileExtension().toLowerCase();
+    if (!image.existsAsFile() || image.getSize() <= 0 || image.getSize() > maximumImageBytes
+        || (extension != ".png" && extension != ".jpg" && extension != ".jpeg"
+            && extension != ".tif" && extension != ".tiff" && extension != ".bmp"))
+    { report = "Select a supported image (PNG/JPEG/TIFF/BMP) no larger than 100 MiB."; return false; }
+    outputText.deleteFile();
+    const auto outputBase = outputText.getSiblingFile(outputText.getFileNameWithoutExtension());
+    const auto generated = juce::File(outputBase.getFullPathName() + ".txt");
+    generated.deleteFile();
 #if JUCE_WINDOWS
     const juce::String tool = "tesseract.exe";
 #else
     const juce::String tool = "tesseract";
 #endif
-    juce::StringArray args { tool, image.getFullPathName(), outputText.getSiblingFile(outputText.getFileNameWithoutExtension()).getFullPathName(), "-l", "eng+hin+ori", "txt" };
+    juce::StringArray args { tool, image.getFullPathName(), outputBase.getFullPathName(), "-l", "eng+hin+ori", "txt" };
     juce::String output; int code = -1;
-    const bool ok = runTool(args, 120000, output, code) && outputText.existsAsFile();
+    const bool ran = runTool(args, 600000, output, code);
+    const bool generatedOk = ran && generated.existsAsFile() && generated.getSize() > 0
+        && generated.getSize() <= maximumExtractedBytes;
+    const bool ok = generatedOk && (generated == outputText || generated.copyFileTo(outputText));
+    if (!ok) { generated.deleteFile(); outputText.deleteFile(); }
     report = ok ? "OCR completed: " + outputText.getFullPathName()
-                : "Tesseract OCR failed (exit " + juce::String(code) + "): " + output;
+                : "Tesseract OCR failed, produced no text, or exceeded the 16 MiB output limit (exit "
+                    + juce::String(code) + "): " + output;
     return ok;
 }
 
 bool Boss3IngestionService::transcribeAudio(const juce::File& audio, const juce::File& whisperModel,
                                            const juce::File& outputText, juce::String& report)
 {
-    if (!audio.existsAsFile() || !whisperModel.existsAsFile()) { report = "Select an existing audio file and a compatible local Whisper model."; return false; }
+    constexpr juce::int64 maximumAudioBytes = 400ll * 1024ll * 1024ll;
+    constexpr juce::int64 maximumModelBytes = 8ll * 1024ll * 1024ll * 1024ll;
+    constexpr juce::int64 maximumTranscriptBytes = 16ll * 1024ll * 1024ll;
+    if (!audio.existsAsFile() || audio.getSize() <= 0 || audio.getSize() > maximumAudioBytes
+        || !whisperModel.existsAsFile() || whisperModel.getSize() <= 0
+        || whisperModel.getSize() > maximumModelBytes)
+    { report = "Select audio no larger than 400 MiB and a local Whisper model no larger than 8 GiB."; return false; }
+    outputText.deleteFile();
 #if JUCE_WINDOWS
     const juce::String tool = "whisper-cli.exe";
 #else
     const juce::String tool = "whisper-cli";
 #endif
     const auto outputBase = outputText.getSiblingFile(outputText.getFileNameWithoutExtension());
+    const auto generated = juce::File(outputBase.getFullPathName() + ".txt");
+    generated.deleteFile();
     juce::StringArray args { tool, "-m", whisperModel.getFullPathName(), "-f", audio.getFullPathName(), "-otxt", "-of", outputBase.getFullPathName() };
     juce::String output; int code = -1;
-    const bool ran = runTool(args, 600000, output, code);
-    const auto generated = juce::File(outputBase.getFullPathName() + ".txt");
-    const bool ok = ran && generated.existsAsFile()
-        && (generated == outputText || generated.copyFileTo(outputText));
+    const bool ran = runTool(args, 1800000, output, code);
+    const bool generatedOk = ran && generated.existsAsFile() && generated.getSize() > 0
+        && generated.getSize() <= maximumTranscriptBytes;
+    const bool ok = generatedOk && (generated == outputText || generated.copyFileTo(outputText));
+    if (!ok) { generated.deleteFile(); outputText.deleteFile(); }
     report = ok ? "Audio transcription completed: " + outputText.getFullPathName()
-                : "whisper.cpp transcription failed (exit " + juce::String(code) + "). Verify whisper-cli and model compatibility. " + output;
+                : "whisper.cpp failed, produced no transcript, or exceeded the 16 MiB output limit (exit "
+                    + juce::String(code) + "). Verify whisper-cli and model compatibility. " + output;
     return ok;
 }
 

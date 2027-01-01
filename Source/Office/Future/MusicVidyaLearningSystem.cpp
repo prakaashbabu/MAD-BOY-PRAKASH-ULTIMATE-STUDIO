@@ -44,7 +44,7 @@ juce::Array<LearningMaterial> MusicVidyaLearningSystem::materials()const{return 
 juce::Array<PresetProposal> MusicVidyaLearningSystem::proposals()const{return presetItems;}
 bool MusicVidyaLearningSystem::ingest(const juce::File& src,const juce::String& chosen,LearningMaterial& out,juce::String& error) {
  if(!src.existsAsFile()){error="Selected material does not exist.";return false;}
- if(src.getSize()<=0 || src.getSize()>64*1024*1024){error="Material must be between 1 byte and 64 MB.";return false;}
+ if(src.getSize()<=0 || src.getSize()>maximumMaterialBytes){error="Material must be between 1 byte and 400 MiB.";return false;}
  auto ext=src.getFileExtension().trimCharactersAtStart(".").toLowerCase(); auto kind=kindFromExtension(ext);
  if(kind==LearningMaterialKind::Unknown){error="Unsupported file type.";return false;}
  if(chosen.isNotEmpty()) {
@@ -52,15 +52,20 @@ bool MusicVidyaLearningSystem::ingest(const juce::File& src,const juce::String& 
   for(const auto& category:categoryItems) if(category.id==chosen) categoryExists=true;
   if(!categoryExists){error="Selected category does not exist.";return false;}
  }
+ const auto sourceChecksum=juce::SHA256(src).toHexString();
+ for(const auto& existing:materialItems) if(existing.checksum.equalsIgnoreCase(sourceChecksum)) {
+  error="This exact material is already in the Music Vidya library."; return false;
+ }
  out.id=makeId(); auto dst=materialDirectory.getChildFile(out.id+"_"+safeName(src.getFileName()));
  if(!src.copyFileTo(dst)){error="Could not copy material into managed library.";return false;}
  out.path=dst.getFullPathName();out.fileName=src.getFileName();out.extension=ext;out.kind=kind;out.fileSize=dst.getSize();
- out.checksum=juce::SHA256(dst).toHexString();out.suggestedCategoryId=categoryFor(ext,out.fileName);
+ out.checksum=juce::SHA256(dst).toHexString();
+ if(out.fileSize!=src.getSize() || !out.checksum.equalsIgnoreCase(sourceChecksum)) {
+  dst.deleteFile(); error="Managed copy verification failed; source was not added."; return false;
+ }
+ out.suggestedCategoryId=categoryFor(ext,out.fileName);
  out.categoryId=chosen.isNotEmpty()?chosen:out.suggestedCategoryId;out.categoryConfirmed=chosen.isNotEmpty();
  out.contentKind=kindName(kind);out.state=out.categoryConfirmed?LearningReviewState::AwaitingResearch:LearningReviewState::Classified;
- for(const auto& existing:materialItems) if(existing.checksum==out.checksum) {
-  dst.deleteFile(); error="This exact material is already in the Music Vidya library."; return false;
- }
  materialItems.add(out);
  if(!saveState(error)){materialItems.removeLast();dst.deleteFile();return false;}
  return true;
