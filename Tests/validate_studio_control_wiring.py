@@ -4,6 +4,11 @@ ROOT = Path(__file__).resolve().parents[1]
 EDITOR = (ROOT / "Source/Plugin/PluginEditor.cpp").read_text(encoding="utf-8")
 
 checks = {
+    "rhythm page exposes its four live layer controls instead of overlaying FI workspace": (
+        EDITOR.count("const bool showPreview = isPatcherAssistantPage || current == 2;") == 2
+        and "current == 1 || current == 4 || current == 7" in EDITOR
+        and "current == 1 || current == 2 || current == 4 || current == 7" not in EDITOR
+    ),
     "rhythm controls map to the four FI pad layers": (
         "static_cast<mbp::fi::FITrackOffice::PadLayer>(i)" in EDITOR
     ),

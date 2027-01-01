@@ -248,10 +248,10 @@ public:
         };
         const bool isPatcherAssistantPage = current == 3;
         const bool isBossOfficePage = current == 6;
-        const bool isFIOfficePage = current == 1 || current == 2 || current == 4 || current == 7;
+        const bool isFIOfficePage = current == 1 || current == 4 || current == 7;
         for (int i = 0; i < 4; ++i)
         {
-            const bool showPreview = isPatcherAssistantPage;
+            const bool showPreview = isPatcherAssistantPage || current == 2;
             labels[(size_t)i].setVisible(showPreview);
             sliders[(size_t)i].setVisible(showPreview);
         }
@@ -429,7 +429,7 @@ public:
         current = juce::jlimit(0, pageCount - 1, index);
         const bool isPatcherAssistantPage = current == 3;
         const bool isBossOfficePage = current == 6;
-        const bool isFIOfficePage = current == 1 || current == 2 || current == 4 || current == 7;
+        const bool isFIOfficePage = current == 1 || current == 4 || current == 7;
         if (isPatcherAssistantPage)
             refreshInstrumentRoute();
         if (isBossOfficePage)
@@ -442,7 +442,7 @@ public:
             fiWorkspace->setVisible(isFIOfficePage);
         for (int i = 0; i < 4; ++i)
         {
-            const bool showPreview = isPatcherAssistantPage;
+            const bool showPreview = isPatcherAssistantPage || current == 2;
             labels[(size_t)i].setVisible(showPreview);
             sliders[(size_t)i].setVisible(showPreview);
         }
@@ -739,7 +739,7 @@ public:
                 officeWorkspace->setBounds(area);
             return;
         }
-        if (current == 1 || current == 2 || current == 4 || current == 7)
+        if (current == 1 || current == 4 || current == 7)
         {
             if (fiWorkspace != nullptr)
                 fiWorkspace->setBounds(area);
