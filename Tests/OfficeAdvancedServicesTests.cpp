@@ -314,6 +314,15 @@ public:
         expectEquals(instrumentalMidi.getNumTracks(), 7);
 
 
+        beginTest("Optional MusicGen and Demucs integrations validate local dependencies and model identifiers");
+        const auto rejectedMusicGen = Boss1MidiComposer::generateMusicGenInstrumental(
+            "ambient instrumental", "python", root.getChildFile("not-generated.wav"),
+            "unknown-model", 15.0, message, 1000);
+        expect(!rejectedMusicGen);
+        expect(!root.getChildFile("not-generated.wav").existsAsFile());
+        expect(!Boss1MidiComposer::separateAudioStems(root.getChildFile("missing.wav"), "python",
+            root.getChildFile("stems"), "../unsafe-model", message, 1000));
+
         beginTest("Instrumental MIDI renderer exports playable WAV without rendering vocal-guide track");
         const auto previewWav = root.getChildFile("full-song-preview.wav");
         expect(Boss1MidiComposer::renderInstrumentalWave(fullSongPath, previewWav, message, 22050.0));

@@ -67,3 +67,11 @@ The algorithm is procedural and constraint-guided, not a trained generative mode
 - Prompt analysis extracts explicit style families, mood/energy, groove hints, tempo values such as "92 BPM", and instrument mentions. It is deterministic and inspectable. It does not infer complex semantics or generate language itself.
 - Section replacement imports an original audio recording and a replacement recording, maps the replacement duration to the selected source range, and uses edge crossfades while preserving the original recording length. Output is a new WAV; the source is not overwritten.
 - Demucs integration runs `python -m demucs -n htdemucs --out <folder> <audio>` and verifies vocals/drums/bass/other outputs. Python and Demucs must be installed separately; CPU/GPU speed depends on the local environment.
+
+
+## AI instrumental backend (optional local install)
+- The workspace now includes an **AI INSTRUMENTAL (MUSICGEN)** action. It runs the bundled `scripts/musicgen_instrumental.py` helper with the user's prompt and explicitly conditions MusicGen for instrumental-only output (no singing, vocals or speech).
+- The default model is `facebook/musicgen-small`; AudioCraft/PyTorch and `soundfile` must be installed in the local Python environment. The pretrained weights are downloaded by AudioCraft on first use, so the first run needs internet and sufficient disk/RAM/VRAM. This optional dependency is not bundled into the VST.
+- MusicGen's published generation context is limited to short clips (this UI currently requests a 30-second preview). It is an AI-generated instrumental sketch, not a full-length Suno replacement. The complete song-form workflow remains available as editable MIDI and the offline WAV preview renderer can audition its arrangement.
+- The waveform panel shows a downsampled peak envelope. Drag across it to set the start/end range; then use **REPLACE AUDIO SECTION** to choose a replacement recording. The source is preserved and a new WAV is written beside it.
+- Demucs is similarly optional and local. The UI runs the `htdemucs` model through the selected system's `python` command and writes four stems under Documents/MAD BOY PRAKASH/Separated Stems.
