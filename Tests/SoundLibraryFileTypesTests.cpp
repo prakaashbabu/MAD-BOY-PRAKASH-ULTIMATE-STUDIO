@@ -188,6 +188,28 @@ public:
         expect(!parseSfzMidiKey("C-999999999999999999999999999", parsedKey));
         expect(!parseSfzMidiKey("128", parsedKey));
 
+        beginTest("SFZ integer opcodes reject out-of-range and overflow values");
+        const auto integerSfz = juce::File::createTempFile(".sfz");
+        const auto integerSample = integerSfz.getSiblingFile("integer-zone.wav");
+        expect(integerSample.replaceWithText("fixture"));
+        SfzPreset integerPreset;
+        const auto rejectsInteger = [&](const juce::String& opcode)
+        {
+            expect(integerSfz.replaceWithText("<region> sample=integer-zone.wav " + opcode));
+            expect(!parseSfzPreset(integerSfz, integerPreset, sfzReport), opcode);
+        };
+        rejectsInteger("lovel=999999999999999999999999999");
+        rejectsInteger("hivel=999999999999999999999999999");
+        rejectsInteger("offset=999999999999999999999999999");
+        rejectsInteger("loop_start=999999999999999999999999999");
+        rejectsInteger("group=999999999999999999999999999");
+        rejectsInteger("off_by=999999999999999999999999999");
+        rejectsInteger("amp_velcurve_999999999999999999999999999=50");
+        expect(integerSfz.replaceWithText("<region> sample=integer-zone.wav lovel=0 hivel=127 offset=0 loop_start=0 group=128 off_by=128 amp_velcurve_127=100"));
+        expect(parseSfzPreset(integerSfz, integerPreset, sfzReport), sfzReport);
+        integerSfz.deleteFile();
+        integerSample.deleteFile();
+
         beginTest("SFZ key alias sets low, high and root key with scope inheritance");
         const auto keyAliasSfz = juce::File::createTempFile(".sfz");
         const auto keyAliasSample = keyAliasSfz.getSiblingFile("key-alias.wav");

@@ -372,8 +372,9 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
         else if (key == "lovel" || key == "hivel")
         {
             char* end = nullptr;
+            errno = 0;
             const long velocity = std::strtol(value.c_str(), &end, 10);
-            if (end == value.c_str() || *end != '\0' || velocity < 0 || velocity > 127)
+            if (end == value.c_str() || *end != '\0' || errno == ERANGE || velocity < 0 || velocity > 127)
             {
                 report = "SFZ rejected: lovel/hivel must be MIDI velocities 0–127.";
                 return false;
@@ -386,8 +387,9 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
         else if (key == "offset" || key == "end" || key == "loop_start" || key == "loop_end")
         {
             char* end = nullptr;
+            errno = 0;
             const long position = std::strtol(value.c_str(), &end, 10);
-            if (end == value.c_str() || *end != '\0' || position < 0
+            if (end == value.c_str() || *end != '\0' || errno == ERANGE || position < 0
                 || position > static_cast<long>(std::numeric_limits<int>::max()))
             {
                 report = "SFZ rejected: offset/end/loop positions must be non-negative sample positions.";
@@ -401,8 +403,9 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
         else if (key == "group" || key == "off_by")
         {
             char* end = nullptr;
+            errno = 0;
             const long classNumber = std::strtol(value.c_str(), &end, 10);
-            if (end == value.c_str() || *end != '\0' || classNumber < 0 || classNumber > 128)
+            if (end == value.c_str() || *end != '\0' || errno == ERANGE || classNumber < 0 || classNumber > 128)
             {
                 report = "SFZ rejected: group/off_by must be an integer from 0 to 128.";
                 return false;
@@ -525,10 +528,12 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
         {
             const auto indexText = key.substr(std::strlen("amp_velcurve_"));
             char* indexEnd = nullptr;
+            errno = 0;
             const long velocityIndex = std::strtol(indexText.c_str(), &indexEnd, 10);
+            const bool velocityIndexOverflowed = errno == ERANGE;
             char* valueEnd = nullptr;
             const float gainPercent = std::strtof(value.c_str(), &valueEnd);
-            if (indexEnd == indexText.c_str() || *indexEnd != '\0' || velocityIndex < 0 || velocityIndex > 127
+            if (indexEnd == indexText.c_str() || *indexEnd != '\0' || velocityIndexOverflowed || velocityIndex < 0 || velocityIndex > 127
                 || valueEnd == value.c_str() || *valueEnd != '\0' || !std::isfinite(gainPercent)
                 || gainPercent < 0.0f || gainPercent > 100.0f)
             {
