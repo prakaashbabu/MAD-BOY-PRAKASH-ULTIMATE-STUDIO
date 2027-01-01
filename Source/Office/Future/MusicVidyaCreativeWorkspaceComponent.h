@@ -60,7 +60,8 @@ private:
         fullSongButton { "GENERATE FULL SONG" },
         renderAudioButton { "RENDER INSTRUMENTAL WAV" }, loadWaveformButton { "LOAD AUDIO WAVEFORM" },
         replaceSectionButton { "REPLACE AUDIO SECTION" },
-        separateStemsButton { "DEMUCS STEM SEPARATION" };
+        separateStemsButton { "DEMUCS STEM SEPARATION" },
+        generateAiInstrumentalButton { "AI INSTRUMENTAL (MUSICGEN)" };
     juce::ToggleButton advancedPhraseButton { "ADVANCED PHRASE DEVELOPMENT" };
     juce::Label statusLabel, knowledgeLabel, compositionLabel;
     juce::StringArray presetIds, listIds, entryIds, sourceIds;

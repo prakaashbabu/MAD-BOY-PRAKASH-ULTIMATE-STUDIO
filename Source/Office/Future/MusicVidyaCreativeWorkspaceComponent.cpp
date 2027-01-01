@@ -166,7 +166,7 @@ MusicVidyaCreativeWorkspaceComponent::MusicVidyaCreativeWorkspaceComponent(Offic
     for (auto* button : { &createPresetButton, &renamePresetButton, &duplicatePresetButton, &deletePresetButton,
         &createListButton, &renameListButton, &duplicateListButton, &deleteListButton, &moveListButton,
         &addEntryButton, &approveEntryButton, &rejectEntryButton, &deleteEntryButton,
-        &exportPresetButton, &generateMidiButton, &virtualMotifButton, &fullSongButton, &renderAudioButton, &loadWaveformButton, &replaceSectionButton, &separateStemsButton })
+        &exportPresetButton, &generateMidiButton, &virtualMotifButton, &fullSongButton, &renderAudioButton, &loadWaveformButton, &replaceSectionButton, &separateStemsButton, &generateAiInstrumentalButton })
         addAndMakeVisible(*button);
 
     presetChoice.onChange = [this] { refreshLists(); };
@@ -492,6 +492,26 @@ MusicVidyaCreativeWorkspaceComponent::MusicVidyaCreativeWorkspaceComponent(Offic
                 else safe->setStatus(report + " Saved: " + output.getFullPathName());
             });
     };
+    generateAiInstrumentalButton.onClick = [this]
+    {
+        const auto prompt = songPromptEditor.getText().trim();
+        if (prompt.isEmpty()) { setStatus("Enter a song prompt before requesting AI instrumental audio.", false); return; }
+        const auto output = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
+            .getChildFile("MAD BOY PRAKASH").getChildFile("AI Instrumentals")
+            .getChildFile("BOSS1-MUSICGEN-" + juce::Time::getCurrentTime().formatted("%Y%m%d-%H%M%S") + ".wav");
+        juce::Component::SafePointer<MusicVidyaCreativeWorkspaceComponent> safe(this);
+        setStatus("MusicGen will download/load its model on first use. Generating a 30-second instrumental clip...");
+        std::thread([safe, prompt, output]
+        {
+            juce::String report;
+            const bool ok = Boss1MidiComposer::generateMusicGenInstrumental(prompt, "python", output,
+                "facebook/musicgen-small", 30.0, report);
+            juce::MessageManager::callAsync([safe, ok, report]
+            {
+                if (safe != nullptr) safe->setStatus(report, ok);
+            });
+        }).detach();
+    };
     separateStemsButton.onClick = [this]
     {
         fileChooser = std::make_unique<juce::FileChooser>("Choose audio to separate into stems", juce::File(), "*.wav;*.aiff;*.aif;*.flac;*.mp3;*.ogg");
@@ -734,7 +754,8 @@ void MusicVidyaCreativeWorkspaceComponent::resized()
     renderAudioButton.setBounds(row.removeFromLeft(180)); row.removeFromLeft(4);
     loadWaveformButton.setBounds(row.removeFromLeft(175)); row.removeFromLeft(4);
     replaceSectionButton.setBounds(row.removeFromLeft(180)); row.removeFromLeft(4);
-    separateStemsButton.setBounds(row.removeFromLeft(190));
+    separateStemsButton.setBounds(row.removeFromLeft(170)); row.removeFromLeft(4);
+    generateAiInstrumentalButton.setBounds(row.removeFromLeft(220));
     area.removeFromTop(4); waveformSelection.setBounds(area.removeFromTop(82));
     area.removeFromTop(4); row = area.removeFromTop(26);
     sectionStartEditor.setBounds(row.removeFromLeft(120)); row.removeFromLeft(6);

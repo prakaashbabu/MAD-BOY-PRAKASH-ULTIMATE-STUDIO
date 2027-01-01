@@ -1,4 +1,5 @@
 #include "OfficeAdvancedServices.h"
+#include <BinaryData.h>
 #include "Boss2MusicRuleEngine.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_dsp/juce_dsp.h>
@@ -1526,6 +1527,55 @@ bool Boss1MidiComposer::separateAudioStems(const juce::File& audioFile, const ju
         if (!folder.getChildFile(stem).existsAsFile())
         { report = "Demucs finished but expected stem is missing: " + stem; return false; }
     report = "Separated vocals, drums, bass and other into " + folder.getFullPathName();
+    return true;
+}
+
+
+bool Boss1MidiComposer::generateMusicGenInstrumental(const juce::String& prompt,
+                                                       const juce::String& pythonExecutable,
+                                                       const juce::File& destination,
+                                                       const juce::String& model,
+                                                       double durationSeconds,
+                                                       juce::String& report, int timeoutMs)
+{
+    const juce::StringArray models { "facebook/musicgen-small", "facebook/musicgen-medium",
+        "facebook/musicgen-large" };
+    if (prompt.trim().isEmpty() || prompt.length() > 2000 || pythonExecutable.trim().isEmpty()
+        || destination == juce::File() || !models.contains(model)
+        || !std::isfinite(durationSeconds) || durationSeconds < 5.0 || durationSeconds > 30.0
+        || timeoutMs < 1000)
+    { report = "MusicGen needs a prompt, Python, supported model and 5–30 second duration."; return false; }
+    const auto toolsDirectory = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
+        .getChildFile("MAD BOY PRAKASH").getChildFile("Tools");
+    if (!toolsDirectory.createDirectory().wasOk() && !toolsDirectory.isDirectory())
+    { report = "Could not create the local AI tools folder."; return false; }
+    const auto script = toolsDirectory.getChildFile("musicgen_instrumental.py");
+    if (!script.existsAsFile() || script.getSize() < 100)
+    {
+        auto output = script.createOutputStream();
+        if (output == nullptr || !output->openedOk()
+            || !output->write(BinaryData::musicgen_instrumental_py, static_cast<size_t>(BinaryData::musicgen_instrumental_pySize)))
+        { report = "Could not install the bundled MusicGen runner script."; return false; }
+        output->flush();
+    }
+    if (!destination.getParentDirectory().createDirectory().wasOk() && !destination.getParentDirectory().isDirectory())
+    { report = "Could not create the AI instrumental output folder."; return false; }
+    juce::StringArray args { pythonExecutable, script.getFullPathName(), "--prompt", prompt.trim(),
+        "--model", model, "--duration", juce::String(durationSeconds, 2), "--output", destination.getFullPathName() };
+    juce::String output; int exitCode = -1;
+    if (!runTool(args, timeoutMs, output, exitCode))
+    {
+        report = "MusicGen failed (exit " + juce::String(exitCode)
+            + "). Install PyTorch, AudioCraft and soundfile in this Python environment. "
+            + output.substring(0, 1800);
+        return false;
+    }
+    juce::AudioFormatManager manager; manager.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> reader(manager.createReaderFor(destination));
+    if (reader == nullptr || reader->lengthInSamples <= 0 || reader->sampleRate <= 0.0)
+    { report = "MusicGen process ended without a readable audio file."; return false; }
+    report = "Generated " + juce::String(reader->lengthInSamples / reader->sampleRate, 1)
+        + " seconds of AI instrumental audio using " + model + ". No vocal track was requested.";
     return true;
 }
 

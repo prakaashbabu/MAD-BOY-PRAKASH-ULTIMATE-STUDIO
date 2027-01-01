@@ -130,6 +130,10 @@ public:
     static bool separateAudioStems(const juce::File& audioFile, const juce::String& pythonExecutable,
                                    const juce::File& outputDirectory, const juce::String& model,
                                    juce::String& report, int timeoutMs = 1800000);
+    static bool generateMusicGenInstrumental(const juce::String& prompt, const juce::String& pythonExecutable,
+                                             const juce::File& destination, const juce::String& model,
+                                             double durationSeconds, juce::String& report,
+                                             int timeoutMs = 1800000);
     static bool renderVirtualMotifSession(const CompositionBrief& brief,
                                           const VirtualComposerSettings& settings,
                                           const juce::File& destination,

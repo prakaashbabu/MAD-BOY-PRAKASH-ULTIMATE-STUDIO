@@ -27,7 +27,8 @@ juce_add_binary_data(MBP_MusicVidyaData SOURCES
     Source/Data/MusicVidya/music_vidya_manifest.json
     Source/Data/MusicVidya/hindi_music_curriculum.json
     Source/Data/MusicVidya/odia_music_curriculum.json
-    Source/Data/MusicVidya/sambalpuri_music_curriculum.json)
+    Source/Data/MusicVidya/sambalpuri_music_curriculum.json
+    scripts/musicgen_instrumental.py)
 
 juce_add_plugin(MadBoyPrakash
     COMPANY_NAME "Mad Boy Prakash"
