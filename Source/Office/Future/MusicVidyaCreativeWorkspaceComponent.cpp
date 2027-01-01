@@ -1,5 +1,6 @@
 #include "MusicVidyaCreativeWorkspaceComponent.h"
 #include "../../UI/Theme.h"
+#include <thread>
 
 namespace mbp::office
 {
@@ -9,7 +10,7 @@ MusicVidyaCreativeWorkspaceComponent::MusicVidyaCreativeWorkspaceComponent(Offic
     for (auto* combo : { &presetChoice, &listChoice, &entryChoice, &sourceChoice, &scaleChoice, &meterChoice,
         &phraseCountChoice, &styleChoice, &arcModeChoice, &pitchModeChoice, &melodyModeChoice, &motifModeChoice })
         addAndMakeVisible(*combo);
-    for (auto* editor : { &presetName, &listName, &entryTitle, &entryContent, &sourceReference, &keyEditor, &bpmEditor, &songPromptEditor, &songLyricsEditor })
+    for (auto* editor : { &presetName, &listName, &entryTitle, &entryContent, &sourceReference, &keyEditor, &bpmEditor, &songPromptEditor, &songLyricsEditor, &sectionStartEditor, &sectionEndEditor })
     {
         editor->setColour(juce::TextEditor::backgroundColourId, Theme::panel);
         editor->setColour(juce::TextEditor::textColourId, Theme::ice);
@@ -30,6 +31,10 @@ MusicVidyaCreativeWorkspaceComponent::MusicVidyaCreativeWorkspaceComponent(Offic
     songLyricsEditor.setMultiLine(true); songLyricsEditor.setReturnKeyStartsNewLine(true);
     songLyricsEditor.setScrollbarsShown(true);
     songLyricsEditor.setTextToShowWhenEmpty("Optional lyrics. Use [Verse 1], [Pre-Chorus], [Chorus], [Verse 2], [Bridge], [Final Chorus], [Outro] section tags.", Theme::muted);
+    sectionStartEditor.setText("0.0", juce::dontSendNotification);
+    sectionEndEditor.setText("30.0", juce::dontSendNotification);
+    sectionStartEditor.setTextToShowWhenEmpty("Start seconds", Theme::muted);
+    sectionEndEditor.setTextToShowWhenEmpty("End seconds", Theme::muted);
     scaleChoice.addItem("Major", 1); scaleChoice.addItem("Natural minor", 2);
     scaleChoice.addItem("Harmonic minor", 3); scaleChoice.addItem("Major pentatonic", 4);
     scaleChoice.addItem("Minor pentatonic", 5); scaleChoice.addItem("Melodic minor", 6);
@@ -60,7 +65,7 @@ MusicVidyaCreativeWorkspaceComponent::MusicVidyaCreativeWorkspaceComponent(Offic
     for (auto* button : { &createPresetButton, &renamePresetButton, &duplicatePresetButton, &deletePresetButton,
         &createListButton, &renameListButton, &duplicateListButton, &deleteListButton, &moveListButton,
         &addEntryButton, &approveEntryButton, &rejectEntryButton, &deleteEntryButton,
-        &exportPresetButton, &generateMidiButton, &virtualMotifButton, &fullSongButton })
+        &exportPresetButton, &generateMidiButton, &virtualMotifButton, &fullSongButton, &renderAudioButton, &replaceSectionButton, &separateStemsButton })
         addAndMakeVisible(*button);
 
     presetChoice.onChange = [this] { refreshLists(); };
@@ -334,6 +339,65 @@ MusicVidyaCreativeWorkspaceComponent::MusicVidyaCreativeWorkspaceComponent(Offic
     };
 
 
+    renderAudioButton.onClick = [this]
+    {
+        if (!lastGeneratedSongMidi.existsAsFile())
+        { setStatus("Generate a full song first; its MIDI take is required.", false); return; }
+        const auto destination = lastGeneratedSongMidi.withFileExtension(".instrumental-preview.wav");
+        juce::String report;
+        if (!Boss1MidiComposer::renderInstrumentalWave(lastGeneratedSongMidi, destination, report))
+            setStatus(report, false);
+        else setStatus(report + " Saved: " + destination.getFullPathName());
+    };
+    replaceSectionButton.onClick = [this]
+    {
+        fileChooser = std::make_unique<juce::FileChooser>("Choose original audio recording", juce::File(), "*.wav;*.aiff;*.aif;*.flac;*.mp3;*.ogg");
+        juce::Component::SafePointer<MusicVidyaCreativeWorkspaceComponent> safe(this);
+        fileChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+            [safe](const juce::FileChooser& sourceChooser)
+            {
+                if (safe == nullptr || !sourceChooser.getResult().existsAsFile()) return;
+                const auto source = sourceChooser.getResult();
+                safe->fileChooser = std::make_unique<juce::FileChooser>("Choose replacement audio", juce::File(), "*.wav;*.aiff;*.aif;*.flac;*.mp3;*.ogg");
+                safe->fileChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                    [safe, source](const juce::FileChooser& replacementChooser)
+                    {
+                        if (safe == nullptr || !replacementChooser.getResult().existsAsFile()) return;
+                        const auto replacement = replacementChooser.getResult();
+                        const double start = safe->sectionStartEditor.getText().getDoubleValue();
+                        const double end = safe->sectionEndEditor.getText().getDoubleValue();
+                        const auto output = source.getSiblingFile(source.getFileNameWithoutExtension() + "-section-edited.wav");
+                        juce::String report;
+                        if (!Boss1MidiComposer::replaceAudioSection(source, replacement, start, end, output, 60.0, report))
+                            safe->setStatus(report, false);
+                        else safe->setStatus(report + " Saved: " + output.getFullPathName());
+                    });
+            });
+    };
+    separateStemsButton.onClick = [this]
+    {
+        fileChooser = std::make_unique<juce::FileChooser>("Choose audio to separate into stems", juce::File(), "*.wav;*.aiff;*.aif;*.flac;*.mp3;*.ogg");
+        juce::Component::SafePointer<MusicVidyaCreativeWorkspaceComponent> safe(this);
+        fileChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+            [safe](const juce::FileChooser& chooser)
+            {
+                if (safe == nullptr || !chooser.getResult().existsAsFile()) return;
+                const auto audio = chooser.getResult();
+                const auto output = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
+                    .getChildFile("MAD BOY PRAKASH").getChildFile("Separated Stems");
+                safe->setStatus("Demucs is running locally. Large recordings can take several minutes.");
+                std::thread([safe, audio, output]
+                {
+                    juce::String report;
+                    const bool ok = Boss1MidiComposer::separateAudioStems(audio, "python", output, "htdemucs", report);
+                    juce::MessageManager::callAsync([safe, ok, report]
+                    {
+                        if (safe != nullptr) safe->setStatus(report, ok);
+                    });
+                }).detach();
+            });
+    };
+
     fullSongButton.onClick = [this]
     {
         CompositionBrief brief;
@@ -342,13 +406,18 @@ MusicVidyaCreativeWorkspaceComponent::MusicVidyaCreativeWorkspaceComponent(Offic
             "major pentatonic", "minor pentatonic", "melodic minor", "Hungarian minor",
             "Spanish", "Hindu", "Double harmonic", "Arabic", "Gregorian Dorian", "Jazz", "Blues" };
         brief.requestedScale = scales[juce::jlimit(0, 13, scaleChoice.getSelectedId() - 1)];
-        brief.tempoBpm = bpmEditor.getText().getDoubleValue();
+        const auto promptProfile = Boss1MidiComposer::analyseSongPrompt(songPromptEditor.getText());
+        if (promptProfile.minorMood && scaleChoice.getSelectedId() == 1)
+            brief.requestedScale = "natural minor";
+        brief.tempoBpm = promptProfile.hasTempoSuggestion ? promptProfile.suggestedTempoBpm
+            : ((bpmEditor.getText().getDoubleValue() == 100.0 && promptProfile.groove != "straight")
+                ? promptProfile.suggestedTempoBpm : bpmEditor.getText().getDoubleValue());
         brief.tempoWasSpecified = brief.tempoBpm >= 20.0 && brief.tempoBpm <= 300.0;
         const int meter = meterChoice.getSelectedId();
         brief.meterNumerator = meter == 2 ? 3 : (meter == 3 ? 6 : (meter == 4 ? 7 : 4));
         brief.meterDenominator = meter == 3 || meter == 4 ? 8 : 4;
         brief.meterWasSpecified = true;
-        brief.style = styleChoice.getText();
+        brief.style = styleChoice.getText() == "General" ? promptProfile.inferredStyle : styleChoice.getText();
         brief.objective = songPromptEditor.getText().trim();
         SunoLikeSongSettings settings;
         settings.title = "BOSS1-" + juce::Time::getCurrentTime().formatted("%Y%m%d-%H%M%S");
@@ -367,6 +436,7 @@ MusicVidyaCreativeWorkspaceComponent::MusicVidyaCreativeWorkspaceComponent(Offic
             takeSettings.randomSeed = firstSeed + take - 1;
             const auto destination = directory.getChildFile("BOSS1-SONG-" + stamp
                 + "-TAKE-" + juce::String(take) + ".mid");
+            if (take == 1) lastGeneratedSongMidi = destination;
             juce::String report;
             int actualSeed = 0;
             if (!Boss1MidiComposer::renderFullSong(brief, takeSettings, destination, report, &actualSeed))
@@ -396,7 +466,7 @@ MusicVidyaCreativeWorkspaceComponent::MusicVidyaCreativeWorkspaceComponent(Offic
             createdFiles.add(destination.getFullPathName());
         }
         setStatus("Created two alternate full-song MIDI takes: " + createdFiles.joinIntoString(" | ")
-            + ". Compare in FL Studio. Assign real instruments; vocal guide is not sung audio.");
+            + ". Render Instrumental WAV when ready; synthetic vocal guide is excluded from WAV.");
     };
 
     refreshPresets();
@@ -410,7 +480,7 @@ MusicVidyaCreativeWorkspaceComponent::MusicVidyaCreativeWorkspaceComponent(Offic
     compositionLabel.setColour(juce::Label::textColourId, Theme::ice);
     addAndMakeVisible(compositionLabel);
     addAndMakeVisible(advancedPhraseButton);
-    setSize(1040, 960);
+    setSize(1040, 1020);
 }
 
 juce::String MusicVidyaCreativeWorkspaceComponent::selectedPresetId() const
@@ -542,6 +612,13 @@ void MusicVidyaCreativeWorkspaceComponent::resized()
     area.removeFromTop(5); songPromptEditor.setBounds(area.removeFromTop(62));
     area.removeFromTop(4); songLyricsEditor.setBounds(area.removeFromTop(104));
     area.removeFromTop(4); fullSongButton.setBounds(area.removeFromTop(28));
+    area.removeFromTop(4); row = area.removeFromTop(28);
+    renderAudioButton.setBounds(row.removeFromLeft(205)); row.removeFromLeft(5);
+    replaceSectionButton.setBounds(row.removeFromLeft(205)); row.removeFromLeft(5);
+    separateStemsButton.setBounds(row.removeFromLeft(210));
+    area.removeFromTop(4); row = area.removeFromTop(26);
+    sectionStartEditor.setBounds(row.removeFromLeft(120)); row.removeFromLeft(6);
+    sectionEndEditor.setBounds(row.removeFromLeft(120));
     area.removeFromTop(5); statusLabel.setBounds(area.removeFromTop(50));
 }
 }

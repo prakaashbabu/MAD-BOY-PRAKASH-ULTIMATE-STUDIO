@@ -27,7 +27,7 @@ private:
     juce::ComboBox presetChoice, listChoice, entryChoice, sourceChoice, scaleChoice, meterChoice,
         phraseCountChoice, styleChoice, arcModeChoice, pitchModeChoice, melodyModeChoice, motifModeChoice;
     juce::TextEditor presetName, listName, entryTitle, entryContent, sourceReference, keyEditor, bpmEditor,
-        songPromptEditor, songLyricsEditor;
+        songPromptEditor, songLyricsEditor, sectionStartEditor, sectionEndEditor;
     juce::TextButton createPresetButton { "NEW PRESET" }, renamePresetButton { "RENAME" },
         duplicatePresetButton { "DUPLICATE" }, deletePresetButton { "DELETE" },
         createListButton { "NEW LIST" }, renameListButton { "RENAME" },
@@ -37,10 +37,13 @@ private:
         deleteEntryButton { "DELETE ENTRY" }, exportPresetButton { "EXPORT PRESET" },
         generateMidiButton { "CREATE KNOWLEDGE-LED MIDI" },
         virtualMotifButton { "GENERATE VIRTUAL MOTIFS" },
-        fullSongButton { "GENERATE FULL SONG" };
+        fullSongButton { "GENERATE FULL SONG" },
+        renderAudioButton { "RENDER INSTRUMENTAL WAV" }, replaceSectionButton { "REPLACE AUDIO SECTION" },
+        separateStemsButton { "DEMUCS STEM SEPARATION" };
     juce::ToggleButton advancedPhraseButton { "ADVANCED PHRASE DEVELOPMENT" };
     juce::Label statusLabel, knowledgeLabel, compositionLabel;
     juce::StringArray presetIds, listIds, entryIds, sourceIds;
+    juce::File lastGeneratedSongMidi;
     std::unique_ptr<juce::FileChooser> fileChooser;
 };
 }
