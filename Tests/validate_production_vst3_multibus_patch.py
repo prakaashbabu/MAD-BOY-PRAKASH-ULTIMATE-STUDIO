@@ -44,6 +44,12 @@ def main() -> None:
     require("event.busIndex = busIndex" in juce, "emitted events are not assigned to their destination bus")
     require("maxOutputEvents = 2048" in juce, "bounded event emission guard is missing")
     require("mbpMultiBusOutputEvents" in juce, "bounded cross-bus event merge storage is missing")
+    require("std::array<MidiEventList, mbp::vst3::MultiBusMidiOutput::busCount> mbpMultiBusEventLists" in juce,
+            "each destination must retain its own converted VST3 event list")
+    require("maximumBusEventCount" in juce and "for (Steinberg::int32 eventIndex = 0;" in juce,
+            "cross-bus event gathering must use round-robin event rounds")
+    require("busEvents.getEvent (eventIndex, event)" in juce,
+            "round-robin gather does not retrieve matching event positions per bus")
     require("std::sort(mbpMultiBusOutputEvents.begin()" in juce, "cross-bus events are not merged chronologically")
     require("a.event.sampleOffset < b.event.sampleOffset" in juce, "event merge does not sort by sample offset")
     require("a.sequence < b.sequence" in juce, "equal-offset event order is not stable")

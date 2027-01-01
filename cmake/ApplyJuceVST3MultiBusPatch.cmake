@@ -140,22 +140,39 @@ mbp_replace_once(_mbp_wrapper_source
             {
                 Steinberg::int32 totalOutputEvents = 0;
                 constexpr Steinberg::int32 maxOutputEvents = 2048;
-                for (int busIndex = 0; busIndex < mbp::vst3::MultiBusMidiOutput::busCount
-                                        && totalOutputEvents < maxOutputEvents; ++busIndex)
+                Steinberg::int32 maximumBusEventCount = 0;
+
+                // Convert each enabled destination once, then collect in rounds.
+                // This prevents a busy low-index bus from consuming the whole
+                // bounded host queue before later destinations get any events.
+                for (int busIndex = 0; busIndex < mbp::vst3::MultiBusMidiOutput::busCount; ++busIndex)
                 {
+                    auto& busEvents = mbpMultiBusEventLists[static_cast<size_t> (busIndex)];
+                    busEvents.clear();
                     if (! isMultiBusMidiOutputBusEnabled[static_cast<size_t> (busIndex)].load())
                         continue;
 
-                    multiBusMidiEventList.clear();
-                    MidiEventList::pluginToHostEventList (multiBusMidiEventList,
-                                                           multiBus->getVST3MidiOutputBuffer (busIndex));
-                    const auto numBusEvents = multiBusMidiEventList.getEventCount();
-                    for (Steinberg::int32 eventIndex = 0;
-                         eventIndex < numBusEvents && totalOutputEvents < maxOutputEvents;
-                         ++eventIndex)
+                    MidiEventList::pluginToHostEventList (
+                        busEvents, multiBus->getVST3MidiOutputBuffer (busIndex));
+                    maximumBusEventCount = std::max (
+                        maximumBusEventCount, busEvents.getEventCount());
+                }
+
+                for (Steinberg::int32 eventIndex = 0;
+                     eventIndex < maximumBusEventCount && totalOutputEvents < maxOutputEvents;
+                     ++eventIndex)
+                {
+                    for (int busIndex = 0;
+                         busIndex < mbp::vst3::MultiBusMidiOutput::busCount
+                             && totalOutputEvents < maxOutputEvents;
+                         ++busIndex)
                     {
+                        if (! isMultiBusMidiOutputBusEnabled[static_cast<size_t> (busIndex)].load())
+                            continue;
+
+                        auto& busEvents = mbpMultiBusEventLists[static_cast<size_t> (busIndex)];
                         Steinberg::Vst::Event event;
-                        if (multiBusMidiEventList.getEvent (eventIndex, event) == kResultTrue)
+                        if (busEvents.getEvent (eventIndex, event) == kResultTrue)
                         {
                             event.busIndex = busIndex;
                             auto& queued = mbpMultiBusOutputEvents[static_cast<size_t> (totalOutputEvents)];
@@ -210,7 +227,7 @@ mbp_replace_once(_mbp_wrapper_source
     };
     std::array<std::atomic<bool>, mbp::vst3::MultiBusMidiOutput::busCount> isMultiBusMidiOutputBusEnabled {};
     std::array<MBPMultiBusQueuedEvent, 2048> mbpMultiBusOutputEvents {};
-    MidiEventList multiBusMidiEventList;
+    std::array<MidiEventList, mbp::vst3::MultiBusMidiOutput::busCount> mbpMultiBusEventLists {};
    #endif"
 "multi-bus wrapper state")
 
