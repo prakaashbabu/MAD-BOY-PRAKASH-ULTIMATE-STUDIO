@@ -1,6 +1,33 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "../Resources/SoundLibraryFileTypes.h"
+#include "../Resources/SfzPreset.h"
 #include "../Modules/FoundationModule.h"
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
+namespace
+{
+void writeStartupDiagnostic(const juce::String& phase) noexcept
+{
+    // Keep a small, per-launch trace outside the plug-in bundle so FL Studio
+    // and Standalone failures can be compared on the user's machine.
+    static juce::String trace;
+    trace += juce::Time::getCurrentTime().toISO8601(true) + " | " + phase + "\n";
+    try
+    {
+        const auto appData = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory);
+        const auto folder = appData.getChildFile("MAD BOY PRAKASH").getChildFile("Ultimate Studio");
+        if (folder.createDirectory() || folder.isDirectory())
+            folder.getChildFile("startup-diagnostics.log").replaceWithText(trace);
+    }
+    catch (...)
+    {
+        // Diagnostics must never prevent the plug-in from loading.
+    }
+}
+}
 
 MadBoyPrakashAudioProcessor::MadBoyPrakashAudioProcessor()
     : AudioProcessor(BusesProperties()
@@ -11,8 +38,18 @@ MadBoyPrakashAudioProcessor::MadBoyPrakashAudioProcessor()
           .withOutput("Output 3", juce::AudioChannelSet::stereo(), false)
           .withOutput("Output 4", juce::AudioChannelSet::stereo(), false))
 {
+    previewFormats.registerBasicFormats();
+    setSoundLibraryInstrumentSettings({
+        config.getInt("library.instrument.rootNote", 60),
+        static_cast<float>(config.getInt("library.instrument.gainPercent", 22)) / 100.0f,
+        config.getInt("library.instrument.attackMs", 5),
+        config.getInt("library.instrument.releaseMs", 80)
+    });
+    writeStartupDiagnostic("processor constructor: entered");
+    writeStartupDiagnostic("processor constructor: before module registration");
     modules.registerModule(std::make_unique<mbp::FoundationModule>());
     modules.initialiseAll();
+    writeStartupDiagnostic("processor constructor: modules initialised");
     auto generatorParameters = midiGenerator.getParameters();
     generatorParameters.enabled = false;
     generatorParameters.midiChannel = 16;
@@ -22,12 +59,19 @@ MadBoyPrakashAudioProcessor::MadBoyPrakashAudioProcessor()
                                     .getChildFile("Ultimate Studio")
                                     .getChildFile("Office");
     const auto assistantRoot = officeRoot.getChildFile("Assistant");
+    writeStartupDiagnostic("processor constructor: before Office folders");
     assistantRoot.createDirectory();
+    writeStartupDiagnostic("processor constructor: Office folders ready");
     const auto journal = officeRoot.getChildFile("office-events.jsonl");
+    writeStartupDiagnostic("processor constructor: before OfficeRuntime");
     officeRuntime = std::make_unique<mbp::office::OfficeRuntime>(assistantRoot, journal);
+    writeStartupDiagnostic("processor constructor: OfficeRuntime ready");
     if (!officeRuntime->startupRestoreSucceeded())
         mbp::Logger::warning("Office snapshot recovery failed; check the Office snapshot file");
+    writeStartupDiagnostic("processor constructor: before FITrackOffice");
     fiOffice = std::make_unique<mbp::fi::FITrackOffice>(officeRuntime->boss2());
+    writeStartupDiagnostic("processor constructor: FITrackOffice ready");
+    writeStartupDiagnostic("processor constructor: completed");
     // OfficeRuntime restores its snapshot during construction; do not restore twice,
     // because startup recovery re-dispatches unfinished tasks to the Office workers.
     mbp::Logger::info("Plugin processor constructed; Office runtime "
@@ -36,6 +80,7 @@ MadBoyPrakashAudioProcessor::MadBoyPrakashAudioProcessor()
 
 MadBoyPrakashAudioProcessor::~MadBoyPrakashAudioProcessor()
 {
+    cancelPendingUpdate();
     saveOfficeRuntime();
 }
 
@@ -65,7 +110,10 @@ void MadBoyPrakashAudioProcessor::prepareToPlay(double sampleRate, int samplesPe
     juce::ignoreUnused(samplesPerBlock);
     modules.prepareAll();
     midiGenerator.prepare(sampleRate);
-    arrangement.prepare(sampleRate);
+    fiRealtime.prepare(sampleRate);
+    for (auto& output : vst3TrackMidiOutputs)
+        output.ensureSize(8192);
+    vst3PercussionMidiOutput.ensureSize(8192);
 }
 
 void MadBoyPrakashAudioProcessor::releaseResources()
@@ -109,9 +157,9 @@ void MadBoyPrakashAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     double hostBpm = 0.0;
     double hostPpq = 0.0;
     bool hasHostPpq = false;
-    if (auto* playHead = getPlayHead())
+    if (auto* hostPlayHead = getPlayHead())
     {
-        const auto position = playHead->getPosition();
+        const auto position = hostPlayHead->getPosition();
         if (position.hasValue())
         {
             hasHostTransport = true;
@@ -127,24 +175,885 @@ void MadBoyPrakashAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
             }
         }
     }
-    arrangement.setHostTransport(hasHostTransport, hostIsPlaying, hostBpm,
-                                 hostPpq, hasHostPpq);
+    fiRealtime.setHostTransport(hasHostTransport, hostIsPlaying, hostBpm,
+                                hostPpq, hasHostPpq);
 
-    // Preserve incoming host MIDI and append generated events when enabled.
-    // Audio generation and independent audio mixer outputs remain separate work.
-    midiGenerator.generateMidi(midi, buffer.getNumSamples());
-    arrangement.generateMidi(midi, buffer.getNumSamples());
+    // Keep generated destinations isolated for the VST3 multi-event-bus adapter.
+    // Merge copies into JUCE's standard MIDI buffer for Standalone and audition.
+    for (auto& output : vst3TrackMidiOutputs)
+        output.clear();
+    vst3PercussionMidiOutput.clear();
+    fiRealtime.generateMidiByDestination(vst3TrackMidiOutputs, vst3PercussionMidiOutput,
+                                         buffer.getNumSamples());
+    for (const auto& output : vst3TrackMidiOutputs)
+        midi.addEvents(output, 0, buffer.getNumSamples(), 0);
+    midi.addEvents(vst3PercussionMidiOutput, 0, buffer.getNumSamples(), 0);
+    if (soundLibraryInstrumentMode.load(std::memory_order_acquire))
+        renderSoundLibraryInstrument(buffer, midi);
+    else
+        renderSoundLibraryPreview(buffer);
+}
+
+
+juce::MidiBuffer& MadBoyPrakashAudioProcessor::getVST3MidiOutputBuffer(int busIndex) noexcept
+{
+    if (auto* output = mbp::vst3::MultiBusMidiOutput::getOutputBuffer(
+            vst3TrackMidiOutputs, vst3PercussionMidiOutput, busIndex))
+        return *output;
+
+    static juce::MidiBuffer empty;
+    return empty;
+}
+bool MadBoyPrakashAudioProcessor::loadSoundLibraryPreview(const juce::File& file, juce::String& report)
+{
+    constexpr std::int64_t maximumPreviewBytes = 256ll * 1024ll * 1024ll;
+    constexpr double maximumPreviewSeconds = 120.0;
+    if (!file.existsAsFile() || file.getSize() <= 0 || file.getSize() > maximumPreviewBytes)
+    {
+        report = "Preview rejected: choose an existing audio file no larger than 256 MiB.";
+        return false;
+    }
+
+    std::unique_ptr<juce::AudioFormatReader> reader(previewFormats.createReaderFor(file));
+    if (reader == nullptr || reader->numChannels < 1 || reader->numChannels > 2
+        || !std::isfinite(reader->sampleRate) || reader->sampleRate < 8000.0
+        || reader->sampleRate > 384000.0 || reader->lengthInSamples <= 0
+        || reader->lengthInSamples > static_cast<std::int64_t>(reader->sampleRate * maximumPreviewSeconds)
+        || reader->lengthInSamples > static_cast<std::int64_t>(std::numeric_limits<int>::max()))
+    {
+        report = "Preview rejected: unsupported format, channel count or duration (maximum 2 channels / 120 seconds).";
+        return false;
+    }
+
+    const int current = activePreviewSlot.load(std::memory_order_acquire);
+    const int slotIndex = current == 0 ? 1 : 0;
+    for (int attempt = 0; attempt < 2000
+         && previewReaders[static_cast<std::size_t>(slotIndex)].load(std::memory_order_acquire) > 0; ++attempt)
+        juce::Thread::sleep(1);
+    if (previewReaders[static_cast<std::size_t>(slotIndex)].load(std::memory_order_acquire) > 0)
+    {
+        report = "Preview is busy; stop the current preview and try again.";
+        return false;
+    }
+
+    auto& slot = previewSlots[static_cast<std::size_t>(slotIndex)];
+    const int sampleCount = static_cast<int>(reader->lengthInSamples);
+    slot.samples.setSize(static_cast<int>(reader->numChannels), sampleCount, false, true, false);
+    if (!reader->read(&slot.samples, 0, sampleCount, 0, true, true))
+    {
+        slot.samples.setSize(0, 0);
+        report = "The selected audio file could not be decoded.";
+        return false;
+    }
+
+    slot.sourceSampleRate = reader->sampleRate;
+    soundLibraryInstrumentMode.store(false, std::memory_order_release);
+    previewGeneration.fetch_add(1, std::memory_order_acq_rel);
+    activePreviewSlot.store(slotIndex, std::memory_order_release);
+    report = "Loaded for in-app audition: " + file.getFileName()
+        + " (" + juce::String(reader->sampleRate, 0) + " Hz, "
+        + juce::String(reader->numChannels) + " channel(s)).";
+    return true;
+}
+
+bool MadBoyPrakashAudioProcessor::loadSoundLibraryInstrument(const juce::File& file, juce::String& report)
+{
+    const bool isSfz = file.getFileExtension().equalsIgnoreCase(".sfz");
+    mbp::resources::SfzPreset preset;
+    if (isSfz)
+    {
+        if (!mbp::resources::parseSfzPreset(file, preset, report))
+            return false;
+    }
+    else
+    {
+        mbp::resources::SfzRegion region;
+        region.sampleFile = file;
+        region.rootKey = getSoundLibraryInstrumentSettings().rootNote;
+        preset.regions.push_back(region);
+    }
+
+    if (preset.regions.empty() || preset.regions.size() > maximumSoundInstrumentRegions)
+    {
+        report = "Instrument rejected: region count must be between 1 and 32.";
+        return false;
+    }
+
+    // Quiesce the audio reader before changing the fixed region bank. The audio
+    // callback increments before checking mode, so a reader that races this
+    // transition either gets counted or observes the disabled mode.
+    const bool previousMode = soundLibraryInstrumentMode.exchange(false, std::memory_order_acq_rel);
+    for (int attempt = 0; attempt < 2000
+         && soundInstrumentBankReaders.load(std::memory_order_acquire) > 0; ++attempt)
+        juce::Thread::sleep(1);
+    if (soundInstrumentBankReaders.load(std::memory_order_acquire) > 0)
+    {
+        soundLibraryInstrumentMode.store(previousMode, std::memory_order_release);
+        report = "Instrument bank is busy; stop playback and try loading again.";
+        return false;
+    }
+
+    // Instrument loading is transactional: decode into the staging bank without
+    // touching the audition preview slot. A failed region must leave the current
+    // preview and the previously loaded instrument state unchanged.
+
+    std::array<SoundInstrumentRegion, maximumSoundInstrumentRegions> stagedRegions;
+    std::int64_t totalFileBytes = 0;
+    std::int64_t totalDecodedBytes = 0;
+    constexpr std::int64_t maximumFileBytes = 256ll * 1024ll * 1024ll;
+    constexpr std::int64_t maximumTotalBytes = 512ll * 1024ll * 1024ll;
+    constexpr std::int64_t maximumDecodedBytes = 512ll * 1024ll * 1024ll;
+    constexpr double maximumDurationSeconds = 120.0;
+
+    for (std::size_t index = 0; index < preset.regions.size(); ++index)
+    {
+        const auto& definition = preset.regions[index];
+        auto& destination = stagedRegions[index];
+        if (!definition.sampleFile.existsAsFile() || definition.sampleFile.getSize() <= 0
+            || definition.sampleFile.getSize() > maximumFileBytes)
+        {
+            report = "Instrument rejected: each region sample must exist and be no larger than 256 MiB.";
+            soundLibraryInstrumentMode.store(previousMode, std::memory_order_release);
+            return false;
+        }
+        totalFileBytes += definition.sampleFile.getSize();
+        if (totalFileBytes > maximumTotalBytes)
+        {
+            report = "Instrument rejected: total region sample files exceed the 512 MiB preset limit.";
+            soundLibraryInstrumentMode.store(previousMode, std::memory_order_release);
+            return false;
+        }
+
+        std::unique_ptr<juce::AudioFormatReader> reader(previewFormats.createReaderFor(definition.sampleFile));
+        if (reader == nullptr || reader->numChannels < 1 || reader->numChannels > 2
+            || !std::isfinite(reader->sampleRate) || reader->sampleRate < 8000.0
+            || reader->sampleRate > 384000.0 || reader->lengthInSamples <= 0
+            || reader->lengthInSamples > static_cast<std::int64_t>(reader->sampleRate * maximumDurationSeconds)
+            || reader->lengthInSamples > static_cast<std::int64_t>(std::numeric_limits<int>::max()))
+        {
+            report = "Instrument rejected: a region has an unsupported audio format, channel count or duration.";
+            soundLibraryInstrumentMode.store(previousMode, std::memory_order_release);
+            return false;
+        }
+
+        const int sampleCount = static_cast<int>(reader->lengthInSamples);
+        totalDecodedBytes += static_cast<std::int64_t>(reader->numChannels)
+            * static_cast<std::int64_t>(sampleCount) * static_cast<std::int64_t>(sizeof(float));
+        if (totalDecodedBytes > maximumDecodedBytes)
+        {
+            report = "Instrument rejected: decoded region audio exceeds the 512 MiB memory limit.";
+            soundLibraryInstrumentMode.store(previousMode, std::memory_order_release);
+            return false;
+        }
+        destination.samples.setSize(static_cast<int>(reader->numChannels), sampleCount, false, true, false);
+        if (!reader->read(&destination.samples, 0, sampleCount, 0, true, true))
+        {
+            report = "Instrument rejected: a region sample could not be decoded.";
+            soundLibraryInstrumentMode.store(previousMode, std::memory_order_release);
+            return false;
+        }
+        destination.sourceSampleRate = reader->sampleRate;
+        destination.lowKey = definition.lowKey;
+        destination.highKey = definition.highKey;
+        destination.rootKey = definition.rootKey;
+        destination.lowVelocity = definition.lowVelocity;
+        destination.highVelocity = definition.highVelocity;
+        destination.gain = juce::Decibels::decibelsToGain(definition.volumeDb);
+        destination.velocityTrack = juce::jlimit(0.0f, 100.0f, definition.velocityTrack);
+        destination.amplitudeVelocityCurve = definition.amplitudeVelocityCurve;
+        destination.amplitudeKeyCenter = juce::jlimit(0, 127, definition.amplitudeKeyCenter);
+        destination.amplitudeKeyTrackDb = juce::jlimit(-96.0f, 96.0f, definition.amplitudeKeyTrackDb);
+        destination.pitchKeyTrack = juce::jlimit(-1200.0f, 1200.0f, definition.pitchKeyTrack);
+        destination.pitchVelocityTrackCents = juce::jlimit(-9600.0f, 9600.0f, definition.pitchVelocityTrackCents);
+        destination.exclusiveGroup = juce::jlimit(0, 128, definition.exclusiveGroup);
+        destination.offBy = juce::jlimit(0, 128, definition.offBy);
+        destination.pan = juce::jlimit(-100.0f, 100.0f, definition.pan);
+        destination.tuneCents = juce::jlimit(-1200.0f, 1200.0f, definition.tuneCents);
+        destination.transposeSemitones = juce::jlimit(-120.0f, 120.0f, definition.transposeSemitones);
+        destination.delaySeconds = definition.delaySeconds;
+        destination.attackSeconds = definition.attackSeconds;
+        destination.holdSeconds = definition.holdSeconds;
+        destination.decaySeconds = definition.decaySeconds;
+        destination.sustainLevel = definition.sustainPercent < 0.0f ? -1.0f
+            : juce::jlimit(0.0f, 1.0f, definition.sustainPercent / 100.0f);
+        destination.releaseSeconds = definition.releaseSeconds;
+        destination.sampleStart = definition.sampleOffset;
+        destination.sampleEnd = definition.sampleEnd >= 0 ? definition.sampleEnd : sampleCount;
+        destination.loopStart = definition.loopStart >= 0 ? definition.loopStart : destination.sampleStart;
+        destination.loopEnd = definition.loopEnd >= 0 ? definition.loopEnd : destination.sampleEnd;
+        destination.loopContinuous = definition.loopContinuous;
+        destination.loopSustain = definition.loopSustain;
+        destination.oneShot = definition.oneShot;
+        if (destination.sampleStart >= destination.sampleEnd || destination.sampleEnd > sampleCount
+            || ((destination.loopContinuous || destination.loopSustain)
+                && (destination.loopStart < destination.sampleStart
+                    || destination.loopEnd > destination.sampleEnd || destination.loopStart >= destination.loopEnd)))
+        {
+            report = "Instrument rejected: SFZ sample offset/end or loop points exceed the decoded sample.";
+            soundLibraryInstrumentMode.store(previousMode, std::memory_order_release);
+            return false;
+        }
+    }
+
+    // A successful user-initiated load supersedes any host-state restore that
+    // has not started yet. Do this only after every region has decoded, so a
+    // rejected file does not discard a valid pending restore.
+    cancelPendingUpdate();
+    {
+        const juce::ScopedLock lock(soundInstrumentStateLock);
+        pendingSoundInstrumentPath.clear();
+        hasPendingSoundInstrumentRestore = false;
+    }
+
+    for (std::size_t index = 0; index < stagedRegions.size(); ++index)
+        soundInstrumentRegions[index] = std::move(stagedRegions[index]);
+
+    soundInstrumentRegionCount.store(static_cast<int>(preset.regions.size()), std::memory_order_release);
+    // Invalidate voices from the previous bank before the audio callback sees
+    // the newly published regions. The callback clears its voice state when
+    // this generation changes.
+    previewGeneration.fetch_add(1, std::memory_order_acq_rel);
+    if (isSfz)
+    {
+        auto settings = getSoundLibraryInstrumentSettings();
+        settings.rootNote = preset.regions.front().rootKey;
+        setSoundLibraryInstrumentSettings(settings);
+    }
+    soundLibraryInstrumentMode.store(true, std::memory_order_release);
+    {
+        const juce::ScopedLock lock(soundInstrumentStateLock);
+        loadedSoundInstrumentPath = file.getFullPathName();
+    }
+    const auto settings = getSoundLibraryInstrumentSettings();
+    report = "Loaded MIDI-triggered sample instrument: " + file.getFileName()
+        + (isSfz ? " via " + juce::String(static_cast<int>(preset.regions.size())) + "-region SFZ" : "")
+        + " • 16 voices • " + juce::String(static_cast<int>(preset.regions.size())) + " key zones"
+        + " • level " + juce::String(settings.gain * 100.0f, 0) + "%"
+        + " • attack " + juce::String(settings.attackMs) + " ms"
+        + " • release " + juce::String(settings.releaseMs) + " ms.";
+    return true;
+}
+
+void MadBoyPrakashAudioProcessor::setSoundLibraryInstrumentSettings(
+    const mbp::resources::SoundLibraryInstrumentSettings& settings) noexcept
+{
+    const auto bounded = mbp::resources::clampInstrumentSettings(settings);
+    soundInstrumentRootNote.store(bounded.rootNote, std::memory_order_release);
+    soundInstrumentGain.store(bounded.gain, std::memory_order_release);
+    soundInstrumentAttackMs.store(bounded.attackMs, std::memory_order_release);
+    soundInstrumentReleaseMs.store(bounded.releaseMs, std::memory_order_release);
+}
+
+mbp::resources::SoundLibraryInstrumentSettings MadBoyPrakashAudioProcessor::getSoundLibraryInstrumentSettings() const noexcept
+{
+    return {
+        soundInstrumentRootNote.load(std::memory_order_acquire),
+        soundInstrumentGain.load(std::memory_order_acquire),
+        soundInstrumentAttackMs.load(std::memory_order_acquire),
+        soundInstrumentReleaseMs.load(std::memory_order_acquire)
+    };
+}
+
+void MadBoyPrakashAudioProcessor::stopSoundLibraryPreview() noexcept
+{
+    {
+        const juce::ScopedLock lock(soundInstrumentStateLock);
+        loadedSoundInstrumentPath.clear();
+    }
+    soundLibraryInstrumentMode.store(false, std::memory_order_release);
+    activePreviewSlot.store(-1, std::memory_order_release);
+    previewGeneration.fetch_add(1, std::memory_order_acq_rel);
+}
+
+
+void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
+    juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midi) noexcept
+{
+    soundInstrumentBankReaders.fetch_add(1, std::memory_order_acq_rel);
+    if (!soundLibraryInstrumentMode.load(std::memory_order_acquire))
+    {
+        soundInstrumentBankReaders.fetch_sub(1, std::memory_order_release);
+        return;
+    }
+
+    const auto generation = previewGeneration.load(std::memory_order_acquire);
+    if (generation != soundInstrumentGeneration)
+    {
+        soundInstrumentVoices = {};
+        soundInstrumentSustainPedalDown.fill(false);
+        soundInstrumentSostenutoPedalDown.fill(false);
+        soundInstrumentChannelVolume.fill(127);
+        soundInstrumentChannelExpression.fill(127);
+        soundInstrumentModulationWheel.fill(0);
+        soundInstrumentPitchWheel.fill(8192);
+        soundInstrumentPitchBendSemitones.fill(2);
+        soundInstrumentPitchBendCents.fill(0);
+        soundInstrumentRpnMsb.fill(127);
+        soundInstrumentRpnLsb.fill(127);
+        soundInstrumentGeneration = generation;
+    }
+
+    const int regionCount = soundInstrumentRegionCount.load(std::memory_order_acquire);
+    const auto instrumentSettings = getSoundLibraryInstrumentSettings();
+    const int attackSamples = static_cast<int>(std::round(
+        static_cast<double>(instrumentSettings.attackMs) * getSampleRate() / 1000.0));
+    const int releaseSamples = static_cast<int>(std::round(
+        static_cast<double>(instrumentSettings.releaseMs) * getSampleRate() / 1000.0));
+    const double outputRate = getSampleRate();
+    auto output = getBusBuffer(buffer, false, 0);
+    const int outputChannels = output.getNumChannels();
+    if (regionCount < 1 || regionCount > maximumSoundInstrumentRegions
+        || outputChannels < 1 || outputRate <= 0.0)
+    {
+        soundInstrumentBankReaders.fetch_sub(1, std::memory_order_release);
+        return;
+    }
+
+    const auto renderRange = [&](int firstSample, int lastSample)
+    {
+        for (int sample = firstSample; sample < lastSample; ++sample)
+        {
+            for (auto& voice : soundInstrumentVoices)
+            {
+                if (!voice.active)
+                    continue;
+                if (voice.regionIndex < 0 || voice.regionIndex >= regionCount)
+                {
+                    voice.active = false;
+                    voice.keyDown = false;
+                    voice.sustainHeld = false;
+                    continue;
+                }
+                const auto& source = soundInstrumentRegions[static_cast<std::size_t>(voice.regionIndex)];
+                const int sourceChannels = source.samples.getNumChannels();
+                const int sourceLength = source.samples.getNumSamples();
+                const int playbackEnd = juce::jlimit(0, sourceLength, voice.sampleEnd);
+                if (sourceChannels < 1 || sourceLength < 2 || source.sourceSampleRate <= 0.0
+                    || playbackEnd < 2)
+                {
+                    voice.active = false;
+                    continue;
+                }
+
+                const bool looping = voice.loopContinuous || voice.loopSustain;
+                const int playbackBoundary = looping
+                    ? juce::jlimit(1, playbackEnd, voice.loopEnd) : playbackEnd;
+                if (voice.position >= static_cast<double>(playbackBoundary))
+                {
+                    if (looping && voice.loopEnd > voice.loopStart)
+                        voice.position = static_cast<double>(voice.loopStart)
+                            + std::fmod(voice.position - static_cast<double>(voice.loopStart),
+                                static_cast<double>(voice.loopEnd - voice.loopStart));
+                    else
+                    {
+                        voice.active = false;
+                        continue;
+                    }
+                }
+                const int first = static_cast<int>(voice.position);
+                const int second = juce::jmin(first + 1, playbackBoundary - 1);
+                const float fraction = static_cast<float>(voice.position - first);
+                const auto interpolateChannel = [&](int channel) noexcept
+                {
+                    const float a = source.samples.getSample(channel, first);
+                    const float b = source.samples.getSample(channel, second);
+                    return a + (b - a) * fraction;
+                };
+                const float mono = sourceChannels == 1
+                    ? interpolateChannel(0)
+                    : 0.5f * (interpolateChannel(0) + interpolateChannel(1));
+
+                if (voice.releaseSamples > 0)
+                {
+                    voice.envelopeLevel = voice.releaseStartLevel
+                        * static_cast<float>(voice.releaseSamples - 1) / static_cast<float>(voice.releaseSamplesTotal);
+                    --voice.releaseSamples;
+                    if (voice.releaseSamples == 0)
+                    {
+                        voice.envelopeLevel = 0.0f;
+                        voice.active = false;
+                    }
+                }
+                else if (voice.delaySamplesRemaining > 0)
+                {
+                    voice.envelopeLevel = 0.0f;
+                    --voice.delaySamplesRemaining;
+                }
+                else if (voice.attackSamplesRemaining > 0)
+                {
+                    voice.envelopeLevel = 1.0f
+                        - static_cast<float>(voice.attackSamplesRemaining - 1)
+                            / static_cast<float>(voice.attackSamplesTotal);
+                    --voice.attackSamplesRemaining;
+                }
+                else if (voice.holdSamplesRemaining > 0)
+                {
+                    voice.envelopeLevel = 1.0f;
+                    --voice.holdSamplesRemaining;
+                }
+                else if (voice.decaySamplesRemaining > 0)
+                {
+                    const float progress = 1.0f
+                        - static_cast<float>(voice.decaySamplesRemaining - 1)
+                            / static_cast<float>(voice.decaySamplesTotal);
+                    voice.envelopeLevel = 1.0f + (voice.sustainLevel - 1.0f) * progress;
+                    --voice.decaySamplesRemaining;
+                }
+                else
+                {
+                    // Once delay, attack, hold and decay finish, remain at sustain.
+                    voice.envelopeLevel = voice.sustainLevel;
+                }
+                const float envelope = voice.envelopeLevel;
+
+                const float velocityGain = mbp::resources::velocityTrackGain(voice.velocity, source.velocityTrack);
+                const float keyTrackGain = mbp::resources::amplitudeKeyTrackGain(
+                    voice.midiNote, source.amplitudeKeyCenter, source.amplitudeKeyTrackDb);
+                const float velocityCurve = mbp::resources::velocityCurveGain(voice.velocity, source.amplitudeVelocityCurve);
+                const auto channelIndex = static_cast<std::size_t>(voice.midiChannel - 1);
+                const float channelGain = mbp::resources::midiChannelGain(
+                    soundInstrumentChannelVolume[channelIndex], soundInstrumentChannelExpression[channelIndex]);
+                const float gainBase = velocityGain * velocityCurve * keyTrackGain * envelope
+                    * channelGain * instrumentSettings.gain * source.gain;
+                const float value = mono * gainBase;
+                if (outputChannels == 1)
+                {
+                    output.addSample(0, sample, value);
+                }
+                else if (sourceChannels == 1)
+                {
+                    // Preserve the existing equal-power pan law for mono samples.
+                    const float pan = juce::jlimit(-100.0f, 100.0f, source.pan) / 100.0f;
+                    const float angle = (pan + 1.0f) * juce::MathConstants<float>::pi * 0.25f;
+                    output.addSample(0, sample, value * std::cos(angle));
+                    output.addSample(1, sample, value * std::sin(angle));
+                    for (int channel = 2; channel < outputChannels; ++channel)
+                        output.addSample(channel, sample, value * 0.70710678f);
+                }
+                else
+                {
+                    // Stereo samples retain their left/right image. SFZ pan is
+                    // applied as balance attenuation, not by collapsing to mono
+                    // and re-panning (which destroys stereo width and phase cues).
+                    const auto panGains = mbp::resources::stereoBalanceGains(source.pan);
+                    output.addSample(0, sample, interpolateChannel(0) * gainBase * panGains.left);
+                    output.addSample(1, sample, interpolateChannel(1) * gainBase * panGains.right);
+                    for (int channel = 2; channel < outputChannels; ++channel)
+                        output.addSample(channel, sample, value * 0.70710678f);
+                }
+                const auto channelIndex = static_cast<std::size_t>(voice.midiChannel - 1);
+                const int wheel = soundInstrumentPitchWheel[channelIndex];
+                const double wheelPosition = wheel < 8192
+                    ? static_cast<double>(wheel - 8192) / 8192.0
+                    : static_cast<double>(wheel - 8192) / 8191.0;
+                const double bendRange = soundInstrumentPitchBendSemitones[channelIndex]
+                    + soundInstrumentPitchBendCents[channelIndex] / 100.0;
+                voice.step = voice.baseStep * std::pow(2.0, wheelPosition * bendRange / 12.0)
+                    * mbp::resources::modulationPitchRatio(
+                        soundInstrumentModulationWheel[channelIndex], voice.modulationPhase);
+                voice.modulationPhase = std::fmod(voice.modulationPhase
+                    + juce::MathConstants<double>::twoPi * 5.0 / outputRate,
+                    juce::MathConstants<double>::twoPi);
+                voice.position += voice.step;
+            }
+        }
+    };
+
+    const auto releaseVoice = [&](SoundInstrumentVoice& voice)
+    {
+        voice.sustainHeld = false;
+        voice.sostenutoHeld = false;
+        if (voice.loopSustain)
+            voice.loopSustain = false;
+        if (!voice.oneShot)
+        {
+            const auto& releasedRegion = soundInstrumentRegions[static_cast<std::size_t>(voice.regionIndex)];
+            voice.releaseSamples = releasedRegion.releaseSeconds >= 0.0f
+                ? static_cast<int>(std::round(releasedRegion.releaseSeconds * outputRate)) : releaseSamples;
+            voice.releaseSamplesTotal = voice.releaseSamples;
+            voice.releaseStartLevel = voice.envelopeLevel;
+            if (voice.releaseSamples == 0)
+                voice.active = false;
+        }
+    };
+
+    juce::MidiBuffer::Iterator iterator(midi);
+    juce::MidiMessage message;
+    int eventSample = 0;
+    int renderedUntil = 0;
+    while (iterator.getNextEvent(message, eventSample))
+    {
+        const int boundedEventSample = juce::jlimit(0, buffer.getNumSamples(), eventSample);
+        renderRange(renderedUntil, boundedEventSample);
+        renderedUntil = boundedEventSample;
+
+        if (message.isNoteOn())
+        {
+            const int note = message.getNoteNumber();
+            const int velocity = juce::jlimit(0, 127,
+                static_cast<int>(std::lround(message.getVelocity() * 127.0f)));
+            // Apply incoming off_by classes before allocating any new layers.
+            // This prevents layers belonging to the same note from choking each other.
+            for (int region = 0; region < regionCount; ++region)
+            {
+                const auto& incoming = soundInstrumentRegions[static_cast<std::size_t>(region)];
+                if (note < incoming.lowKey || note > incoming.highKey
+                    || velocity < incoming.lowVelocity || velocity > incoming.highVelocity
+                    || incoming.offBy == 0)
+                    continue;
+                for (auto& activeVoice : soundInstrumentVoices)
+                    if (activeVoice.active && activeVoice.exclusiveGroup == incoming.offBy)
+                    {
+                        activeVoice.active = false;
+                        activeVoice.keyDown = false;
+                        activeVoice.releaseSamples = 0;
+                    }
+            }
+
+            // SFZ permits overlapping regions: trigger every matching key/velocity zone.
+            auto noteGroupId = ++soundInstrumentNoteGroupOrder;
+            if (noteGroupId == 0)
+                noteGroupId = ++soundInstrumentNoteGroupOrder;
+
+            for (int region = 0; region < regionCount; ++region)
+            {
+                const auto& source = soundInstrumentRegions[static_cast<std::size_t>(region)];
+                if (note < source.lowKey || note > source.highKey
+                    || velocity < source.lowVelocity || velocity > source.highVelocity)
+                    continue;
+
+                SoundInstrumentVoice* target = nullptr;
+                for (auto& voice : soundInstrumentVoices)
+                    if (!voice.active) { target = &voice; break; }
+                if (target == nullptr)
+                {
+                    const auto oldest = mbp::resources::findOldestActiveVoiceIndex(soundInstrumentVoices);
+                    if (oldest < soundInstrumentVoices.size())
+                        target = &soundInstrumentVoices[oldest];
+                }
+                if (target == nullptr)
+                    continue;
+
+                target->active = true;
+                target->keyDown = true;
+                target->sustainHeld = false;
+                target->sostenutoHeld = false;
+                target->midiNote = note;
+                target->midiChannel = message.getChannel();
+                target->startOrder = ++soundInstrumentVoiceOrder;
+                target->noteGroupId = noteGroupId;
+                target->regionIndex = region;
+                target->velocity = message.getFloatVelocity();
+                target->exclusiveGroup = source.exclusiveGroup;
+                target->position = static_cast<double>(source.sampleStart);
+                target->sampleEnd = source.sampleEnd;
+                target->loopStart = source.loopStart;
+                target->loopEnd = source.loopEnd;
+                target->loopContinuous = source.loopContinuous;
+                target->loopSustain = source.loopSustain;
+                target->oneShot = source.oneShot;
+                target->baseStep = (source.sourceSampleRate / outputRate)
+                    * mbp::resources::samplePitchRatio(target->midiNote, source.rootKey, source.pitchKeyTrack)
+                    * mbp::resources::pitchVelocityRatio(target->velocity, source.pitchVelocityTrackCents)
+                    * std::pow(2.0, static_cast<double>(source.tuneCents) / 1200.0)
+                    * std::pow(2.0, static_cast<double>(source.transposeSemitones) / 12.0);
+                const auto channelIndex = static_cast<std::size_t>(target->midiChannel - 1);
+                const int wheel = soundInstrumentPitchWheel[channelIndex];
+                const double wheelPosition = wheel < 8192
+                    ? static_cast<double>(wheel - 8192) / 8192.0
+                    : static_cast<double>(wheel - 8192) / 8191.0;
+                const double bendSemitones = soundInstrumentPitchBendSemitones[channelIndex]
+                    + soundInstrumentPitchBendCents[channelIndex] / 100.0;
+                target->step = target->baseStep * std::pow(2.0, wheelPosition * bendSemitones / 12.0);
+                const int voiceDelay = source.delaySeconds >= 0.0f
+                    ? static_cast<int>(std::round(source.delaySeconds * outputRate)) : 0;
+                const int voiceAttack = source.attackSeconds >= 0.0f
+                    ? static_cast<int>(std::round(source.attackSeconds * outputRate)) : attackSamples;
+                const int voiceHold = source.holdSeconds >= 0.0f
+                    ? static_cast<int>(std::round(source.holdSeconds * outputRate)) : 0;
+                const int voiceDecay = source.decaySeconds >= 0.0f
+                    ? static_cast<int>(std::round(source.decaySeconds * outputRate)) : 0;
+                target->delaySamplesRemaining = voiceDelay;
+                target->delaySamplesTotal = voiceDelay;
+                target->attackSamplesRemaining = voiceAttack;
+                target->attackSamplesTotal = voiceAttack;
+                target->holdSamplesRemaining = voiceHold;
+                target->holdSamplesTotal = voiceHold;
+                target->decaySamplesRemaining = voiceDecay;
+                target->decaySamplesTotal = voiceDecay;
+                target->sustainLevel = source.sustainLevel >= 0.0f ? source.sustainLevel : 1.0f;
+                target->envelopeLevel = mbp::resources::initialEnvelopeLevel(
+                    voiceAttack, voiceDecay, target->sustainLevel, voiceDelay, voiceHold);
+                target->releaseSamples = 0;
+                target->releaseSamplesTotal = 0;
+                target->releaseStartLevel = 0.0f;
+            }
+        }
+        else if (message.isController()
+                 && (message.getControllerNumber() == 6 || message.getControllerNumber() == 38
+                     || message.getControllerNumber() == 64 || message.getControllerNumber() == 66
+                     || message.getControllerNumber() == 1
+                     || message.getControllerNumber() == 7 || message.getControllerNumber() == 11
+                     || message.getControllerNumber() == 100 || message.getControllerNumber() == 101
+                     || message.getControllerNumber() == 121))
+        {
+            const int channelIndex = message.getChannel() - 1;
+            if (channelIndex >= 0 && channelIndex < static_cast<int>(soundInstrumentSustainPedalDown.size()))
+            {
+                const auto index = static_cast<std::size_t>(channelIndex);
+                const int controller = message.getControllerNumber();
+                if (controller == 1)
+                    soundInstrumentModulationWheel[index] = message.getControllerValue();
+                else if (controller == 7)
+                    soundInstrumentChannelVolume[index] = message.getControllerValue();
+                else if (controller == 11)
+                    soundInstrumentChannelExpression[index] = message.getControllerValue();
+                else if (controller == 101)
+                    soundInstrumentRpnMsb[index] = message.getControllerValue();
+                else if (controller == 100)
+                    soundInstrumentRpnLsb[index] = message.getControllerValue();
+                else if ((controller == 6 || controller == 38)
+                         && soundInstrumentRpnMsb[index] == 0 && soundInstrumentRpnLsb[index] == 0)
+                {
+                    if (controller == 6)
+                        soundInstrumentPitchBendSemitones[index] = juce::jlimit(0, 24, message.getControllerValue());
+                    else
+                        soundInstrumentPitchBendCents[index] = juce::jlimit(0, 99, message.getControllerValue());
+                    const int wheel = soundInstrumentPitchWheel[index];
+                    const double wheelPosition = wheel < 8192
+                        ? static_cast<double>(wheel - 8192) / 8192.0
+                        : static_cast<double>(wheel - 8192) / 8191.0;
+                    const double bendRange = soundInstrumentPitchBendSemitones[index]
+                        + soundInstrumentPitchBendCents[index] / 100.0;
+                    for (auto& voice : soundInstrumentVoices)
+                        if (voice.active && voice.midiChannel == message.getChannel())
+                            voice.step = voice.baseStep * std::pow(2.0, wheelPosition * bendRange / 12.0);
+                }
+                else if (controller == 64)
+                {
+                    const bool pedalDown = message.getControllerValue() >= 64;
+                    const bool wasDown = soundInstrumentSustainPedalDown[index];
+                    soundInstrumentSustainPedalDown[index] = pedalDown;
+                    if (wasDown && !pedalDown)
+                        for (auto& voice : soundInstrumentVoices)
+                            if (voice.active && voice.sustainHeld && voice.midiChannel == message.getChannel())
+                            {
+                                if (voice.sostenutoHeld)
+                                    voice.sustainHeld = false;
+                                else
+                                    releaseVoice(voice);
+                            }
+                }
+                else if (controller == 66)
+                {
+                    const bool pedalDown = message.getControllerValue() >= 64;
+                    const bool wasDown = soundInstrumentSostenutoPedalDown[index];
+                    soundInstrumentSostenutoPedalDown[index] = pedalDown;
+                    if (!wasDown && pedalDown)
+                    {
+                        // Sostenuto captures only notes already held when the pedal is engaged.
+                        for (auto& voice : soundInstrumentVoices)
+                            if (voice.active && voice.keyDown && voice.midiChannel == message.getChannel())
+                                voice.sostenutoHeld = true;
+                    }
+                    else if (wasDown && !pedalDown)
+                    {
+                        for (auto& voice : soundInstrumentVoices)
+                            if (voice.active && voice.sostenutoHeld && voice.midiChannel == message.getChannel())
+                            {
+                                voice.sostenutoHeld = false;
+                                if (!voice.sustainHeld)
+                                    releaseVoice(voice);
+                            }
+                    }
+                }
+                else if (controller == 121)
+                {
+                    // Reset All Controllers releases pedal-held notes and clears both pedal states.
+                    soundInstrumentSustainPedalDown[index] = false;
+                    soundInstrumentSostenutoPedalDown[index] = false;
+                    soundInstrumentChannelVolume[index] = 127;
+                    soundInstrumentChannelExpression[index] = 127;
+                    soundInstrumentModulationWheel[index] = 0;
+                    soundInstrumentPitchWheel[index] = 8192;
+                    soundInstrumentPitchBendSemitones[index] = 2;
+                    soundInstrumentPitchBendCents[index] = 0;
+                    soundInstrumentRpnMsb[index] = 127;
+                    soundInstrumentRpnLsb[index] = 127;
+                    for (auto& voice : soundInstrumentVoices)
+                        if (voice.active && voice.midiChannel == message.getChannel())
+                            voice.step = voice.baseStep;
+                    for (auto& voice : soundInstrumentVoices)
+                        if (voice.active && voice.midiChannel == message.getChannel()
+                            && (voice.sustainHeld || voice.sostenutoHeld))
+                            releaseVoice(voice);
+                }
+            }
+        }
+        else if (message.isPitchWheel())
+        {
+            const int channelIndex = message.getChannel() - 1;
+            if (channelIndex >= 0 && channelIndex < static_cast<int>(soundInstrumentPitchWheel.size()))
+            {
+                const auto index = static_cast<std::size_t>(channelIndex);
+                const int wheel = juce::jlimit(0, 16383, message.getPitchWheelValue());
+                soundInstrumentPitchWheel[index] = wheel;
+                const double wheelPosition = wheel < 8192
+                    ? static_cast<double>(wheel - 8192) / 8192.0
+                    : static_cast<double>(wheel - 8192) / 8191.0;
+                const double bendRange = soundInstrumentPitchBendSemitones[index]
+                    + soundInstrumentPitchBendCents[index] / 100.0;
+                for (auto& voice : soundInstrumentVoices)
+                    if (voice.active && voice.midiChannel == message.getChannel())
+                        voice.step = voice.baseStep * std::pow(2.0, wheelPosition * bendRange / 12.0);
+            }
+        }
+        else if (message.isNoteOff())
+        {
+            // Release all layers from the oldest matching press as one MIDI note group.
+            const auto oldest = mbp::resources::findOldestMatchingVoiceIndex(
+                soundInstrumentVoices, message.getChannel(), message.getNoteNumber());
+            if (oldest < soundInstrumentVoices.size())
+            {
+                const auto groupId = soundInstrumentVoices[oldest].noteGroupId;
+                for (auto& voice : soundInstrumentVoices)
+                {
+                    if (!voice.active || !voice.keyDown
+                        || voice.midiChannel != message.getChannel()
+                        || voice.midiNote != message.getNoteNumber()
+                        || voice.noteGroupId != groupId)
+                        continue;
+                    voice.keyDown = false;
+                    if (soundInstrumentSustainPedalDown[static_cast<std::size_t>(voice.midiChannel - 1)])
+                        voice.sustainHeld = true;
+                    if (!voice.sustainHeld && !voice.sostenutoHeld)
+                        releaseVoice(voice);
+                }
+            }
+        }
+        else if (message.isAllNotesOff())
+        {
+            for (auto& voice : soundInstrumentVoices)
+                if (voice.active && voice.keyDown && voice.midiChannel == message.getChannel())
+                {
+                    voice.keyDown = false;
+                    if (soundInstrumentSustainPedalDown[static_cast<std::size_t>(voice.midiChannel - 1)])
+                        voice.sustainHeld = true;
+                    if (!voice.sustainHeld && !voice.sostenutoHeld)
+                        releaseVoice(voice);
+                }
+        }
+        else if (message.isAllSoundOff())
+        {
+            for (auto& voice : soundInstrumentVoices)
+                if (voice.active && voice.midiChannel == message.getChannel())
+                {
+                    voice.active = false;
+                    voice.keyDown = false;
+                    voice.sustainHeld = false;
+                    voice.sostenutoHeld = false;
+                }
+        }
+    }
+    renderRange(renderedUntil, buffer.getNumSamples());
+    soundInstrumentBankReaders.fetch_sub(1, std::memory_order_release);
+}
+
+void MadBoyPrakashAudioProcessor::renderSoundLibraryPreview(juce::AudioBuffer<float>& buffer) noexcept
+{
+    if (soundLibraryInstrumentMode.load(std::memory_order_acquire))
+        return;
+    const auto generation = previewGeneration.load(std::memory_order_acquire);
+    if (generation != audioPreviewGeneration)
+    {
+        previewPosition = 0.0;
+        audioPreviewGeneration = generation;
+    }
+
+    const int slotIndex = activePreviewSlot.load(std::memory_order_acquire);
+    if (slotIndex < 0 || slotIndex >= static_cast<int>(previewSlots.size()))
+        return;
+
+    auto& readers = previewReaders[static_cast<std::size_t>(slotIndex)];
+    readers.fetch_add(1, std::memory_order_acq_rel);
+    if (activePreviewSlot.load(std::memory_order_acquire) != slotIndex)
+    {
+        readers.fetch_sub(1, std::memory_order_release);
+        return;
+    }
+
+    const auto& source = previewSlots[static_cast<std::size_t>(slotIndex)];
+    auto output = getBusBuffer(buffer, false, 0);
+    const int outputChannels = output.getNumChannels();
+    const int sourceChannels = source.samples.getNumChannels();
+    const int sourceLength = source.samples.getNumSamples();
+    if (sourceChannels > 0 && sourceLength > 1 && outputChannels > 0
+        && source.sourceSampleRate > 0.0 && getSampleRate() > 0.0)
+    {
+        const double step = source.sourceSampleRate / getSampleRate();
+        for (int i = 0; i < output.getNumSamples(); ++i)
+        {
+            if (previewPosition >= static_cast<double>(sourceLength))
+            {
+                int expected = slotIndex;
+                activePreviewSlot.compare_exchange_strong(expected, -1, std::memory_order_acq_rel);
+                break;
+            }
+            const int first = static_cast<int>(previewPosition);
+            const int second = juce::jmin(first + 1, sourceLength - 1);
+            const float fraction = static_cast<float>(previewPosition - first);
+            for (int channel = 0; channel < outputChannels; ++channel)
+            {
+                float sample = 0.0f;
+                if (sourceChannels == 1)
+                    sample = source.samples.getSample(0, first) * (1.0f - fraction)
+                        + source.samples.getSample(0, second) * fraction;
+                else if (outputChannels == 1)
+                {
+                    const float a = 0.5f * (source.samples.getSample(0, first) + source.samples.getSample(1, first));
+                    const float b = 0.5f * (source.samples.getSample(0, second) + source.samples.getSample(1, second));
+                    sample = a * (1.0f - fraction) + b * fraction;
+                }
+                else
+                {
+                    const int sourceChannel = juce::jmin(channel, sourceChannels - 1);
+                    sample = source.samples.getSample(sourceChannel, first) * (1.0f - fraction)
+                        + source.samples.getSample(sourceChannel, second) * fraction;
+                }
+                output.addSample(channel, i, sample * 0.7f);
+            }
+            previewPosition += step;
+        }
+    }
+    readers.fetch_sub(1, std::memory_order_release);
 }
 
 juce::AudioProcessorEditor* MadBoyPrakashAudioProcessor::createEditor()
 {
-    return new MadBoyPrakashAudioProcessorEditor(*this);
+    writeStartupDiagnostic("editor creation: entered");
+    auto* editor = new MadBoyPrakashAudioProcessorEditor(*this);
+    writeStartupDiagnostic("editor creation: completed");
+    return editor;
 }
 
 void MadBoyPrakashAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
-    arrangement.saveToConfig(config);
+    arrangement.saveToConfig(config); // legacy compatibility snapshot
+    juce::String instrumentPath;
+    {
+        const juce::ScopedLock lock(soundInstrumentStateLock);
+        instrumentPath = loadedSoundInstrumentPath;
+    }
+    config.setString("library.instrument.file", instrumentPath);
+    const auto soundSettings = getSoundLibraryInstrumentSettings();
+    config.setInt("library.instrument.rootNote", soundSettings.rootNote);
+    config.setInt("library.instrument.gainPercent", juce::roundToInt(soundSettings.gain * 100.0f));
+    config.setInt("library.instrument.attackMs", soundSettings.attackMs);
+    config.setInt("library.instrument.releaseMs", soundSettings.releaseMs);
+    fiRealtime.saveToConfig(config);
     if (fiOffice != nullptr) fiOffice->saveToConfig(config);
+    if (officeRuntime != nullptr)
+        officeRuntime->coordinator().assistant().saveRootToSettings(config);
     state.saveTo(destData, config);
 }
 
@@ -155,13 +1064,109 @@ void MadBoyPrakashAudioProcessor::setStateInformation(const void* data, int size
     else
     {
         arrangement.loadFromConfig(config);
+        setSoundLibraryInstrumentSettings({
+            config.getInt("library.instrument.rootNote", 60),
+            static_cast<float>(config.getInt("library.instrument.gainPercent", 22)) / 100.0f,
+            config.getInt("library.instrument.attackMs", 5),
+            config.getInt("library.instrument.releaseMs", 80)
+        });
+        const bool hasFIState = config.getString("fi.office.state").isNotEmpty();
         if (fiOffice != nullptr) fiOffice->loadFromConfig(config);
+        // Restore the user's Chamber Assistant folder only after the host state
+        // has populated ConfigService. Keep the first-launch default if the saved
+        // folder is missing or inaccessible; never silently invent a new path.
+        if (officeRuntime != nullptr)
+            officeRuntime->loadAssistantRootFromSettings(config);
+        fiRealtime.loadFromConfig(config);
+        if (!hasFIState && fiOffice != nullptr)
+        {
+            // Migrate every legacy section pattern into FI's 20-slot section bank.
+            const int legacyActiveSection = arrangement.getActiveSection();
+            for (int section = 0; section < mbp::MultiTrackArrangement::sectionCount; ++section)
+            {
+                arrangement.setActiveSection(section);
+                fiRealtime.setActiveSection(section);
+                fiRealtime.setSectionBars(section, arrangement.getSectionBars(section));
+                for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
+                {
+                    const auto oldTrack = arrangement.getTrack(i);
+                    if (section == 0)
+                    {
+                        const int id = fiOffice->createTrack(oldTrack.name, oldTrack.midiChannel);
+                        if (id >= 0)
+                        {
+                            fiOffice->setTrackRouting(id, oldTrack.midiChannel, oldTrack.instrument);
+                            fiOffice->setTrackMute(id, oldTrack.muted);
+                            fiOffice->setTrackSolo(id, oldTrack.solo);
+                            fiOffice->setTrackVolumePan(id, oldTrack.volume, oldTrack.pan);
+                        }
+                    }
+                    const auto& fiTrack = fiOffice->getTrack(i);
+                    if (fiTrack.active)
+                        fiRealtime.setTrack(i, oldTrack.generator, true, oldTrack.muted, oldTrack.solo,
+                                            oldTrack.volume, oldTrack.pan);
+                }
+            }
+            arrangement.setActiveSection(legacyActiveSection);
+            fiRealtime.setActiveSection(legacyActiveSection);
+        }
+        if (fiOffice != nullptr)
+        {
+            for (int i = 0; i < mbp::fi::FITrackOffice::maximumTracks; ++i)
+            {
+                const auto& track = fiOffice->getTrack(i);
+                auto parameters = fiRealtime.getParameters(i);
+                parameters.midiChannel = track.midiChannel;
+                fiRealtime.setTrack(i, parameters, track.active, track.muted, track.solo, track.volume, track.pan);
+            }
+        }
+        // Host state callbacks may run off the message thread. Defer all sample
+        // decoding and region-bank replacement until JUCE dispatches this update.
+        {
+            const juce::ScopedLock lock(soundInstrumentStateLock);
+            pendingSoundInstrumentPath = config.getString("library.instrument.file");
+            hasPendingSoundInstrumentRestore = true;
+        }
+        triggerAsyncUpdate();
     }
+}
+
+void MadBoyPrakashAudioProcessor::handleAsyncUpdate()
+{
+    juce::String path;
+    {
+        const juce::ScopedLock lock(soundInstrumentStateLock);
+        if (!hasPendingSoundInstrumentRestore)
+            return;
+        path = pendingSoundInstrumentPath;
+        pendingSoundInstrumentPath.clear();
+        hasPendingSoundInstrumentRestore = false;
+    }
+
+    if (path.isEmpty())
+    {
+        stopSoundLibraryPreview();
+        return;
+    }
+
+    const juce::File file(path);
+    juce::String report;
+    if (!file.existsAsFile() || !loadSoundLibraryInstrument(file, report))
+    {
+        stopSoundLibraryPreview();
+        mbp::Logger::warning("Saved Sound Library instrument could not be restored: "
+                             + (report.isNotEmpty() ? report : file.getFullPathName()));
+        return;
+    }
+    mbp::Logger::info("Restored Sound Library instrument: " + file.getFileName());
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
-    return new MadBoyPrakashAudioProcessor();
+    writeStartupDiagnostic("JUCE factory: entered");
+    auto* processor = new MadBoyPrakashAudioProcessor();
+    writeStartupDiagnostic("JUCE factory: processor returned");
+    return processor;
 }
 
 void MadBoyPrakashAudioProcessor::setMidiGeneratorParameters(
