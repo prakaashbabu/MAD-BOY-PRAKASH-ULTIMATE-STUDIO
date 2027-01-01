@@ -29,9 +29,9 @@ def main() -> None:
     processor = processor_cpp.read_text(encoding="utf-8")
 
     require("MBP_PRODUCTION_MULTIBUS_PATCH_V1" in juce, "JUCE production patch marker is missing")
-    require(re.search(r"compositionBusCount\\s*=\\s*20", interface) is not None, "interface does not declare 20 composition buses")
-    require(re.search(r"percussionBusIndex\\s*=\\s*compositionBusCount", interface) is not None, "percussion bus is not index 20")
-    require(re.search(r"busCount\\s*=\\s*compositionBusCount\\s*\\+\\s*1", interface) is not None, "interface does not declare 21 total buses")
+    require(re.search(r"compositionBusCount\s*=\s*20", interface) is not None, "interface does not declare 20 composition buses")
+    require(re.search(r"percussionBusIndex\s*=\s*compositionBusCount", interface) is not None, "percussion bus is not index 20")
+    require(re.search(r"busCount\s*=\s*compositionBusCount\s*\+\s*1", interface) is not None, "interface does not declare 21 total buses")
     require("public mbp::vst3::MultiBusMidiOutput" in header, "production processor does not implement the multi-bus interface")
     require("vst3TrackMidiOutputs" in header and "vst3PercussionMidiOutput" in header, "production processor lacks separate track/percussion buffers")
     require("generateMidiByDestination(vst3TrackMidiOutputs, vst3PercussionMidiOutput" in processor, "FI destinations are not generated into the separate buffers")
@@ -52,7 +52,7 @@ def main() -> None:
     # The shared adapter owns the bounds-checked mapping. Verify its exact
     # 20+1 destination semantics and that the processor delegates to it.
     mapping = re.search(
-        r"static\\s+juce::MidiBuffer\\*\\s+getOutputBuffer\\s*\\(.*?\\n    \\}",
+        r"static\s+juce::MidiBuffer\*\s+getOutputBuffer\s*\(.*?\n    \}",
         interface,
         re.DOTALL,
     )
@@ -69,8 +69,8 @@ def main() -> None:
 
     require(
         re.search(
-            r"std::array\\s*<\\s*juce::MidiBuffer\\s*,\\s*"
-            r"mbp::vst3::MultiBusMidiOutput::compositionBusCount\\s*>\\s*"
+            r"std::array\s*<\s*juce::MidiBuffer\s*,\s*"
+            r"mbp::vst3::MultiBusMidiOutput::compositionBusCount\s*>\s*"
             r"vst3TrackMidiOutputs",
             header,
         ) is not None,
