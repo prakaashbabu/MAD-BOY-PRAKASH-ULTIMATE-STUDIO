@@ -96,6 +96,22 @@ Do not replace this with a snapshot-only workaround; all three producer families
 - Host Stop and seek release all owned keys without duplicate or stuck notes.
 - Capacity exhaustion never leaves an unmatched Note-On.
 
+## Production destination-routing regression coverage
+
+`Tests/FITrackOfficeTests.cpp` now includes an integration test that publishes
+20 simultaneous FI snapshot tracks, configures the production realtime engine,
+and renders through `generateMidiByDestination()`. It asserts that every
+composition note appears on its matching indexed output buffer and is absent
+from all 19 other composition buffers. The same test enables a percussion pad
+and verifies its note appears only in the dedicated percussion buffer, never
+in a composition slot.
+
+This test exercises the engine's actual per-destination event dispatch and
+voice-ownership ledgers rather than only checking the JUCE wrapper's declared
+bus count. It is automatically included by the existing recursive
+`Tests/*.cpp` CMake discovery. The test is authored; its compile and runtime
+result must be confirmed by the Windows Actions run.
+
 ## Validation boundary
 
 The source now includes chronological live routing and regression coverage for two snapshot tracks sharing channel 10/pitch 64, plus a snapshot track and percussion pad sharing channel 10/pitch 36 with different note lengths. These tests are authored but not yet compiled or run. Build, automated test execution, overflow stress testing, and FL Studio/Patcher playback validation remain required.

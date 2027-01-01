@@ -685,6 +685,69 @@ public:
                 || (playbackMessage.isNoteOn() && playbackMessage.getNoteNumber() == 60);
         expect(returnedIntroNoteOn);
 
+        beginTest("Production FI MIDI destinations isolate all 20 composition slots and percussion");
+        {
+            office::OfficeRuntime destinationRuntime(root, root.getChildFile("destination-routing-events.jsonl"));
+            FITrackOffice destinationFi(destinationRuntime.boss2());
+            FIRealtimeEngine destinationEngine;
+            destinationEngine.prepare(48000.0);
+            destinationEngine.setNoteSnapshot(&destinationFi.noteSnapshot());
+
+            std::array<int, FITrackOffice::maximumTracks> expectedPitches {};
+            for (int slot = 0; slot < FITrackOffice::maximumTracks; ++slot)
+            {
+                const int channel = (slot % 16) + 1;
+                const int pitch = 48 + slot;
+                expectedPitches[static_cast<size_t>(slot)] = pitch;
+                const int track = destinationFi.createTrack("Destination " + juce::String(slot + 1), channel);
+                expectEquals(track, slot);
+                expect(destinationFi.setTrackNotes(track, {{pitch, 100, 0.0, 0.25}}));
+
+                auto parameters = destinationEngine.getParameters(slot);
+                parameters.enabled = true;
+                parameters.stepMask = 0; // Isolate snapshot notes for this routing assertion.
+                destinationEngine.setTrack(slot, parameters, true, false, false, 0.8f, 0.0f);
+            }
+
+            // Percussion is a separate output destination, not a 21st composition slot.
+            destinationEngine.setPad(0, true, false, false, 108, 0x0001);
+            destinationEngine.setHostTransport(true, true, 120.0, 0.0, true);
+
+            std::array<juce::MidiBuffer, FIRealtimeEngine::maximumTracks> outputs;
+            juce::MidiBuffer percussion;
+            destinationEngine.generateMidiByDestination(outputs, percussion, 6000);
+
+            const auto containsNoteOn = [](const juce::MidiBuffer& buffer, int pitch, int channel)
+            {
+                juce::MidiMessage message;
+                int samplePosition = 0;
+                juce::MidiBuffer::Iterator iterator(buffer);
+                while (iterator.getNextEvent(message, samplePosition))
+                    if (message.isNoteOn() && message.getNoteNumber() == pitch
+                        && message.getChannel() == channel)
+                        return true;
+                return false;
+            };
+
+            for (int slot = 0; slot < FITrackOffice::maximumTracks; ++slot)
+            {
+                const int pitch = expectedPitches[static_cast<size_t>(slot)];
+                const int channel = (slot % 16) + 1;
+                expect(containsNoteOn(outputs[static_cast<size_t>(slot)], pitch, channel),
+                    "Expected note must appear on its matching FI destination bus.");
+                for (int other = 0; other < FITrackOffice::maximumTracks; ++other)
+                    if (other != slot)
+                        expect(!containsNoteOn(outputs[static_cast<size_t>(other)], pitch, channel),
+                            "A composition note must never leak into another FI destination bus.");
+            }
+
+            expect(containsNoteOn(percussion, 36, 10),
+                "Enabled percussion pad must emit on the dedicated percussion destination.");
+            for (const auto& output : outputs)
+                expect(!containsNoteOn(output, 36, 10),
+                    "Percussion must not be merged into a composition destination.");
+        }
+
         beginTest("Forty pads are individually configurable and lock protected");
         expect(!fi->setPercussionPad(40, {}));
         expect(fi->setPercussionPadLock(0, false)); // Unlock the round-trip fixture before testing a new lock transition.
