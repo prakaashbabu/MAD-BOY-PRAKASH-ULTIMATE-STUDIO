@@ -364,6 +364,16 @@ bool MadBoyPrakashAudioProcessor::loadSoundLibraryInstrument(const juce::File& f
         destination.gain = juce::Decibels::decibelsToGain(definition.volumeDb);
     }
 
+    // A successful user-initiated load supersedes any host-state restore that
+    // has not started yet. Do this only after every region has decoded, so a
+    // rejected file does not discard a valid pending restore.
+    cancelPendingUpdate();
+    {
+        const juce::ScopedLock lock(soundInstrumentStateLock);
+        pendingSoundInstrumentPath.clear();
+        hasPendingSoundInstrumentRestore = false;
+    }
+
     for (std::size_t index = 0; index < stagedRegions.size(); ++index)
         soundInstrumentRegions[index] = std::move(stagedRegions[index]);
 

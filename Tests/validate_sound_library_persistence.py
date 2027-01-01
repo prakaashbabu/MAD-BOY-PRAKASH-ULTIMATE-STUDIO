@@ -66,6 +66,13 @@ checks = {
         "stopSoundLibraryPreview();" in async_restore
         and "Saved Sound Library instrument could not be restored:" in async_restore
     ),
+    "successful manual load invalidates stale queued host restore only after decoding": (
+        "cancelPendingUpdate();" in load
+        and load.find("cancelPendingUpdate();") > load.find("reader->read(&destination.samples")
+        and "pendingSoundInstrumentPath.clear();" in load
+        and "hasPendingSoundInstrumentRestore = false;" in load
+        and load.find("cancelPendingUpdate();") < load.find("soundInstrumentRegions[index] = std::move(stagedRegions[index]);")
+    ),
     "successful load records the source path for next save": (
         "loadedSoundInstrumentPath = file.getFullPathName();" in load
         and "soundLibraryInstrumentMode.store(true" in load
