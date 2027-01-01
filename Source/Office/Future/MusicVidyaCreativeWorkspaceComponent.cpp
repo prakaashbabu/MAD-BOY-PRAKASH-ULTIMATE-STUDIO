@@ -72,7 +72,8 @@ MusicVidyaCreativeWorkspaceComponent::MusicVidyaCreativeWorkspaceComponent(Offic
     deletePresetButton.onClick = [this]
     {
         if (!juce::AlertWindow::showOkCancelBox(juce::AlertWindow::WarningIcon, "Delete preset",
-            "Delete this preset, its lists and their entries? Original source files remain in the research library."))
+            "Delete this preset, its lists and their entries? Original source files remain in the research library.",
+            "DELETE", "CANCEL", this))
             return;
         juce::String error;
         if (!officeRuntime.creativeLibrary().deletePreset(selectedPresetId(), error)) setStatus(error, false);
@@ -100,7 +101,8 @@ MusicVidyaCreativeWorkspaceComponent::MusicVidyaCreativeWorkspaceComponent(Offic
     deleteListButton.onClick = [this]
     {
         if (!juce::AlertWindow::showOkCancelBox(juce::AlertWindow::WarningIcon, "Delete list",
-            "Delete this list and its entries? Original source files remain untouched.")) return;
+            "Delete this list and its entries? Original source files remain untouched.",
+            "DELETE", "CANCEL", this)) return;
         juce::String error;
         if (!officeRuntime.creativeLibrary().deleteList(selectedListId(), error)) setStatus(error, false);
         else { refreshLists(); setStatus("List deleted; source materials were preserved."); }
