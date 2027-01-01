@@ -371,6 +371,7 @@ bool OfficeAudioAnalyzer::analyseAudioFile(const juce::File& audioFile,
                                                 AudioAnalysisResult& result,
                                                 juce::String& report)
 {
+    result = {};
     if (!audioFile.existsAsFile())
     {
         report = "Audio file does not exist.";
@@ -393,24 +394,96 @@ bool OfficeAudioAnalyzer::analyseAudioFile(const juce::File& audioFile,
         report = "Unsupported audio metadata: analysis accepts 1–2 channels, 8–192 kHz and at least 2048 samples.";
         return false;
     }
-    const auto sampleCount = (int) juce::jmin<juce::int64>(reader->lengthInSamples,
-                                      (juce::int64) (reader->sampleRate * 60.0));
-    juce::AudioBuffer<float> channels((int) reader->numChannels, sampleCount);
-    if (!reader->read(&channels, 0, sampleCount, 0, true, true))
+
+    // Stream the complete recording through bounded 60-second analysis windows.
+    // This avoids allocating the decoded half-hour recording in RAM at once.
+    const juce::int64 totalSamples = reader->lengthInSamples;
+    const juce::int64 windowSamples = juce::jmax<juce::int64>(2048,
+        static_cast<juce::int64>(reader->sampleRate * 60.0));
+    const int channelsCount = static_cast<int>(reader->numChannels);
+    double weightedRmsSquares = 0.0;
+    double totalDuration = 0.0;
+    double bestPitchConfidence = 0.0;
+    double tempoWeighted = 0.0, tempoWeight = 0.0;
+    double maximumPeak = 0.0;
+    int windowIndex = 0;
+    report = "Full-file streamed analysis; 60-second windows:";
+    for (juce::int64 offset = 0; offset < totalSamples; offset += windowSamples)
     {
-        report = "Could not decode audio samples.";
+        const int count = static_cast<int>(juce::jmin(windowSamples, totalSamples - offset));
+        if (count < 2048) break;
+        juce::AudioBuffer<float> decoded(channelsCount, count);
+        if (!reader->read(&decoded, 0, count, offset, true, true))
+        {
+            report << "\nDecode failed at " << juce::String(static_cast<double>(offset) / reader->sampleRate, 1)
+                   << " seconds; analysis stopped.";
+            return false;
+        }
+        juce::AudioBuffer<float> mono(1, count);
+        mono.clear();
+        for (int channel = 0; channel < channelsCount; ++channel)
+            mono.addFrom(0, 0, decoded, channel, 0, count, 1.0f / channelsCount);
+
+        auto windowResult = analyse(mono, reader->sampleRate);
+        const double windowDuration = static_cast<double>(count) / reader->sampleRate;
+        const double windowStart = static_cast<double>(offset) / reader->sampleRate;
+        if (windowResult.durationSeconds <= 0.0)
+            continue;
+        weightedRmsSquares += windowResult.rms * windowResult.rms * windowDuration;
+        totalDuration += windowDuration;
+        maximumPeak = juce::jmax(maximumPeak, windowResult.peak);
+        if (windowResult.pitchConfidence > bestPitchConfidence)
+        {
+            bestPitchConfidence = windowResult.pitchConfidence;
+            result.estimatedPitchHz = windowResult.estimatedPitchHz;
+        }
+        result.pitchConfidence = juce::jmax(result.pitchConfidence, windowResult.pitchConfidence);
+        if (windowResult.estimatedTempoBpm > 0.0 && windowResult.tempoConfidence > 0.0)
+        {
+            tempoWeighted += windowResult.estimatedTempoBpm * windowResult.tempoConfidence;
+            tempoWeight += windowResult.tempoConfidence;
+        }
+        for (auto hz : windowResult.prominentPitchHz)
+        {
+            bool duplicate = false;
+            for (auto existing : result.prominentPitchHz)
+                if (std::abs(existing - hz) < 18.0) { duplicate = true; break; }
+            if (!duplicate && result.prominentPitchHz.size() < 6)
+                result.prominentPitchHz.add(hz);
+        }
+        for (auto note : windowResult.noteEvents)
+        {
+            note.startSeconds += windowStart;
+            result.noteEvents.push_back(note);
+        }
+        report << "\nAUDIO_WINDOW: " << windowIndex++ << ", "
+               << juce::String(windowStart, 1) << "–"
+               << juce::String(windowStart + windowDuration, 1) << " s; "
+               << juce::String(windowResult.noteEvents.size()) << " note candidates; "
+               << (windowResult.estimatedTempoBpm > 0.0
+                    ? juce::String(windowResult.estimatedTempoBpm, 1) + " BPM" : "tempo unclear");
+    }
+
+    if (totalDuration <= 0.0)
+    {
+        report << "\nNo decodable analysis window was available.";
         return false;
     }
-    juce::AudioBuffer<float> audio(1, sampleCount);
-    audio.clear();
-    for (int channel = 0; channel < channels.getNumChannels(); ++channel)
-        audio.addFrom(0, 0, channels, channel, 0, sampleCount, 1.0f / channels.getNumChannels());
-    result = analyse(audio, reader->sampleRate);
-    report = "Analysed first " + juce::String(result.durationSeconds, 1)
-        + " seconds. " + result.summary()
-        + (reader->lengthInSamples > sampleCount ? " Analysis window limited to 60 seconds." : "");
-    report << "\nSpectral note-event candidates (MIDI pitch, start seconds, duration seconds, confidence):";
-    const auto reportCount = juce::jmin(256, static_cast<int>(result.noteEvents.size()));
+    result.durationSeconds = totalDuration;
+    result.rms = std::sqrt(weightedRmsSquares / totalDuration);
+    result.peak = maximumPeak;
+    if (tempoWeight > 0.0)
+    {
+        result.estimatedTempoBpm = tempoWeighted / tempoWeight;
+        result.tempoConfidence = juce::jlimit(0.0, 1.0, tempoWeight / juce::jmax(1, windowIndex));
+    }
+    std::sort(result.noteEvents.begin(), result.noteEvents.end(),
+        [](const AudioNoteEvent& a, const AudioNoteEvent& b) { return a.startSeconds < b.startSeconds; });
+
+    report << "\nAnalysed full recording: " << juce::String(result.durationSeconds, 1)
+           << " seconds across " << windowIndex << " windows. " << result.summary();
+    report << "\nSpectral note-event candidates (MIDI pitch, absolute start seconds, duration seconds, confidence):";
+    const auto reportCount = juce::jmin(4096, static_cast<int>(result.noteEvents.size()));
     for (int i = 0; i < reportCount; ++i)
     {
         const auto& note = result.noteEvents[static_cast<size_t>(i)];
@@ -418,6 +491,9 @@ bool OfficeAudioAnalyzer::analyseAudioFile(const juce::File& audioFile,
                << ", " << juce::String(note.durationSeconds, 3)
                << ", " << juce::String(note.confidence, 2);
     }
+    if (result.noteEvents.size() > reportCount)
+        report << "\nAdditional note events retained in result but omitted from text report: "
+               << (static_cast<int>(result.noteEvents.size()) - reportCount);
     if (result.noteEvents.empty())
         report << "\nNo stable spectral note candidates; audio may be percussive, noisy or masked.";
     return true;
