@@ -54,23 +54,27 @@ A channel number is an identity tag in the MIDI stream. It does not create 16 in
 
 ## Current implementation boundary
 
-Implemented:
-- One generated MIDI event stream, sample-clocked by the plugin processor.
-- MIDI input acceptance and generated MIDI output.
+Implemented in the product source:
+- 20 independent FI composition MIDI destination buffers plus one dedicated percussion buffer.
+- A configure-time JUCE 8.0.4 VST3 wrapper patch that exposes 21 named Event Output buses (FI Track 01–20 and FI Percussion).
+- Each generated event is assigned to its matching VST3 Event.busIndex; the wrapper merges events in sample-offset order.
+- One VST3 Event Input bus for host MIDI input, with MIDI channels 1–16 available per output bus.
 - Selectable generated MIDI channel 1–16.
 - Two optional stereo audio input buses (Main Input and Sidechain Input).
 - Four stereo audio output buses (Main Output and Output 2–4).
+- Standalone continues to use the normal JUCE MIDI callback; the multi-bus patch applies only to VST3.
 
-Not yet implemented or verified:
-- Independent MIDI patterns/streams per instrument destination.
-- 16 separately addressable MIDI output buses.
-- Per-output audio rendering, processing, or internal instrument playback.
-- A verified Patcher project/preset on the user's FL Studio 20.7.2 installation.
+Automated validation passed in Windows CI, including the native Steinberg SDK multi-bus probe and the production VST3 build. This proves the code and SDK-level bus topology, not FL Studio's real-world routing behavior.
+
+Still not verified in FL Studio 20.7.2+:
+- Enumeration and individual activation of all 21 production Event Output buses.
+- Correct routing from each FI output bus to its selected instrument, without cross-talk.
+- Save/reopen and transport lifecycle behavior for the 21-bus product in FL Studio and a second VST3 host.
+- Native Patcher graph creation, cable placement, and a saved/reopened .fst preset.
 - Automatic channel filtering for every FL native or third-party instrument.
-- Automatic Patcher graph creation from inside the VST3.
-- A verified companion controller script or generated Patcher preset workflow.
+- Independent per-output audio rendering or synthesis. The exposed audio buses are host connection points only.
 
-The exposed audio buses are host connection points only; they do not mean the plugin currently synthesizes or independently renders audio on those buses.
+The Patcher From FL Studio > Outputs > Events > Port N path described above is a separate MIDI Out-to-Patcher input bridge. It must not be presented as the routing mechanism for the plug-in's 21 VST3 Event Output buses.
 
 ## Official Image-Line references
 

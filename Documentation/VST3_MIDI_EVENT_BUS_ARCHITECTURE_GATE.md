@@ -1,70 +1,77 @@
 # VST3 MIDI Event Bus Architecture Gate
 
-## Verified baseline
+## Current production architecture
 
-- Product branch at audit: `build/verify-windows-final-20261218`
-- Product commit: `f007bbc8e2cfe2ee7b58d8f3b97cb18f515ed2a9`
-- JUCE dependency: tag `8.0.4`, fetched by CMake FetchContent.
-- Plugin configuration: MIDI input and output enabled; standard JUCE VST3 wrapper.
-- Processor interface: one `processBlock(AudioBuffer<float>&, MidiBuffer&)` callback.
-- FI realtime generation appends events to that one `MidiBuffer`.
+The shipping JUCE 8.0.4 VST3 wrapper is patched at configure time by
+cmake/ApplyJuceVST3MultiBusPatch.cmake. The patch detects the production
+processor's mbp::vst3::MultiBusMidiOutput interface and exposes:
 
-## Upstream source evidence
+- Event Output buses 0–19: FI composition tracks 01–20.
+- Event Output bus 20: FI percussion.
+- One Event Input bus for host MIDI input.
+- Sixteen MIDI channels on each Event Output bus.
 
-Pinned source:
-`https://github.com/juce-framework/JUCE/blob/8.0.4/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp`
+The FI realtime engine generates 20 composition buffers and one percussion
+buffer independently. The JUCE wrapper converts each enabled destination buffer
+to VST3 events, assigns the corresponding Event.busIndex, merges events in
+sample-offset order, and submits them to the host. A bounded 2,048-event
+staging array prevents unbounded realtime storage. Standalone continues to
+receive the merged JUCE MIDI stream; its target is not patched.
 
-Observed implementation:
+## Verification completed in Windows CI
 
-- `getBusCount(kEvent, kInput)` returns 1 when MIDI input is enabled.
-- `getBusCount(kEvent, kOutput)` returns 1 when MIDI output is enabled.
-- `getBusInfo(kEvent, ..., index)` only describes event bus index 0.
-- `JucePlugin_VSTNumMidiInputs` and `JucePlugin_VSTNumMidiOutputs` configure the channel count on that one bus (default 16); they do not increase the bus count.
+The Windows workflow configures with
+MBP_ENABLE_PRODUCTION_VST3_MULTIBUS=ON and
+MBP_BUILD_VST3_MULTIBUS_PROBE=ON. It has passed:
 
-Relevant source ranges in JUCE 8.0.4:
-- `getBusCount`: lines 3059–3078.
-- Event bus metadata: lines 3132–3175.
+- Production JUCE wrapper patch and processor-wiring validation.
+- A separately built native Steinberg VST3 SDK probe declaring 20 composition
+  Event Outputs plus one percussion Event Output.
+- Steinberg SDK validator execution against the probe bundle.
+- Production VST3 build and host/editor startup validation.
+- Core tests, Standalone startup, and VST3/Standalone packaging.
 
-## What the current product actually provides
+The test-only SDK probe is not the shipping plug-in. It proves that the pinned
+SDK can declare and validate the intended bus topology; it does not prove that
+FL Studio routes every production bus to the intended instrument.
 
-1. One VST3 MIDI Event Input.
-2. One VST3 MIDI Event Output.
-3. Up to 16 MIDI channels within the event stream.
-4. FI maintains up to 20 composition slots internally, but those slots are not exported as 20 separate VST3 event buses.
-5. The Patcher VFX Script can split incoming events into 20 pitch zones. That routing is determined by MIDI note number, not by FI slot identity; it is not a substitute for independent per-slot streams.
-6. FL Studio's 256 MIDI port numbers are not 256 VST3 Event Buses.
+## Remaining host acceptance gates
 
-## Implementation options
+The following still require real host verification in FL Studio 20.7.2+ and a
+second VST3 host:
 
-### A. Native Steinberg VST3 SDK wrapper/adapter
+1. Confirm all 21 production Event Output buses are enumerated and can be
+   individually activated/deactivated.
+2. Route each FI track bus to its intended instrument and verify no cross-talk.
+3. Verify note-on/off, sustain, pitch bend, controllers, transport stop/seek,
+   state save/restore, and deactivate/reactivate behavior.
+4. Confirm the 21-bus output topology survives FL Studio project save/reopen.
+5. Confirm the existing Standalone EXE remains unaffected by the VST3-only
+   wrapper patch.
 
-A separate native wrapper could declare multiple event output buses and translate each bus's events to the existing FI engine. This requires a proper adapter around processor lifecycle, state, parameters, threading, event queues, and editor integration. A small SDK prototype must be proven before this becomes the product architecture.
+## Important Patcher distinction
 
-Acceptance gates:
-- Enumerate 20 event outputs and activate/deactivate each bus.
-- Deliver events to the intended bus without cross-talk or duplicate notes.
-- Preserve note-off, sustain, pitch bend, controller and transport behavior.
-- Save/restore plugin state and survive host deactivate/reactivate cycles.
-- Verify in FL Studio 20.7.2+ and a second VST3 host.
-- Preserve Standalone EXE packaging and the existing single-product install.
+FL Studio Patcher's From FL Studio > Outputs > Events > Port N connectors
+receive events sent by FL Studio MIDI Out channels into a Patcher instance.
+They are not automatically the same thing as the VST3 Event Output buses
+provided by this plug-in. Do not claim that activating Patcher input ports
+creates, enumerates, or routes the plug-in's 21 VST3 output buses. The Patcher
+graph still needs its own host-side compatibility test and native preset proof.
 
-### B. Explicit separate-instance/channel workflow
+## Implementation safeguards
 
-Retain JUCE's standard wrapper and document that independent destinations require multiple plugin instances or host-side channel-aware routing. This does not provide 20 buses from one instance.
+- Do not replace the 21 Event Output buses with 16 MIDI channels or 256 FL
+  Studio MIDI port numbers; these are different routing concepts.
+- Do not advertise native Patcher graph/cable creation as complete.
+- Keep the test-only SDK probe out of the shipping package.
+- Preserve the 20 distinct FI track buffers and dedicated percussion buffer.
+- Keep invalid bus indices from aliasing valid output buffers.
 
-### C. Patcher pitch-zone router
+## Pinned references
 
-Keep the current 20-zone VFX script only as an optional pitch splitter. Clearly label its behavior and do not call it 20 independent FI track routing.
-
-## Decision
-
-Do not add fake bus-count compile definitions or claim that MIDI channels/FL Studio MIDI ports are equivalent to VST3 event buses. Prototype option A separately and only integrate it after the host acceptance gates pass. Until then, the release wording is:
-
-> One VST3 MIDI Event Output with 16 MIDI channels; optional Patcher pitch-zone splitting is a separate host-side routing aid.
-
-## References
-
-- JUCE 8.0.4 VST3 wrapper source: https://github.com/juce-framework/JUCE/blob/8.0.4/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp
-- Steinberg VST3 SDK: https://github.com/steinbergmedia/vst3sdk
-- Image-Line Patcher manual: https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/plugins/Patcher.htm
-- Image-Line MIDI scripting manual: https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/midi_scripting.htm
+- JUCE 8.0.4 VST3 wrapper:
+  https://github.com/juce-framework/JUCE/blob/8.0.4/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp
+- Steinberg VST3 SDK:
+  https://github.com/steinbergmedia/vst3sdk
+- Image-Line Patcher manual:
+  https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/plugins/Patcher.htm

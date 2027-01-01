@@ -197,11 +197,9 @@ void MadBoyPrakashAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
 
 juce::MidiBuffer& MadBoyPrakashAudioProcessor::getVST3MidiOutputBuffer(int busIndex) noexcept
 {
-    if (busIndex == mbp::vst3::MultiBusMidiOutput::percussionBusIndex)
-        return vst3PercussionMidiOutput;
-
-    if (busIndex >= 0 && busIndex < mbp::vst3::MultiBusMidiOutput::compositionBusCount)
-        return vst3TrackMidiOutputs[static_cast<std::size_t>(busIndex)];
+    if (auto* output = mbp::vst3::MultiBusMidiOutput::getOutputBuffer(
+            vst3TrackMidiOutputs, vst3PercussionMidiOutput, busIndex))
+        return *output;
 
     static juce::MidiBuffer empty;
     return empty;
