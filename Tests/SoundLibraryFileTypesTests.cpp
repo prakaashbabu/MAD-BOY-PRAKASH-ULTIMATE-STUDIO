@@ -85,25 +85,34 @@ public:
 
 
         beginTest("Overlapping same-pitch notes release one oldest voice per note-off");
-        struct VoiceFixture { bool active; int midiChannel; int midiNote; std::uint64_t startOrder; };
+        struct VoiceFixture { bool active; bool keyDown; int midiChannel; int midiNote; std::uint64_t startOrder; };
         std::array<VoiceFixture, 4> voices {{
-            { true, 1, 60, 10 }, { true, 1, 60, 20 },
-            { true, 2, 60, 30 }, { true, 1, 62, 40 }
+            { true, true, 1, 60, 10 }, { true, true, 1, 60, 20 },
+            { true, true, 2, 60, 30 }, { true, true, 1, 62, 40 }
         }};
         auto selectedVoice = findOldestMatchingVoiceIndex(voices, 1, 60);
         expectEquals(static_cast<int>(selectedVoice), 0);
-        voices[selectedVoice].active = false;
+        // A released voice remains active while its envelope tail renders.
+        // It must no longer consume the next overlapping note-off.
+        voices[selectedVoice].keyDown = false;
+        expect(voices[selectedVoice].active);
         selectedVoice = findOldestMatchingVoiceIndex(voices, 1, 60);
         expectEquals(static_cast<int>(selectedVoice), 1);
-        voices[selectedVoice].active = false;
+        voices[selectedVoice].keyDown = false;
         expectEquals(static_cast<int>(findOldestMatchingVoiceIndex(voices, 1, 60)),
                      static_cast<int>(voices.size()));
         expectEquals(static_cast<int>(findOldestMatchingVoiceIndex(voices, 2, 60)), 2);
         expectEquals(static_cast<int>(findOldestMatchingVoiceIndex(voices, 1, 62)), 3);
+        voices[2].keyDown = false;
+        voices[3].active = false;
+        expectEquals(static_cast<int>(findOldestMatchingVoiceIndex(voices, 2, 60)),
+                     static_cast<int>(voices.size()));
+        expectEquals(static_cast<int>(findOldestMatchingVoiceIndex(voices, 1, 62)),
+                     static_cast<int>(voices.size()));
 
         beginTest("Voice stealing selects oldest active voice, not greatest sample position");
-        voices = {{ { true, 1, 60, 90 }, { true, 1, 61, 10 },
-                    { false, 1, 62, 1 }, { true, 1, 63, 50 } }};
+        voices = {{ { true, true, 1, 60, 90 }, { true, true, 1, 61, 10 },
+                    { false, false, 1, 62, 1 }, { true, true, 1, 63, 50 } }};
         expectEquals(static_cast<int>(findOldestActiveVoiceIndex(voices)), 1);
         voices[1].active = false;
         expectEquals(static_cast<int>(findOldestActiveVoiceIndex(voices)), 3);

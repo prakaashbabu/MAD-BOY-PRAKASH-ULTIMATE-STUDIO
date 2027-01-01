@@ -454,6 +454,7 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                 if (voice.regionIndex < 0 || voice.regionIndex >= regionCount)
                 {
                     voice.active = false;
+                    voice.keyDown = false;
                     continue;
                 }
                 const auto& source = soundInstrumentRegions[static_cast<std::size_t>(voice.regionIndex)];
@@ -540,6 +541,7 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
             if (target == nullptr)
                 continue;
             target->active = true;
+            target->keyDown = true;
             target->midiNote = message.getNoteNumber();
             target->midiChannel = message.getChannel();
             target->startOrder = ++soundInstrumentVoiceOrder;
@@ -560,17 +562,33 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
             if (oldest < soundInstrumentVoices.size())
             {
                 auto& voice = soundInstrumentVoices[oldest];
+                voice.keyDown = false;
                 voice.releaseSamples = releaseSamples;
                 voice.releaseSamplesTotal = releaseSamples;
                 if (releaseSamples == 0)
                     voice.active = false;
             }
         }
-        else if (message.isAllNotesOff() || message.isAllSoundOff())
+        else if (message.isAllNotesOff())
+        {
+            for (auto& voice : soundInstrumentVoices)
+                if (voice.active && voice.keyDown && voice.midiChannel == message.getChannel())
+                {
+                    voice.keyDown = false;
+                    voice.releaseSamples = releaseSamples;
+                    voice.releaseSamplesTotal = releaseSamples;
+                    if (releaseSamples == 0)
+                        voice.active = false;
+                }
+        }
+        else if (message.isAllSoundOff())
         {
             for (auto& voice : soundInstrumentVoices)
                 if (voice.active && voice.midiChannel == message.getChannel())
+                {
                     voice.active = false;
+                    voice.keyDown = false;
+                }
         }
     }
     renderRange(renderedUntil, buffer.getNumSamples());

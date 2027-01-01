@@ -86,6 +86,7 @@ private:
     struct SoundInstrumentVoice
     {
         bool active = false;
+        bool keyDown = false;
         int midiNote = -1;
         int midiChannel = 1;
         std::uint64_t startOrder = 0;

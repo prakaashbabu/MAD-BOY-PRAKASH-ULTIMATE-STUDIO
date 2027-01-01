@@ -40,7 +40,7 @@ inline std::size_t findOldestMatchingVoiceIndex(
     std::size_t selected = voices.size();
     auto oldestOrder = std::numeric_limits<std::uint64_t>::max();
     for (std::size_t index = 0; index < voices.size(); ++index)
-        if (voices[index].active && voices[index].midiChannel == midiChannel
+        if (voices[index].active && voices[index].keyDown && voices[index].midiChannel == midiChannel
             && voices[index].midiNote == midiNote && voices[index].startOrder < oldestOrder)
         {
             selected = index;
