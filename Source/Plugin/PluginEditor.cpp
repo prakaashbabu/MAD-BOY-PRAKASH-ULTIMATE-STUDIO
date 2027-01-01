@@ -269,8 +269,8 @@ public:
         };
         addAndMakeVisible(patcherChecklistReset);
 
-        libraryLoadInstrument.setButtonText("LOAD INSTRUMENT (SFZ / SAMPLE)");
-        libraryLoadInstrument.setTooltip("Load a multi-region SFZ instrument or one audio sample into the built-in 16-voice sampler.");
+        libraryLoadInstrument.setButtonText("LOAD INSTRUMENT (SFZ / SF2 / SAMPLE)");
+        libraryLoadInstrument.setTooltip("Load a multi-region SFZ, the first playable preset in an SF2 SoundFont bank, or one audio sample into the built-in 16-voice sampler.");
         libraryLoadInstrument.onClick = [this] { chooseLibraryFile(true); };
         addAndMakeVisible(libraryLoadInstrument);
 
@@ -288,7 +288,7 @@ public:
         };
         addAndMakeVisible(libraryStopPreview);
 
-        libraryStatus.setText("No preview or instrument action yet. Supported instrument sources: SFZ or a single audio sample.",
+        libraryStatus.setText("No preview or instrument action yet. Supported instrument sources: SFZ, SF2 (first preset), or a single audio sample.",
                               juce::dontSendNotification);
         libraryStatus.setColour(juce::Label::textColourId, mbp::Theme::muted);
         libraryStatus.setJustificationType(juce::Justification::centredLeft);
@@ -923,7 +923,7 @@ private:
     {
         const auto title = asInstrument ? "Load Sound Library Instrument" : "Audition Sound Library Audio";
         const auto filters = asInstrument
-            ? "*.sfz;*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg"
+            ? "*.sfz;*.sf2;*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg"
             : "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg";
         libraryFileChooser = std::make_unique<juce::FileChooser>(
             title, juce::File(), filters);

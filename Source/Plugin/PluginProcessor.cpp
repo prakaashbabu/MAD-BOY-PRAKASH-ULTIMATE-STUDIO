@@ -2,6 +2,7 @@
 #include "PluginEditor.h"
 #include "../Resources/SoundLibraryFileTypes.h"
 #include "../Resources/SfzPreset.h"
+#include "../Resources/Sf2Preset.h"
 #include "../Modules/FoundationModule.h"
 #include <algorithm>
 #include <cmath>
@@ -238,10 +239,17 @@ bool MadBoyPrakashAudioProcessor::loadSoundLibraryPreview(const juce::File& file
 bool MadBoyPrakashAudioProcessor::loadSoundLibraryInstrument(const juce::File& file, juce::String& report)
 {
     const bool isSfz = file.getFileExtension().equalsIgnoreCase(".sfz");
+    const bool isSf2 = file.getFileExtension().equalsIgnoreCase(".sf2");
     mbp::resources::SfzPreset preset;
+    juce::String sf2PresetName;
     if (isSfz)
     {
         if (!mbp::resources::parseSfzPreset(file, preset, report))
+            return false;
+    }
+    else if (isSf2)
+    {
+        if (!mbp::resources::parseSf2Preset(file, preset, sf2PresetName, report))
             return false;
     }
     else
@@ -397,7 +405,7 @@ bool MadBoyPrakashAudioProcessor::loadSoundLibraryInstrument(const juce::File& f
     // the newly published regions. The callback clears its voice state when
     // this generation changes.
     previewGeneration.fetch_add(1, std::memory_order_acq_rel);
-    if (isSfz)
+    if (isSfz || isSf2)
     {
         auto settings = getSoundLibraryInstrumentSettings();
         settings.rootNote = preset.regions.front().rootKey;
@@ -410,7 +418,8 @@ bool MadBoyPrakashAudioProcessor::loadSoundLibraryInstrument(const juce::File& f
     }
     const auto settings = getSoundLibraryInstrumentSettings();
     report = "Loaded MIDI-triggered sample instrument: " + file.getFileName()
-        + (isSfz ? " via " + juce::String(static_cast<int>(preset.regions.size())) + "-region SFZ" : "")
+        + (isSfz ? " via " + juce::String(static_cast<int>(preset.regions.size())) + "-region SFZ"
+           : isSf2 ? " • " + sf2PresetName + " (SF2)" : "")
         + " • 16 voices • " + juce::String(static_cast<int>(preset.regions.size())) + " key zones"
         + " • level " + juce::String(settings.gain * 100.0f, 0) + "%"
         + " • attack " + juce::String(settings.attackMs) + " ms"

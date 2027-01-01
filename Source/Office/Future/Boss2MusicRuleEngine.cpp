@@ -1,5 +1,6 @@
 #include "Boss2MusicRuleEngine.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace mbp::office {
@@ -443,6 +444,163 @@ TalaRecognitionResult Boss2MusicRuleEngine::recognizeTalaFromPercussion(
     result.recognized = bestScore >= 0.60;
     if (!result.recognized)
         result.limitation << " No candidate crossed the 0.60 confidence gate; treat the closest match as unclassified.";
+    return result;
+}
+
+RagaGrammarCandidateResult Boss2MusicRuleEngine::recognizeRagaGrammar(
+    const std::vector<MusicNoteEvent>& input, int tonicPitchClass) const
+{
+    RagaGrammarCandidateResult result;
+    result.tonicPitchClass = tonicPitchClass;
+    result.evidenceTitle = "NCERT Fine Arts: Rāga and Tāla (2026-27)";
+    result.evidenceUrl = "https://ncert.nic.in/textbook/pdf/iemr108.pdf";
+    result.limitation = "MIDI grammar candidate, not a definitive performance identification. Equal-tempered MIDI cannot verify shruti, meend, gamak, intonation, time/rasa, gharana or regional oral variants. Confirm against an identified recording and a qualified tradition bearer.";
+    if (input.size() < 12 || tonicPitchClass < 0 || tonicPitchClass > 11)
+        return result;
+
+    struct Grammar
+    {
+        const char* name;
+        std::vector<int> scale, aroha, avaroha, pakad;
+        int vadi, samvadi;
+    };
+    // Only directional phrases documented in the cited teaching/reference
+    // material are used here. These are recognition templates, not exhaustive
+    // gharana-specific bandish grammars.
+    static const Grammar grammars[] = {
+        { "Bhoop / Bhupali", {0,2,4,7,9}, {0,2,4,7,9,0}, {0,9,7,4,2,0},
+          {0,2,4,7,9,7,4,2,0}, -1, -1 },
+        { "Alhaiya Bilawal", {0,2,4,5,7,9,11}, {0,4,2,4,7,9,11,0},
+          {0,11,9,7,9,11,9,7,5,4,5,2,0}, {4,2,4,7,9,11,0}, 9, 4 },
+        { "Yaman", {0,2,4,6,7,9,11}, {11,2,4,6,9,11,0},
+          {0,11,9,7,6,4,2,0}, {11,2,4,2,0,7,6,4,2,0}, 4, 11 }
+    };
+
+    std::vector<MusicNoteEvent> events = input;
+    for (const auto& e : events)
+        if (e.midiNote < 0 || e.midiNote > 127 || !std::isfinite(e.beat)
+            || e.beat < 0.0 || !std::isfinite(e.durationBeats)
+            || e.durationBeats <= 0.0 || e.velocity < 1 || e.velocity > 127)
+            return result;
+    std::stable_sort(events.begin(), events.end(), [](const auto& a, const auto& b)
+    { return a.beat < b.beat; });
+
+    struct Ranked { const Grammar* grammar; double scale, up, down, pakad, vadi, score; };
+    std::vector<Ranked> ranked;
+    for (const auto& grammar : grammars)
+    {
+        std::array<bool,12> allowed {};
+        for (const auto n : grammar.scale) allowed[static_cast<std::size_t>(n)] = true;
+        double totalWeight = 0.0, inScaleWeight = 0.0, vadiWeight = 0.0;
+        for (const auto& e : events)
+        {
+            const int pc = ((e.midiNote - tonicPitchClass) % 12 + 12) % 12;
+            const double w = juce::jlimit(0.05, 8.0, e.durationBeats)
+                * (0.35 + 0.65 * static_cast<double>(e.velocity) / 127.0);
+            totalWeight += w;
+            if (allowed[static_cast<std::size_t>(pc)]) inScaleWeight += w;
+            if (grammar.vadi >= 0 && pc == grammar.vadi) vadiWeight += w;
+        }
+        const double scale = totalWeight > 0.0 ? inScaleWeight / totalWeight : 0.0;
+        int upMatches = 0, upPossible = 0, downMatches = 0, downPossible = 0;
+        std::vector<int> observed;
+        observed.reserve(events.size());
+        for (const auto& e : events)
+            observed.push_back(((e.midiNote - tonicPitchClass) % 12 + 12) % 12);
+        for (std::size_t i=1;i<events.size();++i)
+        {
+            const int a=observed[i-1], b=observed[i];
+            if (events[i].midiNote > events[i-1].midiNote)
+            {
+                ++upPossible;
+                for(std::size_t j=1;j<grammar.aroha.size();++j)
+                    if(grammar.aroha[j-1]==a && grammar.aroha[j]==b){++upMatches;break;}
+            }
+            else if(events[i].midiNote < events[i-1].midiNote)
+            {
+                ++downPossible;
+                for(std::size_t j=1;j<grammar.avaroha.size();++j)
+                    if(grammar.avaroha[j-1]==a && grammar.avaroha[j]==b){++downMatches;break;}
+            }
+        }
+        const double up=upPossible?static_cast<double>(upMatches)/upPossible:0.0;
+        const double down=downPossible?static_cast<double>(downMatches)/downPossible:0.0;
+        int bestPhrase=0, current=0, lastIndex=-4;
+        for(std::size_t i=0;i<observed.size();++i)
+        {
+            if(observed[i]==grammar.pakad[static_cast<std::size_t>(current)])
+            {
+                if(current==0 || static_cast<int>(i)-lastIndex<=3)
+                { ++current;lastIndex=static_cast<int>(i); }
+                else { current=1;lastIndex=static_cast<int>(i); }
+                bestPhrase=juce::jmax(bestPhrase,current);
+                if(current==static_cast<int>(grammar.pakad.size()))current=0;
+            }
+        }
+        const double pakad=static_cast<double>(bestPhrase)/grammar.pakad.size();
+        const double vadi=grammar.vadi>=0 && totalWeight>0.0
+            ? juce::jlimit(0.0,1.0,(vadiWeight/totalWeight)*4.0) : 0.0;
+        const double score=grammar.vadi>=0
+            ? 0.25*scale+0.20*up+0.20*down+0.25*pakad+0.10*vadi
+            : (0.25*scale+0.20*up+0.20*down+0.25*pakad)/0.90;
+        ranked.push_back({&grammar,scale,up,down,pakad,vadi,score});
+    }
+    std::sort(ranked.begin(),ranked.end(),[](const Ranked& a,const Ranked& b){return a.score>b.score;});
+    if(ranked.empty())return result;
+    const auto& best=ranked.front();
+    result.candidateName=best.grammar->name;
+    result.scaleCompatibility=best.scale;
+    result.arohaCoverage=best.up;
+    result.avarohaCoverage=best.down;
+    result.pakadMatch=best.pakad;
+    result.vadiProminence=best.vadi;
+    result.confidence=best.score;
+    result.candidateAvailable=best.scale>=0.90 && best.up>=0.35 && best.down>=0.35
+        && best.pakad>=0.55 && (ranked.size()==1 || best.score-ranked[1].score>=0.06);
+    if(!result.candidateAvailable)
+        result.limitation << " No raga grammar candidate met scale, directional movement, pakad and separation gates; report the scale family only.";
+    return result;
+}
+
+LayakariRecognitionResult Boss2MusicRuleEngine::recognizeLayakari(
+    const std::vector<MusicNoteEvent>& events, double beatZero) const
+{
+    LayakariRecognitionResult result;
+    result.limitation = "Onset-grid estimate from beat-positioned MIDI only; it does not identify tabla/pakhawaj bols, tihai structure, theka variants or performer intent.";
+    if(events.size()<8 || !std::isfinite(beatZero))return result;
+    for(const auto& e:events)
+        if(!std::isfinite(e.beat) || e.beat<beatZero || !std::isfinite(e.durationBeats)
+           || e.durationBeats<=0.0 || e.velocity<1 || e.velocity>127)return result;
+
+    for(int ratio=1;ratio<=4;++ratio)
+    {
+        int hits=0;
+        std::array<bool,4> phases {};
+        for(const auto& e:events)
+        {
+            const double position=(e.beat-beatZero)*ratio;
+            const double nearest=std::round(position);
+            if(std::abs(position-nearest)<=0.08)
+            {
+                ++hits;
+                const auto phase=static_cast<int>(std::llround(nearest))%ratio;
+                phases[static_cast<std::size_t>(phase)]=true;
+            }
+        }
+        const double confidence=static_cast<double>(hits)/events.size();
+        int distinct=0;for(int i=0;i<ratio;++i)if(phases[static_cast<std::size_t>(i)])++distinct;
+        if(confidence>=0.82 && (ratio==1 || distinct>=2))
+        {
+            result.subdivisionRatio=ratio;
+            result.observedSubdivisions=distinct;
+            result.confidence=confidence;
+            result.recognized=true;
+            result.kind=ratio==1?LayakariKind::Barabar:ratio==2?LayakariKind::Dugun:
+                ratio==3?LayakariKind::Tigun:LayakariKind::Chaugun;
+            return result;
+        }
+    }
+    result.limitation << " No barabar/dugun/tigun/chaugun grid reached the 0.82 alignment threshold.";
     return result;
 }
 

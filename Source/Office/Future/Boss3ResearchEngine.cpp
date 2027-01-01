@@ -1,4 +1,5 @@
 #include "Boss3ResearchEngine.h"
+#include "Boss2MusicRuleEngine.h"
 #include "MusicVidyaKnowledgeBase.h"
 #include "OfficeAdvancedServices.h"
 #include "ResearchEvidenceLedger.h"
@@ -100,27 +101,103 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
     }
     else if (fields.size() >= 2 && fields[0].equalsIgnoreCase("MIDI"))
     {
-        operation = "MIDI structure analysis";
+        operation = "MIDI / PRO VIDYA music analysis";
         const auto source = juce::File(fields[1].trim());
         juce::FileInputStream stream(source);
         juce::MidiFile midi;
-        if (source.existsAsFile() && source.getSize() > 0 && source.getSize() <= 64 * 1024 * 1024 && stream.openedOk() && midi.readFrom(stream))
+        if (source.existsAsFile() && source.getSize() > 0 && source.getSize() <= 64 * 1024 * 1024
+            && stream.openedOk() && midi.readFrom(stream))
         {
-            int totalNotes = 0; juce::String details;
+            int totalNotes = 0, melodicNotes = 0, percussionNotes = 0;
+            int minimumNote = 127, maximumNote = 0;
+            juce::String details;
+            std::vector<MusicNoteEvent> melody, percussion;
+            const int ticksPerQuarter = midi.getTimeFormat();
             for (int track = 0; track < midi.getNumTracks(); ++track)
             {
                 const auto* sequence = midi.getTrack(track);
-                int notes = 0, minNote = 127, maxNote = 0;
+                int trackNotes = 0, trackMin = 127, trackMax = 0;
                 for (int event = 0; event < sequence->getNumEvents(); ++event)
                 {
                     const auto& message = sequence->getEventPointer(event)->message;
-                    if (message.isNoteOn()) { ++notes; ++totalNotes; minNote = juce::jmin(minNote, message.getNoteNumber()); maxNote = juce::jmax(maxNote, message.getNoteNumber()); }
+                    if (!message.isNoteOn()) continue;
+                    ++totalNotes; ++trackNotes;
+                    trackMin = juce::jmin(trackMin, message.getNoteNumber());
+                    trackMax = juce::jmax(trackMax, message.getNoteNumber());
+                    minimumNote = juce::jmin(minimumNote, message.getNoteNumber());
+                    maximumNote = juce::jmax(maximumNote, message.getNoteNumber());
+                    if (ticksPerQuarter > 0)
+                    {
+                        const double beat = message.getTimeStamp() / static_cast<double>(ticksPerQuarter);
+                        MusicNoteEvent note { message.getNoteNumber(), beat, 0.25, message.getVelocity() };
+                        if (message.getChannel() == 10) { percussion.push_back(note); ++percussionNotes; }
+                        else { melody.push_back(note); ++melodicNotes; }
+                    }
                 }
-                details << "\nTrack " << (track + 1) << ": " << notes << " note-ons";
-                if (notes > 0) details << ", MIDI range " << minNote << "–" << maxNote;
+                details << "\nTrack " << (track + 1) << ": " << trackNotes << " note-ons";
+                if (trackNotes > 0) details << ", MIDI range " << trackMin << "–" << trackMax;
             }
-            report = "Source: " + source.getFileName() + "\nTracks: " + juce::String(midi.getNumTracks()) + "\nTotal note-ons: " + juce::String(totalNotes) + details + "\nEvidence boundary: structural MIDI facts only; style, tala and tradition are not inferred.";
+            report = "Source: " + source.getFileName() + "\nTracks: " + juce::String(midi.getNumTracks())
+                + "\nTotal note-ons: " + juce::String(totalNotes) + details;
             executed = totalNotes > 0;
+            if (totalNotes > 0)
+                report << "\nOverall MIDI range: " << minimumNote << "–" << maximumNote;
+            if (ticksPerQuarter > 0)
+            {
+                report << "\nMelodic note-ons: " << melodicNotes
+                       << "\nChannel-10 percussion note-ons: " << percussionNotes;
+                Boss2MusicRuleEngine recognizer;
+                if (fields.size() >= 3)
+                {
+                    auto tonicText = fields[2].trim();
+                    if (tonicText.contains("=")) tonicText = tonicText.fromFirstOccurrenceOf("=", false, false);
+                    const int tonic = tonicText.containsOnly("0123456789")
+                        ? tonicText.getIntValue() : -1;
+                    if (tonic >= 0 && tonic <= 11 && melodicNotes >= 12)
+                    {
+                        const auto scale = recognizer.recognizeRagaScaleCandidate(melody, tonic);
+                        const auto grammar = recognizer.recognizeRagaGrammar(melody, tonic);
+                        report << "\n\nPRO VIDYA RAGA / SWARA ANALYSIS (tonic pitch class " << tonic << ")"
+                               << "\nScale candidate: " << (scale.candidateAvailable ? scale.candidateName : "UNCLASSIFIED")
+                               << " • confidence " << juce::String(scale.confidence * 100.0, 1) << "%"
+                               << "\nGrammar candidate: " << (grammar.candidateAvailable ? grammar.candidateName : "UNCLASSIFIED")
+                               << " • confidence " << juce::String(grammar.confidence * 100.0, 1) << "%"
+                               << "\nAroha " << juce::String(grammar.arohaCoverage * 100.0, 1)
+                               << "% • Avaroha " << juce::String(grammar.avarohaCoverage * 100.0, 1)
+                               << "% • Pakad " << juce::String(grammar.pakadMatch * 100.0, 1) << "%"
+                               << "\nRaga limitation: " << grammar.limitation;
+                    }
+                    else report << "\nRaga analysis skipped: supply tonic pitch class 0..11 and at least 12 melodic note-ons.";
+                }
+                else report << "\nRaga analysis not attempted: supply an explicit tonic pitch class with MIDI|file.mid|TONIC=0.";
+                if (!percussion.empty())
+                {
+                    const auto tala = recognizer.recognizeTalaFromPercussion(percussion);
+                    const auto layakari = recognizer.recognizeLayakari(percussion);
+                    report << "\n\nPRO VIDYA TALA / LAYAKARI ANALYSIS"
+                           << "\nTala candidate: " << (tala.recognized ? tala.talaName : "UNCLASSIFIED")
+                           << " • " << tala.matras << " matras • confidence "
+                           << juce::String(tala.confidence * 100.0, 1) << "%"
+                           << "\nVibhag starts (zero-based): ";
+                    for (int i = 0; i < tala.vibhagStarts.size(); ++i)
+                        report << (i == 0 ? "" : ", ") << tala.vibhagStarts[i];
+                    report << "\nTaali (zero-based): ";
+                    for (int i = 0; i < tala.taaliMatras.size(); ++i)
+                        report << (i == 0 ? "" : ", ") << tala.taaliMatras[i];
+                    report << "\nKhali (zero-based): " << tala.khaliMatra
+                           << "\nLayakari: " << (layakari.recognized
+                                ? (layakari.kind == LayakariKind::Barabar ? "Barabar"
+                                   : layakari.kind == LayakariKind::Dugun ? "Dugun"
+                                   : layakari.kind == LayakariKind::Tigun ? "Tigun" : "Chaugun")
+                                : "UNCLASSIFIED")
+                           << " • " << juce::String(layakari.confidence * 100.0, 1) << "%"
+                           << "\nRhythm limitation: " << tala.limitation << " " << layakari.limitation;
+                }
+                else report << "\nTala/layakari analysis skipped: no channel-10 percussion events were found.";
+                report << "\nEvidence reference: NCERT Fine Arts, Raga and Tala (2026-27), https://ncert.nic.in/textbook/pdf/iemr108.pdf"
+                       << "\nEvidence boundary: deterministic MIDI candidate analysis; not an audio transcription or expert-verified tradition identification.";
+            }
+            else report << "\nRhythmic/melodic recognition skipped: this MIDI file uses SMPTE timing rather than ticks-per-quarter.";
             if (!executed) report << "\nNo note-on events found.";
         }
         else report = "Could not parse MIDI file (valid MIDI required, maximum 64 MB).";
