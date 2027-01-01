@@ -52,7 +52,8 @@ checks = {
     "SFZ control default_path resolves quoted relative sample paths": (
         'if (token == "<control>")' in SFZ
         and 'key == "default_path"' in SFZ
-        and "sampleBaseDirectory.getChildFile" in SFZ
+        and "sampleBaseDirectory" in SFZ
+        and ".getChildFile(juce::String::fromUTF8(value.c_str()))" in SFZ
         and "SFZ control default_path resolves quoted relative sample folders" in UNIT_TESTS
     ),
     "SFZ global defaults flow through group and region scopes": (
