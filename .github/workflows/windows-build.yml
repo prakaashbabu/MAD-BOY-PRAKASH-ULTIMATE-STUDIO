@@ -39,6 +39,9 @@ jobs:
       - name: Validate Sound Library SFZ UI integration
         run: python Tests/validate_sound_library_sfz_ui.py
 
+      - name: Validate Sound Library instrument persistence
+        run: python Tests/validate_sound_library_persistence.py
+
       - name: Validate FI workspace MIDI UI integration
         run: python Tests/validate_fi_workspace_ui.py
 
