@@ -35,6 +35,7 @@ struct SfzRegion
     int loopStart = -1;
     int loopEnd = -1;
     bool loopContinuous = false;
+    bool loopSustain = false;
     bool oneShot = false;
 };
 
@@ -378,21 +379,30 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
             if (value == "loop_continuous")
             {
                 region.loopContinuous = true;
+                region.loopSustain = false;
+                region.oneShot = false;
+            }
+            else if (value == "loop_sustain")
+            {
+                region.loopContinuous = false;
+                region.loopSustain = true;
                 region.oneShot = false;
             }
             else if (value == "no_loop")
             {
                 region.loopContinuous = false;
+                region.loopSustain = false;
                 region.oneShot = false;
             }
             else if (value == "one_shot")
             {
                 region.loopContinuous = false;
+                region.loopSustain = false;
                 region.oneShot = true;
             }
             else
             {
-                report = "SFZ rejected: loop_mode supports loop_continuous, no_loop and one_shot.";
+                report = "SFZ rejected: loop_mode supports loop_continuous, loop_sustain, no_loop and one_shot.";
                 return false;
             }
         }

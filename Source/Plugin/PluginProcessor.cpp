@@ -374,10 +374,12 @@ bool MadBoyPrakashAudioProcessor::loadSoundLibraryInstrument(const juce::File& f
         destination.loopStart = definition.loopStart >= 0 ? definition.loopStart : destination.sampleStart;
         destination.loopEnd = definition.loopEnd >= 0 ? definition.loopEnd : destination.sampleEnd;
         destination.loopContinuous = definition.loopContinuous;
+        destination.loopSustain = definition.loopSustain;
         destination.oneShot = definition.oneShot;
         if (destination.sampleStart >= destination.sampleEnd || destination.sampleEnd > sampleCount
-            || (destination.loopContinuous && (destination.loopStart < destination.sampleStart
-                || destination.loopEnd > destination.sampleEnd || destination.loopStart >= destination.loopEnd)))
+            || ((destination.loopContinuous || destination.loopSustain)
+                && (destination.loopStart < destination.sampleStart
+                    || destination.loopEnd > destination.sampleEnd || destination.loopStart >= destination.loopEnd)))
         {
             report = "Instrument rejected: SFZ sample offset/end or loop points exceed the decoded sample.";
             soundLibraryInstrumentMode.store(previousMode, std::memory_order_release);
@@ -514,11 +516,12 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                     continue;
                 }
 
-                const int playbackBoundary = voice.loopContinuous
+                const bool looping = voice.loopContinuous || voice.loopSustain;
+                const int playbackBoundary = looping
                     ? juce::jlimit(1, playbackEnd, voice.loopEnd) : playbackEnd;
                 if (voice.position >= static_cast<double>(playbackBoundary))
                 {
-                    if (voice.loopContinuous && voice.loopEnd > voice.loopStart)
+                    if (looping && voice.loopEnd > voice.loopStart)
                         voice.position = static_cast<double>(voice.loopStart)
                             + std::fmod(voice.position - static_cast<double>(voice.loopStart),
                                 static_cast<double>(voice.loopEnd - voice.loopStart));
@@ -657,6 +660,7 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
             target->loopStart = source.loopStart;
             target->loopEnd = source.loopEnd;
             target->loopContinuous = source.loopContinuous;
+            target->loopSustain = source.loopSustain;
             target->oneShot = source.oneShot;
             target->step = (source.sourceSampleRate / outputRate)
                 * mbp::resources::samplePitchRatio(target->midiNote, source.rootKey)
@@ -692,6 +696,8 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
             {
                 auto& voice = soundInstrumentVoices[oldest];
                 voice.keyDown = false;
+                if (voice.loopSustain)
+                    voice.loopSustain = false;
                 if (!voice.oneShot)
                 {
                     const auto& releasedRegion = soundInstrumentRegions[static_cast<std::size_t>(voice.regionIndex)];
@@ -710,6 +716,8 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                 if (voice.active && voice.keyDown && voice.midiChannel == message.getChannel())
                 {
                     voice.keyDown = false;
+                    if (voice.loopSustain)
+                        voice.loopSustain = false;
                     if (!voice.oneShot)
                     {
                         const auto& releasedRegion = soundInstrumentRegions[static_cast<std::size_t>(voice.regionIndex)];

@@ -368,6 +368,32 @@ public:
         expectWithinAbsoluteError(initialEnvelopeLevel(0, 100, 0.4f, 0, 0), 1.0f, 0.0001f);
         expectWithinAbsoluteError(initialEnvelopeLevel(0, 0, 0.4f, 0, 0), 0.4f, 0.0001f);
 
+        beginTest("SFZ loop_sustain inherits and exits loop on note release");
+        const auto sustainLoopSfz = juce::File::createTempFile(".sfz");
+        const auto sustainLoopSample = sustainLoopSfz.getSiblingFile("sustain-loop-zone.wav");
+        expect(sustainLoopSample.replaceWithText("fixture"));
+        expect(sustainLoopSfz.replaceWithText(
+            "<global> offset=20 end=980 loop_start=120 loop_end=720 loop_mode=loop_sustain\n"
+            "<group> loop_start=160\n"
+            "<region> sample=sustain-loop-zone.wav\n"
+            "<region> sample=sustain-loop-zone.wav loop_mode=loop_continuous\n"
+            "<region> sample=sustain-loop-zone.wav loop_mode=no_loop\n"));
+        SfzPreset sustainLoopPreset;
+        expect(parseSfzPreset(sustainLoopSfz, sustainLoopPreset, sfzReport), sfzReport);
+        expect(sustainLoopPreset.regions[0].loopSustain);
+        expect(!sustainLoopPreset.regions[0].loopContinuous);
+        expectEquals(sustainLoopPreset.regions[0].loopStart, 160);
+        expectEquals(sustainLoopPreset.regions[0].loopEnd, 720);
+        expect(sustainLoopPreset.regions[1].loopContinuous);
+        expect(!sustainLoopPreset.regions[1].loopSustain);
+        expect(!sustainLoopPreset.regions[2].loopContinuous);
+        expect(!sustainLoopPreset.regions[2].loopSustain);
+        expect(sustainLoopSfz.replaceWithText("<region> sample=sustain-loop-zone.wav loop_mode=loop_sustain"));
+        expect(parseSfzPreset(sustainLoopSfz, sustainLoopPreset, sfzReport), sfzReport);
+        expect(sustainLoopPreset.regions[0].loopSustain);
+        sustainLoopSfz.deleteFile();
+        sustainLoopSample.deleteFile();
+
         beginTest("SFZ sample offsets, end points and continuous loops inherit and override");
         const auto loopSfz = juce::File::createTempFile(".sfz");
         const auto loopSample = loopSfz.getSiblingFile("loop-zone.wav");

@@ -82,6 +82,10 @@ checks = {
         and "target->oneShot = source.oneShot" in PROCESSOR
         and "if (!voice.oneShot)" in PROCESSOR
         and "loop_mode=one_shot" in UNIT_TESTS
+        and "loop_mode=loop_sustain" in UNIT_TESTS
+        and "destination.loopSustain = definition.loopSustain" in PROCESSOR
+        and "voice.loopSustain = source.loopSustain" in PROCESSOR
+        and "if (voice.loopSustain)" in PROCESSOR
     ),
     "SFZ parser supports bounded ADSR envelope opcodes and inheritance": (
         all(opcode in SFZ for opcode in ("ampeg_delay", "ampeg_attack", "ampeg_hold", "ampeg_decay", "ampeg_sustain", "ampeg_release"))
