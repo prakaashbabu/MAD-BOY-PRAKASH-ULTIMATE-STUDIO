@@ -416,7 +416,7 @@ public:
         expect(message.isNoteOn());
         expectEquals(message.getChannel(), 10);
         expectEquals(message.getNoteNumber(), 36);
-        expectEquals(message.getVelocity(), 112);
+        expectEquals(static_cast<int>(message.getVelocity()), 112);
         fiEngine.setPercussionPad(0, false, 112, 0x0001, 36);
         fiEngine.generateMidi(fiOutput, 128);
         juce::MidiBuffer::Iterator fiOffIt(fiOutput);
