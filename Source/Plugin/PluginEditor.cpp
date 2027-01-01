@@ -370,8 +370,12 @@ public:
                         auto parameters = engine.getParameters(track);
                         if (i == 1) parameters.tempoBpm = static_cast<float>(value);
                         const auto& info = audioProcessor.getFIOffice().getTrack(track);
-                        engine.setTrack(track, parameters, info.active, info.muted, info.solo,
-                                        i == 2 ? static_cast<float>(value) / 100.0f : info.volume, info.pan);
+                        if (i == 2)
+                            audioProcessor.getFIOffice().setTrackVolumePan(track,
+                                static_cast<float>(value) / 100.0f, info.pan);
+                        const auto& updated = audioProcessor.getFIOffice().getTrack(track);
+                        engine.setTrack(track, parameters, updated.active, updated.muted, updated.solo,
+                                        updated.volume, updated.pan);
                     }
                     if (i == 3)
                     {
@@ -416,8 +420,18 @@ public:
                         std::uint16_t mask = 0;
                         for (int step = 0; step < density; ++step)
                             mask |= static_cast<std::uint16_t>(1u << ((step * 16) / density));
-                        engine.setPercussionPad(pad, value > 0, velocity,
-                            i == 3 ? mask : previous.stepMask, previous.midiNote);
+                        auto& office = audioProcessor.getFIOffice();
+                        auto padState = office.getPercussionPad(pad);
+                        padState.enabled = value > 0;
+                        padState.velocity = velocity;
+                        if (i == 3) padState.stepMask = mask;
+                        padState.layer = i == 0 ? mbp::fi::FITrackOffice::PadLayer::Low
+                            : i == 1 ? mbp::fi::FITrackOffice::PadLayer::Mid
+                            : i == 2 ? mbp::fi::FITrackOffice::PadLayer::High
+                                     : mbp::fi::FITrackOffice::PadLayer::FX;
+                        office.setPercussionPad(pad, padState);
+                        engine.setPercussionPad(pad, padState.enabled, padState.velocity,
+                                                padState.stepMask, previous.midiNote);
                     }
                 }
                 else if (current == 3)
@@ -620,6 +634,18 @@ public:
             sliders[slot].setTooltip(helpText[(size_t)current][slot]);
             labels[slot].setTooltip(helpText[(size_t)current][slot]);
         }
+
+        if (current == 0)
+        {
+            labels[0].setText("ACTIVE TRACKS", juce::dontSendNotification);
+            sliders[0].setRange(0.0, (double) mbp::fi::FITrackOffice::maximumTracks, 1.0);
+            sliders[0].setValue(audioProcessor.getFIOffice().activeTrackCount(), juce::dontSendNotification);
+            sliders[0].setEnabled(false);
+            sliders[0].setTooltip("Read-only count of active FI composition tracks.");
+            sliders[3].setTooltip("Toggle low-CPU visual mode at 50% or above.");
+        }
+        else
+            sliders[0].setEnabled(true);
 
         if (current == 5)
         {
