@@ -75,6 +75,14 @@ checks = {
         and "playbackBoundary" in PROCESSOR
         and "SFZ sample offsets, end points and continuous loops inherit and override" in UNIT_TESTS
     ),
+    "SFZ one-shot mode ignores note-off and plays through sample end": (
+        'value == "one_shot"' in SFZ
+        and "region.oneShot = true" in SFZ
+        and "destination.oneShot = definition.oneShot" in PROCESSOR
+        and "target->oneShot = source.oneShot" in PROCESSOR
+        and "if (!voice.oneShot)" in PROCESSOR
+        and "loop_mode=one_shot" in UNIT_TESTS
+    ),
     "SFZ parser supports bounded ADSR envelope opcodes and inheritance": (
         all(opcode in SFZ for opcode in ("ampeg_attack", "ampeg_decay", "ampeg_sustain", "ampeg_release"))
         and "destination.attackSeconds" in PROCESSOR

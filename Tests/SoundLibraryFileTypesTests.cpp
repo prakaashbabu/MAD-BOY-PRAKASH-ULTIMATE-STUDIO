@@ -354,6 +354,16 @@ public:
         expectEquals(loopPreset.regions[1].sampleOffset, 50);
         expectEquals(loopPreset.regions[1].sampleEnd, 700);
         expect(!loopPreset.regions[1].loopContinuous);
+        expect(!loopPreset.regions[1].oneShot);
+        expect(loopSfz.replaceWithText(
+            "<global> loop_mode=one_shot\n"
+            "<region> sample=loop-zone.wav\n"
+            "<region> sample=loop-zone.wav loop_mode=loop_continuous\n"));
+        expect(parseSfzPreset(loopSfz, loopPreset, sfzReport), sfzReport);
+        expect(loopPreset.regions[0].oneShot);
+        expect(!loopPreset.regions[0].loopContinuous);
+        expect(!loopPreset.regions[1].oneShot);
+        expect(loopPreset.regions[1].loopContinuous);
         expect(loopSfz.replaceWithText("<region> sample=loop-zone.wav loop_start=400"));
         expect(!parseSfzPreset(loopSfz, loopPreset, sfzReport));
         expect(sfzReport.contains("loop start/end"));
@@ -363,6 +373,9 @@ public:
         expect(loopSfz.replaceWithText("<region> sample=loop-zone.wav loop_mode=pingpong"));
         expect(!parseSfzPreset(loopSfz, loopPreset, sfzReport));
         expect(sfzReport.contains("loop_mode"));
+        expect(loopSfz.replaceWithText("<region> sample=loop-zone.wav loop_mode=one_shot"));
+        expect(parseSfzPreset(loopSfz, loopPreset, sfzReport), sfzReport);
+        expect(loopPreset.regions[0].oneShot);
         loopSfz.deleteFile();
         loopSample.deleteFile();
 

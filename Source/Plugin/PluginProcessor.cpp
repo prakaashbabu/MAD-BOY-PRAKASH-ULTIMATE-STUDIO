@@ -372,6 +372,7 @@ bool MadBoyPrakashAudioProcessor::loadSoundLibraryInstrument(const juce::File& f
         destination.loopStart = definition.loopStart >= 0 ? definition.loopStart : destination.sampleStart;
         destination.loopEnd = definition.loopEnd >= 0 ? definition.loopEnd : destination.sampleEnd;
         destination.loopContinuous = definition.loopContinuous;
+        destination.oneShot = definition.oneShot;
         if (destination.sampleStart >= destination.sampleEnd || destination.sampleEnd > sampleCount
             || (destination.loopContinuous && (destination.loopStart < destination.sampleStart
                 || destination.loopEnd > destination.sampleEnd || destination.loopStart >= destination.loopEnd)))
@@ -639,6 +640,7 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
             target->loopStart = source.loopStart;
             target->loopEnd = source.loopEnd;
             target->loopContinuous = source.loopContinuous;
+            target->oneShot = source.oneShot;
             target->step = (source.sourceSampleRate / outputRate)
                 * mbp::resources::samplePitchRatio(target->midiNote, source.rootKey)
                 * std::pow(2.0, static_cast<double>(source.tuneCents) / 1200.0);
@@ -664,13 +666,16 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
             {
                 auto& voice = soundInstrumentVoices[oldest];
                 voice.keyDown = false;
-                const auto& releasedRegion = soundInstrumentRegions[static_cast<std::size_t>(voice.regionIndex)];
-                voice.releaseSamples = releasedRegion.releaseSeconds >= 0.0f
-                    ? static_cast<int>(std::round(releasedRegion.releaseSeconds * outputRate)) : releaseSamples;
-                voice.releaseSamplesTotal = voice.releaseSamples;
-                voice.releaseStartLevel = voice.envelopeLevel;
-                if (releaseSamples == 0)
-                    voice.active = false;
+                if (!voice.oneShot)
+                {
+                    const auto& releasedRegion = soundInstrumentRegions[static_cast<std::size_t>(voice.regionIndex)];
+                    voice.releaseSamples = releasedRegion.releaseSeconds >= 0.0f
+                        ? static_cast<int>(std::round(releasedRegion.releaseSeconds * outputRate)) : releaseSamples;
+                    voice.releaseSamplesTotal = voice.releaseSamples;
+                    voice.releaseStartLevel = voice.envelopeLevel;
+                    if (voice.releaseSamples == 0)
+                        voice.active = false;
+                }
             }
         }
         else if (message.isAllNotesOff())
@@ -679,12 +684,16 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                 if (voice.active && voice.keyDown && voice.midiChannel == message.getChannel())
                 {
                     voice.keyDown = false;
-                    const auto& releasedRegion = soundInstrumentRegions[static_cast<std::size_t>(voice.regionIndex)];
-                    voice.releaseSamples = releasedRegion.releaseSamples >= 0 ? releasedRegion.releaseSamples : releaseSamples;
-                    voice.releaseSamplesTotal = voice.releaseSamples;
-                    voice.releaseStartLevel = voice.envelopeLevel;
-                    if (releaseSamples == 0)
-                        voice.active = false;
+                    if (!voice.oneShot)
+                    {
+                        const auto& releasedRegion = soundInstrumentRegions[static_cast<std::size_t>(voice.regionIndex)];
+                        voice.releaseSamples = releasedRegion.releaseSeconds >= 0.0f
+                            ? static_cast<int>(std::round(releasedRegion.releaseSeconds * outputRate)) : releaseSamples;
+                        voice.releaseSamplesTotal = voice.releaseSamples;
+                        voice.releaseStartLevel = voice.envelopeLevel;
+                        if (voice.releaseSamples == 0)
+                            voice.active = false;
+                    }
                 }
         }
         else if (message.isAllSoundOff())

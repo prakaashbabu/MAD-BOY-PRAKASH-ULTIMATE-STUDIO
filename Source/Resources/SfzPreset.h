@@ -33,6 +33,7 @@ struct SfzRegion
     int loopStart = -1;
     int loopEnd = -1;
     bool loopContinuous = false;
+    bool oneShot = false;
 };
 
 using SfzSingleRegion = SfzRegion;
@@ -372,11 +373,24 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
         }
         else if (key == "loop_mode")
         {
-            if (value == "loop_continuous") region.loopContinuous = true;
-            else if (value == "no_loop") region.loopContinuous = false;
+            if (value == "loop_continuous")
+            {
+                region.loopContinuous = true;
+                region.oneShot = false;
+            }
+            else if (value == "no_loop")
+            {
+                region.loopContinuous = false;
+                region.oneShot = false;
+            }
+            else if (value == "one_shot")
+            {
+                region.loopContinuous = false;
+                region.oneShot = true;
+            }
             else
             {
-                report = "SFZ rejected: loop_mode supports only loop_continuous and no_loop.";
+                report = "SFZ rejected: loop_mode supports loop_continuous, no_loop and one_shot.";
                 return false;
             }
         }
@@ -461,7 +475,7 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
 
     result = std::move(parsed);
     report = "Validated " + juce::String(static_cast<int>(result.regions.size()))
-        + " SFZ region(s) (sample/key-zone/root/velocity-zone/volume/pan/tune/ADSR/sample-offset/end/loop subset).";
+        + " SFZ region(s) (sample/key-zone/root/velocity-zone/volume/pan/tune/ADSR/sample-offset/end/continuous-loop/one-shot subset).";
     return true;
 }
 

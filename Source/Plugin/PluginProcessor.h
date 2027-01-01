@@ -96,6 +96,7 @@ private:
         int loopStart = -1;
         int loopEnd = -1;
         bool loopContinuous = false;
+        bool oneShot = false;
     };
     struct SoundInstrumentVoice
     {
@@ -112,6 +113,7 @@ private:
         int loopStart = 0;
         int loopEnd = 0;
         bool loopContinuous = false;
+        bool oneShot = false;
         int attackSamplesRemaining = 0;
         int attackSamplesTotal = 0;
         int decaySamplesRemaining = 0;
