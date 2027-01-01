@@ -75,7 +75,7 @@ struct Params
     int attack=-12000,decay=-12000,sustain=0,release=-12000;
     int sample=-1,instrument=-1;
 };
-inline void apply(Params& p,const std::vector<std::pair<std::uint16_t,std::uint16_t>>& gs)
+inline void applyGenerators(Params& p,const std::vector<std::pair<std::uint16_t,std::uint16_t>>& gs)
 {
     for(const auto& g:gs)
     {
@@ -168,9 +168,9 @@ inline bool parseSf2Preset(const juce::File& sf2File,SfzPreset& result,
         const auto end=u16(pb+static_cast<std::size_t>(z+1)*4);
         if(end<start || end>pgCount){report="SF2 rejected: preset generator indices are invalid.";return false;}
         auto gs=generators(pg,pgCount,start,end);Params local;
-        apply(local,gs);
-        if(local.instrument<0)apply(presetGlobal,gs);
-        else { Params merged=presetGlobal;apply(merged,gs);presetZones.push_back(merged); }
+        applyGenerators(local,gs);
+        if(local.instrument<0)applyGenerators(presetGlobal,gs);
+        else { Params merged=presetGlobal;applyGenerators(merged,gs);presetZones.push_back(merged); }
     }
     if(presetZones.empty()){report="SF2 rejected: the first preset contains no instrument zones.";return false;}
     SfzPreset parsed;
@@ -195,8 +195,8 @@ inline bool parseSf2Preset(const juce::File& sf2File,SfzPreset& result,
             const auto end=u16(ib+static_cast<std::size_t>(z+1)*4);
             if(end<start || end>igCount){report="SF2 rejected: instrument generator indices are invalid.";return false;}
             const auto gs=generators(ig,igCount,start,end);Params local;
-            apply(local,gs);
-            if(local.sample<0){apply(instrumentGlobal,gs);continue;}
+            applyGenerators(local,gs);
+            if(local.sample<0){applyGenerators(instrumentGlobal,gs);continue;}
             Params merged=pz; // preset global + local preset-zone overrides
             // Instrument global generators are inherited by each sample zone.
             merged.lowKey=juce::jmax(merged.lowKey,instrumentGlobal.lowKey);

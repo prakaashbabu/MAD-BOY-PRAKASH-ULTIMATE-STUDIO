@@ -83,7 +83,8 @@ private:
         int highVelocity = 127;
         float gain = 1.0f;
         float velocityTrack = 100.0f;
-        SfzAmplitudeVelocityCurve amplitudeVelocityCurve = defaultAmplitudeVelocityCurve();
+        mbp::resources::SfzAmplitudeVelocityCurve amplitudeVelocityCurve =
+            mbp::resources::defaultAmplitudeVelocityCurve();
         int amplitudeKeyCenter = 60;
         float amplitudeKeyTrackDb = 0.0f;
         float pitchKeyTrack = 100.0f;
@@ -92,6 +93,7 @@ private:
         int offBy = 0;
         float pan = 0.0f;
         float tuneCents = 0.0f;
+        float transposeSemitones = 0.0f;
         float delaySeconds = -1.0f;
         float attackSeconds = -1.0f;
         float holdSeconds = -1.0f;

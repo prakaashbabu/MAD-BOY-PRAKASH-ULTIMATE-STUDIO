@@ -19,6 +19,23 @@ bool ChamberAssistantService::setPermittedRoot(const juce::File& root)
     return true;
 }
 
+void ChamberAssistantService::saveRootToSettings(mbp::ConfigService& config) const
+{
+    if (rootDirectory.isDirectory())
+        config.setString("office.assistant.root", rootDirectory.getFullPathName());
+}
+
+void ChamberAssistantService::loadRootFromSettings(const mbp::ConfigService& config)
+{
+    const auto savedPath = config.getString("office.assistant.root").trim();
+    if (savedPath.isEmpty())
+        return;
+    const juce::File savedRoot(savedPath);
+    // A stale or inaccessible path never replaces the currently permitted root.
+    if (savedRoot.isDirectory())
+        setPermittedRoot(savedRoot);
+}
+
 bool ChamberAssistantService::resolveSafePath(const juce::String& relativePath,
                                                juce::File& result) const
 {

@@ -90,5 +90,9 @@ bool OfficeRuntime::restoreOfficeSnapshot() {
  intelligentCore.resumeOutstandingTasks();
  return true;
 }
+void OfficeRuntime::loadAssistantRootFromSettings(const mbp::ConfigService& config)
+{
+    workers.assistant().loadRootFromSettings(config);
+}
 bool OfficeRuntime::isPersistenceReady() const { return store.isReady(); }
 }

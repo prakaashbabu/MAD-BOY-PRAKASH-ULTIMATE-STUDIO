@@ -1,5 +1,6 @@
 #pragma once
 #include "OfficeCoordinator.h"
+#include "../../Core/ConfigService.h"
 #include "OfficePersistenceStore.h"
 #include "MusicVidyaKnowledgeBase.h"
 #include "MusicVidyaLearningSystem.h"
@@ -22,6 +23,7 @@ public:
     int tick();
     bool saveOfficeSnapshot();
     bool restoreOfficeSnapshot();
+    void loadAssistantRootFromSettings(const mbp::ConfigService& config);
     bool startupRestoreSucceeded() const noexcept { return startupRestoreOk; }
     bool isPersistenceReady() const;
 private:

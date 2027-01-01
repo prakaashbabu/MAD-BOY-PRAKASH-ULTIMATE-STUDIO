@@ -1,5 +1,6 @@
 #pragma once
 #include "OfficeWorker.h"
+#include "../../Core/ConfigService.h"
 
 namespace mbp::office
 {
@@ -8,6 +9,8 @@ class ChamberAssistantService final : public OfficeWorker
 public:
     ChamberAssistantService(OfficeCore& office, juce::File permittedRoot);
     bool setPermittedRoot(const juce::File& root);
+    void saveRootToSettings(mbp::ConfigService& config) const;
+    void loadRootFromSettings(const mbp::ConfigService& config);
     juce::File permittedRoot() const { return rootDirectory; }
 
 protected:
