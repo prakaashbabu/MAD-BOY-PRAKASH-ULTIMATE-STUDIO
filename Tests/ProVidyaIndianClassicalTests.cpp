@@ -33,6 +33,18 @@ public:
         expect(result.swaraSequence.size() > 0);
         expectEquals(result.swaraSequence[0], juce::String("S"));
 
+        beginTest("Uncorrelated noise does not produce a beat estimate");
+        juce::AudioBuffer<float> noise(1, 48000 * 8);
+        juce::uint32 noiseState = 0x12345678u;
+        for (int i = 0; i < noise.getNumSamples(); ++i) {
+            noiseState = noiseState * 1664525u + 1013904223u;
+            const float sample = (float)((noiseState >> 8) & 0x00ffffffu) / 8388607.5f - 1.0f;
+            noise.setSample(0, i, sample * 0.2f);
+        }
+        const auto noiseResult = Boss3IndianClassicalIntelligence::analyse(noise, 48000.0, -1, ragas, talas);
+        expectEquals(noiseResult.estimatedBeatBpm, 0.0);
+        expectEquals(noiseResult.rhythmConfidence, 0.0);
+
         beginTest("Raga names are only matched against caller-supplied profiles");
         IndianRagaProfile profile;
         profile.name = "Reviewed test profile";

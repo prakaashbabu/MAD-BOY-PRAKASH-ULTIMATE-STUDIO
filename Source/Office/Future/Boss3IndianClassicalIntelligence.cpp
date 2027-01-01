@@ -228,12 +228,34 @@ IndianClassicalResult Boss3IndianClassicalIntelligence::analyse(const juce::Audi
     const int maxLag=juce::jmin((int)frames.size()/2,(int)std::ceil((60.0/45.0)/frameSeconds));
     double bestCorr=0.0;int bestLag=0;
     for(int lag=minLag;lag<=maxLag;++lag) {
-        double corr=0.0,norm=0.0;
-        for(int i=lag;i<(int)onset.size();++i){corr+=onset[(size_t)i]*onset[(size_t)(i-lag)];norm+=onset[(size_t)i]*onset[(size_t)i];}
-        if(norm>0.0)corr/=norm;
+        // Mean-centred normalized autocorrelation avoids treating arbitrary
+        // positive RMS fluctuations as a periodic musical pulse.
+        const int count=(int)onset.size()-lag;
+        if(count<8)continue;
+        double meanA=0.0,meanB=0.0;
+        for(int i=lag;i<(int)onset.size();++i) {
+            meanA+=onset[(size_t)i];
+            meanB+=onset[(size_t)(i-lag)];
+        }
+        meanA/=count;meanB/=count;
+        double covariance=0.0,energyA=0.0,energyB=0.0;
+        for(int i=lag;i<(int)onset.size();++i) {
+            const double a=onset[(size_t)i]-meanA;
+            const double b=onset[(size_t)(i-lag)]-meanB;
+            covariance+=a*b;energyA+=a*a;energyB+=b*b;
+        }
+        const double denominator=std::sqrt(energyA*energyB);
+        const double corr=denominator>1.0e-12?covariance/denominator:0.0;
         if(corr>bestCorr){bestCorr=corr;bestLag=lag;}
     }
-    if(bestLag>0){result.estimatedBeatBpm=60.0/(bestLag*frameSeconds);}
+    // Weak periodicity is not enough to publish a BPM estimate.
+    constexpr double minimumPulseCorrelation=0.25;
+    if(bestLag>0&&bestCorr>=minimumPulseCorrelation) {
+        result.estimatedBeatBpm=60.0/(bestLag*frameSeconds);
+        result.rhythmConfidence=juce::jlimit(0.0,1.0,bestCorr);
+    } else {
+        bestLag=0;
+    }
     if(bestLag>0) {
         const int beatCount=(int)onset.size()/bestLag;
         std::vector<double> beatStrength((size_t)beatCount,0.0);
