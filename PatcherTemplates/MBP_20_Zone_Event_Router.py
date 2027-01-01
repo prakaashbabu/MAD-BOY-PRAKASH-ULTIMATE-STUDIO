@@ -1,7 +1,7 @@
 """
-MAD BOY PRAKASH — 20-Zone Patcher Event Router
-Image-Line VFX Script API. The script routes notes into 20 indexed Patcher Event
-outputs by configurable pitch ranges. Each output index is zero-based.
+LEGACY EXPERIMENT — Pitch-Zone Patcher Router (not used by FI 20-port routing)
+Image-Line VFX Script API experiment. This script partitions ONE incoming note stream by pitch range.
+It is not the FI 20-independent-port router and must not be used as a substitute for MIDI ports 1..20.
 """
 import math
 import flvfx as vfx
