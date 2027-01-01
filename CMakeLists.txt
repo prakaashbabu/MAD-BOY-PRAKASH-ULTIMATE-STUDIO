@@ -70,7 +70,7 @@ if(MBP_BUILD_TESTS)
         Source/Office/Future/OfficePersistenceStore.cpp Source/Office/Future/OfficeRuntime.cpp
         Source/Office/Future/OfficeAdvancedServices.cpp Source/Office/Future/MusicVidyaLearningSystem.cpp
         Source/Office/Future/ResearchEvidenceLedger.cpp
-        Source/FI/FITrackOffice.cpp)
+        Source/FI/FITrackOffice.cpp Source/FI/FIRealtimeEngine.cpp)
     target_include_directories(MBP_CoreTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Source")
     target_link_libraries(MBP_CoreTests PRIVATE MBP_MusicVidyaData
         juce::juce_cryptography juce::juce_core juce::juce_events juce::juce_audio_basics juce::juce_audio_formats juce::juce_dsp juce::juce_data_structures)

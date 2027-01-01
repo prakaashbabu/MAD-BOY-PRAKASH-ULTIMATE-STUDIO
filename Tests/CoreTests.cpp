@@ -477,6 +477,16 @@ public:
         expectEquals(static_cast<int>(sectionRestored.getParameters(0).stepMask), 0x0003);
         expectEquals(sectionRestored.getParameters(0).rootNote, 48);
 
+        beginTest("FI section defaults preserve the four percussion pad layers");
+        mbp::fi::FIRealtimeEngine defaultPadLayers;
+        defaultPadLayers.setActiveSection(1);
+        const int expectedLayerNotes[] = { 36, 48, 60, 72 };
+        for (int layer = 0; layer < 4; ++layer)
+        {
+            const auto defaultPad = defaultPadLayers.getPercussionPadPattern(layer * 10);
+            expectEquals(defaultPad.midiNote, expectedLayerNotes[layer]);
+        }
+
         beginTest("FI percussion pad patterns are independent across all song sections");
         mbp::fi::FIRealtimeEngine padSections;
         padSections.setPercussionPad(7, true, 111, 0x0021, 55);

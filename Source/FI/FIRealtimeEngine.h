@@ -20,7 +20,7 @@ public:
     static constexpr int sectionCount = 8;
     static constexpr int percussionPadCount = 40;
 
-    FIRealtimeEngine() = default;
+    FIRealtimeEngine() noexcept;
 
     void prepare(double sampleRate) noexcept;
     void setHostTransport(bool available, bool playing, double bpm,

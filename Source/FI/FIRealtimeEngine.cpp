@@ -3,6 +3,22 @@
 
 namespace mbp::fi
 {
+FIRealtimeEngine::FIRealtimeEngine() noexcept
+{
+    for (int section = 0; section < sectionCount; ++section)
+    {
+        for (int pad = 0; pad < percussionPadCount; ++pad)
+        {
+            const int layerBase = pad < 10 ? 36 : (pad < 20 ? 48 : (pad < 30 ? 60 : 72));
+            auto& pattern = sectionPercussionPatterns[static_cast<std::size_t>(section)][static_cast<std::size_t>(pad)];
+            pattern.enabled.store(true, std::memory_order_relaxed);
+            pattern.velocity.store(96, std::memory_order_relaxed);
+            pattern.stepMask.store(0x1111u, std::memory_order_relaxed);
+            pattern.midiNote.store(layerBase + (pad % 10), std::memory_order_relaxed);
+        }
+    }
+}
+
 void FIRealtimeEngine::storePattern(SectionTrackPattern& destination,
                                     const StepMidiGenerator::Parameters& p) noexcept
 {
