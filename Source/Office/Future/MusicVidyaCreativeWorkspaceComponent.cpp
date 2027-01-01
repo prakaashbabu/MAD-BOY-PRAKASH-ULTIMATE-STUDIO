@@ -71,13 +71,17 @@ MusicVidyaCreativeWorkspaceComponent::MusicVidyaCreativeWorkspaceComponent(Offic
     };
     deletePresetButton.onClick = [this]
     {
-        if (!juce::AlertWindow::showOkCancelBox(juce::AlertWindow::WarningIcon, "Delete preset",
+        const auto id = selectedPresetId();
+        juce::Component::SafePointer<MusicVidyaCreativeWorkspaceComponent> safe(this);
+        juce::AlertWindow::showOkCancelBox(juce::AlertWindow::WarningIcon, "Delete preset",
             "Delete this preset, its lists and their entries? Original source files remain in the research library.",
-            "DELETE", "CANCEL", this))
-            return;
-        juce::String error;
-        if (!officeRuntime.creativeLibrary().deletePreset(selectedPresetId(), error)) setStatus(error, false);
-        else { refreshPresets(); setStatus("Preset deleted; source materials were preserved."); }
+            "DELETE", "CANCEL", this, juce::ModalCallbackFunction::create([safe, id](int result)
+            {
+                if (safe == nullptr || result == 0) return;
+                juce::String error;
+                if (!safe->officeRuntime.creativeLibrary().deletePreset(id, error)) safe->setStatus(error, false);
+                else { safe->refreshPresets(); safe->setStatus("Preset deleted; source materials were preserved."); }
+            }));
     };
     createListButton.onClick = [this]
     {
@@ -100,12 +104,17 @@ MusicVidyaCreativeWorkspaceComponent::MusicVidyaCreativeWorkspaceComponent(Offic
     };
     deleteListButton.onClick = [this]
     {
-        if (!juce::AlertWindow::showOkCancelBox(juce::AlertWindow::WarningIcon, "Delete list",
+        const auto id = selectedListId();
+        juce::Component::SafePointer<MusicVidyaCreativeWorkspaceComponent> safe(this);
+        juce::AlertWindow::showOkCancelBox(juce::AlertWindow::WarningIcon, "Delete list",
             "Delete this list and its entries? Original source files remain untouched.",
-            "DELETE", "CANCEL", this)) return;
-        juce::String error;
-        if (!officeRuntime.creativeLibrary().deleteList(selectedListId(), error)) setStatus(error, false);
-        else { refreshLists(); setStatus("List deleted; source materials were preserved."); }
+            "DELETE", "CANCEL", this, juce::ModalCallbackFunction::create([safe, id](int result)
+            {
+                if (safe == nullptr || result == 0) return;
+                juce::String error;
+                if (!safe->officeRuntime.creativeLibrary().deleteList(id, error)) safe->setStatus(error, false);
+                else { safe->refreshLists(); safe->setStatus("List deleted; source materials were preserved."); }
+            }));
     };
     moveListButton.onClick = [this]
     {
