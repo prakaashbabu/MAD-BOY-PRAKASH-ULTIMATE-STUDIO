@@ -1566,7 +1566,7 @@ bool Boss1MidiComposer::generateMusicGenInstrumental(const juce::String& prompt,
     if (!runTool(args, timeoutMs, output, exitCode))
     {
         report = "MusicGen failed (exit " + juce::String(exitCode)
-            + "). Install PyTorch, AudioCraft and soundfile in this Python environment. "
+            + "). Install PyTorch, Hugging Face Transformers and soundfile in this Python environment. "
             + output.substring(0, 1800);
         return false;
     }

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Generate an instrumental-only MusicGen WAV preview for MAD BOY BOSS-1.
+"""Generate a prompt-conditioned, instrumental-only MusicGen WAV preview.
 
-Requires: PyTorch, AudioCraft (audiocraft), and soundfile.
-The model weights are downloaded by AudioCraft on first use.
+Windows-friendly backend: PyTorch + Hugging Face Transformers + soundfile.
+Model weights are downloaded from Hugging Face on first use.
 """
 import argparse
 from pathlib import Path
@@ -23,18 +23,25 @@ def main() -> int:
 
     import torch
     import soundfile as sf
-    from audiocraft.models import MusicGen
+    from transformers import AutoProcessor, MusicgenForConditionalGeneration
 
-    model = MusicGen.get_pretrained(args.model)
-    model.set_generation_params(duration=args.duration)
+    processor = AutoProcessor.from_pretrained(args.model)
+    model = MusicgenForConditionalGeneration.from_pretrained(args.model)
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    model.to(device)
+    model.eval()
     description = (args.prompt.strip()
                    + ", instrumental music only, no singing, no vocals, no speech")
+    inputs = processor(text=[description], padding=True, return_tensors="pt")
+    inputs = {name: value.to(device) for name, value in inputs.items()}
+    max_tokens = min(1503, max(250, int(round(args.duration * 50.1))))
     with torch.inference_mode():
-        generated = model.generate([description])
+        generated = model.generate(**inputs, do_sample=True, guidance_scale=3.0,
+                                   max_new_tokens=max_tokens)
     audio = generated[0].detach().cpu().float().numpy().T
     destination = Path(args.output)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    sf.write(str(destination), audio, model.sample_rate, subtype="PCM_16")
+    sf.write(str(destination), audio, model.config.audio_encoder.sampling_rate, subtype="PCM_16")
     return 0
 
 
