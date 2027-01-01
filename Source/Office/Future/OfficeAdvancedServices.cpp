@@ -52,6 +52,23 @@ int midiNoteForKey(juce::String key)
 juce::Array<int> scaleIntervals(const juce::String& scale)
 {
     const auto s = scale.toLowerCase();
+    if (s.startsWith("custom:"))
+    {
+        juce::StringArray tokens;
+        tokens.addTokens(s.fromFirstOccurrenceOf("custom:", false, false), ",; \t", {});
+        juce::Array<int> custom;
+        int previous = -1;
+        for (const auto& token : tokens)
+        {
+            const auto value = token.trim().getIntValue();
+            if (token.trim().isEmpty() || !token.trim().containsOnly("0123456789")
+                || value < 0 || value > 11 || value <= previous)
+                return {};
+            custom.add(value);
+            previous = value;
+        }
+        return custom.size() >= 5 ? custom : juce::Array<int>();
+    }
     if (s.contains("minor pentatonic")) return { 0, 3, 5, 7, 10 };
     if (s.contains("pentatonic")) return { 0, 2, 4, 7, 9 };
     if (s.contains("natural minor") || s == "minor" || s == "aeolian") return { 0, 2, 3, 5, 7, 8, 10 };
@@ -405,6 +422,32 @@ bool Boss1MidiComposer::renderKnowledgeGuided(const CompositionBrief& brief,
     }
     auto guidedBrief = brief;
     guidedBrief.constraints = "MUSIC VIDYA APPROVED KNOWLEDGE\n" + approvedKnowledge.substring(0, 12000);
+
+    // When approved notes contain an explicit ascending scale-degree sequence,
+    // use it as a real custom scale rather than merely hashing the text.
+    const int scaleMarker = approvedKnowledge.indexOfIgnoreCase("ascending scale degrees");
+    if (scaleMarker >= 0)
+    {
+        auto scaleLine = approvedKnowledge.substring(scaleMarker,
+            approvedKnowledge.indexOfChar(scaleMarker, '\n') < 0
+                ? approvedKnowledge.length() : approvedKnowledge.indexOfChar(scaleMarker, '\n'));
+        scaleLine = scaleLine.fromFirstOccurrenceOf("ascending scale degrees", false, true);
+        juce::StringArray tokens;
+        tokens.addTokens(scaleLine, ",; \t", {});
+        juce::StringArray degrees;
+        int previous = -1;
+        for (const auto& token : tokens)
+        {
+            const auto value = token.trim().getIntValue();
+            if (token.trim().containsOnly("0123456789") && value >= 0 && value <= 11 && value > previous)
+            {
+                degrees.add(juce::String(value));
+                previous = value;
+            }
+        }
+        if (degrees.size() >= 5 && degrees[0] == "0")
+            guidedBrief.requestedScale = "custom:" + degrees.joinIntoString(",");
+    }
     if (!render(guidedBrief, destination, error)) return false;
     error << "\nKnowledge-guided variation seed applied. Approved source references remain in the exported composition brief; human review of raga grammar and regional authenticity is still required.";
     return true;

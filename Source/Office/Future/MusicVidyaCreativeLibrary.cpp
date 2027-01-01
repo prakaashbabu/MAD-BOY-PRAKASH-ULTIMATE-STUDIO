@@ -273,10 +273,28 @@ int MusicVidyaCreativeLibrary::importExtractedText(const juce::String& presetNam
         bool relevant = false;
         for (const auto& term : terms) relevant = relevant || passage.containsIgnoreCase(term);
         if (!relevant && pages.size() > 1) continue;
+        // Classify the passage into a review queue using transparent keyword evidence.
+        // This is deliberately a candidate label, never an automatic musical fact.
+        const bool ragaEvidence = passage.containsIgnoreCase("raga") || passage.containsIgnoreCase("raag")
+            || passage.containsIgnoreCase("swara") || passage.containsIgnoreCase("swar")
+            || passage.contains("राग") || passage.contains("स्वर");
+        const bool talaEvidence = passage.containsIgnoreCase("tala") || passage.containsIgnoreCase("taal")
+            || passage.containsIgnoreCase("matra") || passage.contains("ताल") || passage.contains("मात्रा");
+        const bool layaEvidence = passage.containsIgnoreCase("laya") || passage.containsIgnoreCase("layakari")
+            || passage.containsIgnoreCase("tempo") || passage.contains("लय");
+        const bool regionalEvidence = passage.containsIgnoreCase("odia")
+            || passage.containsIgnoreCase("sambalpuri") || passage.containsIgnoreCase("kosli")
+            || passage.contains("ओड़िया") || passage.contains("सम्बलपुरी");
+        juce::String category = "General music evidence";
+        if (ragaEvidence) category = "Raga / swara evidence candidate";
+        else if (talaEvidence) category = "Tala / matra evidence candidate";
+        else if (layaEvidence) category = "Laya / layakari evidence candidate";
+        else if (regionalEvidence) category = "Regional repertoire evidence candidate";
         CreativeKnowledgeEntry entry;
         entry.listId = list.id;
-        entry.title = "Extracted source passage — requires musical interpretation";
-        entry.content = passage.substring(0, 1800);
+        entry.title = category + " — page " + juce::String(page + 1);
+        entry.content = "UNVERIFIED EXTRACTED PASSAGE — human review required.\n"
+            + passage.substring(0, 1800);
         entry.sourceMaterialId = sourceMaterialId;
         entry.sourceReference = sourceType.equalsIgnoreCase("pdf")
             ? "PDF page " + juce::String(page + 1)

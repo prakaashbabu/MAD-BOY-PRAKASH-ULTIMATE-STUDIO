@@ -688,7 +688,7 @@ public:
                 expectEquals(restored.midiNote, expectedNote);
                 expectEquals(restored.velocity, expectedVelocity);
                 expectEquals(static_cast<int>(restored.stepMask), static_cast<int>(expectedMask));
-                expectEquals(restored.enabled, ((section + pad) % 4) != 0);
+                expect(restored.enabled == (((section + pad) % 4) != 0));
             }
         }
 

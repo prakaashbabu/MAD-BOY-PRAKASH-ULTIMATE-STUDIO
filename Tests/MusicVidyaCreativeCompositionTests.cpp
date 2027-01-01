@@ -56,6 +56,30 @@ public:
         expect(notes > 0);
         expect(provenanceMeta);
         expect(error.containsIgnoreCase("variation seed applied"));
+
+        beginTest("Approved explicit scale-degree evidence drives a custom composition scale");
+        const juce::String customScaleKnowledge =
+            "FACT: Ascending scale degrees 0, 2, 4, 7, 9\nSOURCE: PDF page 12\n";
+        const auto customPath = root.getChildFile("custom-scale.mid");
+        expect(Boss1MidiComposer::renderKnowledgeGuided(brief, customScaleKnowledge, customPath, error));
+        juce::FileInputStream customInput(customPath);
+        juce::MidiFile customMidi;
+        expect(customInput.openedOk() && customMidi.readFrom(customInput));
+        juce::Array<int> usedPitchClasses;
+        if (customMidi.getNumTracks() > 1)
+        {
+            const auto* melodyTrack = customMidi.getTrack(1);
+            for (int i = 0; i < melodyTrack->getNumEvents(); ++i)
+            {
+                const auto& message = melodyTrack->getEventPointer(i)->message;
+                if (!message.isNoteOn()) continue;
+                const int pitchClass = message.getNoteNumber() % 12;
+                if (!usedPitchClasses.contains(pitchClass)) usedPitchClasses.add(pitchClass);
+            }
+        }
+        expect(usedPitchClasses.size() > 0);
+        for (const auto pitchClass : usedPitchClasses)
+            expect(pitchClass == 0 || pitchClass == 2 || pitchClass == 4 || pitchClass == 7 || pitchClass == 9);
         root.deleteRecursively();
     }
 };

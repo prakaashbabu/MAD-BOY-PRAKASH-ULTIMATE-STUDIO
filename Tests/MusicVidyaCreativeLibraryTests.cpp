@@ -63,6 +63,11 @@ public:
         {
             pageTwo = pageTwo || candidate.sourceReference == "PDF page 2";
             pageThree = pageThree || candidate.sourceReference == "PDF page 3";
+            if (candidate.sourceReference == "PDF page 2")
+                expect(candidate.title.containsIgnoreCase("Raga / swara evidence candidate"));
+            if (candidate.sourceReference == "PDF page 3")
+                expect(candidate.title.containsIgnoreCase("Tala / matra evidence candidate"));
+            expect(candidate.content.startsWith("UNVERIFIED EXTRACTED PASSAGE"));
             expect(candidate.state == CreativeKnowledgeState::Candidate);
             expect(candidate.confidence < 0.5);
         }
