@@ -28,6 +28,7 @@ struct SfzRegion
     int amplitudeKeyCenter = 60;
     float amplitudeKeyTrackDb = 0.0f;
     float pitchKeyTrack = 100.0f;
+    float pitchVelocityTrackCents = 0.0f;
     float pan = 0.0f;
     float tuneCents = 0.0f;
     float transposeSemitones = 0.0f;
@@ -476,6 +477,18 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
             }
             region.pitchKeyTrack = number;
         }
+        else if (key == "pitch_veltrack")
+        {
+            char* end = nullptr;
+            const float number = std::strtof(value.c_str(), &end);
+            if (end == value.c_str() || *end != '\0' || !std::isfinite(number)
+                || number < -9600.0f || number > 9600.0f)
+            {
+                report = "SFZ rejected: pitch_veltrack must be between -9600 and +9600 cents across the velocity range.";
+                return false;
+            }
+            region.pitchVelocityTrackCents = number;
+        }
         else if (key == "amp_veltrack")
         {
             char* end = nullptr;
@@ -539,7 +552,7 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
         else
         {
             report = "SFZ rejected: unsupported region opcode '" + juce::String::fromUTF8(key.c_str())
-                + "'. Supported opcodes are sample, key, lokey, hikey, pitch_keycenter, lovel, hivel, volume, pan, tune, transpose, pitch_keytrack, amp_velcurve_N and ampeg_delay/attack/hold/decay/sustain/release, offset, end, loop_mode, loop_start and loop_end.";
+                + "'. Supported opcodes are sample, key, lokey, hikey, pitch_keycenter, lovel, hivel, volume, pan, tune, transpose, pitch_keytrack, pitch_veltrack, amp_velcurve_N and ampeg_delay/attack/hold/decay/sustain/release, offset, end, loop_mode, loop_start and loop_end.";
             return false;
         }
     }
@@ -578,7 +591,7 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
 
     result = std::move(parsed);
     report = "Validated " + juce::String(static_cast<int>(result.regions.size()))
-        + " SFZ region(s) (sample/key-zone/root/velocity-zone/volume/pan/tune/pitch-keytrack/velocity-curve/ADSR/sample-offset/end/continuous-loop/one-shot subset).";
+        + " SFZ region(s) (sample/key-zone/root/velocity-zone/volume/pan/tune/pitch-keytrack/pitch-velocity-track/velocity-curve/ADSR/sample-offset/end/continuous-loop/one-shot subset).";
     return true;
 }
 

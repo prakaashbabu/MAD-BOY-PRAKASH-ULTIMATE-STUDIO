@@ -130,6 +130,17 @@ inline StereoBalanceGains stereoBalanceGains(float pan) noexcept
              boundedPan < 0.0f ? attenuation : 1.0f };
 }
 
+// SFZ pitch_veltrack spans the full MIDI velocity range: velocity 0 is
+// the unshifted reference and velocity 127 reaches the configured cent amount.
+inline double pitchVelocityRatio(float velocity, float centsAcrossRange) noexcept
+{
+    const double boundedVelocity = std::isfinite(velocity)
+        ? static_cast<double>(juce::jlimit(0.0f, 1.0f, velocity)) : 1.0;
+    const double boundedCents = std::isfinite(centsAcrossRange)
+        ? static_cast<double>(juce::jlimit(-9600.0f, 9600.0f, centsAcrossRange)) : 0.0;
+    return std::pow(2.0, boundedVelocity * boundedCents / 1200.0);
+}
+
 inline double samplePitchRatio(int midiNote, int rootNote, float centsPerKey = 100.0f) noexcept
 {
     const double boundedCents = std::isfinite(centsPerKey)

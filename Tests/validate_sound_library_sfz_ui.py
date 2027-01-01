@@ -135,6 +135,13 @@ checks = {
         and "velocityTrackGain(voice.velocity, source.velocityTrack)" in PROCESSOR
         and "SFZ amp_veltrack inherits and scales velocity response" in UNIT_TESTS
     ),
+    "SFZ pitch_veltrack inherits and changes per-note playback pitch": (
+        'key == "pitch_veltrack"' in SFZ
+        and "destination.pitchVelocityTrackCents" in PROCESSOR
+        and "pitchVelocityRatio(target->velocity, source.pitchVelocityTrackCents)" in PROCESSOR
+        and "pitchVelocityRatio(float velocity, float centsAcrossRange)" in (ROOT / "Source" / "Resources" / "SoundLibraryFileTypes.h").read_text(encoding="utf-8")
+        and "SFZ pitch_veltrack inherits, overrides and maps velocity to pitch" in UNIT_TESTS
+    ),
     "SFZ transpose inherits and changes actual playback pitch": (
         'key == "transpose"' in SFZ
         and "destination.transposeSemitones" in PROCESSOR

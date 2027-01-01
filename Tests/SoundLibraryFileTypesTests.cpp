@@ -608,6 +608,31 @@ public:
         transposeSfz.deleteFile();
         transposeSample.deleteFile();
 
+        beginTest("SFZ pitch_veltrack inherits, overrides and maps velocity to pitch");
+        const auto pitchVelocitySfz = juce::File::createTempFile(".sfz");
+        const auto pitchVelocitySample = pitchVelocitySfz.getSiblingFile("pitch-velocity.wav");
+        expect(pitchVelocitySample.replaceWithText("fixture"));
+        expect(pitchVelocitySfz.replaceWithText(
+            "<global> pitch_veltrack=1200\\n"
+            "<group> pitch_veltrack=-1200\\n"
+            "<region> sample=pitch-velocity.wav\\n"
+            "<region> sample=pitch-velocity.wav pitch_veltrack=600\\n"));
+        SfzPreset pitchVelocityPreset;
+        expect(parseSfzPreset(pitchVelocitySfz, pitchVelocityPreset, sfzReport), sfzReport);
+        expectWithinAbsoluteError(pitchVelocityPreset.regions[0].pitchVelocityTrackCents, -1200.0f, 0.0001f);
+        expectWithinAbsoluteError(pitchVelocityPreset.regions[1].pitchVelocityTrackCents, 600.0f, 0.0001f);
+        expectWithinAbsoluteError(pitchVelocityRatio(0.0f, 1200.0f), 1.0, 0.000001);
+        expectWithinAbsoluteError(pitchVelocityRatio(1.0f, 1200.0f), 2.0, 0.000001);
+        expectWithinAbsoluteError(pitchVelocityRatio(0.5f, 1200.0f), std::sqrt(2.0), 0.000001);
+        expectWithinAbsoluteError(pitchVelocityRatio(1.0f, -1200.0f), 0.5, 0.000001);
+        expect(pitchVelocitySfz.replaceWithText("<region> sample=pitch-velocity.wav pitch_veltrack=9600.1"));
+        expect(!parseSfzPreset(pitchVelocitySfz, pitchVelocityPreset, sfzReport));
+        expect(sfzReport.contains("pitch_veltrack"));
+        expect(pitchVelocitySfz.replaceWithText("<region> sample=pitch-velocity.wav pitch_veltrack=nan"));
+        expect(!parseSfzPreset(pitchVelocitySfz, pitchVelocityPreset, sfzReport));
+        pitchVelocitySfz.deleteFile();
+        pitchVelocitySample.deleteFile();
+
         beginTest("SFZ pan and tune opcodes reject out-of-range and non-finite values");
         const auto invalidPanTune = juce::File::createTempFile(".sfz");
         const auto invalidPanTuneSample = invalidPanTune.getSiblingFile("pan-tune.wav");
