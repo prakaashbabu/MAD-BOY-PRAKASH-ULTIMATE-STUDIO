@@ -361,6 +361,79 @@ public:
                 config.setInt(key, static_cast<int>(std::lround(sliders[(size_t)i].getValue())));
                 if (current == 4)
                     publishSelectedTrackParameters();
+                else if (current == 0)
+                {
+                    auto& engine = audioProcessor.getFIRealtimeEngine();
+                    const auto value = static_cast<int>(std::lround(sliders[(size_t)i].getValue()));
+                    for (int track = 0; track < mbp::fi::FITrackOffice::maximumTracks; ++track)
+                    {
+                        auto parameters = engine.getParameters(track);
+                        if (i == 1) parameters.tempoBpm = static_cast<float>(value);
+                        const auto& info = audioProcessor.getFIOffice().getTrack(track);
+                        engine.setTrack(track, parameters, info.active, info.muted, info.solo,
+                                        i == 2 ? static_cast<float>(value) / 100.0f : info.volume, info.pan);
+                    }
+                    if (i == 3)
+                    {
+                        const bool lowCpu = value >= 50;
+                        config.setInt("performance.lowCpuMode", lowCpu ? 1 : 0);
+                        lowCpuModeButton.setToggleState(lowCpu, juce::dontSendNotification);
+                        updateLowCpuModeButton();
+                    }
+                }
+                else if (current == 1)
+                {
+                    auto& engine = audioProcessor.getFIRealtimeEngine();
+                    const auto value = static_cast<int>(std::lround(sliders[(size_t)i].getValue()));
+                    const int section = engine.getActiveSection();
+                    if (i == 0) engine.setSectionBars(section, juce::jlimit(1, 32, value));
+                    else
+                    {
+                        auto parameters = engine.getParameters(selectedTrack);
+                        if (i == 1)
+                        {
+                            const int pulses = juce::jlimit(1, 16, value);
+                            std::uint16_t mask = 0;
+                            for (int step = 0; step < pulses; ++step)
+                                mask |= static_cast<std::uint16_t>(1u << ((step * 16) / pulses));
+                            parameters.stepMask = mask;
+                        }
+                        else if (i == 2) parameters.velocity = juce::jlimit(1, 127, value);
+                        else if (i == 3) parameters.gate = static_cast<float>(value) / 100.0f;
+                        publishTrackParameters(parameters);
+                    }
+                }
+                else if (current == 2)
+                {
+                    auto& engine = audioProcessor.getFIRealtimeEngine();
+                    const auto value = static_cast<int>(std::lround(sliders[(size_t)i].getValue()));
+                    const int firstPad = i * 10;
+                    for (int pad = firstPad; pad < firstPad + 10; ++pad)
+                    {
+                        const auto previous = engine.getPercussionPadPattern(pad);
+                        const int velocity = i == 3 ? juce::jlimit(1, 127, value) : juce::jlimit(1, 127, value);
+                        const int density = i == 3 ? juce::jlimit(1, 16, value / 6 + 1) : 4;
+                        std::uint16_t mask = 0;
+                        for (int step = 0; step < density; ++step)
+                            mask |= static_cast<std::uint16_t>(1u << ((step * 16) / density));
+                        engine.setPercussionPad(pad, value > 0, velocity,
+                            i == 3 ? mask : previous.stepMask, previous.midiNote);
+                    }
+                }
+                else if (current == 3)
+                {
+                    auto settings = audioProcessor.getSoundLibraryInstrumentSettings();
+                    const auto value = static_cast<int>(std::lround(sliders[(size_t)i].getValue()));
+                    if (i == 0) settings.rootNote = juce::jlimit(0, 127, 36 + value * 91 / 100);
+                    else if (i == 1) settings.attackMs = value;
+                    else if (i == 2) settings.releaseMs = value;
+                    else settings.gain = static_cast<float>(value) / 100.0f;
+                    audioProcessor.setSoundLibraryInstrumentSettings(settings);
+                    config.setInt("library.instrument.rootNote", settings.rootNote);
+                    config.setInt("library.instrument.gainPercent", static_cast<int>(std::lround(settings.gain * 100.0f)));
+                    config.setInt("library.instrument.attackMs", settings.attackMs);
+                    config.setInt("library.instrument.releaseMs", settings.releaseMs);
+                }
                 else if (current == 5)
                 {
                     auto settings = audioProcessor.getSoundLibraryInstrumentSettings();
@@ -374,6 +447,13 @@ public:
                     config.setInt("library.instrument.gainPercent", static_cast<int>(std::lround(settings.gain * 100.0f)));
                     config.setInt("library.instrument.attackMs", settings.attackMs);
                     config.setInt("library.instrument.releaseMs", settings.releaseMs);
+                }
+                else if (current == 8 && i == 3)
+                {
+                    const bool lowCpu = sliders[(size_t)i].getValue() >= 3.0;
+                    config.setInt("performance.lowCpuMode", lowCpu ? 1 : 0);
+                    lowCpuModeButton.setToggleState(lowCpu, juce::dontSendNotification);
+                    updateLowCpuModeButton();
                 }
             };
             addAndMakeVisible(sliders[(size_t)i]);
@@ -446,10 +526,10 @@ public:
     {
         current = juce::jlimit(0, pageCount - 1, index);
         const std::array<std::array<juce::String, 4>, pageCount> captions {{
-            { "PROJECT", "TEMPO", "OUTPUT", "CPU" },
-            { "SECTIONS", "HOOK", "MELODY", "VARIATION" },
-            { "LOW", "MID", "HIGH", "ACCENTS" },
-            { "TONE", "ATTACK", "RELEASE", "LEVEL" },
+            { "PROJECT", "TEMPO", "OUTPUT", "LOW CPU" },
+            { "SECTION BARS", "HOOK PULSES", "MELODY VELOCITY", "NOTE GATE" },
+            { "LOW LAYER", "MID LAYER", "HIGH LAYER", "ACCENT DENSITY" },
+            { "ROOT NOTE", "ATTACK", "RELEASE", "LEVEL" },
             { "TEMPO", "ROOT NOTE", "GATE", "VELOCITY" },
             { "PRESETS", "KITS", "FAVOURITES", "RECENT" },
             { "TASKS", "PENDING", "APPROVED", "WORKERS" },
@@ -457,15 +537,15 @@ public:
             { "UI SCALE", "GLOW", "ANIMATION", "PERFORMANCE" }
         }};
         const std::array<std::array<juce::String, 4>, pageCount> helpText {{
-            { "Project readiness preview; project actions are not connected yet.",
-              "Tempo preview in beats per minute.", "Output level preview; no audio gain is changed yet.",
-              "Performance placeholder; live CPU metering is not connected." },
-            { "Planned song-section count.", "Hook repetition preview.", "Melody intensity preview.",
-              "Variation amount preview for future arrangement tools." },
-            { "Low percussion layer balance preview.", "Mid percussion layer balance preview.",
-              "High percussion layer balance preview.", "Accent and fill density preview." },
-            { "Instrument tone character preview.", "Attack-time preview in milliseconds.",
-              "Release-time preview in milliseconds.", "Instrument output level preview." },
+            { "Project workspace status. Set the shared FI generator tempo, output level and low-CPU mode.",
+              "Set the tempo of all FI MIDI tracks in beats per minute.", "Set the MIDI volume sent by all FI tracks.",
+              "Enable low-CPU visual mode." },
+            { "Set the active song section length in bars.", "Set the number of active hook pulses in the selected MIDI track.",
+              "Set generated melody note velocity.", "Set note gate length as a percentage of each step." },
+            { "Set velocity for the ten low-layer percussion pads.", "Set velocity for the ten mid-layer percussion pads.",
+              "Set velocity for the ten high-layer percussion pads.", "Set accent density for all ten FX-layer pads." },
+            { "Set the sampler root MIDI note.", "Set sampler attack time in milliseconds.",
+              "Set sampler release time in milliseconds.", "Set sampler output gain." },
             { "Step generator tempo in beats per minute.", "Root MIDI note used by the selected scale.",
               "Note gate ratio from short to full step length.", "Velocity of generated MIDI notes." },
             { "Preset browser progress placeholder.", "Drum-kit browser progress placeholder.",
@@ -478,10 +558,10 @@ public:
               "Interface animation amount preview.", "Performance profile selection preview." }
         }};
         const std::array<std::array<double, 4>, pageCount> minimums {{
-            { 0.0, 40.0, 0.0, 0.0 },
-            { 2.0, 1.0, 0.0, 0.0 },
+            { 0.0, 30.0, 0.0, 0.0 },
+            { 1.0, 1.0, 1.0, 5.0 },
+            { 1.0, 1.0, 1.0, 1.0 },
             { 0.0, 0.0, 0.0, 0.0 },
-            { 0.0, 1.0, 1.0, 0.0 },
             { 1.0, 1.0, 0.0, 1.0 },
             { 0.0, 0.0, 0.0, 0.0 },
             { 0.0, 0.0, 0.0, 0.0 },
@@ -490,9 +570,9 @@ public:
         }};
         const std::array<std::array<double, 4>, pageCount> maximums {{
             { 100.0, 240.0, 100.0, 100.0 },
-            { 12.0, 8.0, 100.0, 100.0 },
-            { 100.0, 100.0, 100.0, 100.0 },
-            { 100.0, 2000.0, 5000.0, 100.0 },
+            { 32.0, 16.0, 127.0, 100.0 },
+            { 127.0, 127.0, 127.0, 96.0 },
+            { 127.0, 5000.0, 5000.0, 100.0 },
             { 32.0, 64.0, 100.0, 127.0 },
             { 100.0, 100.0, 100.0, 100.0 },
             { 100.0, 100.0, 100.0, 100.0 },
@@ -500,10 +580,10 @@ public:
             { 150.0, 100.0, 100.0, 4.0 }
         }};
         const std::array<std::array<double, 4>, pageCount> defaults {{
-            { 0.0, 104.0, 80.0, 12.0 },
-            { 6.0, 2.0, 55.0, 25.0 },
-            { 72.0, 58.0, 48.0, 32.0 },
-            { 50.0, 120.0, 900.0, 75.0 },
+            { 0.0, 110.0, 80.0, 12.0 },
+            { 4.0, 4.0, 100.0, 78.0 },
+            { 72.0, 64.0, 58.0, 24.0 },
+            { 60.0, 5.0, 80.0, 75.0 },
             { 8.0, 8.0, 12.0, 100.0 },
             { 50.0, 50.0, 20.0, 10.0 },
             { 0.0, 0.0, 0.0, 0.0 },
@@ -512,9 +592,9 @@ public:
         }};
         const std::array<std::array<juce::String, 4>, pageCount> suffixes {{
             { "", " BPM", "%", "%" },
-            { "", "", "%", "%" },
-            { "%", "%", "%", "%" },
-            { "%", " ms", " ms", "%" },
+            { " bars", " pulses", "", "%" },
+            { "", "", "", " steps" },
+            { " MIDI", " ms", " ms", "%" },
             { "", " bars", "%", "" },
             { "%", "%", "%", "%" },
             { "", "", "", "" },
@@ -537,8 +617,7 @@ public:
             sliders[slot].setTextValueSuffix(suffixes[(size_t)current][slot]);
             sliders[slot].setName(captions[(size_t)current][slot]);
             sliders[slot].setDescription(helpText[(size_t)current][slot]);
-            sliders[slot].setTooltip(helpText[(size_t)current][slot]
-                + " This is a user-interface preview control; it does not change the audio or composition engine yet.");
+            sliders[slot].setTooltip(helpText[(size_t)current][slot]);
             labels[slot].setTooltip(helpText[(size_t)current][slot]);
         }
 
@@ -800,8 +879,8 @@ public:
         g.setColour(mbp::Theme::muted.withAlpha(0.9f));
         g.setFont(11.0f);
         const juce::String note = current == 0
-            ? "STAGE 2  /  INTERFACE FOUNDATION  /  MODULE ENGINES ARRIVE IN THEIR DEVELOPMENT STAGES"
-            : "MIDI EVENT OUTPUT  /  MULTI-INSTRUMENT ROUTING VIA FL STUDIO PATCHER";
+            ? "LIVE OVERVIEW  /  TEMPO, OUTPUT LEVEL AND PERFORMANCE SETTINGS CONTROL THE FI ENGINE"
+            : "LIVE ENGINE CONTROLS  /  MIDI EVENT OUTPUT VIA ONE HOST STREAM";
         g.drawText(note, footer.removeFromBottom(20), juce::Justification::centredLeft);
     }
 
