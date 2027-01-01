@@ -81,6 +81,7 @@ MadBoyPrakashAudioProcessor::MadBoyPrakashAudioProcessor()
 
 MadBoyPrakashAudioProcessor::~MadBoyPrakashAudioProcessor()
 {
+    cancelPendingUpdate();
     saveOfficeRuntime();
 }
 
@@ -372,6 +373,10 @@ bool MadBoyPrakashAudioProcessor::loadSoundLibraryInstrument(const juce::File& f
         setSoundLibraryInstrumentSettings(settings);
     }
     soundLibraryInstrumentMode.store(true, std::memory_order_release);
+    {
+        const juce::ScopedLock lock(soundInstrumentStateLock);
+        loadedSoundInstrumentPath = file.getFullPathName();
+    }
     const auto settings = getSoundLibraryInstrumentSettings();
     report = "Loaded MIDI-triggered sample instrument: " + file.getFileName()
         + (isSfz ? " via " + juce::String(static_cast<int>(preset.regions.size())) + "-region SFZ" : "")
@@ -404,6 +409,10 @@ mbp::resources::SoundLibraryInstrumentSettings MadBoyPrakashAudioProcessor::getS
 
 void MadBoyPrakashAudioProcessor::stopSoundLibraryPreview() noexcept
 {
+    {
+        const juce::ScopedLock lock(soundInstrumentStateLock);
+        loadedSoundInstrumentPath.clear();
+    }
     soundLibraryInstrumentMode.store(false, std::memory_order_release);
     activePreviewSlot.store(-1, std::memory_order_release);
     previewGeneration.fetch_add(1, std::memory_order_acq_rel);
@@ -675,6 +684,12 @@ juce::AudioProcessorEditor* MadBoyPrakashAudioProcessor::createEditor()
 void MadBoyPrakashAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
     arrangement.saveToConfig(config); // legacy compatibility snapshot
+    juce::String instrumentPath;
+    {
+        const juce::ScopedLock lock(soundInstrumentStateLock);
+        instrumentPath = loadedSoundInstrumentPath;
+    }
+    config.setString("library.instrument.file", instrumentPath);
     const auto soundSettings = getSoundLibraryInstrumentSettings();
     config.setInt("library.instrument.rootNote", soundSettings.rootNote);
     config.setInt("library.instrument.gainPercent", juce::roundToInt(soundSettings.gain * 100.0f));
@@ -750,7 +765,45 @@ void MadBoyPrakashAudioProcessor::setStateInformation(const void* data, int size
                 fiRealtime.setTrack(i, parameters, track.active, track.muted, track.solo, track.volume, track.pan);
             }
         }
+        // Host state callbacks may run off the message thread. Defer all sample
+        // decoding and region-bank replacement until JUCE dispatches this update.
+        {
+            const juce::ScopedLock lock(soundInstrumentStateLock);
+            pendingSoundInstrumentPath = config.getString("library.instrument.file");
+            hasPendingSoundInstrumentRestore = true;
+        }
+        triggerAsyncUpdate();
     }
+}
+
+void MadBoyPrakashAudioProcessor::handleAsyncUpdate()
+{
+    juce::String path;
+    {
+        const juce::ScopedLock lock(soundInstrumentStateLock);
+        if (!hasPendingSoundInstrumentRestore)
+            return;
+        path = pendingSoundInstrumentPath;
+        pendingSoundInstrumentPath.clear();
+        hasPendingSoundInstrumentRestore = false;
+    }
+
+    if (path.isEmpty())
+    {
+        stopSoundLibraryPreview();
+        return;
+    }
+
+    const juce::File file(path);
+    juce::String report;
+    if (!file.existsAsFile() || !loadSoundLibraryInstrument(file, report))
+    {
+        stopSoundLibraryPreview();
+        mbp::Logger::warning("Saved Sound Library instrument could not be restored: "
+                             + (report.isNotEmpty() ? report : file.getFullPathName()));
+        return;
+    }
+    mbp::Logger::info("Restored Sound Library instrument: " + file.getFileName());
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()

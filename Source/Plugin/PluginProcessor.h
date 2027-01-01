@@ -17,7 +17,7 @@
 #include <atomic>
 #include <cstdint>
 
-class MadBoyPrakashAudioProcessor final : public juce::AudioProcessor, public mbp::vst3::MultiBusMidiOutput
+class MadBoyPrakashAudioProcessor final : public juce::AudioProcessor, public juce::AsyncUpdater, public mbp::vst3::MultiBusMidiOutput
 {
 public:
     MadBoyPrakashAudioProcessor();
@@ -63,6 +63,7 @@ public:
     void stopSoundLibraryPreview() noexcept;
 
 private:
+    void handleAsyncUpdate() override;
     mbp::ModuleRegistry modules;
     mbp::ConfigService config;
     mbp::PluginState state;
@@ -111,6 +112,10 @@ private:
     std::atomic<bool> soundLibraryInstrumentMode { false };
     std::uint64_t soundInstrumentGeneration = 0;
     std::uint64_t soundInstrumentVoiceOrder = 0;
+    juce::CriticalSection soundInstrumentStateLock;
+    juce::String loadedSoundInstrumentPath;
+    juce::String pendingSoundInstrumentPath;
+    bool hasPendingSoundInstrumentRestore = false;
     juce::AudioFormatManager previewFormats;
     std::array<SoundPreviewSlot, 2> previewSlots;
     std::array<std::atomic<int>, 2> previewReaders {};
