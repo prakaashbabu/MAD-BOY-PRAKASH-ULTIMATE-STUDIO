@@ -288,7 +288,7 @@ public:
         };
         addAndMakeVisible(libraryStopPreview);
 
-        libraryStatus.setText("No preview or instrument action yet. Supported instrument sources: SFZ, SF2 (first preset), or a single audio sample.",
+        libraryStatus.setText("Load an instrument or audition a sample, then adjust root note, gain and envelope below. Settings affect the built-in sampler.",
                               juce::dontSendNotification);
         libraryStatus.setColour(juce::Label::textColourId, mbp::Theme::muted);
         libraryStatus.setJustificationType(juce::Justification::centredLeft);
@@ -361,6 +361,20 @@ public:
                 config.setInt(key, static_cast<int>(std::lround(sliders[(size_t)i].getValue())));
                 if (current == 4)
                     publishSelectedTrackParameters();
+                else if (current == 5)
+                {
+                    auto settings = audioProcessor.getSoundLibraryInstrumentSettings();
+                    const auto value = static_cast<int>(std::lround(sliders[(size_t)i].getValue()));
+                    if (i == 0) settings.rootNote = value;
+                    else if (i == 1) settings.gain = static_cast<float>(value) / 100.0f;
+                    else if (i == 2) settings.attackMs = value;
+                    else if (i == 3) settings.releaseMs = value;
+                    audioProcessor.setSoundLibraryInstrumentSettings(settings);
+                    config.setInt("library.instrument.rootNote", settings.rootNote);
+                    config.setInt("library.instrument.gainPercent", static_cast<int>(std::lround(settings.gain * 100.0f)));
+                    config.setInt("library.instrument.attackMs", settings.attackMs);
+                    config.setInt("library.instrument.releaseMs", settings.releaseMs);
+                }
             };
             addAndMakeVisible(sliders[(size_t)i]);
         }
@@ -528,6 +542,24 @@ public:
             labels[slot].setTooltip(helpText[(size_t)current][slot]);
         }
 
+        if (current == 5)
+        {
+            const auto settings = audioProcessor.getSoundLibraryInstrumentSettings();
+            const std::array<juce::String, 4> libraryCaptions { "ROOT NOTE", "INSTRUMENT GAIN", "ATTACK", "RELEASE" };
+            const std::array<double, 4> libraryValues { (double) settings.rootNote, (double) settings.gain * 100.0,
+                                                        (double) settings.attackMs, (double) settings.releaseMs };
+            const std::array<double, 4> libraryMaximums { 127.0, 100.0, 5000.0, 5000.0 };
+            const std::array<juce::String, 4> librarySuffixes { " MIDI", "%", " ms", " ms" };
+            for (int i = 0; i < 4; ++i)
+            {
+                labels[(size_t)i].setText(libraryCaptions[(size_t)i], juce::dontSendNotification);
+                sliders[(size_t)i].setRange(0.0, libraryMaximums[(size_t)i], 1.0);
+                sliders[(size_t)i].setValue(libraryValues[(size_t)i], juce::dontSendNotification);
+                sliders[(size_t)i].setTextValueSuffix(librarySuffixes[(size_t)i]);
+                sliders[(size_t)i].setTooltip("Live Sound Library instrument setting. Changes apply to the built-in sampler and are saved with plugin state.");
+            }
+        }
+
         const bool isTrackPage = current == 1;
         const bool isPatcherAssistantPage = current == 3;
         const bool isLibraryPage = current == 5;
@@ -537,8 +569,8 @@ public:
         fiWorkspace->setVisible(isFIOfficePage);
         for (int i = 0; i < 4; ++i)
         {
-            labels[(size_t)i].setVisible(!isPatcherAssistantPage && !isTrackPage && !isLibraryPage && !isBossOfficePage && !isFIOfficePage);
-            sliders[(size_t)i].setVisible(!isPatcherAssistantPage && !isTrackPage && !isLibraryPage && !isBossOfficePage && !isFIOfficePage);
+            labels[(size_t)i].setVisible(!isPatcherAssistantPage && !isTrackPage && !isBossOfficePage && !isFIOfficePage);
+            sliders[(size_t)i].setVisible(!isPatcherAssistantPage && !isTrackPage && !isBossOfficePage && !isFIOfficePage);
         }
         for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
         {
@@ -827,8 +859,6 @@ public:
         }
         if (current == 5)
         {
-            for (auto& label : labels) label.setBounds({});
-            for (auto& slider : sliders) slider.setBounds({});
             area.removeFromTop(10);
             libraryLoadInstrument.setBounds(area.removeFromTop(44).reduced(4, 2));
             area.removeFromTop(8);
@@ -836,7 +866,18 @@ public:
             area.removeFromTop(8);
             libraryStopPreview.setBounds(area.removeFromTop(38).removeFromLeft(190).reduced(4, 2));
             area.removeFromTop(10);
-            libraryStatus.setBounds(area.removeFromTop(64).reduced(4, 2));
+            libraryStatus.setBounds(area.removeFromTop(48).reduced(4, 2));
+            area.removeFromTop(12);
+            const int gap = 12;
+            const int cardWidth = (area.getWidth() - gap * 3) / 4;
+            for (int i = 0; i < 4; ++i)
+            {
+                auto card = area.removeFromLeft(cardWidth);
+                auto content = card.reduced(8);
+                labels[(size_t)i].setBounds(content.removeFromTop(24));
+                sliders[(size_t)i].setBounds(content);
+                area.removeFromLeft(gap);
+            }
             return;
         }
         if (current == 4)
