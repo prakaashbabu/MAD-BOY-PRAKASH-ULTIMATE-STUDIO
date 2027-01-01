@@ -101,6 +101,12 @@ checks = {
         and "destination.releaseSeconds" in PROCESSOR
         and "SFZ ADSR opcodes inherit through global/group scopes and override per region" in UNIT_TESTS
     ),
+    "SFZ amp_veltrack inherits and scales per-voice MIDI velocity": (
+        'key == "amp_veltrack"' in SFZ
+        and "destination.velocityTrack = definition.velocityTrack" in PROCESSOR
+        and "velocityTrackGain(voice.velocity, source.velocityTrack)" in PROCESSOR
+        and "SFZ amp_veltrack inherits and scales velocity response" in UNIT_TESTS
+    ),
     "SFZ parser supports bounded pan and fine-tune opcodes": (
         'key == "volume" || key == "pan" || key == "tune"' in SFZ
         and 'number < minimum || number > maximum' in SFZ

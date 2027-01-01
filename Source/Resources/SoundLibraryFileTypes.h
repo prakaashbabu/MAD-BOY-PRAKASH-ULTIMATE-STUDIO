@@ -66,6 +66,13 @@ inline SoundLibraryInstrumentSettings clampInstrumentSettings(SoundLibraryInstru
     return settings;
 }
 
+inline float velocityTrackGain(float velocity, float trackPercent) noexcept
+{
+    const float boundedVelocity = std::isfinite(velocity) ? juce::jlimit(0.0f, 1.0f, velocity) : 1.0f;
+    const float amount = std::isfinite(trackPercent) ? juce::jlimit(0.0f, 1.0f, trackPercent / 100.0f) : 1.0f;
+    return 1.0f + (boundedVelocity - 1.0f) * amount;
+}
+
 inline double samplePitchRatio(int midiNote, int rootNote) noexcept
 {
     return std::pow(2.0, static_cast<double>(midiNote - rootNote) / 12.0);

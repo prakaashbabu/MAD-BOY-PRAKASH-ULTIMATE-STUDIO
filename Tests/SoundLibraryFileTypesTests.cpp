@@ -452,6 +452,29 @@ public:
         expect(sfzReport.contains("must not be empty"));
         malformedOpcodeSfz.deleteFile();
 
+        beginTest("SFZ amp_veltrack inherits and scales velocity response");
+        const auto velocityTrackSfz = juce::File::createTempFile(".sfz");
+        const auto velocityTrackSample = velocityTrackSfz.getSiblingFile("velocity-track.wav");
+        expect(velocityTrackSample.replaceWithText("fixture"));
+        expect(velocityTrackSfz.replaceWithText(
+            "<global> amp_veltrack=50\n"
+            "<group> amp_veltrack=25\n"
+            "<region> sample=velocity-track.wav\n"
+            "<region> sample=velocity-track.wav amp_veltrack=100\n"));
+        SfzPreset velocityTrackPreset;
+        expect(parseSfzPreset(velocityTrackSfz, velocityTrackPreset, sfzReport), sfzReport);
+        expectWithinAbsoluteError(velocityTrackPreset.regions[0].velocityTrack, 25.0f, 0.0001f);
+        expectWithinAbsoluteError(velocityTrackPreset.regions[1].velocityTrack, 100.0f, 0.0001f);
+        expectWithinAbsoluteError(velocityTrackGain(0.5f, 0.0f), 1.0f, 0.0001f);
+        expectWithinAbsoluteError(velocityTrackGain(0.5f, 50.0f), 0.75f, 0.0001f);
+        expectWithinAbsoluteError(velocityTrackGain(0.5f, 100.0f), 0.5f, 0.0001f);
+        expectWithinAbsoluteError(velocityTrackGain(1.0f, 100.0f), 1.0f, 0.0001f);
+        expect(velocityTrackSfz.replaceWithText("<region> sample=velocity-track.wav amp_veltrack=100.1"));
+        expect(!parseSfzPreset(velocityTrackSfz, velocityTrackPreset, sfzReport));
+        expect(sfzReport.contains("amp_veltrack"));
+        velocityTrackSfz.deleteFile();
+        velocityTrackSample.deleteFile();
+
         beginTest("SFZ pan and tune opcodes reject out-of-range and non-finite values");
         const auto invalidPanTune = juce::File::createTempFile(".sfz");
         const auto invalidPanTuneSample = invalidPanTune.getSiblingFile("pan-tune.wav");

@@ -22,6 +22,7 @@ struct SfzRegion
     int lowVelocity = 0;
     int highVelocity = 127;
     float volumeDb = 0.0f;
+    float velocityTrack = 100.0f;
     float pan = 0.0f;
     float tuneCents = 0.0f;
     float delaySeconds = -1.0f;
@@ -426,6 +427,18 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
             else if (key == "ampeg_decay") region.decaySeconds = number;
             else if (key == "ampeg_sustain") region.sustainPercent = number;
             else region.releaseSeconds = number;
+        }
+        else if (key == "amp_veltrack")
+        {
+            char* end = nullptr;
+            const float number = std::strtof(value.c_str(), &end);
+            if (end == value.c_str() || *end != '\0' || !std::isfinite(number)
+                || number < 0.0f || number > 100.0f)
+            {
+                report = "SFZ rejected: amp_veltrack must be between 0 and 100 percent.";
+                return false;
+            }
+            region.velocityTrack = number;
         }
         else if (key == "volume" || key == "pan" || key == "tune")
         {
