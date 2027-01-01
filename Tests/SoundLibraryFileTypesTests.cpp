@@ -210,6 +210,34 @@ public:
         integerSfz.deleteFile();
         integerSample.deleteFile();
 
+        beginTest("SFZ floating-point opcodes reject overflow and underflow");
+        const auto floatSfz = juce::File::createTempFile(".sfz");
+        const auto floatSample = floatSfz.getSiblingFile("float-zone.wav");
+        expect(floatSample.replaceWithText("fixture"));
+        SfzPreset floatPreset;
+        const auto rejectsFloat = [&](const juce::String& opcode)
+        {
+            expect(floatSfz.replaceWithText("<region> sample=float-zone.wav " + opcode));
+            expect(!parseSfzPreset(floatSfz, floatPreset, sfzReport), opcode);
+        };
+        rejectsFloat("volume=1e999");
+        rejectsFloat("pan=1e-999");
+        rejectsFloat("tune=-1e999");
+        rejectsFloat("transpose=1e-999");
+        rejectsFloat("ampeg_attack=1e999");
+        rejectsFloat("amp_keytrack=1e-999");
+        rejectsFloat("pitch_keytrack=1e999");
+        rejectsFloat("pitch_veltrack=1e-999");
+        rejectsFloat("amp_veltrack=1e999");
+        rejectsFloat("amp_velcurve_64=1e-999");
+        expect(floatSfz.replaceWithText("<region> sample=float-zone.wav volume=1.25e1 pan=-2.5e1 tune=1e1"));
+        expect(parseSfzPreset(floatSfz, floatPreset, sfzReport), sfzReport);
+        expectWithinAbsoluteError(floatPreset.regions[0].volumeDb, 12.0f, 0.0001f);
+        expectWithinAbsoluteError(floatPreset.regions[0].pan, -25.0f, 0.0001f);
+        expectWithinAbsoluteError(floatPreset.regions[0].tuneCents, 10.0f, 0.0001f);
+        floatSfz.deleteFile();
+        floatSample.deleteFile();
+
         beginTest("SFZ key alias sets low, high and root key with scope inheritance");
         const auto keyAliasSfz = juce::File::createTempFile(".sfz");
         const auto keyAliasSample = keyAliasSfz.getSiblingFile("key-alias.wav");

@@ -63,6 +63,17 @@ inline bool sfzRegionContainsNote(const SfzRegion& region, int midiNote, int vel
         && velocity >= region.lowVelocity && velocity <= region.highVelocity;
 }
 
+inline bool parseSfzFiniteFloat(const std::string& value, float& parsed) noexcept
+{
+    char* end = nullptr;
+    errno = 0;
+    const float number = std::strtof(value.c_str(), &end);
+    if (end == value.c_str() || *end != '\0' || errno == ERANGE || !std::isfinite(number))
+        return false;
+    parsed = number;
+    return true;
+}
+
 inline bool parseSfzMidiKey(const std::string& value, int& midiNote) noexcept
 {
     if (value.empty())
@@ -447,11 +458,11 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
         }
         else if (key == "ampeg_delay" || key == "ampeg_attack" || key == "ampeg_hold" || key == "ampeg_decay" || key == "ampeg_sustain" || key == "ampeg_release")
         {
-            char* end = nullptr;
-            const float number = std::strtof(value.c_str(), &end);
+            float number = 0.0f;
+            const bool validNumber = parseSfzFiniteFloat(value, number);
             const bool isSustain = key == "ampeg_sustain";
             const float maximum = isSustain ? 100.0f : 30.0f;
-            if (end == value.c_str() || *end != '\0' || !std::isfinite(number)
+            if (!validNumber
                 || number < 0.0f || number > maximum)
             {
                 report = isSustain
@@ -478,9 +489,9 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
         }
         else if (key == "amp_keytrack")
         {
-            char* end = nullptr;
-            const float number = std::strtof(value.c_str(), &end);
-            if (end == value.c_str() || *end != '\0' || !std::isfinite(number)
+            float number = 0.0f;
+            const bool validNumber = parseSfzFiniteFloat(value, number);
+            if (!validNumber
                 || number < -96.0f || number > 96.0f)
             {
                 report = "SFZ rejected: amp_keytrack must be between -96 and +96 dB per key.";
@@ -490,9 +501,9 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
         }
         else if (key == "pitch_keytrack")
         {
-            char* end = nullptr;
-            const float number = std::strtof(value.c_str(), &end);
-            if (end == value.c_str() || *end != '\0' || !std::isfinite(number)
+            float number = 0.0f;
+            const bool validNumber = parseSfzFiniteFloat(value, number);
+            if (!validNumber
                 || number < -1200.0f || number > 1200.0f)
             {
                 report = "SFZ rejected: pitch_keytrack must be between -1200 and +1200 cents per key.";
@@ -502,9 +513,9 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
         }
         else if (key == "pitch_veltrack")
         {
-            char* end = nullptr;
-            const float number = std::strtof(value.c_str(), &end);
-            if (end == value.c_str() || *end != '\0' || !std::isfinite(number)
+            float number = 0.0f;
+            const bool validNumber = parseSfzFiniteFloat(value, number);
+            if (!validNumber
                 || number < -9600.0f || number > 9600.0f)
             {
                 report = "SFZ rejected: pitch_veltrack must be between -9600 and +9600 cents across the velocity range.";
@@ -514,9 +525,9 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
         }
         else if (key == "amp_veltrack")
         {
-            char* end = nullptr;
-            const float number = std::strtof(value.c_str(), &end);
-            if (end == value.c_str() || *end != '\0' || !std::isfinite(number)
+            float number = 0.0f;
+            const bool validNumber = parseSfzFiniteFloat(value, number);
+            if (!validNumber
                 || number < 0.0f || number > 100.0f)
             {
                 report = "SFZ rejected: amp_veltrack must be between 0 and 100 percent.";
@@ -531,10 +542,10 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
             errno = 0;
             const long velocityIndex = std::strtol(indexText.c_str(), &indexEnd, 10);
             const bool velocityIndexOverflowed = errno == ERANGE;
-            char* valueEnd = nullptr;
-            const float gainPercent = std::strtof(value.c_str(), &valueEnd);
+            float gainPercent = 0.0f;
+            const bool validGain = parseSfzFiniteFloat(value, gainPercent);
             if (indexEnd == indexText.c_str() || *indexEnd != '\0' || velocityIndexOverflowed || velocityIndex < 0 || velocityIndex > 127
-                || valueEnd == value.c_str() || *valueEnd != '\0' || !std::isfinite(gainPercent)
+                || !validGain
                 || gainPercent < 0.0f || gainPercent > 100.0f)
             {
                 report = "SFZ rejected: amp_velcurve_N requires N=0..127 and a gain value from 0 to 100.";
@@ -544,9 +555,9 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
         }
         else if (key == "transpose")
         {
-            char* end = nullptr;
-            const float number = std::strtof(value.c_str(), &end);
-            if (end == value.c_str() || *end != '\0' || !std::isfinite(number)
+            float number = 0.0f;
+            const bool validNumber = parseSfzFiniteFloat(value, number);
+            if (!validNumber
                 || number < -120.0f || number > 120.0f)
             {
                 report = "SFZ rejected: transpose must be between -120 and +120 semitones.";
@@ -556,11 +567,11 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
         }
         else if (key == "volume" || key == "pan" || key == "tune")
         {
-            char* end = nullptr;
-            const float number = std::strtof(value.c_str(), &end);
+            float number = 0.0f;
+            const bool validNumber = parseSfzFiniteFloat(value, number);
             const float minimum = key == "volume" ? -60.0f : (key == "pan" ? -100.0f : -1200.0f);
             const float maximum = key == "volume" ? 12.0f : (key == "pan" ? 100.0f : 1200.0f);
-            if (end == value.c_str() || *end != '\0' || !std::isfinite(number)
+            if (!validNumber
                 || number < minimum || number > maximum)
             {
                 report = key == "volume"
