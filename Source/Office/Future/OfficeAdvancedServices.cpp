@@ -995,12 +995,6 @@ bool Boss1MidiComposer::renderFullSong(const CompositionBrief& brief,
     sections.push_back({ "Final Chorus", settings.chorusBars, 100, 0 });
     sections.push_back({ "Outro", 4, 28, 4 });
 
-    for (auto& section : sections)
-    {
-        if (moodMinor || ballad) section.energy = juce::jmax(18, section.energy - 12);
-        if (upbeat) section.energy = juce::jmin(100, section.energy + 8);
-    }
-
     const int slotsPerBar = brief.meterNumerator;
     const double noteUnit = 4.0 / brief.meterDenominator;
     const double beatsPerBar = slotsPerBar * noteUnit;
@@ -1016,6 +1010,11 @@ bool Boss1MidiComposer::renderFullSong(const CompositionBrief& brief,
     const bool edm = promptLower.contains("edm") || promptLower.contains("electronic");
     const bool rock = promptLower.contains("rock") || promptLower.contains("punk");
     const bool reggae = promptLower.contains("reggae") || promptLower.contains("ska");
+    for (auto& section : sections)
+    {
+        if (moodMinor || ballad) section.energy = juce::jmax(18, section.energy - 12);
+        if (upbeat) section.energy = juce::jmin(100, section.energy + 8);
+    }
     const int majorProgression[] = { 0, 4, 5, 3 };
     const int minorProgression[] = { 0, 5, 2, 6 };
     const int spanishProgression[] = { 0, 6, 5, 4 };
@@ -1262,6 +1261,267 @@ bool Boss1MidiComposer::renderFullSong(const CompositionBrief& brief,
         + juce::String(durationSeconds, 1) + " seconds) with motif memory, harmonic plan, "
         "energy-shaped drums, bass, chordal harmony, texture and "
         + juce::String(settings.instrumentalOnly ? "instrumental lead guide." : "lyric/vocal guide.");
+    return true;
+}
+
+
+SongPromptProfile Boss1MidiComposer::analyseSongPrompt(const juce::String& prompt)
+{
+    const auto p = prompt.toLowerCase();
+    SongPromptProfile profile;
+    auto hasAny = [&p](std::initializer_list<const char*> words)
+    { for (const auto* word : words) if (p.contains(word)) return true; return false; };
+    if (hasAny({ "jazz", "swing", "bebop", "bossa" })) profile.inferredStyle = "Jazz";
+    else if (hasAny({ "flamenco", "spanish", "rumba" })) profile.inferredStyle = "Spanish";
+    else if (hasAny({ "folk", "acoustic", "country", "bluegrass", "sambalpuri", "odia folk" })) profile.inferredStyle = "Folk";
+    else if (hasAny({ "classical", "orchestral", "cinematic", "symphonic" })) profile.inferredStyle = "Classical";
+    else if (hasAny({ "edm", "electronic", "techno", "house", "trance", "synthwave", "dance" })) profile.inferredStyle = "Electronic";
+    else if (hasAny({ "gypsy", "hungarian", "klezmer" })) profile.inferredStyle = "Gypsy";
+    if (hasAny({ "sad", "melancholic", "heartbreak", "lonely", "dark", "minor", "tragic" }))
+    { profile.mood = "melancholic"; profile.minorMood = true; profile.energy = 38; }
+    if (hasAny({ "dreamy", "ambient", "ethereal", "floating", "meditative" }))
+    { profile.mood = "dreamy"; profile.energy = 28; }
+    if (hasAny({ "happy", "joyful", "upbeat", "celebration", "sunny", "hopeful" }))
+    { profile.mood = "uplifting"; profile.minorMood = false; profile.energy = 82; }
+    if (hasAny({ "aggressive", "heavy", "angry", "intense", "metal", "punk" }))
+    { profile.mood = "aggressive"; profile.energy = 94; }
+    if (hasAny({ "epic", "anthem", "triumphant", "heroic" }))
+    { profile.mood = "epic"; profile.energy = 96; }
+    if (hasAny({ "ballad", "slow", "intimate", "tender" }))
+    { profile.groove = "ballad"; profile.suggestedTempoBpm = 72.0; profile.energy = juce::jmin(profile.energy, 48); }
+    else if (hasAny({ "fast", "uptempo", "driving", "high energy" }))
+    { profile.groove = "driving"; profile.suggestedTempoBpm = 132.0; }
+    else if (hasAny({ "waltz", "three quarter", "3/4" }))
+    { profile.groove = "waltz"; profile.suggestedTempoBpm = 96.0; }
+    else if (hasAny({ "reggae", "ska", "offbeat" }))
+    { profile.groove = "offbeat"; profile.suggestedTempoBpm = 88.0; }
+    else if (hasAny({ "trap", "hip hop", "hip-hop", "drill" }))
+    { profile.groove = "half-time"; profile.suggestedTempoBpm = 140.0; }
+    const auto bpmPosition = p.indexOf("bpm");
+    if (bpmPosition > 0)
+    {
+        int firstDigit = bpmPosition - 1;
+        while (firstDigit >= 0 && p[firstDigit] >= '0' && p[firstDigit] <= '9') --firstDigit;
+        const auto number = p.substring(firstDigit + 1, bpmPosition).trim();
+        const double value = number.getDoubleValue();
+        if (number.isNotEmpty() && value >= 20.0 && value <= 300.0)
+        { profile.suggestedTempoBpm = value; profile.hasTempoSuggestion = true; }
+    }
+    auto addInstrument = [&profile, &hasAny](const char* word, const char* name)
+    { if (hasAny({ word }) && !profile.instruments.contains(name)) profile.instruments.add(name); };
+    addInstrument("piano", "Piano"); addInstrument("guitar", "Guitar");
+    addInstrument("acoustic", "Acoustic guitar"); addInstrument("electric guitar", "Electric guitar");
+    addInstrument("violin", "Violin"); addInstrument("strings", "Strings");
+    addInstrument("flute", "Flute"); addInstrument("saxophone", "Saxophone");
+    addInstrument("tabla", "Tabla"); addInstrument("sitar", "Sitar");
+    addInstrument("bansuri", "Bansuri"); addInstrument("synth", "Synth");
+    addInstrument("808", "808 bass"); addInstrument("organ", "Organ");
+    addInstrument("choir", "Choir pad");
+    if (profile.instruments.isEmpty())
+        profile.instruments.add(profile.inferredStyle == "Classical" ? "Strings"
+            : (profile.inferredStyle == "Electronic" ? "Synth" : "Piano"));
+    return profile;
+}
+
+bool Boss1MidiComposer::renderInstrumentalWave(const juce::File& midiFile, const juce::File& destination,
+                                                juce::String& report, double sampleRate)
+{
+    if (!midiFile.existsAsFile() || destination == juce::File()
+        || !std::isfinite(sampleRate) || sampleRate < 22050.0 || sampleRate > 96000.0)
+    { report = "Choose a valid MIDI file and sample rate between 22.05 and 96 kHz."; return false; }
+    juce::FileInputStream input(midiFile); juce::MidiFile midi;
+    if (!input.openedOk() || !midi.readFrom(input))
+    { report = "The selected MIDI file could not be parsed."; return false; }
+    midi.convertTimestampTicksToSeconds();
+    const double duration = midi.getLastTimestamp() + 0.8;
+    if (!std::isfinite(duration) || duration <= 0.0 || duration > 300.0)
+    { report = "Instrumental preview duration must be between 0 and 300 seconds."; return false; }
+    struct Event { int sample; juce::MidiMessage message; };
+    std::vector<Event> events;
+    for (int trackIndex = 0; trackIndex < midi.getNumTracks(); ++trackIndex)
+    {
+        if (trackIndex == 1) continue;
+        const auto* track = midi.getTrack(trackIndex);
+        if (track == nullptr) continue;
+        for (int n = 0; n < track->getNumEvents(); ++n)
+        {
+            const auto* event = track->getEventPointer(n);
+            if (event != nullptr && !event->message.isMetaEvent()
+                && std::isfinite(event->message.getTimeStamp()))
+                events.push_back({ juce::jlimit(0, static_cast<int>(duration * sampleRate),
+                    juce::roundToInt(event->message.getTimeStamp() * sampleRate)), event->message });
+        }
+    }
+    std::stable_sort(events.begin(), events.end(), [](const Event& a, const Event& b) { return a.sample < b.sample; });
+    const int totalSamples = static_cast<int>(std::ceil(duration * sampleRate));
+    juce::AudioBuffer<float> rendered(2, totalSamples); rendered.clear();
+    struct Voice { int note, channel, program, velocity; double phase, age, release; bool active, drum; };
+    std::vector<Voice> voices; voices.reserve(128);
+    std::array<int, 16> programs {};
+    std::mt19937 noiseRng(0x4d425031u);
+    std::uniform_real_distribution<float> noise(-1.0f, 1.0f);
+    size_t nextEvent = 0; const double twoPi = juce::MathConstants<double>::twoPi;
+    for (int sample = 0; sample < totalSamples; ++sample)
+    {
+        while (nextEvent < events.size() && events[nextEvent].sample <= sample)
+        {
+            const auto& msg = events[nextEvent++].message;
+            const int channelIndex = juce::jlimit(0, 15, msg.getChannel() - 1);
+            if (msg.isProgramChange()) programs[static_cast<size_t>(channelIndex)] = msg.getProgramChangeNumber();
+            else if (msg.isNoteOn())
+            {
+                if (voices.size() >= 256)
+                {
+                    auto dead = std::find_if(voices.begin(), voices.end(), [](const Voice& v) { return !v.active; });
+                    if (dead != voices.end()) voices.erase(dead); else voices.erase(voices.begin());
+                }
+                voices.push_back({ msg.getNoteNumber(), msg.getChannel(), programs[static_cast<size_t>(channelIndex)],
+                    msg.getVelocity(), 0.0, 0.0, 0.0, true, msg.getChannel() == 10 });
+            }
+            else if (msg.isNoteOff())
+                for (auto it = voices.rbegin(); it != voices.rend(); ++it)
+                    if (it->active && it->channel == msg.getChannel() && it->note == msg.getNoteNumber()
+                        && it->release <= 0.0) { it->release = 1.0; break; }
+        }
+        double left = 0.0, right = 0.0;
+        for (auto& voice : voices)
+        {
+            if (!voice.active) continue;
+            const double frequency = 440.0 * std::pow(2.0, (voice.note - 69) / 12.0);
+            double wave = 0.0, envelope = 1.0;
+            if (voice.drum)
+            {
+                const double decay = std::exp(-voice.age * (voice.note == 36 ? 10.0 : 18.0));
+                if (voice.note == 36) wave = std::sin(voice.phase) * decay;
+                else if (voice.note == 38 || voice.note == 49) wave = noise(noiseRng) * decay;
+                else wave = noise(noiseRng) * std::exp(-voice.age * 34.0);
+                envelope = decay;
+            }
+            else
+            {
+                const bool pluck = voice.program >= 24 && voice.program <= 39;
+                const bool strings = voice.program >= 40 && voice.program <= 51;
+                const bool synth = voice.program >= 80;
+                envelope = juce::jlimit(0.0, 1.0, voice.age / (strings ? 0.16 : 0.012));
+                if (pluck) envelope *= std::exp(-voice.age * 2.2);
+                else if (voice.program <= 7) envelope *= std::exp(-voice.age * 0.9);
+                if (voice.release > 0.0)
+                {
+                    voice.release -= 1.0 / sampleRate;
+                    envelope *= juce::jlimit(0.0, 1.0, voice.release / 0.20);
+                    if (voice.release <= 0.0) voice.active = false;
+                }
+                if (synth || strings) wave = 0.58 * std::sin(voice.phase) + 0.24 * std::sin(voice.phase * 2.0) + 0.12 * std::sin(voice.phase * 3.0);
+                else if (pluck) wave = 0.78 * std::sin(voice.phase) + 0.16 * std::sin(voice.phase * 2.0);
+                else wave = 0.88 * std::sin(voice.phase) + 0.10 * std::sin(voice.phase * 2.0);
+            }
+            const double amp = wave * envelope * (voice.velocity / 127.0) * (voice.drum ? 0.17 : 0.115);
+            const double pan = voice.channel == 2 ? 0.58 : (voice.channel == 4 ? 0.42 : 0.5);
+            left += amp * std::sqrt(1.0 - pan); right += amp * std::sqrt(pan);
+            voice.phase += twoPi * (voice.drum && voice.note == 36 ? 72.0 : frequency) / sampleRate;
+            if (voice.phase > twoPi) voice.phase = std::fmod(voice.phase, twoPi);
+            voice.age += 1.0 / sampleRate;
+            if (voice.drum && voice.age > 1.2) voice.active = false;
+        }
+        rendered.setSample(0, sample, static_cast<float>(std::tanh(left * 1.8)));
+        rendered.setSample(1, sample, static_cast<float>(std::tanh(right * 1.8)));
+        if (voices.size() > 64)
+            voices.erase(std::remove_if(voices.begin(), voices.end(), [](const Voice& v) { return !v.active; }), voices.end());
+    }
+    if (!destination.getParentDirectory().createDirectory().wasOk() && !destination.getParentDirectory().isDirectory())
+    { report = "Could not create WAV output folder."; return false; }
+    destination.deleteFile(); auto stream = destination.createOutputStream();
+    if (stream == nullptr || !stream->openedOk()) { report = "Could not create WAV output."; return false; }
+    juce::WavAudioFormat wav;
+    std::unique_ptr<juce::AudioFormatWriter> writer(wav.createWriterFor(stream.release(), sampleRate, 2, 24, {}, 0));
+    if (writer == nullptr || !writer->writeFromAudioSampleBuffer(rendered, 0, totalSamples))
+    { report = "WAV encoding failed."; destination.deleteFile(); return false; }
+    writer.reset();
+    report = "Rendered instrumental WAV (" + juce::String(duration, 1) + " s); vocal-guide track excluded.";
+    return true;
+}
+
+bool Boss1MidiComposer::replaceAudioSection(const juce::File& sourceAudio, const juce::File& replacementAudio,
+                                             double startSeconds, double endSeconds, const juce::File& destination,
+                                             double crossfadeMilliseconds, juce::String& report)
+{
+    if (!sourceAudio.existsAsFile() || !replacementAudio.existsAsFile() || destination == juce::File()
+        || !std::isfinite(startSeconds) || !std::isfinite(endSeconds) || !std::isfinite(crossfadeMilliseconds)
+        || startSeconds < 0.0 || endSeconds <= startSeconds || crossfadeMilliseconds < 0.0 || crossfadeMilliseconds > 5000.0)
+    { report = "Invalid source, replacement, section range or crossfade."; return false; }
+    juce::AudioFormatManager manager; manager.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> source(manager.createReaderFor(sourceAudio));
+    std::unique_ptr<juce::AudioFormatReader> replacement(manager.createReaderFor(replacementAudio));
+    if (source == nullptr || replacement == nullptr || source->sampleRate <= 0.0 || replacement->sampleRate <= 0.0
+        || source->lengthInSamples <= 0 || replacement->lengthInSamples <= 0
+        || source->lengthInSamples > 300.0 * source->sampleRate || replacement->lengthInSamples > 300.0 * replacement->sampleRate)
+    { report = "Audio files could not be decoded or exceed the 5-minute edit limit."; return false; }
+    const int channels = juce::jlimit(1, 2, static_cast<int>(source->numChannels));
+    const int sourceSamples = static_cast<int>(source->lengthInSamples);
+    const int first = juce::jlimit(0, sourceSamples, juce::roundToInt(startSeconds * source->sampleRate));
+    const int last = juce::jlimit(0, sourceSamples, juce::roundToInt(endSeconds * source->sampleRate));
+    if (last <= first || last - first < static_cast<int>(source->sampleRate * 0.02))
+    { report = "Selected range must be at least 20 ms."; return false; }
+    juce::AudioBuffer<float> original(channels, sourceSamples);
+    juce::AudioBuffer<float> repl(juce::jlimit(1, 2, static_cast<int>(replacement->numChannels)), static_cast<int>(replacement->lengthInSamples));
+    original.clear(); repl.clear();
+    if (!source->read(&original, 0, sourceSamples, 0, true, channels > 1)
+        || !replacement->read(&repl, 0, repl.getNumSamples(), 0, true, repl.getNumChannels() > 1))
+    { report = "Could not decode selected audio."; return false; }
+    const int length = last - first, fadeSamples = juce::jmin(length / 2,
+        juce::roundToInt(crossfadeMilliseconds * 0.001 * source->sampleRate));
+    for (int i = 0; i < length; ++i)
+    {
+        const double position = length <= 1 ? 0.0 : static_cast<double>(i) * (repl.getNumSamples() - 1) / (length - 1);
+        const int a = juce::jlimit(0, repl.getNumSamples() - 1, static_cast<int>(position));
+        const int b = juce::jmin(a + 1, repl.getNumSamples() - 1);
+        const float frac = static_cast<float>(position - a);
+        float fade = 1.0f;
+        if (fadeSamples > 0 && i < fadeSamples) fade = static_cast<float>(i) / fadeSamples;
+        if (fadeSamples > 0 && i >= length - fadeSamples) fade = juce::jmin(fade, static_cast<float>(length - 1 - i) / fadeSamples);
+        for (int ch = 0; ch < channels; ++ch)
+        {
+            const int rc = juce::jmin(ch, repl.getNumChannels() - 1);
+            const float x = repl.getSample(rc, a) * (1.0f - frac) + repl.getSample(rc, b) * frac;
+            original.setSample(ch, first + i, original.getSample(ch, first + i) * (1.0f - fade) + x * fade);
+        }
+    }
+    if (!destination.getParentDirectory().createDirectory().wasOk() && !destination.getParentDirectory().isDirectory())
+    { report = "Could not create edited-audio output folder."; return false; }
+    destination.deleteFile(); auto stream = destination.createOutputStream();
+    if (stream == nullptr || !stream->openedOk()) { report = "Could not create edited audio output."; return false; }
+    juce::WavAudioFormat wav;
+    std::unique_ptr<juce::AudioFormatWriter> writer(wav.createWriterFor(stream.release(), source->sampleRate,
+        static_cast<unsigned int>(channels), 24, {}, 0));
+    if (writer == nullptr || !writer->writeFromAudioSampleBuffer(original, 0, sourceSamples))
+    { report = "Could not encode edited audio."; destination.deleteFile(); return false; }
+    writer.reset();
+    report = "Replaced " + juce::String(startSeconds, 2) + "–" + juce::String(endSeconds, 2)
+        + " s with " + juce::String(crossfadeMilliseconds, 0) + " ms crossfade; source duration preserved.";
+    return true;
+}
+
+bool Boss1MidiComposer::separateAudioStems(const juce::File& audioFile, const juce::String& pythonExecutable,
+                                            const juce::File& outputDirectory, const juce::String& model,
+                                            juce::String& report, int timeoutMs)
+{
+    if (!audioFile.existsAsFile() || pythonExecutable.trim().isEmpty() || outputDirectory == juce::File()
+        || model.trim().isEmpty() || !model.containsOnly("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
+        || timeoutMs < 1000)
+    { report = "Select valid audio, Python executable, output folder and Demucs model."; return false; }
+    if (!outputDirectory.createDirectory().wasOk() && !outputDirectory.isDirectory())
+    { report = "Could not create Demucs output directory."; return false; }
+    juce::StringArray args { pythonExecutable, "-m", "demucs", "-n", model, "--out",
+        outputDirectory.getFullPathName(), audioFile.getFullPathName() };
+    juce::String output; int exitCode = -1;
+    if (!runTool(args, timeoutMs, output, exitCode))
+    { report = "Demucs failed (exit " + juce::String(exitCode) + "). Install Demucs in this Python environment. " + output.substring(0, 1800); return false; }
+    const auto folder = outputDirectory.getChildFile(model).getChildFile(audioFile.getFileNameWithoutExtension());
+    const juce::StringArray stems { "vocals.wav", "drums.wav", "bass.wav", "other.wav" };
+    for (const auto& stem : stems)
+        if (!folder.getChildFile(stem).existsAsFile())
+        { report = "Demucs finished but expected stem is missing: " + stem; return false; }
+    report = "Separated vocals, drums, bass and other into " + folder.getFullPathName();
     return true;
 }
 

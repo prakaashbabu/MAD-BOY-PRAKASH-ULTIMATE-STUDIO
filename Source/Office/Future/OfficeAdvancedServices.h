@@ -74,6 +74,15 @@ enum class VirtualComposerMotifMode { Basic, Full };
 
 // Human-readable song program between a creative brief and MIDI rendering.
 // This is a symbolic planner, not a neural audio or singing-voice model.
+struct SongPromptProfile
+{
+    juce::String inferredStyle = "General", mood = "neutral", groove = "straight";
+    juce::StringArray instruments;
+    int energy = 58;
+    double suggestedTempoBpm = 100.0;
+    bool minorMood = false, hasTempoSuggestion = false;
+};
+
 struct SunoLikeSongSettings
 {
     juce::String title = "Untitled Song";
@@ -109,9 +118,18 @@ public:
     // Virtual-band workflow: generate many original motif/phrase candidates,
     // each with a distinct melody and harmony-linked accompaniment, into one
     // editable MIDI session. Select/edit the preferred phrase in the DAW.
+    static SongPromptProfile analyseSongPrompt(const juce::String& prompt);
     static bool renderFullSong(const CompositionBrief& brief, const SunoLikeSongSettings& settings,
                                const juce::File& destination, juce::String& report,
                                int* actualSeed = nullptr);
+    static bool renderInstrumentalWave(const juce::File& midiFile, const juce::File& destination,
+                                       juce::String& report, double sampleRate = 44100.0);
+    static bool replaceAudioSection(const juce::File& sourceAudio, const juce::File& replacementAudio,
+                                    double startSeconds, double endSeconds, const juce::File& destination,
+                                    double crossfadeMilliseconds, juce::String& report);
+    static bool separateAudioStems(const juce::File& audioFile, const juce::String& pythonExecutable,
+                                   const juce::File& outputDirectory, const juce::String& model,
+                                   juce::String& report, int timeoutMs = 1800000);
     static bool renderVirtualMotifSession(const CompositionBrief& brief,
                                           const VirtualComposerSettings& settings,
                                           const juce::File& destination,
