@@ -119,6 +119,36 @@ bool MusicVidyaCreativeLibrary::deletePreset(const juce::String& id, juce::Strin
     return true;
 }
 
+
+bool MusicVidyaCreativeLibrary::duplicatePreset(const juce::String& id, const juce::String& newName,
+                                                   CreativePreset& created, juce::String& error)
+{
+    const int sourceIndex = presetIndex(id);
+    if (sourceIndex < 0) { error = "Preset not found."; return false; }
+    const auto sourceName = presetItems[static_cast<size_t>(sourceIndex)].name;
+    if (!createPreset(newName, created, error)) return false;
+    const auto sourceLists = listItems;
+    const auto sourceEntries = entryItems;
+    for (const auto& sourceList : sourceLists)
+    {
+        if (sourceList.presetId != id) continue;
+        CreativeKnowledgeList copiedList;
+        if (!createList(created.id, sourceList.name, copiedList, error))
+        { juce::String ignored; deletePreset(created.id, ignored); return false; }
+        for (const auto& sourceEntry : sourceEntries)
+        {
+            if (sourceEntry.listId != sourceList.id) continue;
+            auto copied = sourceEntry; copied.listId = copiedList.id;
+            CreativeKnowledgeEntry ignoredEntry;
+            if (!addEntry(copied, ignoredEntry, error))
+            { juce::String ignored; deletePreset(created.id, ignored); return false; }
+            if (sourceEntry.state != CreativeKnowledgeState::Candidate)
+                setEntryState(ignoredEntry.id, sourceEntry.state, error);
+        }
+    }
+    return true;
+}
+
 bool MusicVidyaCreativeLibrary::createList(const juce::String& presetId, const juce::String& name,
                                              CreativeKnowledgeList& created, juce::String& error)
 {
@@ -161,6 +191,104 @@ bool MusicVidyaCreativeLibrary::deleteList(const juce::String& id, juce::String&
         [&id](const CreativeKnowledgeEntry& item) { return item.listId == id; }), entryItems.end());
     if (!save(error)) { listItems = oldLists; entryItems = oldEntries; return false; }
     return true;
+}
+
+
+bool MusicVidyaCreativeLibrary::duplicateList(const juce::String& id, const juce::String& newName,
+                                                CreativeKnowledgeList& created, juce::String& error)
+{
+    const int index = listIndex(id);
+    if (index < 0) { error = "List not found."; return false; }
+    const auto source = listItems[static_cast<size_t>(index)];
+    if (!createList(source.presetId, newName, created, error)) return false;
+    const auto sourceEntries = entryItems;
+    for (const auto& entry : sourceEntries)
+        if (entry.listId == id)
+        {
+            auto copy = entry; copy.listId = created.id;
+            CreativeKnowledgeEntry copied;
+            if (!addEntry(copy, copied, error))
+            { juce::String ignored; deleteList(created.id, ignored); return false; }
+            if (entry.state != CreativeKnowledgeState::Candidate)
+                setEntryState(copied.id, entry.state, error);
+        }
+    return true;
+}
+
+bool MusicVidyaCreativeLibrary::moveList(const juce::String& id, const juce::String& destinationPresetId,
+                                          juce::String& error)
+{
+    const int index = listIndex(id);
+    if (index < 0 || presetIndex(destinationPresetId) < 0)
+    { error = "List or destination preset not found."; return false; }
+    if (!uniqueName(listItems[static_cast<size_t>(index)].name, destinationPresetId, false, id))
+    { error = "A list with this name already exists in the destination preset."; return false; }
+    const auto previous = listItems[static_cast<size_t>(index)].presetId;
+    listItems[static_cast<size_t>(index)].presetId = destinationPresetId;
+    if (!save(error)) { listItems[static_cast<size_t>(index)].presetId = previous; return false; }
+    return true;
+}
+
+bool MusicVidyaCreativeLibrary::deleteEntry(const juce::String& id, juce::String& error)
+{
+    const int index = entryIndex(id);
+    if (index < 0) { error = "Knowledge entry not found."; return false; }
+    const auto previous = entryItems[static_cast<size_t>(index)];
+    entryItems.erase(entryItems.begin() + index);
+    if (!save(error)) { entryItems.insert(entryItems.begin() + index, previous); return false; }
+    return true;
+}
+
+int MusicVidyaCreativeLibrary::importExtractedText(const juce::String& presetName,
+    const juce::String& listName, const juce::String& sourceMaterialId,
+    const juce::String& sourceType, const juce::String& extractedText, juce::String& error)
+{
+    if (sourceMaterialId.trim().isEmpty() || extractedText.trim().isEmpty())
+    { error = "Source ID and extracted text are required."; return 0; }
+    CreativePreset preset;
+    for (const auto& item : presetItems) if (item.name.equalsIgnoreCase(presetName)) preset = item;
+    if (preset.id.isEmpty() && !createPreset(presetName, preset, error)) return 0;
+    CreativeKnowledgeList list;
+    for (const auto& item : listItems)
+        if (item.presetId == preset.id && item.name.equalsIgnoreCase(listName)) list = item;
+    if (list.id.isEmpty() && !createList(preset.id, listName, list, error)) return 0;
+
+    juce::StringArray pages;
+    int pageStart = 0;
+    for (;;)
+    {
+        const int pageBreak = extractedText.indexOfChar(pageStart, static_cast<juce_wchar>(0x0c));
+        if (pageBreak < 0) { pages.add(extractedText.substring(pageStart)); break; }
+        pages.add(extractedText.substring(pageStart, pageBreak));
+        pageStart = pageBreak + 1;
+    }
+    const juce::StringArray terms { "raga", "raag", "swar", "swara", "tala", "taal", "matra",
+        "laya", "layakari", "raag", "melody", "rhythm", "instrument", "odia", "sambalpuri",
+        "सम", "ताल", "मात्रा", "स्वर", "राग", "लय", "ओड़िया", "सम्बलपुरी" };
+    int added = 0;
+    for (int page = 0; page < pages.size() && added < 300; ++page)
+    {
+        const auto passage = pages[page].trim();
+        if (passage.length() < 24) continue;
+        bool relevant = false;
+        for (const auto& term : terms) relevant = relevant || passage.containsIgnoreCase(term);
+        if (!relevant && pages.size() > 1) continue;
+        CreativeKnowledgeEntry entry;
+        entry.listId = list.id;
+        entry.title = "Extracted source passage — requires musical interpretation";
+        entry.content = passage.substring(0, 1800);
+        entry.sourceMaterialId = sourceMaterialId;
+        entry.sourceReference = sourceType.equalsIgnoreCase("pdf")
+            ? "PDF page " + juce::String(page + 1)
+            : (sourceType.startsWithIgnoreCase("audio")
+                ? "Audio analysis / transcript; source time range not available"
+                : sourceType + " extracted text");
+        entry.confidence = 0.35;
+        CreativeKnowledgeEntry created;
+        if (addEntry(entry, created, error)) ++added;
+        else if (error.isNotEmpty()) return added;
+    }
+    return added;
 }
 
 bool MusicVidyaCreativeLibrary::addEntry(const CreativeKnowledgeEntry& input,
@@ -213,6 +341,40 @@ juce::String MusicVidyaCreativeLibrary::approvedContext(const juce::String& pres
         }
     }
     return result;
+}
+
+
+bool MusicVidyaCreativeLibrary::exportPreset(const juce::String& id, const juce::File& destination,
+                                               juce::String& error) const
+{
+    const int index = presetIndex(id);
+    if (index < 0 || destination == juce::File())
+    { error = "Preset or export destination is invalid."; return false; }
+    auto* rootObject = new juce::DynamicObject();
+    rootObject->setProperty("schemaVersion", 1);
+    const auto& preset = presetItems[static_cast<size_t>(index)];
+    auto* p = new juce::DynamicObject(); p->setProperty("id", preset.id); p->setProperty("name", preset.name);
+    rootObject->setProperty("preset", juce::var(p));
+    juce::Array<juce::var> lists, entries;
+    for (const auto& list : listItems) if (list.presetId == id)
+    {
+        auto* l = new juce::DynamicObject(); l->setProperty("id", list.id);
+        l->setProperty("name", list.name); lists.add(juce::var(l));
+        for (const auto& entry : entryItems) if (entry.listId == list.id)
+        {
+            auto* e = new juce::DynamicObject(); e->setProperty("id", entry.id);
+            e->setProperty("listId", entry.listId); e->setProperty("title", entry.title);
+            e->setProperty("content", entry.content); e->setProperty("sourceMaterialId", entry.sourceMaterialId);
+            e->setProperty("sourceReference", entry.sourceReference); e->setProperty("confidence", entry.confidence);
+            e->setProperty("state", stateName(entry.state)); entries.add(juce::var(e));
+        }
+    }
+    rootObject->setProperty("lists", lists); rootObject->setProperty("entries", entries);
+    if (!destination.getParentDirectory().createDirectory().wasOk() && !destination.getParentDirectory().isDirectory())
+    { error = "Could not create export directory."; return false; }
+    if (!destination.replaceWithText(juce::JSON::toString(juce::var(rootObject), true)))
+    { error = "Could not write preset export."; return false; }
+    return true;
 }
 
 juce::String MusicVidyaCreativeLibrary::creativeBrief(const juce::String& presetId,

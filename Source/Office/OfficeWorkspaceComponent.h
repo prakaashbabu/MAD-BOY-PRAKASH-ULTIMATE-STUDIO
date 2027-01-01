@@ -3,6 +3,7 @@
 #include "Future/OfficeRuntime.h"
 #include "Future/Boss2MusicRuleEngine.h"
 #include "Future/OfficeAdvancedServices.h"
+#include <memory>
 
 namespace mbp::office
 {
@@ -47,7 +48,9 @@ private:
     juce::StringArray presetSourceMaterialIds, presetProposalIds;
     juce::String pendingProposalId;
     juce::File approvedPresetDirectory;
-    juce::TextButton createBackupButton { "CREATE OFFICE BACKUP" }, restoreBackupButton { "RESTORE TO NEW FOLDER" };
+    juce::TextButton createBackupButton { "CREATE OFFICE BACKUP" }, restoreBackupButton { "RESTORE TO NEW FOLDER" },
+        creativeLibraryButton { "CREATIVE LIBRARY" };
+    std::unique_ptr<juce::DocumentWindow> creativeLibraryWindow;
     juce::Label backupStatusLabel;
     juce::String selectedTaskId;
 };

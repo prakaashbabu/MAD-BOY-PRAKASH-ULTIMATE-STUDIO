@@ -1,0 +1,41 @@
+#pragma once
+#include <JuceHeader.h>
+#include "OfficeRuntime.h"
+#include "OfficeAdvancedServices.h"
+
+namespace mbp::office
+{
+class MusicVidyaCreativeWorkspaceComponent final : public juce::Component
+{
+public:
+    explicit MusicVidyaCreativeWorkspaceComponent(OfficeRuntime& runtime);
+    void paint(juce::Graphics&) override;
+    void resized() override;
+
+private:
+    void refreshPresets();
+    void refreshLists();
+    void refreshEntries();
+    void refreshSources();
+    juce::String selectedPresetId() const;
+    juce::String selectedListId() const;
+    juce::String selectedEntryId() const;
+    juce::String selectedSourceId() const;
+    void setStatus(const juce::String& message, bool success = true);
+
+    OfficeRuntime& officeRuntime;
+    juce::ComboBox presetChoice, listChoice, entryChoice, sourceChoice, scaleChoice, meterChoice;
+    juce::TextEditor presetName, listName, entryTitle, entryContent, sourceReference, keyEditor, bpmEditor;
+    juce::TextButton createPresetButton { "NEW PRESET" }, renamePresetButton { "RENAME" },
+        duplicatePresetButton { "DUPLICATE" }, deletePresetButton { "DELETE" },
+        createListButton { "NEW LIST" }, renameListButton { "RENAME" },
+        duplicateListButton { "DUPLICATE" }, deleteListButton { "DELETE" },
+        moveListButton { "MOVE TO PRESET" }, addEntryButton { "SAVE CANDIDATE" },
+        approveEntryButton { "APPROVE" }, rejectEntryButton { "REJECT" },
+        deleteEntryButton { "DELETE ENTRY" }, exportPresetButton { "EXPORT PRESET" },
+        generateMidiButton { "CREATE KNOWLEDGE-LED MIDI" };
+    juce::Label statusLabel, knowledgeLabel, compositionLabel;
+    juce::StringArray presetIds, listIds, entryIds, sourceIds;
+    std::unique_ptr<juce::FileChooser> fileChooser;
+};
+}

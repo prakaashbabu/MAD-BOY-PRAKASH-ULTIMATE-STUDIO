@@ -51,22 +51,48 @@ public:
         expect(library.setEntryState(entry.id, CreativeKnowledgeState::Rejected, error));
         expect(library.approvedContext(preset.id).isEmpty());
 
+        beginTest("Extracted PDF pages become provisional source-linked knowledge");
+        CreativePreset inbox;
+        expect(library.createPreset("Research Inbox", inbox, error));
+        const auto imported = library.importExtractedText("Research Inbox", "PDF Sources", "pdf-source-9",
+            "pdf", "Title page\fRaga Bhairavi uses komal swaras and a defined melodic grammar.\f"
+                   "Keharwa tala contains eight matras.", error);
+        expectEquals(imported, 2);
+        bool pageTwo = false, pageThree = false;
+        for (const auto& candidate : library.entries())
+        {
+            pageTwo = pageTwo || candidate.sourceReference == "PDF page 2";
+            pageThree = pageThree || candidate.sourceReference == "PDF page 3";
+            expect(candidate.state == CreativeKnowledgeState::Candidate);
+            expect(candidate.confidence < 0.5);
+        }
+        expect(pageTwo && pageThree);
+
+        beginTest("Duplicate preset and move lists preserve evidence references");
+        CreativePreset copy;
+        expect(library.duplicatePreset(preset.id, "Odia Folk Copy", copy, error));
+        expect(library.moveList(rhythmList.id, second.id, error));
+        bool moved = false;
+        for (const auto& list : library.lists())
+            if (list.id == rhythmList.id && list.presetId == second.id) moved = true;
+        expect(moved);
+
         beginTest("Preset and list state persists across restart");
         expect(library.setEntryState(entry.id, CreativeKnowledgeState::Approved, error));
         MusicVidyaCreativeLibrary restored(root);
         expect(restored.initialise(error));
-        expectEquals(static_cast<int>(restored.presets().size()), 2);
-        expectEquals(static_cast<int>(restored.lists().size()), 2);
-        expectEquals(static_cast<int>(restored.entries().size()), 1);
+        expectEquals(static_cast<int>(restored.presets().size()), 4);
+        expectEquals(static_cast<int>(restored.lists().size()), 5);
+        expectEquals(static_cast<int>(restored.entries().size()), 4);
         expect(restored.approvedContext(preset.id).contains("material-001"));
 
         beginTest("Deleting a list removes only its knowledge entries; deleting a preset removes its lists");
         expect(restored.deleteList(ragaList.id, error));
-        expectEquals(static_cast<int>(restored.entries().size()), 0);
-        expectEquals(static_cast<int>(restored.lists().size()), 1);
+        expectEquals(static_cast<int>(restored.entries().size()), 3);
+        expectEquals(static_cast<int>(restored.lists().size()), 4);
         expect(restored.deletePreset(preset.id, error));
-        expectEquals(static_cast<int>(restored.presets().size()), 1);
-        expect(restored.lists().empty());
+        expectEquals(static_cast<int>(restored.presets().size()), 3);
+        expectEquals(static_cast<int>(restored.lists().size()), 4);
         root.deleteRecursively();
     }
 };

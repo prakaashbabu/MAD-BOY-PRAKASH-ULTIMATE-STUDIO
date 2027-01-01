@@ -341,6 +341,9 @@ bool Boss1MidiComposer::render(const CompositionBrief& brief, const juce::File& 
     juce::MidiMessageSequence conductor;
     conductor.addEvent(juce::MidiMessage::tempoMetaEvent((int) std::round(60000000.0 / brief.tempoBpm)), 0.0);
     conductor.addEvent(juce::MidiMessage::timeSignatureMetaEvent(brief.meterNumerator, brief.meterDenominator), 0.0);
+    if (brief.constraints.containsIgnoreCase("MUSIC VIDYA APPROVED KNOWLEDGE"))
+        conductor.addEvent(juce::MidiMessage::textMetaEvent(0x01,
+            "Generated from approved Music Vidya knowledge; see exported brief for source provenance."), 0.0);
     midi.addTrack(conductor);
 
     juce::MidiMessageSequence melody, bass, harmony, percussion;
@@ -350,7 +353,10 @@ bool Boss1MidiComposer::render(const CompositionBrief& brief, const juce::File& 
         const double base = bar * beatsPerBar;
         for (int beat = 0; beat < beatsPerBar; ++beat)
         {
-            const int degree = (bar * 3 + beat * 2 + (bar % 3)) % intervals.size();
+            const int knowledgeOffset = brief.constraints.containsIgnoreCase("MUSIC VIDYA APPROVED KNOWLEDGE")
+                ? (juce::uint32) brief.constraints.hashCode() % (juce::uint32) intervals.size() : 0;
+            const int phraseTurn = (bar % 4 == 3 ? 1 : 0);
+            const int degree = (bar * 3 + beat * 2 + (bar % 3) + (int) knowledgeOffset + phraseTurn) % intervals.size();
             const int octave = (bar % 4 == 3 ? 1 : 0);
             const int note = root + intervals[degree] + 12 + octave * 12;
             const double start = base + beat;
@@ -387,6 +393,22 @@ bool Boss1MidiComposer::render(const CompositionBrief& brief, const juce::File& 
     return true;
 }
 
+
+
+bool Boss1MidiComposer::renderKnowledgeGuided(const CompositionBrief& brief,
+    const juce::String& approvedKnowledge, const juce::File& destination, juce::String& error)
+{
+    if (approvedKnowledge.trim().isEmpty())
+    {
+        error = "No approved Music Vidya knowledge is available. Candidate or rejected knowledge cannot drive composition.";
+        return false;
+    }
+    auto guidedBrief = brief;
+    guidedBrief.constraints = "MUSIC VIDYA APPROVED KNOWLEDGE\n" + approvedKnowledge.substring(0, 12000);
+    if (!render(guidedBrief, destination, error)) return false;
+    error << "\nKnowledge-guided variation seed applied. Approved source references remain in the exported composition brief; human review of raga grammar and regional authenticity is still required.";
+    return true;
+}
 
 namespace
 {

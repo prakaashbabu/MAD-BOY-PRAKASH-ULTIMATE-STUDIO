@@ -69,6 +69,7 @@ if(MBP_BUILD_TESTS)
         Source/Office/Future/ChamberAssistantService.cpp Source/Office/Future/OfficeCoordinator.cpp
         Source/Office/Future/OfficePersistenceStore.cpp Source/Office/Future/OfficeRuntime.cpp
         Source/Office/Future/OfficeAdvancedServices.cpp Source/Office/Future/MusicVidyaLearningSystem.cpp
+        Source/Office/Future/MusicVidyaCreativeLibrary.cpp
         Source/Office/Future/ResearchEvidenceLedger.cpp
         Source/FI/FITrackOffice.cpp Source/FI/FIRealtimeEngine.cpp
         Source/MIDI/PianoRollModel.cpp)

@@ -1,6 +1,7 @@
 #include "OfficeWorkspaceComponent.h"
 #include "../UI/Theme.h"
 #include "Future/OfficeAdvancedServices.h"
+#include "Future/MusicVidyaCreativeWorkspaceComponent.h"
 
 namespace mbp::office
 {
@@ -370,6 +371,23 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
     presetStatusLabel.setJustificationType(juce::Justification::centredLeft);
     addAndMakeVisible(presetStatusLabel);
 
+    creativeLibraryButton.onClick = [this]
+    {
+        if (creativeLibraryWindow == nullptr)
+        {
+            creativeLibraryWindow = std::make_unique<juce::DocumentWindow>(
+                "PRO VIDYA — Knowledge Library & Creative Studio", Theme::panel,
+                juce::DocumentWindow::closeButton);
+            creativeLibraryWindow->setUsingNativeTitleBar(true);
+            creativeLibraryWindow->setResizable(true, true);
+            creativeLibraryWindow->setContentOwned(new MusicVidyaCreativeWorkspaceComponent(officeRuntime), true);
+            creativeLibraryWindow->centreWithSize(1040, 720);
+        }
+        creativeLibraryWindow->setVisible(true);
+        creativeLibraryWindow->toFront(true);
+    };
+    addAndMakeVisible(creativeLibraryButton);
+
     createBackupButton.onClick = [this]
     {
         const auto workspace = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
@@ -640,14 +658,53 @@ void OfficeWorkspaceComponent::timerCallback()
                     activeLearningTaskId, evidenceRecord.evidenceId, true,
                     "BOSS-2 reviewed BOSS-3 local extraction; source SHA-256 and byte size verified.");
                 juce::String error;
+                bool researchSaved = false;
+                int importedCandidates = 0;
                 if (accepted)
-                    officeRuntime.learningSystem().completeResearch(activeLearningMaterialId, report, error);
+                {
+                    researchSaved = officeRuntime.learningSystem().completeResearch(activeLearningMaterialId, report, error);
+                    if (researchSaved)
+                    {
+                        LearningMaterial completedMaterial;
+                        for (const auto& material : officeRuntime.learningSystem().materials())
+                            if (material.id == activeLearningMaterialId) { completedMaterial = material; break; }
+                        juce::File extractedFile;
+                        if (completedMaterial.kind == LearningMaterialKind::Pdf)
+                            extractedFile = originalSource.getSiblingFile(activeLearningMaterialId + "-extracted.txt");
+                        else if (completedMaterial.kind == LearningMaterialKind::Document)
+                            extractedFile = originalSource.getSiblingFile(activeLearningMaterialId + "-extracted.txt");
+                        else if (completedMaterial.kind == LearningMaterialKind::Image)
+                            extractedFile = originalSource.getSiblingFile(activeLearningMaterialId + "-ocr.txt");
+                        else if (completedMaterial.kind == LearningMaterialKind::Audio)
+                            extractedFile = originalSource.getSiblingFile(activeLearningMaterialId + "-transcript.txt");
+                        else if (completedMaterial.kind == LearningMaterialKind::Text)
+                            extractedFile = originalSource;
+                        const auto extracted = extractedFile.existsAsFile()
+                            ? extractedFile.loadFileAsString()
+                            : report.fromFirstOccurrenceOf(" succeeded: ", false, false).substring(0, 16000);
+                        if (extracted.isNotEmpty())
+                        {
+                            juce::String importError;
+                            const auto listName = completedMaterial.categoryId.isNotEmpty()
+                                ? completedMaterial.categoryId : "Unsorted Research";
+                            const auto sourceType = completedMaterial.kind == LearningMaterialKind::Pdf ? "pdf"
+                                : (completedMaterial.kind == LearningMaterialKind::Audio ? "Audio analysis / transcript"
+                                : completedMaterial.extension);
+                            importedCandidates = officeRuntime.creativeLibrary().importExtractedText(
+                                "Research Inbox", listName, completedMaterial.id, sourceType, extracted, importError);
+                            if (importedCandidates == 0 && importError.isNotEmpty())
+                                juce::Logger::writeToLog("Music Vidya candidate import: " + importError);
+                        }
+                    }
+                }
                 else
                     evidenceError = captured ? "BOSS-2 evidence review rejected the report."
                                              : "Could not capture source evidence: " + originalSource.getFullPathName();
-                learningStatusLabel.setText(accepted
-                    ? "BOSS-2 approved BOSS-3 report with verified source evidence: " + evidenceRecord.evidenceId
-                    : evidenceError, juce::dontSendNotification);
+                learningStatusLabel.setText(accepted && researchSaved
+                    ? "BOSS-2 approved source evidence " + evidenceRecord.evidenceId
+                        + ". " + juce::String(importedCandidates) + " provisional knowledge passages added to Research Inbox."
+                    : (accepted ? "Research report could not be persisted: " + error : evidenceError),
+                    juce::dontSendNotification);
             }
             else
             {
@@ -739,8 +796,9 @@ void OfficeWorkspaceComponent::resized()
     presetStatusLabel.setBounds(area.removeFromTop(22));
     area.removeFromTop(3);
     auto backupRow = area.removeFromTop(28);
-    createBackupButton.setBounds(backupRow.removeFromLeft(150)); backupRow.removeFromLeft(5);
-    restoreBackupButton.setBounds(backupRow.removeFromLeft(170)); backupRow.removeFromLeft(6);
+    creativeLibraryButton.setBounds(backupRow.removeFromLeft(145)); backupRow.removeFromLeft(5);
+    createBackupButton.setBounds(backupRow.removeFromLeft(145)); backupRow.removeFromLeft(5);
+    restoreBackupButton.setBounds(backupRow.removeFromLeft(165)); backupRow.removeFromLeft(6);
     backupStatusLabel.setBounds(backupRow);
 }
 }

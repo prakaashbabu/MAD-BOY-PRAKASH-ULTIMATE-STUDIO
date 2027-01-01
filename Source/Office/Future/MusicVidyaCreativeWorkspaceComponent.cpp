@@ -1,0 +1,350 @@
+#include "MusicVidyaCreativeWorkspaceComponent.h"
+#include "../../UI/Theme.h"
+
+namespace mbp::office
+{
+MusicVidyaCreativeWorkspaceComponent::MusicVidyaCreativeWorkspaceComponent(OfficeRuntime& runtime)
+    : officeRuntime(runtime)
+{
+    for (auto* combo : { &presetChoice, &listChoice, &entryChoice, &sourceChoice, &scaleChoice, &meterChoice })
+        addAndMakeVisible(*combo);
+    for (auto* editor : { &presetName, &listName, &entryTitle, &entryContent, &sourceReference, &keyEditor, &bpmEditor })
+    {
+        editor->setColour(juce::TextEditor::backgroundColourId, Theme::panel);
+        editor->setColour(juce::TextEditor::textColourId, Theme::ice);
+        addAndMakeVisible(*editor);
+    }
+    presetName.setTextToShowWhenEmpty("Preset name", Theme::muted);
+    listName.setTextToShowWhenEmpty("List name", Theme::muted);
+    entryTitle.setTextToShowWhenEmpty("Knowledge title", Theme::muted);
+    entryContent.setMultiLine(true); entryContent.setReturnKeyStartsNewLine(true);
+    entryContent.setScrollbarsShown(true);
+    entryContent.setTextToShowWhenEmpty("Extracted passage / interpreted knowledge", Theme::muted);
+    sourceReference.setTextToShowWhenEmpty("PDF page 4 / audio 00:12–00:30", Theme::muted);
+    keyEditor.setText("C", juce::dontSendNotification);
+    bpmEditor.setText("100", juce::dontSendNotification);
+    scaleChoice.addItem("Major", 1); scaleChoice.addItem("Natural minor", 2);
+    scaleChoice.addItem("Harmonic minor", 3); scaleChoice.addItem("Major pentatonic", 4);
+    scaleChoice.addItem("Minor pentatonic", 5); scaleChoice.setSelectedId(1);
+    meterChoice.addItem("4/4", 1); meterChoice.addItem("3/4", 2);
+    meterChoice.addItem("6/8", 3); meterChoice.addItem("7/8", 4);
+    meterChoice.setSelectedId(1);
+    for (auto* button : { &createPresetButton, &renamePresetButton, &duplicatePresetButton, &deletePresetButton,
+        &createListButton, &renameListButton, &duplicateListButton, &deleteListButton, &moveListButton,
+        &addEntryButton, &approveEntryButton, &rejectEntryButton, &deleteEntryButton,
+        &exportPresetButton, &generateMidiButton })
+        addAndMakeVisible(*button);
+
+    presetChoice.onChange = [this] { refreshLists(); };
+    listChoice.onChange = [this] { refreshEntries(); };
+    entryChoice.onChange = [this]
+    {
+        const auto id = selectedEntryId();
+        for (const auto& entry : officeRuntime.creativeLibrary().entries())
+            if (entry.id == id)
+            {
+                entryTitle.setText(entry.title, juce::dontSendNotification);
+                entryContent.setText(entry.content, juce::dontSendNotification);
+                sourceReference.setText(entry.sourceReference, juce::dontSendNotification);
+                break;
+            }
+    };
+    createPresetButton.onClick = [this]
+    {
+        CreativePreset created; juce::String error;
+        if (!officeRuntime.creativeLibrary().createPreset(presetName.getText(), created, error))
+            setStatus(error, false);
+        else { presetName.clear(); refreshPresets(); presetChoice.setSelectedId(presetIds.indexOf(created.id) + 1, juce::dontSendNotification); setStatus("Preset created."); }
+    };
+    renamePresetButton.onClick = [this]
+    {
+        juce::String error;
+        if (!officeRuntime.creativeLibrary().renamePreset(selectedPresetId(), presetName.getText(), error)) setStatus(error, false);
+        else { refreshPresets(); setStatus("Preset renamed."); }
+    };
+    duplicatePresetButton.onClick = [this]
+    {
+        CreativePreset created; juce::String error;
+        const auto name = presetName.getText().trim().isEmpty() ? "Copy of preset" : presetName.getText();
+        if (!officeRuntime.creativeLibrary().duplicatePreset(selectedPresetId(), name, created, error)) setStatus(error, false);
+        else { refreshPresets(); presetChoice.setSelectedId(presetIds.indexOf(created.id) + 1); setStatus("Preset and nested knowledge duplicated."); }
+    };
+    deletePresetButton.onClick = [this]
+    {
+        if (!juce::AlertWindow::showOkCancelBox(juce::AlertWindow::WarningIcon, "Delete preset",
+            "Delete this preset, its lists and their entries? Original source files remain in the research library."))
+            return;
+        juce::String error;
+        if (!officeRuntime.creativeLibrary().deletePreset(selectedPresetId(), error)) setStatus(error, false);
+        else { refreshPresets(); setStatus("Preset deleted; source materials were preserved."); }
+    };
+    createListButton.onClick = [this]
+    {
+        CreativeKnowledgeList created; juce::String error;
+        if (!officeRuntime.creativeLibrary().createList(selectedPresetId(), listName.getText(), created, error)) setStatus(error, false);
+        else { listName.clear(); refreshLists(); setStatus("Knowledge list created."); }
+    };
+    renameListButton.onClick = [this]
+    {
+        juce::String error;
+        if (!officeRuntime.creativeLibrary().renameList(selectedListId(), listName.getText(), error)) setStatus(error, false);
+        else { refreshLists(); setStatus("List renamed."); }
+    };
+    duplicateListButton.onClick = [this]
+    {
+        CreativeKnowledgeList created; juce::String error;
+        const auto name = listName.getText().trim().isEmpty() ? "Copy of list" : listName.getText();
+        if (!officeRuntime.creativeLibrary().duplicateList(selectedListId(), name, created, error)) setStatus(error, false);
+        else { refreshLists(); setStatus("List and its knowledge duplicated."); }
+    };
+    deleteListButton.onClick = [this]
+    {
+        if (!juce::AlertWindow::showOkCancelBox(juce::AlertWindow::WarningIcon, "Delete list",
+            "Delete this list and its entries? Original source files remain untouched.")) return;
+        juce::String error;
+        if (!officeRuntime.creativeLibrary().deleteList(selectedListId(), error)) setStatus(error, false);
+        else { refreshLists(); setStatus("List deleted; source materials were preserved."); }
+    };
+    moveListButton.onClick = [this]
+    {
+        const auto current = selectedPresetId();
+        juce::StringArray names; juce::StringArray ids;
+        for (const auto& p : officeRuntime.creativeLibrary().presets())
+            if (p.id != current) { names.add(p.name); ids.add(p.id); }
+        if (ids.isEmpty()) { setStatus("Create another preset before moving a list.", false); return; }
+        juce::PopupMenu menu;
+        for (int i = 0; i < names.size(); ++i) menu.addItem(i + 1, names[i]);
+        const auto safe = juce::Component::SafePointer<MusicVidyaCreativeWorkspaceComponent>(this);
+        menu.showMenuAsync(juce::PopupMenu::Options(), [safe, ids](int result)
+        {
+            if (safe == nullptr || result <= 0 || result > ids.size()) return;
+            juce::String error;
+            if (!safe->officeRuntime.creativeLibrary().moveList(safe->selectedListId(), ids[result - 1], error))
+                safe->setStatus(error, false);
+            else { safe->refreshPresets(); safe->setStatus("List moved; its source-linked entries were retained."); }
+        });
+    };
+    addEntryButton.onClick = [this]
+    {
+        CreativeKnowledgeEntry entry;
+        entry.listId = selectedListId();
+        entry.title = entryTitle.getText().trim();
+        entry.content = entryContent.getText().trim();
+        entry.sourceMaterialId = selectedSourceId();
+        entry.sourceReference = sourceReference.getText().trim();
+        entry.confidence = 0.35;
+        CreativeKnowledgeEntry created; juce::String error;
+        if (!officeRuntime.creativeLibrary().addEntry(entry, created, error)) setStatus(error, false);
+        else { refreshEntries(); setStatus("Candidate saved with source reference. It is not yet approved."); }
+    };
+    approveEntryButton.onClick = [this]
+    {
+        juce::String error;
+        if (!officeRuntime.creativeLibrary().setEntryState(selectedEntryId(), CreativeKnowledgeState::Approved, error))
+            setStatus(error, false);
+        else { refreshEntries(); setStatus("Knowledge approved; available to BOSS-1."); }
+    };
+    rejectEntryButton.onClick = [this]
+    {
+        juce::String error;
+        if (!officeRuntime.creativeLibrary().setEntryState(selectedEntryId(), CreativeKnowledgeState::Rejected, error))
+            setStatus(error, false);
+        else { refreshEntries(); setStatus("Knowledge rejected; excluded from composition."); }
+    };
+    deleteEntryButton.onClick = [this]
+    {
+        juce::String error;
+        if (!officeRuntime.creativeLibrary().deleteEntry(selectedEntryId(), error)) setStatus(error, false);
+        else { refreshEntries(); setStatus("Knowledge entry deleted; original source file preserved."); }
+    };
+    exportPresetButton.onClick = [this]
+    {
+        fileChooser = std::make_unique<juce::FileChooser>("Export Music Vidya preset",
+            juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("MusicVidya-Preset.json"), "*.json");
+        juce::Component::SafePointer<MusicVidyaCreativeWorkspaceComponent> safe(this);
+        fileChooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
+            [safe](const juce::FileChooser& chooser)
+            {
+                if (safe == nullptr) return;
+                juce::String error;
+                if (!safe->officeRuntime.creativeLibrary().exportPreset(safe->selectedPresetId(), chooser.getResult(), error))
+                    safe->setStatus(error, false);
+                else safe->setStatus("Preset exported with all lists, source references, confidence and review states.");
+            });
+    };
+    generateMidiButton.onClick = [this]
+    {
+        const auto context = officeRuntime.creativeLibrary().approvedContext(selectedPresetId(), selectedListId());
+        if (context.isEmpty()) { setStatus("No approved knowledge in this selection. Candidate/rejected material cannot be used.", false); return; }
+        CompositionBrief brief;
+        brief.requestedKey = keyEditor.getText().trim();
+        switch (scaleChoice.getSelectedId())
+        {
+            case 2: brief.requestedScale = "natural minor"; break;
+            case 3: brief.requestedScale = "harmonic minor"; break;
+            case 4: brief.requestedScale = "major pentatonic"; break;
+            case 5: brief.requestedScale = "minor pentatonic"; break;
+            default: brief.requestedScale = "major"; break;
+        }
+        brief.tempoBpm = bpmEditor.getText().getDoubleValue();
+        brief.tempoWasSpecified = brief.tempoBpm >= 20.0 && brief.tempoBpm <= 300.0;
+        const int meter = meterChoice.getSelectedId();
+        brief.meterNumerator = meter == 2 ? 3 : (meter == 3 ? 6 : (meter == 4 ? 7 : 4));
+        brief.meterDenominator = meter == 3 || meter == 4 ? 8 : 4;
+        brief.meterWasSpecified = true;
+        brief.sectionPlan.add("Intro"); brief.sectionPlan.add("Theme"); brief.sectionPlan.add("Variation");
+        brief.sectionPlan.add("Interlude"); brief.sectionPlan.add("Return"); brief.sectionPlan.add("Outro");
+        const auto directory = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
+            .getChildFile("MAD BOY PRAKASH").getChildFile("Compositions");
+        const auto stamp = juce::Time::getCurrentTime().formatted("%Y%m%d-%H%M%S");
+        const auto destination = directory.getChildFile("PRO-VIDYA-" + stamp + ".mid");
+        juce::String error;
+        if (!Boss1MidiComposer::renderKnowledgeGuided(brief, context, destination, error))
+            setStatus("MIDI creation failed: " + error, false);
+        else
+        {
+            auto* manifest = new juce::DynamicObject();
+            manifest->setProperty("presetId", selectedPresetId());
+            manifest->setProperty("listId", selectedListId());
+            manifest->setProperty("approvedKnowledge", context);
+            manifest->setProperty("midiFile", destination.getFullPathName());
+            manifest->setProperty("createdAt", juce::Time::getCurrentTime().toISO8601(true));
+            const auto briefFile = destination.withFileExtension(".knowledge.json");
+            briefFile.replaceWithText(juce::JSON::toString(juce::var(manifest), true));
+            setStatus("Original multitrack MIDI created: " + destination.getFullPathName() + ". Knowledge provenance saved beside it.");
+        }
+    };
+
+    refreshPresets();
+    refreshSources();
+    statusLabel.setColour(juce::Label::textColourId, Theme::sky);
+    addAndMakeVisible(statusLabel);
+    knowledgeLabel.setText("KNOWLEDGE ENTRY / SOURCE EVIDENCE", juce::dontSendNotification);
+    knowledgeLabel.setColour(juce::Label::textColourId, Theme::ice);
+    addAndMakeVisible(knowledgeLabel);
+    compositionLabel.setText("BOSS-1 COMPOSITION SETTINGS", juce::dontSendNotification);
+    compositionLabel.setColour(juce::Label::textColourId, Theme::ice);
+    addAndMakeVisible(compositionLabel);
+    setSize(1040, 720);
+}
+
+juce::String MusicVidyaCreativeWorkspaceComponent::selectedPresetId() const
+{ const int i = presetChoice.getSelectedId() - 1; return i >= 0 && i < presetIds.size() ? presetIds[i] : juce::String(); }
+juce::String MusicVidyaCreativeWorkspaceComponent::selectedListId() const
+{ const int i = listChoice.getSelectedId() - 1; return i >= 0 && i < listIds.size() ? listIds[i] : juce::String(); }
+juce::String MusicVidyaCreativeWorkspaceComponent::selectedEntryId() const
+{ const int i = entryChoice.getSelectedId() - 1; return i >= 0 && i < entryIds.size() ? entryIds[i] : juce::String(); }
+juce::String MusicVidyaCreativeWorkspaceComponent::selectedSourceId() const
+{ const int i = sourceChoice.getSelectedId() - 1; return i >= 0 && i < sourceIds.size() ? sourceIds[i] : juce::String(); }
+
+void MusicVidyaCreativeWorkspaceComponent::refreshPresets()
+{
+    const auto previous = selectedPresetId();
+    presetChoice.clear(juce::dontSendNotification); presetIds.clear();
+    for (const auto& p : officeRuntime.creativeLibrary().presets())
+    { presetIds.add(p.id); presetChoice.addItem(p.name, presetIds.size()); }
+    if (!presetIds.isEmpty())
+    {
+        const int index = juce::jmax(0, presetIds.indexOf(previous));
+        presetChoice.setSelectedId(index + 1, juce::dontSendNotification);
+    }
+    refreshLists();
+}
+void MusicVidyaCreativeWorkspaceComponent::refreshLists()
+{
+    const auto previous = selectedListId();
+    listChoice.clear(juce::dontSendNotification); listIds.clear();
+    for (const auto& l : officeRuntime.creativeLibrary().lists())
+        if (l.presetId == selectedPresetId()) { listIds.add(l.id); listChoice.addItem(l.name, listIds.size()); }
+    if (!listIds.isEmpty())
+    {
+        const int index = juce::jmax(0, listIds.indexOf(previous));
+        listChoice.setSelectedId(index + 1, juce::dontSendNotification);
+    }
+    refreshEntries();
+}
+void MusicVidyaCreativeWorkspaceComponent::refreshEntries()
+{
+    const auto previous = selectedEntryId();
+    entryChoice.clear(juce::dontSendNotification); entryIds.clear();
+    for (const auto& e : officeRuntime.creativeLibrary().entries())
+        if (e.listId == selectedListId())
+        {
+            entryIds.add(e.id);
+            const auto state = e.state == CreativeKnowledgeState::Approved ? "APPROVED"
+                : (e.state == CreativeKnowledgeState::Rejected ? "REJECTED" : "CANDIDATE");
+            entryChoice.addItem(e.title + " • " + state, entryIds.size());
+        }
+    if (!entryIds.isEmpty())
+    {
+        const int index = juce::jmax(0, entryIds.indexOf(previous));
+        entryChoice.setSelectedId(index + 1, juce::dontSendNotification);
+    }
+    approveEntryButton.setEnabled(!entryIds.isEmpty());
+    rejectEntryButton.setEnabled(!entryIds.isEmpty());
+    deleteEntryButton.setEnabled(!entryIds.isEmpty());
+    generateMidiButton.setEnabled(!selectedPresetId().isEmpty());
+}
+void MusicVidyaCreativeWorkspaceComponent::refreshSources()
+{
+    sourceChoice.clear(juce::dontSendNotification); sourceIds.clear();
+    for (const auto& material : officeRuntime.learningSystem().materials())
+    {
+        sourceIds.add(material.id);
+        sourceChoice.addItem(material.fileName + (material.deepResearchComplete ? " • researched" : " • source"), sourceIds.size());
+    }
+    if (!sourceIds.isEmpty()) sourceChoice.setSelectedId(1, juce::dontSendNotification);
+}
+void MusicVidyaCreativeWorkspaceComponent::setStatus(const juce::String& message, bool success)
+{
+    statusLabel.setColour(juce::Label::textColourId, success ? Theme::success : Theme::warning);
+    statusLabel.setText(message, juce::dontSendNotification);
+}
+void MusicVidyaCreativeWorkspaceComponent::paint(juce::Graphics& g)
+{
+    g.fillAll(Theme::background);
+    g.setColour(Theme::ice); g.setFont(juce::Font(18.0f));
+    g.drawText("PRO VIDYA  /  KNOWLEDGE LIBRARY & CREATIVE STUDIO",
+        getLocalBounds().removeFromTop(32).reduced(10, 0), juce::Justification::centredLeft);
+}
+void MusicVidyaCreativeWorkspaceComponent::resized()
+{
+    auto area = getLocalBounds().reduced(12); area.removeFromTop(34);
+    auto row = area.removeFromTop(28);
+    presetChoice.setBounds(row.removeFromLeft(230)); row.removeFromLeft(5);
+    presetName.setBounds(row.removeFromLeft(180)); row.removeFromLeft(5);
+    createPresetButton.setBounds(row.removeFromLeft(100)); row.removeFromLeft(4);
+    renamePresetButton.setBounds(row.removeFromLeft(78)); row.removeFromLeft(4);
+    duplicatePresetButton.setBounds(row.removeFromLeft(100)); row.removeFromLeft(4);
+    deletePresetButton.setBounds(row.removeFromLeft(72));
+    area.removeFromTop(5); row = area.removeFromTop(28);
+    listChoice.setBounds(row.removeFromLeft(230)); row.removeFromLeft(5);
+    listName.setBounds(row.removeFromLeft(180)); row.removeFromLeft(5);
+    createListButton.setBounds(row.removeFromLeft(90)); row.removeFromLeft(4);
+    renameListButton.setBounds(row.removeFromLeft(78)); row.removeFromLeft(4);
+    duplicateListButton.setBounds(row.removeFromLeft(100)); row.removeFromLeft(4);
+    deleteListButton.setBounds(row.removeFromLeft(72)); row.removeFromLeft(4);
+    moveListButton.setBounds(row.removeFromLeft(130));
+    area.removeFromTop(5); entryChoice.setBounds(area.removeFromTop(28));
+    area.removeFromTop(4); knowledgeLabel.setBounds(area.removeFromTop(20));
+    area.removeFromTop(3); entryTitle.setBounds(area.removeFromTop(26));
+    area.removeFromTop(4); entryContent.setBounds(area.removeFromTop(170));
+    area.removeFromTop(4); row = area.removeFromTop(28);
+    sourceChoice.setBounds(row.removeFromLeft(300)); row.removeFromLeft(5);
+    sourceReference.setBounds(row.removeFromLeft(300)); row.removeFromLeft(5);
+    addEntryButton.setBounds(row.removeFromLeft(135));
+    area.removeFromTop(4); row = area.removeFromTop(28);
+    approveEntryButton.setBounds(row.removeFromLeft(90)); row.removeFromLeft(4);
+    rejectEntryButton.setBounds(row.removeFromLeft(90)); row.removeFromLeft(4);
+    deleteEntryButton.setBounds(row.removeFromLeft(115)); row.removeFromLeft(5);
+    exportPresetButton.setBounds(row.removeFromLeft(125));
+    area.removeFromTop(5); compositionLabel.setBounds(area.removeFromTop(20));
+    area.removeFromTop(3); row = area.removeFromTop(28);
+    keyEditor.setBounds(row.removeFromLeft(60)); row.removeFromLeft(5);
+    scaleChoice.setBounds(row.removeFromLeft(170)); row.removeFromLeft(5);
+    bpmEditor.setBounds(row.removeFromLeft(70)); row.removeFromLeft(5);
+    meterChoice.setBounds(row.removeFromLeft(80)); row.removeFromLeft(8);
+    generateMidiButton.setBounds(row.removeFromLeft(250));
+    area.removeFromTop(5); statusLabel.setBounds(area.removeFromTop(50));
+}
+}
