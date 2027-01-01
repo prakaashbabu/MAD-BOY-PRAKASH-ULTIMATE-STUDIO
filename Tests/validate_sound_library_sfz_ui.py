@@ -108,6 +108,13 @@ checks = {
         and "amplitudeKeyTrackGain(" in PROCESSOR
         and "SFZ amp_keytrack inherits and applies per-key gain" in UNIT_TESTS
     ),
+    "SFZ pitch_keytrack inherits and changes per-note playback transposition": (
+        'key == "pitch_keytrack"' in SFZ
+        and "destination.pitchKeyTrack = juce::jlimit" in PROCESSOR
+        and "samplePitchRatio(target->midiNote, source.rootKey, source.pitchKeyTrack)" in PROCESSOR
+        and "samplePitchRatio(int midiNote, int rootNote, float centsPerKey" in (ROOT / "Source" / "Resources" / "SoundLibraryFileTypes.h").read_text(encoding="utf-8")
+        and "SFZ pitch_keytrack inherits, overrides and scales sample transposition" in UNIT_TESTS
+    ),
     "SFZ amp_veltrack inherits and scales per-voice MIDI velocity": (
         'key == "amp_veltrack"' in SFZ
         and "destination.velocityTrack = definition.velocityTrack" in PROCESSOR

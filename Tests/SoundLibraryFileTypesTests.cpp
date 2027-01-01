@@ -478,6 +478,29 @@ public:
         keyTrackSfz.deleteFile();
         keyTrackSample.deleteFile();
 
+        beginTest("SFZ pitch_keytrack inherits, overrides and scales sample transposition");
+        const auto pitchTrackSfz = juce::File::createTempFile(".sfz");
+        const auto pitchTrackSample = pitchTrackSfz.getSiblingFile("pitch-track.wav");
+        expect(pitchTrackSample.replaceWithText("fixture"));
+        expect(pitchTrackSfz.replaceWithText(
+            "<global> pitch_keytrack=100\\n"
+            "<group> pitch_keytrack=50\\n"
+            "<region> sample=pitch-track.wav pitch_keycenter=C4\\n"
+            "<region> sample=pitch-track.wav pitch_keytrack=0\\n"));
+        SfzPreset pitchTrackPreset;
+        expect(parseSfzPreset(pitchTrackSfz, pitchTrackPreset, sfzReport), sfzReport);
+        expectWithinAbsoluteError(pitchTrackPreset.regions[0].pitchKeyTrack, 50.0f, 0.0001f);
+        expectWithinAbsoluteError(pitchTrackPreset.regions[1].pitchKeyTrack, 0.0f, 0.0001f);
+        expectWithinAbsoluteError(samplePitchRatio(72, 60, 100.0f), 2.0, 0.0001);
+        expectWithinAbsoluteError(samplePitchRatio(72, 60, 50.0f), std::sqrt(2.0), 0.0001);
+        expectWithinAbsoluteError(samplePitchRatio(72, 60, 0.0f), 1.0, 0.0001);
+        expectWithinAbsoluteError(samplePitchRatio(72, 60, -100.0f), 0.5, 0.0001);
+        expect(pitchTrackSfz.replaceWithText("<region> sample=pitch-track.wav pitch_keytrack=1200.1"));
+        expect(!parseSfzPreset(pitchTrackSfz, pitchTrackPreset, sfzReport));
+        expect(sfzReport.contains("pitch_keytrack"));
+        pitchTrackSfz.deleteFile();
+        pitchTrackSample.deleteFile();
+
         beginTest("SFZ amp_veltrack inherits and scales velocity response");
         const auto velocityTrackSfz = juce::File::createTempFile(".sfz");
         const auto velocityTrackSample = velocityTrackSfz.getSiblingFile("velocity-track.wav");

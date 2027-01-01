@@ -82,9 +82,12 @@ inline float velocityTrackGain(float velocity, float trackPercent) noexcept
     return 1.0f + (boundedVelocity - 1.0f) * amount;
 }
 
-inline double samplePitchRatio(int midiNote, int rootNote) noexcept
+inline double samplePitchRatio(int midiNote, int rootNote, float centsPerKey = 100.0f) noexcept
 {
-    return std::pow(2.0, static_cast<double>(midiNote - rootNote) / 12.0);
+    const double boundedCents = std::isfinite(centsPerKey)
+        ? static_cast<double>(juce::jlimit(-1200.0f, 1200.0f, centsPerKey)) : 100.0;
+    const double cents = static_cast<double>(midiNote - rootNote) * boundedCents;
+    return std::pow(2.0, cents / 1200.0);
 }
 
 // Linear one-shot envelope gains. Remaining counts are inclusive: attack starts
