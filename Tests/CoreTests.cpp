@@ -676,7 +676,7 @@ public:
                 expectEquals(restored.velocity, 40 + ((section * 20 + track) % 88));
                 expectEquals(restored.midiChannel, (track % 16) + 1);
                 expectEquals(restored.stepDivision, (section % 4) + 1);
-                expectEquals(restored.enabled, ((section + track) % 3) != 0);
+                expect(restored.enabled == (((section + track) % 3) != 0));
             }
             for (int pad = 0; pad < mbp::fi::FIRealtimeEngine::percussionPadCount; ++pad)
             {
