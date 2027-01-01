@@ -4,6 +4,7 @@
 #include "../FI/FIWorkspaceComponent.h"
 #include "../Office/OfficeWorkspaceComponent.h"
 #include "../MIDI/PianoRollComponent.h"
+#include "../Office/Future/OfficeAdvancedServices.h"
 
 namespace
 {
@@ -221,6 +222,62 @@ public:
         };
         generatorEnabled.setTooltip("Enable or disable generated MIDI events. All FI tracks and percussion share one host MIDI output; channel numbers distinguish events.");
         addAndMakeVisible(generatorEnabled);
+
+        boss1Key.setText("C", juce::dontSendNotification);
+        boss1Scale.setText("major", juce::dontSendNotification);
+        boss1Bpm.setText("100", juce::dontSendNotification);
+        boss1Meter.setText("4/4", juce::dontSendNotification);
+        for (auto* editor : { &boss1Key, &boss1Scale, &boss1Bpm, &boss1Meter })
+        {
+            editor->setMultiLine(false);
+            editor->setColour(juce::TextEditor::backgroundColourId, mbp::Theme::panel);
+            editor->setColour(juce::TextEditor::textColourId, mbp::Theme::ice);
+            addAndMakeVisible(*editor);
+        }
+        boss1GenerateMidi.setTooltip("BOSS-1 renders editable multitrack MIDI and inserts each part into consecutive Piano Roll / FI tracks.");
+        boss1GenerateMidi.onClick = [this]
+        {
+            mbp::office::CompositionBrief brief;
+            brief.requestedKey = boss1Key.getText().trim();
+            brief.requestedScale = boss1Scale.getText().trim();
+            brief.tempoBpm = boss1Bpm.getText().getDoubleValue();
+            brief.tempoWasSpecified = std::isfinite(brief.tempoBpm) && brief.tempoBpm >= 20.0 && brief.tempoBpm <= 300.0;
+            const auto meter = boss1Meter.getText().trim();
+            const auto slash = meter.indexOfChar('/');
+            if (slash > 0)
+            {
+                brief.meterNumerator = meter.substring(0, slash).getIntValue();
+                brief.meterDenominator = meter.substring(slash + 1).getIntValue();
+                brief.meterWasSpecified = brief.meterNumerator > 0
+                    && (brief.meterDenominator == 4 || brief.meterDenominator == 8);
+            }
+            if (brief.requestedKey.isEmpty() || brief.requestedScale.isEmpty()
+                || !brief.tempoWasSpecified || !brief.meterWasSpecified)
+            {
+                boss1MidiStatus.setText("Enter a key, scale, BPM (20–300) and meter (e.g. 4/4 or 6/8).", juce::dontSendNotification);
+                return;
+            }
+            brief.style = "BOSS-1 integrated MIDI";
+            const auto output = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                .getChildFile("MBP-BOSS1-" + juce::Uuid().toString().removeCharacters("{}-") + ".mid");
+            juce::String report;
+            if (!mbp::office::Boss1MidiComposer::render(brief, output, report))
+            {
+                boss1MidiStatus.setText("BOSS-1 render failed: " + report, juce::dontSendNotification);
+                return;
+            }
+            const bool imported = pianoRoll->importMidiFileToTracks(output, selectedTrack);
+            output.deleteFile();
+            boss1MidiStatus.setText(imported
+                ? "BOSS-1 MIDI inserted into Piano Roll tracks " + juce::String(selectedTrack + 1)
+                    + "–" + juce::String(juce::jmin(mbp::PianoRollModel::trackCount, selectedTrack + 4)) + "."
+                : "MIDI rendered but could not be inserted into Piano Roll.", juce::dontSendNotification);
+        };
+        addAndMakeVisible(boss1GenerateMidi);
+        boss1MidiStatus.setColour(juce::Label::textColourId, mbp::Theme::sky);
+        boss1MidiStatus.setFont(juce::Font(10.0f));
+        addAndMakeVisible(boss1MidiStatus);
+
         lowCpuModeButton.setClickingTogglesState(true);
         lowCpuModeButton.onClick = [this]
         {
@@ -755,6 +812,12 @@ public:
         sectionBarsChoice.setVisible(isMidiPage);
         trackChoice.setVisible(isMidiPage);
         generatorEnabled.setVisible(isMidiPage);
+        boss1Key.setVisible(isMidiPage);
+        boss1Scale.setVisible(isMidiPage);
+        boss1Bpm.setVisible(isMidiPage);
+        boss1Meter.setVisible(isMidiPage);
+        boss1GenerateMidi.setVisible(isMidiPage);
+        boss1MidiStatus.setVisible(isMidiPage);
         if (isMidiPage)
         {
             auto parameters = audioProcessor.getFIRealtimeEngine().getParameters(selectedTrack);
@@ -1048,6 +1111,14 @@ public:
             divisionChoice.setBounds(top.removeFromLeft(110).reduced(2));
             top.removeFromLeft(6);
             generatorEnabled.setBounds(top.removeFromLeft(140).reduced(2));
+            area.removeFromTop(4);
+            auto composerRow = area.removeFromTop(30);
+            boss1Key.setBounds(composerRow.removeFromLeft(64).reduced(1)); composerRow.removeFromLeft(5);
+            boss1Scale.setBounds(composerRow.removeFromLeft(100).reduced(1)); composerRow.removeFromLeft(5);
+            boss1Bpm.setBounds(composerRow.removeFromLeft(62).reduced(1)); composerRow.removeFromLeft(5);
+            boss1Meter.setBounds(composerRow.removeFromLeft(62).reduced(1)); composerRow.removeFromLeft(6);
+            boss1GenerateMidi.setBounds(composerRow.removeFromLeft(210).reduced(1)); composerRow.removeFromLeft(6);
+            boss1MidiStatus.setBounds(composerRow);
             area.removeFromTop(5);
             auto stepArea = area.removeFromTop(76);
             const int stepGap = 7;
@@ -1108,6 +1179,9 @@ private:
     juce::ComboBox sectionBarsChoice;
     int selectedTrack = 0;
     juce::TextButton generatorEnabled { "GENERATOR OFF" };
+    juce::TextEditor boss1Key, boss1Scale, boss1Bpm, boss1Meter;
+    juce::TextButton boss1GenerateMidi { "BOSS-1 → FI PIANO ROLL" };
+    juce::Label boss1MidiStatus;
     juce::TextButton lowCpuModeButton { "LOW CPU MODE: OFF" };
     std::array<juce::ToggleButton, 5> patcherChecklist;
     juce::Label patcherAssistantStatus;

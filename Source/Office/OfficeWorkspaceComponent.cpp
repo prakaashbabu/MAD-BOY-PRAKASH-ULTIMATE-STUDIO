@@ -1,5 +1,6 @@
 #include "OfficeWorkspaceComponent.h"
 #include "../UI/Theme.h"
+#include "Future/OfficeAdvancedServices.h"
 
 namespace mbp::office
 {
@@ -191,7 +192,22 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
     presetFamilyChoice.setSelectedId(2, juce::dontSendNotification);
     addAndMakeVisible(presetFamilyChoice);
     approvedPresetDirectory = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
-        .getChildFile("MadBoyPrakash").getChildFile("ApprovedMusicPresets");
+        .getChildFile("MAD BOY PRAKASH").getChildFile("Ultimate Studio")
+        .getChildFile("Office").getChildFile("ApprovedMusicPresets");
+    presetProposalName.setMultiLine(false);
+    presetProposalName.setColour(juce::TextEditor::backgroundColourId, Theme::panel);
+    presetProposalName.setColour(juce::TextEditor::textColourId, Theme::ice);
+    presetProposalName.setTextToShowWhenEmpty("Proposal name", Theme::muted);
+    addAndMakeVisible(presetProposalName);
+    presetSourceChoice.onChange = [this]
+    {
+        submitPresetButton.setEnabled(pendingPreset.getDynamicObject() != nullptr
+            && presetSourceChoice.getSelectedId() > 0);
+    };
+    addAndMakeVisible(presetSourceChoice);
+    submitPresetButton.setEnabled(false);
+    validatePresetButton.setEnabled(false);
+    approvePresetButton.setEnabled(false);
     buildPresetButton.onClick = [this]
     {
         MusicPresetRequest request;
@@ -217,46 +233,157 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
         request.targetBpm = 100.0;
         const auto profile = presetEngine.buildPreset(request);
         pendingPreset = presetEngine.exportPreset(profile);
-        approvePresetButton.setEnabled(true);
+        presetProposalName.setText(profile.displayName, juce::dontSendNotification);
+        pendingProposalId.clear();
+        submitPresetButton.setEnabled(presetSourceChoice.getSelectedId() > 0);
+        validatePresetButton.setEnabled(false);
+        approvePresetButton.setEnabled(false);
         presetStatusLabel.setText("DRAFT: " + profile.displayName + " / " + profile.family
             + " / " + juce::String(profile.bpmMin, 0) + "-" + juce::String(profile.bpmMax, 0)
-            + " BPM. Regional details need artist review.", juce::dontSendNotification);
+            + " BPM. Select a researched source and submit for BOSS-2 review.", juce::dontSendNotification);
     };
-    approvePresetButton.setEnabled(false);
+    submitPresetButton.onClick = [this]
+    {
+        const int sourceIndex = presetSourceChoice.getSelectedId() - 1;
+        if (pendingPreset.isVoid() || sourceIndex < 0 || sourceIndex >= presetSourceMaterialIds.size())
+        {
+            presetStatusLabel.setText("A completed Music Vidya research source is required.", juce::dontSendNotification);
+            return;
+        }
+        const auto sourceId = presetSourceMaterialIds[sourceIndex];
+        LearningMaterial source;
+        bool found = false;
+        for (const auto& item : officeRuntime.learningSystem().materials())
+            if (item.id == sourceId) { source = item; found = true; break; }
+        if (!found || !source.deepResearchComplete)
+        {
+            presetStatusLabel.setText("Selected source has not completed research.", juce::dontSendNotification);
+            return;
+        }
+        PresetProposal proposal;
+        proposal.name = presetProposalName.getText().trim();
+        proposal.categoryId = source.categoryId;
+        proposal.summary = juce::JSON::toString(pendingPreset, true);
+        proposal.sourceMaterialIds.add(sourceId);
+        juce::String error;
+        if (!officeRuntime.learningSystem().submitPresetProposal(proposal, error))
+        {
+            presetStatusLabel.setText("Proposal rejected: " + error, juce::dontSendNotification);
+            return;
+        }
+        const auto proposals = officeRuntime.learningSystem().proposals();
+        pendingProposalId = proposals.isEmpty() ? juce::String() : proposals.getLast().id;
+        validatePresetButton.setEnabled(pendingProposalId.isNotEmpty());
+        presetStatusLabel.setText("Submitted to Music Vidya. Awaiting BOSS-2 validation.", juce::dontSendNotification);
+    };
+    validatePresetButton.onClick = [this]
+    {
+        if (pendingProposalId.isEmpty()) return;
+        PresetProposal proposal;
+        bool found = false;
+        for (const auto& item : officeRuntime.learningSystem().proposals())
+            if (item.id == pendingProposalId) { proposal = item; found = true; break; }
+        if (!found) { presetStatusLabel.setText("Proposal no longer exists.", juce::dontSendNotification); return; }
+        const auto boss2Profile = officeRuntime.boss2().buildMusicPresetFor(proposal.summary);
+        if (boss2Profile.displayName.isEmpty())
+        {
+            presetStatusLabel.setText("BOSS-2 rule validation could not build a profile.", juce::dontSendNotification);
+            return;
+        }
+        juce::String review, error;
+        if (!officeRuntime.learningSystem().validatePresetProposal(pendingProposalId, true, review, error))
+        {
+            presetStatusLabel.setText("BOSS-2 validation failed: " + error, juce::dontSendNotification);
+            return;
+        }
+        approvePresetButton.setEnabled(true);
+        validatePresetButton.setEnabled(false);
+        presetStatusLabel.setText(review + " User approval is now required; regional authenticity remains unverified.", juce::dontSendNotification);
+    };
     approvePresetButton.onClick = [this]
     {
-        if (pendingPreset.isVoid() || pendingPreset.getDynamicObject() == nullptr)
+        if (pendingPreset.isVoid() || pendingProposalId.isEmpty()) return;
+        juce::String error;
+        if (!officeRuntime.learningSystem().approvePresetProposal(pendingProposalId, true, error))
+        {
+            presetStatusLabel.setText("User approval failed: " + error, juce::dontSendNotification);
             return;
+        }
         if (!approvedPresetDirectory.createDirectory().wasOk() && !approvedPresetDirectory.isDirectory())
         {
-            presetStatusLabel.setText("Could not create the local approved-preset folder.", juce::dontSendNotification);
+            presetStatusLabel.setText("Proposal approved, but approved-preset folder could not be created.", juce::dontSendNotification);
             return;
         }
         auto approved = pendingPreset;
         if (auto* object = approved.getDynamicObject())
         {
-            object->setProperty("approvalStatus", "user-approved-template-artist-review-pending");
+            object->setProperty("proposalId", pendingProposalId);
+            object->setProperty("approvalStatus", "boss2-validated-user-approved-artist-review-pending");
             object->setProperty("approvedBy", "local-user");
             object->setProperty("approvedAt", juce::Time::getCurrentTime().toISO8601(true));
             object->setProperty("regionalAuthenticity", "NOT_VERIFIED_ARTIST_REVIEW_REQUIRED");
         }
-        auto safeId = pendingPreset.getProperty("id", "preset").toString();
-        safeId = safeId.replaceCharacter('/', '_').replaceCharacter('\\', '_').replaceCharacter(':', '_');
+        auto safeId = pendingProposalId.replaceCharacter('/', '_').replaceCharacter('\\', '_').replaceCharacter(':', '_');
         const auto file = approvedPresetDirectory.getChildFile(safeId + ".json");
         if (file.replaceWithText(juce::JSON::toString(approved, true)))
         {
             pendingPreset = approved;
             approvePresetButton.setEnabled(false);
-            presetStatusLabel.setText("Saved locally. User-approved template; artist validation remains pending.",
-                                      juce::dontSendNotification);
+            presetStatusLabel.setText("BOSS-2 validated and user-approved. Artist authenticity review remains pending.", juce::dontSendNotification);
         }
-        else presetStatusLabel.setText("Could not save preset approval.", juce::dontSendNotification);
+        else presetStatusLabel.setText("Proposal approved in Music Vidya, but JSON export failed.", juce::dontSendNotification);
     };
-    addAndMakeVisible(buildPresetButton);
-    addAndMakeVisible(approvePresetButton);
+    for (auto* button : { &buildPresetButton, &submitPresetButton, &validatePresetButton, &approvePresetButton })
+        addAndMakeVisible(*button);
     presetStatusLabel.setColour(juce::Label::textColourId, Theme::sky);
     presetStatusLabel.setJustificationType(juce::Justification::centredLeft);
     addAndMakeVisible(presetStatusLabel);
+
+    createBackupButton.onClick = [this]
+    {
+        const auto workspace = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+            .getChildFile("MAD BOY PRAKASH").getChildFile("Ultimate Studio").getChildFile("Office");
+        const auto backupRoot = workspace.getSiblingFile("Office Backups");
+        if (!backupRoot.createDirectory() && !backupRoot.isDirectory())
+        {
+            backupStatusLabel.setText("Could not create Office Backups folder.", juce::dontSendNotification);
+            return;
+        }
+        const auto stamp = juce::Time::getCurrentTime().formatted("%Y%m%d-%H%M%S");
+        const auto destination = backupRoot.getChildFile("Office-" + stamp);
+        juce::String report;
+        const bool ok = OfficeWorkspaceBackup::create(workspace, destination, report);
+        backupStatusLabel.setText(report, juce::dontSendNotification);
+        backupStatusLabel.setColour(juce::Label::textColourId, ok ? Theme::success : Theme::warning);
+    };
+    restoreBackupButton.onClick = [this]
+    {
+        learningFileChooser = std::make_unique<juce::FileChooser>("Select verified Office backup folder",
+            juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+                .getChildFile("MAD BOY PRAKASH").getChildFile("Ultimate Studio").getChildFile("Office Backups"),
+            "*");
+        juce::Component::SafePointer<OfficeWorkspaceComponent> safeThis(this);
+        learningFileChooser->launchAsync(juce::FileBrowserComponent::openMode
+            | juce::FileBrowserComponent::canSelectDirectories,
+            [safeThis](const juce::FileChooser& chooser)
+            {
+                if (safeThis == nullptr) return;
+                const auto backup = chooser.getResult();
+                if (!backup.isDirectory()) return;
+                const auto parent = backup.getParentDirectory().getParentDirectory();
+                const auto destination = parent.getChildFile("Office-Restored-" +
+                    juce::Time::getCurrentTime().formatted("%Y%m%d-%H%M%S"));
+                juce::String report;
+                const bool ok = OfficeWorkspaceBackup::restore(backup, destination, report);
+                safeThis->backupStatusLabel.setText(report, juce::dontSendNotification);
+                safeThis->backupStatusLabel.setColour(juce::Label::textColourId, ok ? Theme::success : Theme::warning);
+            });
+    };
+    addAndMakeVisible(createBackupButton);
+    addAndMakeVisible(restoreBackupButton);
+    backupStatusLabel.setColour(juce::Label::textColourId, Theme::muted);
+    backupStatusLabel.setFont(juce::Font(10.0f));
+    addAndMakeVisible(backupStatusLabel);
 
     processResearchButton.onClick = [this] { processNextResearchItem(); };
     addAndMakeVisible(addMaterialButton); addAndMakeVisible(researchToggleButton); addAndMakeVisible(processResearchButton);
@@ -395,6 +522,18 @@ void OfficeWorkspaceComponent::refreshLearning()
     const auto pending = officeRuntime.learningSystem().pendingResearchIds();
     int done = 0; for (const auto& item : items) if (item.deepResearchComplete) ++done;
     const bool running = officeRuntime.learningSystem().researchState() == ResearchQueueState::Running;
+    presetSourceChoice.clear(juce::dontSendNotification);
+    presetSourceMaterialIds.clear();
+    for (const auto& item : items)
+        if (item.deepResearchComplete)
+        {
+            presetSourceMaterialIds.add(item.id);
+            presetSourceChoice.addItem(item.fileName + " • " + item.categoryId, presetSourceMaterialIds.size());
+        }
+    if (presetSourceChoice.getSelectedId() <= 0 && !presetSourceMaterialIds.isEmpty())
+        presetSourceChoice.setSelectedId(1, juce::dontSendNotification);
+    submitPresetButton.setEnabled(pendingPreset.getDynamicObject() != nullptr
+        && presetSourceChoice.getSelectedId() > 0);
     learningStatusLabel.setText("MUSIC VIDYA • " + juce::String(items.size()) + " sources • " + juce::String(done)
         + " researched • " + juce::String(pending.size()) + " waiting • " + (running ? "QUEUE ON" : "QUEUE PAUSED"),
         juce::dontSendNotification);
@@ -508,11 +647,11 @@ void OfficeWorkspaceComponent::resized()
     action.removeFromLeft(6);
     refreshButton.setBounds(action.removeFromLeft(90));
     area.removeFromTop(8);
-    taskInstructions.setBounds(area.removeFromTop(100));
+    taskInstructions.setBounds(area.removeFromTop(76));
     area.removeFromTop(8);
     taskChoice.setBounds(area.removeFromTop(30));
     area.removeFromTop(6);
-    taskReport.setBounds(area.removeFromTop(juce::jmax(70, area.getHeight() - 270)));
+    taskReport.setBounds(area.removeFromTop(juce::jmax(48, area.getHeight() - 340)));
     area.removeFromTop(6);
     reviewNote.setBounds(area.removeFromTop(30));
     area.removeFromTop(5);
@@ -540,11 +679,22 @@ void OfficeWorkspaceComponent::resized()
     area.removeFromTop(3); learningStatusLabel.setBounds(area.removeFromTop(22));
     area.removeFromTop(4);
     auto presets = area.removeFromTop(30);
-    presetStyleChoice.setBounds(presets.removeFromLeft(170)); presets.removeFromLeft(5);
-    presetFamilyChoice.setBounds(presets.removeFromLeft(145)); presets.removeFromLeft(5);
-    buildPresetButton.setBounds(presets.removeFromLeft(112)); presets.removeFromLeft(5);
-    approvePresetButton.setBounds(presets.removeFromLeft(132));
+    presetStyleChoice.setBounds(presets.removeFromLeft(150)); presets.removeFromLeft(4);
+    presetFamilyChoice.setBounds(presets.removeFromLeft(125)); presets.removeFromLeft(4);
+    buildPresetButton.setBounds(presets.removeFromLeft(100)); presets.removeFromLeft(4);
+    presetSourceChoice.setBounds(presets.removeFromLeft(180)); presets.removeFromLeft(4);
+    submitPresetButton.setBounds(presets.removeFromLeft(112));
+    area.removeFromTop(3);
+    auto proposalRow = area.removeFromTop(28);
+    presetProposalName.setBounds(proposalRow.removeFromLeft(180)); proposalRow.removeFromLeft(5);
+    validatePresetButton.setBounds(proposalRow.removeFromLeft(125)); proposalRow.removeFromLeft(5);
+    approvePresetButton.setBounds(proposalRow.removeFromLeft(115));
     area.removeFromTop(2);
     presetStatusLabel.setBounds(area.removeFromTop(22));
+    area.removeFromTop(3);
+    auto backupRow = area.removeFromTop(28);
+    createBackupButton.setBounds(backupRow.removeFromLeft(150)); backupRow.removeFromLeft(5);
+    restoreBackupButton.setBounds(backupRow.removeFromLeft(170)); backupRow.removeFromLeft(6);
+    backupStatusLabel.setBounds(backupRow);
 }
 }

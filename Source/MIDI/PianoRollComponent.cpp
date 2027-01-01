@@ -543,4 +543,43 @@ void PianoRollComponent::filesDropped(const juce::StringArray& files, int, int)
     if (!files.isEmpty())
         importMidi(juce::File(files[0]));
 }
+}void PianoRollComponent::exportMidi(const juce::File& file)
+{
+    juce::MidiFile midiFile;
+    midiFile.setTicksPerQuarterNote(PianoRollModel::ticksPerQuarter);
+    juce::MidiMessageSequence sequence;
+
+    for (const auto& note : model.getTrackSnapshot(selectedTrack).notes)
+    {
+        auto on = juce::MidiMessage::noteOn(1, note.key, (juce::uint8) note.velocity);
+        auto off = juce::MidiMessage::noteOff(1, note.key);
+        on.setTimeStamp((double) note.startTick);
+        off.setTimeStamp((double) (note.startTick + note.lengthTicks));
+        sequence.addEvent(on);
+        sequence.addEvent(off);
+    }
+    sequence.updateMatchedPairs();
+    midiFile.addTrack(sequence);
+
+    juce::FileOutputStream output(file);
+    if (output.openedOk())
+    {
+        midiFile.writeTo(output);
+        output.flush();
+    }
+}
+
+bool PianoRollComponent::isInterestedInFileDrag(const juce::StringArray& files)
+{
+    for (const auto& file : files)
+        if (file.endsWithIgnoreCase(".mid") || file.endsWithIgnoreCase(".midi"))
+            return true;
+    return false;
+}
+
+void PianoRollComponent::filesDropped(const juce::StringArray& files, int, int)
+{
+    if (!files.isEmpty())
+        importMidi(juce::File(files[0]));
+}
 }

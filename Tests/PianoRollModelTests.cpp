@@ -1,5 +1,6 @@
 #include <JuceHeader.h>
 #include "../Source/MIDI/PianoRollModel.h"
+#include "../Source/MIDI/PianoRollComponent.h"
 
 class PianoRollModelTests final : public juce::UnitTest
 {
@@ -57,3 +58,49 @@ public:
 };
 
 static PianoRollModelTests pianoRollModelTests;
+
+class PianoRollMidiImportIntegrationTests final : public juce::UnitTest
+{
+public:
+    PianoRollMidiImportIntegrationTests() : UnitTest("Piano Roll Multitrack MIDI Import", "MIDI") {}
+    void runTest() override
+    {
+        beginTest("BOSS-1 conductor track is skipped and parts map to consecutive FI tracks");
+        const auto file = juce::File::getSpecialLocation(juce::File::tempDirectory)
+            .getChildFile("MBP-PianoRoll-Multitrack-" + juce::Uuid().toString().removeCharacters("{}-") + ".mid");
+        juce::MidiFile midi;
+        midi.setTicksPerQuarterNote(960);
+        juce::MidiMessageSequence conductor;
+        conductor.addEvent(juce::MidiMessage::tempoMetaEvent(600000), 0.0);
+        midi.addTrack(conductor);
+        juce::MidiMessageSequence melody;
+        melody.addEvent(juce::MidiMessage::noteOn(1, 64, (juce::uint8) 96), 0.0);
+        melody.addEvent(juce::MidiMessage::noteOff(1, 64), 480.0);
+        melody.updateMatchedPairs();
+        midi.addTrack(melody);
+        juce::MidiMessageSequence bass;
+        bass.addEvent(juce::MidiMessage::noteOn(2, 40, (juce::uint8) 88), 960.0);
+        bass.addEvent(juce::MidiMessage::noteOff(2, 40), 1440.0);
+        bass.updateMatchedPairs();
+        midi.addTrack(bass);
+        {
+            juce::FileOutputStream output(file);
+            expect(output.openedOk());
+            expect(midi.writeTo(output));
+            output.flush();
+        }
+        mbp::PianoRollModel model;
+        mbp::PianoRollComponent component(model);
+        expect(component.importMidiFileToTracks(file, 4));
+        expectEquals(static_cast<int>(model.getTrack(4).notes.size()), 1);
+        expectEquals(static_cast<int>(model.getTrack(5).notes.size()), 1);
+        expectEquals(model.getTrack(4).notes.front().key, 64);
+        expectEquals(model.getTrack(5).notes.front().key, 40);
+        expect(model.getTrack(3).notes.empty());
+        expect(model.getTrack(6).notes.empty());
+        expect(file.deleteFile());
+    }
+};
+static PianoRollMidiImportIntegrationTests pianoRollMidiImportIntegrationTests;
+
+

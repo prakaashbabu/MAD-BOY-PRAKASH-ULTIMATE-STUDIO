@@ -14,6 +14,7 @@ public:
     void paint(juce::Graphics&) override;
     void resized() override;
     void setSelectedTrack(int track) noexcept;
+    bool importMidiFileToTracks(const juce::File& file, int firstTrack);
     void setNotesChangedCallback(std::function<void(int)> callback) { notesChanged = std::move(callback); }
     bool isInterestedInFileDrag(const juce::StringArray& files) override;
     void filesDropped(const juce::StringArray& files, int x, int y) override;
