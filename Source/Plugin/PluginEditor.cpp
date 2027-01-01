@@ -2,6 +2,7 @@
 #include "../FI/FIWorkspaceComponent.h"
 #include "../Office/OfficeWorkspaceComponent.h"
 #include "../Core/UiStartupDiagnostics.h"
+#include "../Resources/SoundLibraryFileTypes.h"
 
 namespace
 {
@@ -775,18 +776,12 @@ private:
 
     static bool isAudioSampleFile(const juce::File& file)
     {
-        const auto extension = file.getFileExtension().toLowerCase();
-        return extension == ".wav" || extension == ".aif" || extension == ".aiff"
-            || extension == ".flac" || extension == ".mp3" || extension == ".ogg";
+        return mbp::resources::isAudioSampleFile(file);
     }
 
     static bool isLibraryFile(const juce::File& file)
     {
-        const auto extension = file.getFileExtension().toLowerCase();
-        return isAudioSampleFile(file)
-            || extension == ".mid" || extension == ".midi" || extension == ".sf2"
-            || extension == ".sfz" || extension == ".fst" || extension == ".fxp"
-            || extension == ".fxb" || extension == ".nki" || extension == ".nksf";
+        return mbp::resources::isCataloguedLibraryFile(file);
     }
 
     juce::File selectedLibraryFile() const
