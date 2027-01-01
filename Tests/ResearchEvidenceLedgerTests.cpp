@@ -40,7 +40,7 @@ public:
         expect(integrityReport.contains("verified"));
 
         const auto rows = ledger.loadRecords();
-        expectEquals(rows.size(), 3);
+        expectEquals(rows.size(), 2);
         expectEquals(rows[0].getProperty("sha256", {}).toString(), record.sha256);
         expectEquals(static_cast<int>(rows[1].getProperty("reviewStatus", -1)),
                      static_cast<int>(EvidenceReviewStatus::Accepted));
@@ -55,6 +55,7 @@ public:
         expect(ledger.latestReviewStatus(record.evidenceId, latestStatus, latestNote));
         expect(latestStatus == EvidenceReviewStatus::NeedsFollowUp);
         expectEquals(latestNote, juce::String("Check the source edition."));
+        expectEquals(ledger.loadRecords().size(), 3);
         expect(!ledger.setReviewStatus(record.evidenceId,
                                        EvidenceReviewStatus::Accepted, {}));
         expect(source.replaceWithText("Modified after evidence capture."));
