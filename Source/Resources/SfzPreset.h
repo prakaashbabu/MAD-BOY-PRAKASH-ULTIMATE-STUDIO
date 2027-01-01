@@ -83,6 +83,53 @@ inline bool parseSfzMidiKey(const std::string& value, int& midiNote) noexcept
 // SFZ opcodes are whitespace-delimited, except quoted values (notably sample
 // paths) which may contain spaces. Strip both SFZ comment forms without
 // treating comment markers inside quoted paths as comments.
+inline bool hasWellFormedSfzLexicalStructure(const std::string& source) noexcept
+{
+    bool inQuote = false;
+    bool inBlockComment = false;
+    bool inLineComment = false;
+    for (std::size_t i = 0; i < source.size(); ++i)
+    {
+        const char c = source[i];
+        const char next = i + 1 < source.size() ? source[i + 1] : '\\0';
+        if (inLineComment)
+        {
+            if (c == '\\n')
+                inLineComment = false;
+            continue;
+        }
+        if (inBlockComment)
+        {
+            if (c == '*' && next == '/')
+            {
+                inBlockComment = false;
+                ++i;
+            }
+            continue;
+        }
+        if (inQuote && c == '\\\\' && (next == '"' || next == '\\\\'))
+        {
+            ++i;
+            continue;
+        }
+        if (!inQuote && c == '/' && next == '/')
+        {
+            inLineComment = true;
+            ++i;
+            continue;
+        }
+        if (!inQuote && c == '/' && next == '*')
+        {
+            inBlockComment = true;
+            ++i;
+            continue;
+        }
+        if (c == '"')
+            inQuote = !inQuote;
+    }
+    return !inQuote && !inBlockComment;
+}
+
 inline std::vector<std::string> tokenizeSfz(const std::string& source)
 {
     std::vector<std::string> tokens;
@@ -120,6 +167,12 @@ inline std::vector<std::string> tokenizeSfz(const std::string& source)
         if (!inQuote && c == '/' && next == '*')
         {
             inBlockComment = true;
+            ++i;
+            continue;
+        }
+        if (inQuote && c == '\\\\' && (next == '"' || next == '\\\\'))
+        {
+            token.push_back(next);
             ++i;
             continue;
         }
@@ -170,9 +223,16 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
         return false;
     }
 
+    const auto sourceText = source.toStdString();
+    if (!hasWellFormedSfzLexicalStructure(sourceText))
+    {
+        report = "SFZ rejected: an unterminated quoted value or block comment was found.";
+        return false;
+    }
+
     SfzPreset parsed;
     int activeRegion = -1;
-    const auto tokens = tokenizeSfz(source.toStdString());
+    const auto tokens = tokenizeSfz(sourceText);
     for (const auto& token : tokens)
     {
         if (token == "<region>")

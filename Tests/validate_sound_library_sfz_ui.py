@@ -34,6 +34,11 @@ checks = {
     ),
     "instrument loader parses multi-region SFZ presets": "parseSfzPreset(file, preset, report)" in PROCESSOR,
     "SFZ parser enforces bounded region capacity": "maximumRegions = 32" in SFZ,
+    "SFZ parser rejects unterminated quoted values and block comments": (
+        "hasWellFormedSfzLexicalStructure" in SFZ
+        and "unterminated quoted value or block comment" in SFZ
+        and "SFZ parser rejects unterminated quotes and block comments" in UNIT_TESTS
+    ),
     "SFZ parser supports bounded velocity-zone opcodes": (
         'key == "lovel" || key == "hivel"' in SFZ
         and "region.lowVelocity > region.highVelocity" in SFZ

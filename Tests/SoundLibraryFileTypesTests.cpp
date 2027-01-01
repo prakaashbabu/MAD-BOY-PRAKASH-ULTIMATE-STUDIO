@@ -166,6 +166,16 @@ public:
         sfzFile.deleteFile();
         spacedSample.deleteFile();
 
+        beginTest("SFZ parser rejects unterminated quotes and block comments");
+        const auto malformedSfz = juce::File::createTempFile(".sfz");
+        expect(malformedSfz.replaceWithText("<region> sample=\\"unfinished sample.wav\\n"));
+        expect(!parseSfzPreset(malformedSfz, multiPreset, sfzReport));
+        expect(sfzReport.contains("unterminated"));
+        expect(malformedSfz.replaceWithText("<region> /* unfinished comment"));
+        expect(!parseSfzPreset(malformedSfz, multiPreset, sfzReport));
+        expect(sfzReport.contains("unterminated"));
+        malformedSfz.deleteFile();
+
         beginTest("SFZ multi-region presets preserve independent samples, ranges and roots");
         const auto multiSfz = juce::File::createTempFile(".sfz");
         const auto lowSample = multiSfz.getSiblingFile("low-zone.wav");
