@@ -311,6 +311,25 @@ public:
                 const auto value = sliders[(size_t)i].getValue();
                 const auto key = "ui.page." + juce::String(current) + ".control." + juce::String(i);
                 config.setInt(key, static_cast<int>(std::lround(value)));
+                if (current == 2)
+                {
+                    const auto layer = static_cast<mbp::fi::FITrackOffice::PadLayer>(i);
+                    const int velocity = juce::jlimit(1, 127,
+                        static_cast<int>(std::lround(value * 1.27)));
+                    auto& office = audioProcessor.getFIOffice();
+                    auto& realtime = audioProcessor.getFIRealtimeEngine();
+                    for (int padIndex = 0; padIndex < mbp::fi::FITrackOffice::percussionPadCount; ++padIndex)
+                    {
+                        auto pad = office.getPercussionPad(padIndex);
+                        if (pad.layer != layer || pad.locked)
+                            continue;
+                        pad.velocity = velocity;
+                        if (office.setPercussionPad(padIndex, pad))
+                            realtime.setPad(padIndex, pad.enabled, false, pad.locked,
+                                            pad.velocity, pad.stepMask);
+                    }
+                    return;
+                }
                 if (current != 3)
                     return;
 
@@ -444,8 +463,10 @@ public:
               "Performance placeholder; live CPU metering is not connected." },
             { "Planned song-section count.", "Hook repetition preview.", "Melody intensity preview.",
               "Variation amount preview for future arrangement tools." },
-            { "Low percussion layer balance preview.", "Mid percussion layer balance preview.",
-              "High percussion layer balance preview.", "Accent and fill density preview." },
+            { "LOW layer MIDI velocity applied to all unlocked LOW pads.",
+              "MID layer MIDI velocity applied to all unlocked MID pads.",
+              "HIGH layer MIDI velocity applied to all unlocked HIGH pads.",
+              "FX layer MIDI velocity applied to all unlocked FX pads." },
             { "Root MIDI note for this FI composition slot.",
               "Generated MIDI note velocity for this FI composition slot.",
               "MIDI note gate length as a percentage of the step.",
@@ -545,13 +566,15 @@ public:
             sliders[slot].setTextValueSuffix(suffixes[(size_t)current][slot]);
             sliders[slot].setName(captions[(size_t)current][slot]);
             sliders[slot].setDescription(helpText[(size_t)current][slot]);
-            sliders[slot].setTooltip(current == 3
-                ? helpText[(size_t)current][slot] + " Changes the selected FI slot immediately."
+            sliders[slot].setTooltip(current == 3 || current == 2
+                ? helpText[(size_t)current][slot] + " Changes the live FI engine and is saved with the project."
                 : helpText[(size_t)current][slot] + " This is a user-interface preview control; it does not change the audio or composition engine yet.");
             labels[slot].setTooltip(helpText[(size_t)current][slot]);
         }
         if (isPatcherAssistantPage)
             refreshInstrumentRoute();
+        if (current == 2)
+            refreshPercussionLayers();
 
         for (int i = 0; i < static_cast<int>(patcherChecklist.size()); ++i)
         {
@@ -1185,6 +1208,37 @@ private:
     juce::TextEditor routeInstrumentEditor;
     juce::TextButton routeCreateButton { "CREATE SLOT" }, routeApplyButton { "APPLY ROUTE" };
     juce::Label routeStatus;
+    void refreshPercussionLayers()
+    {
+        constexpr std::array<mbp::fi::FITrackOffice::PadLayer, 4> layers {
+            mbp::fi::FITrackOffice::PadLayer::Low,
+            mbp::fi::FITrackOffice::PadLayer::Mid,
+            mbp::fi::FITrackOffice::PadLayer::High,
+            mbp::fi::FITrackOffice::PadLayer::FX
+        };
+        std::array<int, 4> velocitySums {};
+        std::array<int, 4> counts {};
+        const auto& office = audioProcessor.getFIOffice();
+        for (int padIndex = 0; padIndex < mbp::fi::FITrackOffice::percussionPadCount; ++padIndex)
+        {
+            const auto& pad = office.getPercussionPad(padIndex);
+            for (size_t layerIndex = 0; layerIndex < layers.size(); ++layerIndex)
+                if (pad.layer == layers[layerIndex] && !pad.locked)
+                {
+                    velocitySums[layerIndex] += pad.velocity;
+                    ++counts[layerIndex];
+                }
+        }
+        for (size_t layerIndex = 0; layerIndex < layers.size(); ++layerIndex)
+        {
+            const double value = counts[layerIndex] > 0
+                ? static_cast<double>(velocitySums[layerIndex]) / counts[layerIndex] / 1.27
+                : 0.0;
+            sliders[layerIndex].setValue(value, juce::dontSendNotification);
+            sliders[layerIndex].setEnabled(counts[layerIndex] > 0);
+        }
+    }
+
     void refreshInstrumentRoute()
     {
         const int slot = routeTrackChoice.getSelectedId() - 1;
