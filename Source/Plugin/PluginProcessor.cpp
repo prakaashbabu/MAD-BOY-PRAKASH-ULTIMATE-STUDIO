@@ -165,8 +165,24 @@ void MadBoyPrakashAudioProcessor::publishPianoRollTrack(int track) noexcept
         office.replaceTrackNotes(track, fiNotes);
         pianoRollTrackActive[static_cast<size_t>(track)].store(true, std::memory_order_release);
         pianoRollTrackMuted[static_cast<size_t>(track)].store(fiTrack.muted, std::memory_order_release);
+        pianoRollTrackOutputEnabled[static_cast<size_t>(track)].store(fiTrack.outputEnabled, std::memory_order_release);
         pianoRollTrackSolo[static_cast<size_t>(track)].store(fiTrack.solo, std::memory_order_release);
         pianoRollTrackChannel[static_cast<size_t>(track)].store(fiTrack.midiChannel, std::memory_order_release);
+    }
+}
+
+void MadBoyPrakashAudioProcessor::syncPianoRollTrackRouting() noexcept
+{
+    if (fiOffice == nullptr) return;
+    for (int track = 0; track < mbp::PianoRollModel::trackCount; ++track)
+    {
+        const auto& state = fiOffice->getTrack(track);
+        const auto index = static_cast<size_t>(track);
+        pianoRollTrackActive[index].store(state.active, std::memory_order_release);
+        pianoRollTrackMuted[index].store(state.muted, std::memory_order_release);
+        pianoRollTrackSolo[index].store(state.solo, std::memory_order_release);
+        pianoRollTrackOutputEnabled[index].store(state.outputEnabled, std::memory_order_release);
+        pianoRollTrackChannel[index].store(state.midiChannel, std::memory_order_release);
     }
 }
 
@@ -220,13 +236,16 @@ void MadBoyPrakashAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
         {
             bool anySolo = false;
             for (int track = 0; track < mbp::PianoRollModel::trackCount; ++track)
-                anySolo = anySolo || pianoRollTrackActive[static_cast<size_t>(track)].load(std::memory_order_acquire)
-                    && pianoRollTrackSolo[static_cast<size_t>(track)].load(std::memory_order_acquire);
+                anySolo = anySolo || (pianoRollTrackActive[static_cast<size_t>(track)].load(std::memory_order_acquire)
+                    && pianoRollTrackOutputEnabled[static_cast<size_t>(track)].load(std::memory_order_acquire)
+                    && !pianoRollTrackMuted[static_cast<size_t>(track)].load(std::memory_order_acquire)
+                    && pianoRollTrackSolo[static_cast<size_t>(track)].load(std::memory_order_acquire));
             for (int track = 0; track < mbp::PianoRollModel::trackCount; ++track)
             {
                 const auto index = static_cast<size_t>(track);
                 if (!pianoRollTrackActive[index].load(std::memory_order_acquire)
                     || pianoRollTrackMuted[index].load(std::memory_order_acquire)
+                    || !pianoRollTrackOutputEnabled[index].load(std::memory_order_acquire)
                     || (anySolo && !pianoRollTrackSolo[index].load(std::memory_order_acquire)))
                     continue;
                 const auto notes = std::atomic_load_explicit(&pianoRollPlayback[index], std::memory_order_acquire);

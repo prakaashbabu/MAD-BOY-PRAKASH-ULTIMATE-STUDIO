@@ -510,9 +510,11 @@ public:
             auto parameters = engine.getParameters(i);
             if (track.active)
                 parameters.midiChannel = track.midiChannel;
-            engine.setTrack(i, parameters, track.active, track.muted, track.solo,
+            engine.setTrack(i, parameters, track.active, track.muted || !track.outputEnabled, track.solo,
                             track.volume, track.pan);
         }
+
+        audioProcessor.syncPianoRollTrackRouting();
 
         for (int i = 0; i < mbp::fi::FITrackOffice::percussionPadCount; ++i)
         {

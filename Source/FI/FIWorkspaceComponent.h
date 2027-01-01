@@ -20,7 +20,8 @@ private:
     std::unique_ptr<juce::FileChooser> midiChooser;
     juce::TextButton addTrack { "ADD TRACK" }, duplicate { "DUPLICATE" },
         recreate { "RE-CREATE" }, regenerate { "RE-GENERATE" },
-        mute { "MUTE" }, solo { "SOLO" }, lock { "LOCK" }, undo { "UNDO" };
+        mute { "MUTE" }, solo { "SOLO" }, lock { "LOCK" }, undo { "UNDO" },
+        output { "MIDI OUTPUT ON" };
     juce::Label status;
     juce::Label volumeLabel, panLabel;
     juce::Slider trackVolume, trackPan;

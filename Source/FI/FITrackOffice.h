@@ -33,6 +33,7 @@ public:
         int midiChannel = 1;
         bool active = false;
         bool percussion = false;
+        bool outputEnabled = true;
         bool muted = false;
         bool solo = false;
         bool locked = false;
@@ -69,6 +70,7 @@ public:
     bool createTrackAt(int trackId, const juce::String& name, int midiChannel = 1);
     int duplicateTrack(int trackId);
     bool replaceTrack(int targetTrackId, int sourceTrackId);
+    bool setTrackOutputEnabled(int trackId, bool value) noexcept;
     bool setTrackMute(int trackId, bool value) noexcept;
     bool setTrackSolo(int trackId, bool value) noexcept;
     bool setTrackLock(int trackId, bool value) noexcept;

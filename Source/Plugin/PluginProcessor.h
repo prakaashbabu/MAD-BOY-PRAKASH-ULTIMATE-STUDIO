@@ -62,6 +62,7 @@ public:
     mbp::resources::SoundLibraryInstrumentSettings getSoundLibraryInstrumentSettings() const noexcept;
     void stopSoundLibraryPreview() noexcept;
     void publishPianoRollTrack(int track) noexcept;
+    void syncPianoRollTrackRouting() noexcept;
 
 private:
     void handleAsyncUpdate() override;
@@ -77,6 +78,7 @@ private:
     std::array<std::shared_ptr<const PianoRollPlaybackNotes>, mbp::PianoRollModel::trackCount> pianoRollPlayback;
     std::array<std::atomic<bool>, mbp::PianoRollModel::trackCount> pianoRollTrackActive {};
     std::array<std::atomic<bool>, mbp::PianoRollModel::trackCount> pianoRollTrackMuted {};
+    std::array<std::atomic<bool>, mbp::PianoRollModel::trackCount> pianoRollTrackOutputEnabled {};
     std::array<std::atomic<bool>, mbp::PianoRollModel::trackCount> pianoRollTrackSolo {};
     std::array<std::atomic<int>, mbp::PianoRollModel::trackCount> pianoRollTrackChannel {};
     double pianoRollFreeRunPpq = 0.0;

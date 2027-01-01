@@ -39,6 +39,7 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner)
     addAndMakeVisible(addTrack); addAndMakeVisible(duplicate);
     addAndMakeVisible(recreate); addAndMakeVisible(regenerate);
     addAndMakeVisible(mute); addAndMakeVisible(solo); addAndMakeVisible(lock); addAndMakeVisible(undo);
+    addAndMakeVisible(output);
     addTrack.onClick = [this]
     {
         const int id = fi.createTrack("Instrument " + juce::String(fi.compositionTrackCount() + 1), 1);
@@ -61,6 +62,8 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner)
         status.setText(task.isNotEmpty() ? "BOSS-2 assigned RE-GENERATE to BOSS-1. Awaiting BOSS-2 review." :
             "Request rejected: track is inactive or locked.", juce::dontSendNotification);
     };
+    output.setTooltip("Enable or disable this FI track on the single merged VST3 MIDI output. This is independent of Mute.");
+    output.onClick = [this] { const auto& t=fi.getTrack(selectedTrack); fi.setTrackOutputEnabled(selectedTrack,!t.outputEnabled); refresh(); };
     mute.onClick = [this] { const auto& t=fi.getTrack(selectedTrack); fi.setTrackMute(selectedTrack,!t.muted); refresh(); };
     solo.onClick = [this] { const auto& t=fi.getTrack(selectedTrack); fi.setTrackSolo(selectedTrack,!t.solo); refresh(); };
     lock.onClick = [this] { const auto& t=fi.getTrack(selectedTrack); fi.setTrackLock(selectedTrack,!t.locked); refresh(); };
@@ -140,6 +143,8 @@ void FIWorkspaceComponent::refresh()
             trackChoice.addItem(item.name + "  •  CH " + juce::String(item.midiChannel), i + 1);
     }
     trackChoice.setSelectedId(selectedTrack + 1, juce::dontSendNotification);
+    output.setButtonText(selected.outputEnabled ? "MIDI OUTPUT ON" : "MIDI OUTPUT OFF");
+    output.setEnabled(selected.active && !selected.locked);
     mute.setButtonText(selected.muted ? "UNMUTE" : "MUTE");
     solo.setButtonText(selected.solo ? "UNSOLO" : "SOLO");
     lock.setButtonText(selected.locked ? "UNLOCK" : "LOCK");
@@ -197,9 +202,9 @@ void FIWorkspaceComponent::resized()
     duplicate.setBounds(row.removeFromLeft(100));
     area.removeFromTop(6);
     auto actions = area.removeFromTop(34);
-    juce::Component* controls[] = { &recreate, &regenerate, &mute, &solo, &lock, &undo };
-    const int widths[] = { 104, 112, 76, 76, 76, 76 };
-    for (size_t i=0;i<6;++i) { controls[i]->setBounds(actions.removeFromLeft(widths[i]).reduced(2)); actions.removeFromLeft(4); }
+    juce::Component* controls[] = { &recreate, &regenerate, &output, &mute, &solo, &lock, &undo };
+    const int widths[] = { 104, 112, 116, 76, 76, 76, 76 };
+    for (size_t i=0;i<7;++i) { controls[i]->setBounds(actions.removeFromLeft(widths[i]).reduced(2)); actions.removeFromLeft(3); }
     area.removeFromTop(5);
     status.setBounds(area.removeFromTop(26));
     area.removeFromTop(4);

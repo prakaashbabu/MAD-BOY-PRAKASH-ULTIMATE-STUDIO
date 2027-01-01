@@ -123,6 +123,13 @@ bool FITrackOffice::replaceTrack(int targetId, int sourceId)
     return true;
 }
 
+bool FITrackOffice::setTrackOutputEnabled(int id, bool value) noexcept
+{
+    if (!isValidTrack(id)) return false;
+    tracks[static_cast<size_t>(id)].outputEnabled = value;
+    return true;
+}
+
 bool FITrackOffice::setTrackMute(int id, bool value) noexcept
 {
     if (!isValidTrack(id)) return false;
@@ -353,6 +360,7 @@ void FITrackOffice::saveToConfig(ConfigService& config) const
         item->setProperty("channel", track.midiChannel);
         item->setProperty("active", track.active);
         item->setProperty("percussion", track.percussion);
+        item->setProperty("outputEnabled", track.outputEnabled);
         item->setProperty("muted", track.muted);
         item->setProperty("solo", track.solo);
         item->setProperty("locked", track.locked);
@@ -413,6 +421,7 @@ bool FITrackOffice::loadFromConfig(const ConfigService& config)
         track.midiChannel = juce::jlimit(1, 16, static_cast<int>(item.getProperty("channel", 1)));
         track.active = static_cast<bool>(item.getProperty("active", false));
         track.percussion = false;
+        track.outputEnabled = static_cast<bool>(item.getProperty("outputEnabled", true));
         track.muted = static_cast<bool>(item.getProperty("muted", false));
         track.solo = static_cast<bool>(item.getProperty("solo", false));
         track.locked = static_cast<bool>(item.getProperty("locked", false));

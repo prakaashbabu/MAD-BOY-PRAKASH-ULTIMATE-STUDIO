@@ -76,6 +76,18 @@ public:
             expect(work->instructions.contains("FI TRACK REQUEST"));
             expect(work->instructions.contains("BOSS-2 MUSIC RULES"));
         }
+        beginTest("Per-track MIDI output enable is independent from mute and persists");
+        expect(fi.setTrackOutputEnabled(1, false));
+        expect(!fi.getTrack(1).outputEnabled);
+        expect(!fi.getTrack(1).muted);
+        expect(fi.setTrackMute(1, true));
+        ConfigService outputState;
+        fi.saveToConfig(outputState);
+        FITrackOffice restoredOutput(runtime.boss2());
+        expect(restoredOutput.loadFromConfig(outputState));
+        expect(!restoredOutput.getTrack(1).outputEnabled);
+        expect(restoredOutput.getTrack(1).muted);
+        fi.setTrackLock(1, false);
         expect(fi.setTrackLock(1, true));
         expect(fi.requestTrackWork(1, FITrackOffice::Operation::Recreate).isEmpty());
         expect(fi.setTrackLock(1, false));
