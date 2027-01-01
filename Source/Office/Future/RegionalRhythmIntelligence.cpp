@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 #include <map>
+#include <set>
 
 namespace mbp::office
 {
@@ -85,8 +86,8 @@ bool TablaBolLearningModel::trainFromLabelledManifest(const juce::File& manifest
     const auto parsed = readJson(manifest);
     auto* root = parsed.getDynamicObject();
     auto* rows = root != nullptr ? root->getProperty("samples").getArray() : nullptr;
-    if (rows == nullptr || rows->size() < 2)
-    { report = "Manifest needs at least two labelled audio samples. Expected { samples: [{ file, bol }, ...] }."; return false; }
+    if (rows == nullptr || rows->size() < 2 || rows->size() > 4096)
+    { report = "Manifest needs 2–4096 labelled audio samples. Expected { samples: [{ file, bol }, ...] }."; return false; }
 
     std::map<juce::String, std::vector<FeatureVector>> grouped;
     for (const auto& row : *rows)
@@ -95,8 +96,10 @@ bool TablaBolLearningModel::trainFromLabelledManifest(const juce::File& manifest
         if (item == nullptr) { report = "Invalid sample row."; return false; }
         const auto label = item->getProperty("bol").toString().trim();
         auto file = juce::File(item->getProperty("file").toString());
-        if (label.isEmpty() || !file.existsAsFile())
-        { report = "Each sample needs a bol label and an existing audio file."; return false; }
+        if (label.isEmpty() || label.length() > 64 || !file.existsAsFile())
+        { report = "Each sample needs a 1–64 character bol label and an existing audio file."; return false; }
+        if (grouped.size() >= 128 && grouped.find(label) == grouped.end())
+        { report = "A bol model is limited to 128 distinct labels."; return false; }
         FeatureVector features {};
         if (!extractFeatures(file, features, report)) return false;
         grouped[label].push_back(features);
@@ -122,7 +125,22 @@ bool TablaBolLearningModel::trainFromLabelledManifest(const juce::File& manifest
 
 bool TablaBolLearningModel::save(const juce::File& file, juce::String& report) const
 {
-    if (centroids.empty()) { report = "No trained bol model to save."; return false; }
+    if (centroids.empty() || centroids.size() > 128)
+    { report = "No trained bol model to save, or label count exceeds 128."; return false; }
+    for (const auto& entry : centroids)
+    {
+        if (entry.first.trim().isEmpty() || entry.first.length() > 64
+            || sampleCounts.find(entry.first) == sampleCounts.end()
+            || sampleCounts.at(entry.first) < 1)
+        { report = "Model contains an invalid label or sample count."; return false; }
+        for (size_t i = 0; i < entry.second.size(); ++i)
+        {
+            const double value = entry.second[i];
+            if (!std::isfinite(value) || value < 0.0
+                || (i >= 2 && value > 1.0) || (i < 2 && value > 1.0e6))
+            { report = "Model contains an out-of-range feature value."; return false; }
+        }
+    }
     auto* root = new juce::DynamicObject();
     root->setProperty("format", "mbp-tabla-bol-centroid-model");
     root->setProperty("version", 1);
@@ -150,8 +168,9 @@ bool TablaBolLearningModel::load(const juce::File& file, juce::String& report)
     auto* root = parsed.getDynamicObject();
     auto* rows = root != nullptr ? root->getProperty("labels").getArray() : nullptr;
     if (root == nullptr || root->getProperty("format").toString() != "mbp-tabla-bol-centroid-model"
-        || (int) root->getProperty("version") != 1 || rows == nullptr || rows->isEmpty())
-    { report = "Invalid or unsupported bol model."; return false; }
+        || (int) root->getProperty("version") != 1 || rows == nullptr
+        || rows->isEmpty() || rows->size() > 128)
+    { report = "Invalid or unsupported bol model (maximum 128 labels)."; return false; }
     std::map<juce::String, FeatureVector> next;
     std::map<juce::String, int> counts;
     for (const auto& row : *rows)
@@ -159,10 +178,20 @@ bool TablaBolLearningModel::load(const juce::File& file, juce::String& report)
         auto* item = row.getDynamicObject();
         auto* values = item != nullptr ? item->getProperty("centroid").getArray() : nullptr;
         const auto label = item != nullptr ? item->getProperty("bol").toString().trim() : juce::String();
-        if (label.isEmpty() || values == nullptr || values->size() != 6) { report = "Malformed model label."; return false; }
+        const int sampleCount = item != nullptr ? (int) item->getProperty("samples") : 0;
+        if (label.isEmpty() || label.length() > 64 || values == nullptr || values->size() != 6
+            || sampleCount < 1 || sampleCount > 1000000 || next.find(label) != next.end())
+        { report = "Malformed, duplicate or out-of-range model label/sample count."; return false; }
         FeatureVector f {};
-        for (int i = 0; i < 6; ++i) { f[(size_t) i] = (double) values->getReference(i); if (!std::isfinite(f[(size_t) i])) { report = "Non-finite model feature."; return false; } }
-        next[label] = f; counts[label] = juce::jmax(1, (int) item->getProperty("samples"));
+        for (int i = 0; i < 6; ++i)
+        {
+            f[(size_t) i] = (double) values->getReference(i);
+            if (!std::isfinite(f[(size_t) i]) || f[(size_t) i] < 0.0
+                || (i >= 2 && f[(size_t) i] > 1.0)
+                || (i < 2 && f[(size_t) i] > 1.0e6))
+            { report = "Out-of-range or non-finite model feature."; return false; }
+        }
+        next[label] = f; counts[label] = sampleCount;
     }
     centroids.swap(next); sampleCounts.swap(counts);
     report = "Loaded " + juce::String((int) centroids.size()) + " bol labels."; return true;
@@ -200,8 +229,9 @@ bool NamedTalaReferenceLibrary::importReferenceFile(const juce::File& file, juce
     auto* root = parsed.getDynamicObject();
     auto* rows = root != nullptr ? root->getProperty("talas").getArray() : nullptr;
     if (root == nullptr || root->getProperty("format").toString() != "mbp-named-tala-reference-library"
-        || (int) root->getProperty("version") != 1 || rows == nullptr || rows->isEmpty())
-    { report = "Expected a version-1 mbp-named-tala-reference-library JSON file."; return false; }
+        || (int) root->getProperty("version") != 1 || rows == nullptr
+        || rows->isEmpty() || rows->size() > 128)
+    { report = "Expected a version-1 tala library containing 1–128 references."; return false; }
 
     std::vector<Reference> next;
     for (const auto& row : *rows)
@@ -215,9 +245,13 @@ bool NamedTalaReferenceLibrary::importReferenceFile(const juce::File& file, juce
         ref.name = item->getProperty("name").toString().trim();
         ref.source = item->getProperty("source").toString().trim();
         ref.beats = (int) item->getProperty("beatCount");
-        if (ref.name.isEmpty() || ref.source.isEmpty() || ref.beats < 3 || ref.beats > 32
-            || vibhags->isEmpty() || accents->size() != ref.beats)
+        if (ref.name.isEmpty() || ref.name.length() > 96 || ref.source.isEmpty()
+            || ref.source.length() > 2048 || ref.beats < 3 || ref.beats > 32
+            || vibhags->isEmpty() || vibhags->size() > 32 || accents->size() != ref.beats)
         { report = "Tala reference is missing provenance or has invalid beat/profile dimensions."; return false; }
+        for (const auto& existing : next)
+            if (existing.name.compareIgnoreCase(ref.name) == 0)
+            { report = "Duplicate tala reference name: " + ref.name; return false; }
         int sum = 0;
         for (const auto& v : *vibhags) { const int n = (int) v; if (n < 1 || n > ref.beats) { report = "Invalid vibhag length."; return false; } sum += n; ref.vibhagLengths.add(n); }
         if (sum != ref.beats) { report = "Vibhag lengths must sum to the tala beat count."; return false; }
@@ -233,7 +267,17 @@ bool NamedTalaReferenceLibrary::importReferenceFile(const juce::File& file, juce
 NamedTalaMatch NamedTalaReferenceLibrary::match(const juce::Array<double>& profile) const
 {
     NamedTalaMatch best;
-    if (references.empty()) return best;
+    if (references.empty() || profile.size() < 3 || profile.size() > 32)
+    {
+        best.status = "invalid accent profile dimensions";
+        return best;
+    }
+    for (const auto value : profile)
+        if (!std::isfinite(value) || value < 0.0 || value > 1.0)
+        {
+            best.status = "invalid accent profile: values must be finite and normalized to 0..1";
+            return best;
+        }
     for (const auto& ref : references)
     {
         if (profile.size() != ref.beats) continue;

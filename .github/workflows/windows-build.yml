@@ -35,6 +35,8 @@ jobs:
         run: python Tests/validate_sound_library_persistence.py
       - name: Validate live Studio control wiring
         run: python Tests/validate_studio_control_wiring.py
+      - name: Validate PRO VIDYA regional model input bounds
+        run: python Tests/validate_regional_rhythm_model_bounds.py
 
       - name: Validate FI workspace MIDI UI integration
         run: python Tests/validate_fi_workspace_ui.py
