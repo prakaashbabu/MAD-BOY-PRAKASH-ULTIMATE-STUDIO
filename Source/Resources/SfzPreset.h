@@ -279,11 +279,17 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
 
         const auto equals = token.find('=');
         if (equals == std::string::npos)
-            continue;
+        {
+            report = "SFZ rejected: malformed opcode token '" + juce::String::fromUTF8(token.c_str()) + "'.";
+            return false;
+        }
         const auto key = token.substr(0, equals);
         const auto value = token.substr(equals + 1);
-        if (value.empty())
-            continue;
+        if (key.empty() || value.empty())
+        {
+            report = "SFZ rejected: opcode names and values must not be empty.";
+            return false;
+        }
 
         if (activeRegion == -4)
         {

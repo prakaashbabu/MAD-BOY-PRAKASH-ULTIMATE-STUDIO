@@ -294,6 +294,20 @@ public:
         globalSfz.deleteFile();
         globalSample.deleteFile();
 
+        beginTest("SFZ parser rejects malformed and empty opcode values");
+        const auto malformedOpcodeSfz = juce::File::createTempFile(".sfz");
+        SfzPreset malformedOpcodePreset;
+        expect(malformedOpcodeSfz.replaceWithText("<region> sample=missing.wav straytoken lokey=60"));
+        expect(!parseSfzPreset(malformedOpcodeSfz, malformedOpcodePreset, sfzReport));
+        expect(sfzReport.contains("malformed opcode token"));
+        expect(malformedOpcodeSfz.replaceWithText("<control> default_path=\n<region> sample=missing.wav"));
+        expect(!parseSfzPreset(malformedOpcodeSfz, malformedOpcodePreset, sfzReport));
+        expect(sfzReport.contains("must not be empty"));
+        expect(malformedOpcodeSfz.replaceWithText("<region> sample= lokey=60"));
+        expect(!parseSfzPreset(malformedOpcodeSfz, malformedOpcodePreset, sfzReport));
+        expect(sfzReport.contains("must not be empty"));
+        malformedOpcodeSfz.deleteFile();
+
         beginTest("SFZ parser rejects inverted velocity zones");
         const auto invalidVelocitySfz = juce::File::createTempFile(".sfz");
         const auto invalidVelocitySample = invalidVelocitySfz.getSiblingFile("invalid-velocity.wav");
