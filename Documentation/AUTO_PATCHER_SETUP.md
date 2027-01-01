@@ -9,7 +9,7 @@ The user chooses the FL Studio native instruments or compatible third-party VST 
 1. **Automatic Patcher Routing (highest priority):** accept the user's instrument selection and build/apply a compatible routing arrangement with the least manual work possible.
 2. **Patcher Setup Assistant (must be retained):** if direct automation is unavailable for a particular host/version/plugin, guide the user through the exact setup, show the routing map/checklist, identify missing links and help save a reusable preset.
 
-These are complementary modes.
+These are complementary modes. The native Patcher Map graph itself remains ungenerated until Image-Line exposes a supported authoring interface or a seed `.fst` can be created and verified in FL Studio 20.7.2; the project deliberately does not guess the binary format.
 
 ## Supported FL Studio companion bridge
 

@@ -212,6 +212,100 @@ MusicPresetProfile Boss2MusicRuleEngine::buildPreset(const MusicPresetRequest& r
     return p;
 }
 
+RagaScaleCandidateResult Boss2MusicRuleEngine::recognizeRagaScaleCandidate(
+    const std::vector<MusicNoteEvent>& events, int tonicPitchClass) const
+{
+    RagaScaleCandidateResult result;
+    result.tonicPitchClass = tonicPitchClass;
+    result.evidenceTitle = "NCERT – Rāga and Tāla";
+    result.evidenceUrl = "https://ncert.nic.in/textbook/pdf/iemr108.pdf";
+    result.evidenceScope = "Introductory raga framework and classification only; this citation does not validate "
+        "the illustrative swara-set templates below.";
+    result.limitation = "Scale-family candidate from MIDI pitch-class frequency only. It does not establish "
+        "aroha/avaroha, pakad, vadi-samvadi, nyas, gamak, meend, shruti, time association or performance tradition. "
+        "Tonic must be supplied; verify against a source-backed bandish/recording and qualified performer.";
+
+    if (events.size() < 16 || tonicPitchClass < 0 || tonicPitchClass > 11)
+        return result;
+
+    struct ScaleCandidate
+    {
+        const char* name;
+        std::vector<int> intervals;
+    };
+    // Common illustrative swara-set fingerprints, not complete raga definitions.
+    static const ScaleCandidate candidates[] = {
+        { "Bhupali / Bhoop", { 0, 2, 4, 7, 9 } },
+        { "Yaman", { 0, 2, 4, 6, 7, 9, 11 } },
+        { "Bilawal", { 0, 2, 4, 5, 7, 9, 11 } },
+        { "Kafi", { 0, 2, 3, 5, 7, 9, 10 } },
+        { "Bhairav", { 0, 1, 4, 5, 7, 8, 11 } },
+        { "Khamaj", { 0, 2, 4, 5, 7, 9, 10, 11 } }
+    };
+
+    std::array<double, 12> weights {};
+    double totalWeight = 0.0;
+    for (const auto& event : events)
+    {
+        if (event.midiNote < 0 || event.midiNote > 127
+            || !std::isfinite(event.beat) || event.beat < 0.0
+            || !std::isfinite(event.durationBeats) || event.durationBeats <= 0.0
+            || event.velocity < 1 || event.velocity > 127)
+            return result;
+        const int pitchClass = ((event.midiNote - tonicPitchClass) % 12 + 12) % 12;
+        const double weight = juce::jlimit(0.05, 8.0, event.durationBeats)
+            * (0.35 + 0.65 * static_cast<double>(event.velocity) / 127.0);
+        weights[static_cast<std::size_t>(pitchClass)] += weight;
+        totalWeight += weight;
+    }
+    if (totalWeight <= 0.0)
+        return result;
+
+    int distinctPitchClasses = 0;
+    for (const auto value : weights)
+        if (value > 0.0)
+            ++distinctPitchClasses;
+    if (distinctPitchClasses < 3)
+        return result;
+
+    struct Ranked { const ScaleCandidate* candidate; double score; double inScale; };
+    std::vector<Ranked> ranked;
+    ranked.reserve(std::size(candidates));
+    for (const auto& candidate : candidates)
+    {
+        double inScaleWeight = 0.0;
+        for (const auto interval : candidate.intervals)
+            inScaleWeight += weights[static_cast<std::size_t>(interval)];
+        const double inScale = inScaleWeight / totalWeight;
+        const double observedCoverage = static_cast<double>(distinctPitchClasses)
+            / static_cast<double>(candidate.intervals.size());
+        const double score = juce::jlimit(0.0, 1.0, 0.75 * inScale + 0.25 * observedCoverage);
+        ranked.push_back({ &candidate, score, inScale });
+    }
+    std::sort(ranked.begin(), ranked.end(), [](const Ranked& a, const Ranked& b)
+    {
+        return a.score > b.score;
+    });
+    if (ranked.empty())
+        return result;
+
+    const auto& best = ranked.front();
+    const double second = ranked.size() > 1 ? ranked[1].score : 0.0;
+    result.candidateName = best.candidate->name;
+    for (const auto interval : best.candidate->intervals)
+        result.scalePitchClasses.add((tonicPitchClass + interval) % 12);
+    for (const auto value : weights)
+        result.pitchClassWeights.add(value / totalWeight);
+    result.inScaleRatio = best.inScale;
+    result.confidence = best.score;
+    result.runnerUpGap = juce::jmax(0.0, best.score - second);
+    // Require a strong in-set ratio and a meaningful margin; otherwise abstain.
+    result.candidateAvailable = best.inScale >= 0.88 && result.runnerUpGap >= 0.025;
+    if (!result.candidateAvailable)
+        result.limitation << " No sufficiently distinct scale candidate passed the 0.88 in-scale / 0.025 margin gate.";
+    return result;
+}
+
 TalaRecognitionResult Boss2MusicRuleEngine::recognizeTalaFromPercussion(
     const std::vector<MusicNoteEvent>& events, double beatZero) const
 {

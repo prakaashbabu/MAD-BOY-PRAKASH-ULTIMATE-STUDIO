@@ -68,6 +68,25 @@ public:
         std::vector<MusicNoteEvent> badVelocity {{60, 0.0, 1.0, 128}};
         expect(rules.evaluateMelody(badVelocity, safePreset).hardViolation);
 
+        beginTest("Raga scale candidate abstains unless tonic and pitch evidence are sufficient");
+        std::vector<MusicNoteEvent> bhupali;
+        const int bhupaliNotes[] = { 60, 62, 64, 67, 69 };
+        for (int repeat = 0; repeat < 5; ++repeat)
+            for (int i = 0; i < 5; ++i)
+                bhupali.push_back({ bhupaliNotes[i], static_cast<double>(repeat * 5 + i), 0.5, 100 });
+        const auto ragaCandidate = rules.recognizeRagaScaleCandidate(bhupali, 0);
+        expect(ragaCandidate.candidateAvailable);
+        expect(ragaCandidate.candidateName.containsIgnoreCase("Bhupali"));
+        expect(ragaCandidate.evidenceUrl.startsWith("https://ncert.nic.in/"));
+        expect(ragaCandidate.limitation.containsIgnoreCase("does not establish"));
+        expectEquals(ragaCandidate.tonicPitchClass, 0);
+
+        const auto noTonic = rules.recognizeRagaScaleCandidate(bhupali, -1);
+        expect(!noTonic.candidateAvailable);
+        const auto tooShort = rules.recognizeRagaScaleCandidate(
+            std::vector<MusicNoteEvent> { {60, 0.0, 1.0, 100} }, 0);
+        expect(!tooShort.candidateAvailable);
+
         beginTest("Evidence-linked tala candidate recognition is confidence-gated");
         std::vector<MusicNoteEvent> teentaal;
         for (int cycle = 0; cycle < 4; ++cycle)

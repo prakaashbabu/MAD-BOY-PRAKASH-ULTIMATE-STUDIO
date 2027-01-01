@@ -101,6 +101,22 @@ struct MusicEvaluation
     double creativityRoom = 0.0;
     bool hardViolation = false;
 };
+struct RagaScaleCandidateResult
+{
+    juce::String candidateName;
+    int tonicPitchClass = -1;
+    juce::Array<int> scalePitchClasses;
+    juce::Array<double> pitchClassWeights;
+    double inScaleRatio = 0.0;
+    double confidence = 0.0;
+    double runnerUpGap = 0.0;
+    bool candidateAvailable = false;
+    juce::String evidenceTitle;
+    juce::String evidenceUrl;
+    juce::String evidenceScope;
+    juce::String limitation;
+};
+
 struct TalaRecognitionResult
 {
     juce::String talaName;
@@ -128,6 +144,9 @@ public:
     // caller's proposed sam alignment; output is evidence-linked and never a raga claim.
     TalaRecognitionResult recognizeTalaFromPercussion(
         const std::vector<MusicNoteEvent>& percussionEvents, double beatZero = 0.0) const;
+    // Raga-scale candidate only: requires an explicit tonic; it does not infer raga grammar.
+    RagaScaleCandidateResult recognizeRagaScaleCandidate(
+        const std::vector<MusicNoteEvent>& melodicEvents, int tonicPitchClass) const;
     juce::var exportRuleCatalog() const;
     juce::var exportPreset(const MusicPresetProfile& preset) const;
     juce::String buildRuleReport(const MusicEvaluation& evaluation) const;

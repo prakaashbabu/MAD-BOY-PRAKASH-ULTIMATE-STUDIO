@@ -66,7 +66,7 @@ Not yet implemented or verified:
 - Per-output audio rendering, processing, or internal instrument playback.
 - A verified Patcher project/preset on the user's FL Studio 20.7.2 installation.
 - Automatic channel filtering for every FL native or third-party instrument.
-- Automatic Patcher graph creation from inside the VST3.
+- Automatic Patcher graph creation from inside the VST3. The manifest remains a logical routing plan, not a native `.fst` preset.
 - A verified companion controller script or generated Patcher preset workflow.
 
 The single stereo audio output is a host connection point; it does not mean the plugin currently synthesizes audio through arbitrary FL Studio instruments.
