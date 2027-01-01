@@ -82,6 +82,22 @@ void StepMidiGenerator::generateMidi(juce::MidiBuffer& destination, int numSampl
     if (numSamples <= 0)
         return;
 
+    // A control-thread reset is deferred to the audio thread so an active note
+    // is released before its phase/clock state is cleared.
+    if (resetRequested.exchange(false, std::memory_order_acq_rel))
+    {
+        if (activeNote >= 0)
+            destination.addEvent(juce::MidiMessage::noteOff(activeNoteChannel, activeNote), 0);
+        activeNote = -1;
+        activeNoteChannel = 1;
+        samplesUntilNoteOff = -1.0;
+        currentStep = 0;
+        samplesUntilStep = 0.0;
+        wasHostTransportPlaying = false;
+        hasLastHostPpqPosition = false;
+        expectedNextHostPpqPosition = 0.0;
+    }
+
     const bool hasHostTransport = hostTransportAvailable.load(std::memory_order_relaxed);
     const bool hostIsPlaying = hostTransportPlaying.load(std::memory_order_relaxed);
     if (hasHostTransport && !hostIsPlaying)

@@ -427,6 +427,28 @@ public:
         expectEquals(message.getChannel(), 10);
         expect(!fiMutedPercussionIt.getNextEvent(message, samplePosition));
 
+        beginTest("FI section reset releases active notes on the audio thread");
+        mbp::StepMidiGenerator resetRequestGenerator;
+        mbp::StepMidiGenerator::Parameters resetRequestParameters;
+        resetRequestParameters.tempoBpm = 120.0f;
+        resetRequestParameters.stepMask = 0x0001;
+        resetRequestParameters.gate = 1.0f;
+        resetRequestParameters.enabled = true;
+        resetRequestGenerator.setParameters(resetRequestParameters);
+        resetRequestGenerator.prepare(48000.0);
+        juce::MidiBuffer resetStart;
+        resetRequestGenerator.generateMidi(resetStart, 128);
+        juce::MidiBuffer::Iterator resetStartIterator(resetStart);
+        expect(resetStartIterator.getNextEvent(message, samplePosition));
+        expect(message.isNoteOn());
+        resetRequestGenerator.requestReset();
+        juce::MidiBuffer resetRelease;
+        resetRequestGenerator.generateMidi(resetRelease, 128);
+        juce::MidiBuffer::Iterator resetReleaseIterator(resetRelease);
+        expect(resetReleaseIterator.getNextEvent(message, samplePosition));
+        expect(message.isNoteOff());
+        expectEquals(samplePosition, 0);
+
         beginTest("FI song sections keep independent generator patterns and restore them from project state");
         mbp::fi::FIRealtimeEngine sectionEngine;
         mbp::StepMidiGenerator::Parameters sectionPattern;
@@ -454,6 +476,38 @@ public:
         sectionRestored.setActiveSection(0);
         expectEquals(static_cast<int>(sectionRestored.getParameters(0).stepMask), 0x0003);
         expectEquals(sectionRestored.getParameters(0).rootNote, 48);
+
+        beginTest("FI percussion pad patterns are independent across all song sections");
+        mbp::fi::FIRealtimeEngine padSections;
+        padSections.setPercussionPad(7, true, 111, 0x0021, 55);
+        padSections.setActiveSection(3);
+        padSections.setPercussionPad(7, false, 72, 0x0408, 63);
+        padSections.setActiveSection(0);
+        auto padA = padSections.getPercussionPadPattern(7);
+        expect(padA.enabled);
+        expectEquals(padA.velocity, 111);
+        expectEquals(static_cast<int>(padA.stepMask), 0x0021);
+        expectEquals(padA.midiNote, 55);
+        padSections.setActiveSection(3);
+        auto padB = padSections.getPercussionPadPattern(7);
+        expect(!padB.enabled);
+        expectEquals(padB.velocity, 72);
+        expectEquals(static_cast<int>(padB.stepMask), 0x0408);
+        expectEquals(padB.midiNote, 63);
+        mbp::ConfigService padConfig;
+        padSections.saveToConfig(padConfig);
+        mbp::fi::FIRealtimeEngine padRestored;
+        padRestored.loadFromConfig(padConfig);
+        auto restoredPad = padRestored.getPercussionPadPattern(7);
+        expect(!restoredPad.enabled);
+        expectEquals(restoredPad.velocity, 72);
+        expectEquals(static_cast<int>(restoredPad.stepMask), 0x0408);
+        expectEquals(restoredPad.midiNote, 63);
+        padRestored.setActiveSection(0);
+        restoredPad = padRestored.getPercussionPadPattern(7);
+        expect(restoredPad.enabled);
+        expectEquals(restoredPad.velocity, 111);
+        expectEquals(static_cast<int>(restoredPad.stepMask), 0x0021);
 
         beginTest("Disabling generator releases an already active note");
         mbp::StepMidiGenerator releaseGenerator;

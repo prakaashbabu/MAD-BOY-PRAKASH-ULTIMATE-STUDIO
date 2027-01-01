@@ -1,12 +1,5 @@
 name: Windows Build
 on:
-  push:
-    branches:
-      - main
-  pull_request:
-    branches:
-      - main
-    types: [opened, synchronize, reopened]
   workflow_dispatch:
     inputs:
       enable_final_package:

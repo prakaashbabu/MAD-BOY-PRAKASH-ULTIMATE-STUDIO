@@ -155,6 +155,30 @@ public:
         {
             auto& engine = audioProcessor.getFIRealtimeEngine();
             engine.setActiveSection(sectionChoice.getSelectedId() - 1);
+            auto& office = audioProcessor.getFIOffice();
+            for (int i = 0; i < mbp::fi::FITrackOffice::percussionPadCount; ++i)
+            {
+                auto pad = office.getPercussionPad(i);
+                const auto pattern = engine.getPercussionPadPattern(i);
+                pad.enabled = pattern.enabled;
+                pad.velocity = pattern.velocity;
+                pad.stepMask = pattern.stepMask;
+                if (pattern.midiNote >= 36 && pattern.midiNote <= 45)
+                    pad.layer = mbp::fi::FITrackOffice::PadLayer::Low;
+                else if (pattern.midiNote >= 48 && pattern.midiNote <= 57)
+                    pad.layer = mbp::fi::FITrackOffice::PadLayer::Mid;
+                else if (pattern.midiNote >= 60 && pattern.midiNote <= 69)
+                    pad.layer = mbp::fi::FITrackOffice::PadLayer::High;
+                else if (pattern.midiNote >= 72 && pattern.midiNote <= 81)
+                    pad.layer = mbp::fi::FITrackOffice::PadLayer::FX;
+                // A pad lock protects direct editing, not loading another song section.
+                const bool wasLocked = pad.locked;
+                if (wasLocked)
+                    office.setPercussionPadLock(i, false);
+                office.setPercussionPad(i, pad);
+                if (wasLocked)
+                    office.setPercussionPadLock(i, true);
+            }
             refreshSelectedTrackControls();
         };
         sectionChoice.setSelectedId(audioProcessor.getFIRealtimeEngine().getActiveSection() + 1,

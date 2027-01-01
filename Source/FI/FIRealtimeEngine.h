@@ -28,8 +28,16 @@ public:
     void setTrack(int trackId, const StepMidiGenerator::Parameters& parameters,
                   bool active, bool muted, bool solo, float volume, float pan) noexcept;
     StepMidiGenerator::Parameters getParameters(int trackId) const noexcept;
+    struct PercussionPattern
+    {
+        bool enabled = false;
+        int velocity = 96;
+        std::uint16_t stepMask = 0x1111;
+        int midiNote = 60;
+    };
     void setPercussionPad(int padIndex, bool enabled, int velocity,
                           std::uint16_t stepMask, int midiNote) noexcept;
+    PercussionPattern getPercussionPadPattern(int padIndex) const noexcept;
     void setActiveSection(int section) noexcept;
     int getActiveSection() const noexcept { return activeSection.load(std::memory_order_relaxed); }
     void setSectionBars(int section, int bars) noexcept;
@@ -66,6 +74,14 @@ private:
         std::atomic<bool> enabled { true };
     };
 
+    struct SectionPercussionPattern
+    {
+        std::atomic<bool> enabled { true };
+        std::atomic<int> velocity { 96 };
+        std::atomic<unsigned int> stepMask { 0x1111u };
+        std::atomic<int> midiNote { 60 };
+    };
+
     struct PercussionPadState
     {
         StepMidiGenerator generator;
@@ -79,6 +95,7 @@ private:
     std::array<TrackState, trackCount> tracks;
     std::array<PercussionPadState, percussionPadCount> percussionPads;
     std::array<std::array<SectionTrackPattern, trackCount>, sectionCount> sectionPatterns;
+    std::array<std::array<SectionPercussionPattern, percussionPadCount>, sectionCount> sectionPercussionPatterns;
     std::array<std::atomic<int>, sectionCount> sectionBars {{
         4, 8, 4, 8, 8, 4, 8, 4
     }};

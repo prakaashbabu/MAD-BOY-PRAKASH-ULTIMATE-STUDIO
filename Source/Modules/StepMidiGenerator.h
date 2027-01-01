@@ -35,6 +35,7 @@ public:
     Parameters getParameters() const noexcept;
     void prepare(double sampleRate) noexcept;
     void reset() noexcept;
+    void requestReset() noexcept { resetRequested.store(true, std::memory_order_release); }
     void setHostTransport(bool available, bool playing, double bpm, double ppqPosition, bool ppqAvailable) noexcept;
     void setRuntimeEnabled(bool shouldRun) noexcept { runtimeEnabled.store(shouldRun, std::memory_order_release); }
     void generateMidi(juce::MidiBuffer& destination, int numSamples) override;
@@ -50,6 +51,7 @@ private:
     std::atomic<int> stepDivision { 4 };
     std::atomic<bool> enabled { true };
     std::atomic<bool> runtimeEnabled { true };
+    std::atomic<bool> resetRequested { false };
     std::atomic<bool> hostTransportAvailable { false };
     std::atomic<bool> hostTransportPlaying { true };
     std::atomic<double> hostTempoBpm { 110.0 };
