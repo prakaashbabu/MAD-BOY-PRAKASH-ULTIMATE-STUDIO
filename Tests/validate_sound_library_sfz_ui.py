@@ -100,6 +100,12 @@ checks = {
         and "source.tuneCents" in PROCESSOR
         and "SFZ pan and tune opcodes reject out-of-range and non-finite values" in UNIT_TESTS
     ),
+    "SFZ zero-duration attack and decay begin at the configured sustain level": (
+        "initialEnvelopeLevel" in (ROOT / "Source" / "Resources" / "SoundLibraryFileTypes.h").read_text(encoding="utf-8")
+        and "initialEnvelopeLevel(voiceAttack, voiceDecay, target->sustainLevel)" in PROCESSOR
+        and "voice.attackSamplesRemaining == 0 && voice.decaySamplesTotal == 0" in PROCESSOR
+        and "SFZ zero-duration ADSR starts at the correct envelope level" in UNIT_TESTS
+    ),
     "SFZ sample playback applies equal-power stereo pan and cents tuning": (
         "const float leftGain = std::cos(angle);" in PROCESSOR
         and "const float rightGain = std::sin(angle);" in PROCESSOR

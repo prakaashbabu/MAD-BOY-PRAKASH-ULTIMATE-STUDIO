@@ -564,6 +564,11 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                     voice.envelopeLevel = 1.0f + (voice.sustainLevel - 1.0f) * progress;
                     --voice.decaySamplesRemaining;
                 }
+                else if (voice.attackSamplesRemaining == 0 && voice.decaySamplesTotal == 0)
+                {
+                    // SFZ permits an instantaneous transition from peak to sustain.
+                    voice.envelopeLevel = voice.sustainLevel;
+                }
                 const float envelope = voice.envelopeLevel;
 
                 const float value = mono * voice.velocity * envelope * instrumentSettings.gain * source.gain;
@@ -653,7 +658,8 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
             target->decaySamplesRemaining = voiceDecay;
             target->decaySamplesTotal = voiceDecay;
             target->sustainLevel = source.sustainLevel >= 0.0f ? source.sustainLevel : 1.0f;
-            target->envelopeLevel = voiceAttack > 0 ? 0.0f : 1.0f;
+            target->envelopeLevel = mbp::resources::initialEnvelopeLevel(
+                voiceAttack, voiceDecay, target->sustainLevel);
             target->releaseSamples = 0;
             target->releaseSamplesTotal = 0;
             target->releaseStartLevel = 0.0f;

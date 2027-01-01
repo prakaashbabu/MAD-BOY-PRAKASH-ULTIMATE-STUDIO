@@ -89,6 +89,15 @@ inline float linearReleaseGain(int samplesRemaining, int totalSamples) noexcept
     return static_cast<float>(remaining - 1) / static_cast<float>(totalSamples - 1);
 }
 
+// With zero attack and zero decay, an SFZ envelope begins at sustain.
+// With zero attack but nonzero decay, it begins at peak and decays normally.
+inline float initialEnvelopeLevel(int attackSamples, int decaySamples, float sustainLevel) noexcept
+{
+    if (attackSamples > 0 || decaySamples > 0)
+        return attackSamples > 0 ? 0.0f : 1.0f;
+    return std::isfinite(sustainLevel) ? juce::jlimit(0.0f, 1.0f, sustainLevel) : 1.0f;
+}
+
 inline bool isAudioSampleExtension(juce::String extension)
 {
     extension = extension.toLowerCase();

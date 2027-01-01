@@ -478,6 +478,14 @@ public:
         expect(sfzReport.contains("volume")); invalidSfz.deleteFile();
 
 
+        beginTest("SFZ zero-duration ADSR starts at the correct envelope level");
+        expectWithinAbsoluteError(initialEnvelopeLevel(0, 0, 0.0f), 0.0f, 0.0001f);
+        expectWithinAbsoluteError(initialEnvelopeLevel(0, 0, 0.35f), 0.35f, 0.0001f);
+        expectWithinAbsoluteError(initialEnvelopeLevel(0, 0, 1.0f), 1.0f, 0.0001f);
+        expectWithinAbsoluteError(initialEnvelopeLevel(0, 100, 0.35f), 1.0f, 0.0001f);
+        expectWithinAbsoluteError(initialEnvelopeLevel(100, 0, 0.35f), 0.0f, 0.0001f);
+        expectWithinAbsoluteError(initialEnvelopeLevel(100, 100, 0.35f), 0.0f, 0.0001f);
+
         beginTest("Sample instrument release envelope reaches exact silence");
         expectWithinAbsoluteError(linearReleaseGain(4, 4), 1.0f, 0.0001f);
         expectWithinAbsoluteError(linearReleaseGain(3, 4), 2.0f / 3.0f, 0.0001f);
