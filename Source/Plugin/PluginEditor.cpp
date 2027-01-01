@@ -773,11 +773,17 @@ private:
         addAndMakeVisible(*officeWorkspace);
     }
 
-    static bool isLibraryFile(const juce::File& file)
+    static bool isAudioSampleFile(const juce::File& file)
     {
         const auto extension = file.getFileExtension().toLowerCase();
         return extension == ".wav" || extension == ".aif" || extension == ".aiff"
-            || extension == ".flac" || extension == ".mp3" || extension == ".ogg"
+            || extension == ".flac" || extension == ".mp3" || extension == ".ogg";
+    }
+
+    static bool isLibraryFile(const juce::File& file)
+    {
+        const auto extension = file.getFileExtension().toLowerCase();
+        return isAudioSampleFile(file)
             || extension == ".mid" || extension == ".midi" || extension == ".sf2"
             || extension == ".sfz" || extension == ".fst" || extension == ".fxp"
             || extension == ".fxb" || extension == ".nki" || extension == ".nksf";
@@ -792,6 +798,14 @@ private:
 
     void previewLibraryFile(const juce::File& file)
     {
+        if (!isAudioSampleFile(file))
+        {
+            libraryPreviewStatus.setText(
+                "Preview supports audio samples only (WAV, AIFF, FLAC, MP3 or OGG). MIDI and preset files remain catalogued but are not auditionable here.",
+                juce::dontSendNotification);
+            return;
+        }
+
         juce::String report;
         if (!audioProcessor.loadSoundLibraryPreview(file, report))
             audioProcessor.stopSoundLibraryPreview();
@@ -800,6 +814,14 @@ private:
 
     void loadLibraryInstrumentFile(const juce::File& file)
     {
+        if (!isAudioSampleFile(file))
+        {
+            libraryPreviewStatus.setText(
+                "Sample-instrument loading supports audio samples only (WAV, AIFF, FLAC, MP3 or OGG). SF2/SFZ and host presets are indexed, not loaded as instruments.",
+                juce::dontSendNotification);
+            return;
+        }
+
         juce::String report;
         if (!audioProcessor.loadSoundLibraryInstrument(file, report))
             audioProcessor.stopSoundLibraryPreview();
