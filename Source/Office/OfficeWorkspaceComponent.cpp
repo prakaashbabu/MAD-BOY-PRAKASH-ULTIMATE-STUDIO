@@ -5,6 +5,18 @@
 
 namespace mbp::office
 {
+namespace
+{
+class MusicVidyaCreativeWindow final : public juce::DocumentWindow
+{
+public:
+    MusicVidyaCreativeWindow()
+        : DocumentWindow("PRO VIDYA — Knowledge Library & Creative Studio",
+                         Theme::panel, juce::DocumentWindow::closeButton) {}
+    void closeButtonPressed() override { setVisible(false); }
+};
+}
+
 juce::String OfficeWorkspaceComponent::statusName(TaskStatus status)
 {
     switch (status)
@@ -375,9 +387,7 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
     {
         if (creativeLibraryWindow == nullptr)
         {
-            creativeLibraryWindow = std::make_unique<juce::DocumentWindow>(
-                "PRO VIDYA — Knowledge Library & Creative Studio", Theme::panel,
-                juce::DocumentWindow::closeButton);
+            creativeLibraryWindow = std::make_unique<MusicVidyaCreativeWindow>();
             creativeLibraryWindow->setUsingNativeTitleBar(true);
             creativeLibraryWindow->setResizable(true, true);
             creativeLibraryWindow->setContentOwned(new MusicVidyaCreativeWorkspaceComponent(officeRuntime), true);
