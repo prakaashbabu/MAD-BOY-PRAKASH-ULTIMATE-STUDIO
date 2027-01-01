@@ -483,6 +483,8 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
         soundInstrumentVoices = {};
         soundInstrumentSustainPedalDown.fill(false);
         soundInstrumentSostenutoPedalDown.fill(false);
+        soundInstrumentChannelVolume.fill(127);
+        soundInstrumentChannelExpression.fill(127);
         soundInstrumentPitchWheel.fill(8192);
         soundInstrumentPitchBendSemitones.fill(2);
         soundInstrumentPitchBendCents.fill(0);
@@ -608,8 +610,11 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                 const float keyTrackGain = mbp::resources::amplitudeKeyTrackGain(
                     voice.midiNote, source.amplitudeKeyCenter, source.amplitudeKeyTrackDb);
                 const float velocityCurve = mbp::resources::velocityCurveGain(voice.velocity, source.amplitudeVelocityCurve);
+                const auto channelIndex = static_cast<std::size_t>(voice.midiChannel - 1);
+                const float channelGain = mbp::resources::midiChannelGain(
+                    soundInstrumentChannelVolume[channelIndex], soundInstrumentChannelExpression[channelIndex]);
                 const float gainBase = velocityGain * velocityCurve * keyTrackGain * envelope
-                    * instrumentSettings.gain * source.gain;
+                    * channelGain * instrumentSettings.gain * source.gain;
                 const float value = mono * gainBase;
                 if (outputChannels == 1)
                 {
@@ -774,6 +779,7 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
         else if (message.isController()
                  && (message.getControllerNumber() == 6 || message.getControllerNumber() == 38
                      || message.getControllerNumber() == 64 || message.getControllerNumber() == 66
+                     || message.getControllerNumber() == 7 || message.getControllerNumber() == 11
                      || message.getControllerNumber() == 100 || message.getControllerNumber() == 101
                      || message.getControllerNumber() == 121))
         {
@@ -782,7 +788,11 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
             {
                 const auto index = static_cast<std::size_t>(channelIndex);
                 const int controller = message.getControllerNumber();
-                if (controller == 101)
+                if (controller == 7)
+                    soundInstrumentChannelVolume[index] = message.getControllerValue();
+                else if (controller == 11)
+                    soundInstrumentChannelExpression[index] = message.getControllerValue();
+                else if (controller == 101)
                     soundInstrumentRpnMsb[index] = message.getControllerValue();
                 else if (controller == 100)
                     soundInstrumentRpnLsb[index] = message.getControllerValue();
@@ -846,6 +856,8 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                     // Reset All Controllers releases pedal-held notes and clears both pedal states.
                     soundInstrumentSustainPedalDown[index] = false;
                     soundInstrumentSostenutoPedalDown[index] = false;
+                    soundInstrumentChannelVolume[index] = 127;
+                    soundInstrumentChannelExpression[index] = 127;
                     soundInstrumentPitchWheel[index] = 8192;
                     soundInstrumentPitchBendSemitones[index] = 2;
                     soundInstrumentPitchBendCents[index] = 0;

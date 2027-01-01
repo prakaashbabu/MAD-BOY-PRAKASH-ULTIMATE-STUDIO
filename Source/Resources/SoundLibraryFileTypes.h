@@ -107,6 +107,16 @@ inline float velocityCurveGain(float velocity, const SfzAmplitudeVelocityCurve& 
     return lowGain + (highGain - lowGain) * proportion;
 }
 
+// MIDI channel volume (CC7) and expression (CC11) are independent 0..127
+// multipliers. Their neutral value is 127; applying both preserves the
+// standard channel-level attenuation without changing per-note velocity.
+inline float midiChannelGain(int volume, int expression) noexcept
+{
+    const float volumeGain = static_cast<float>(juce::jlimit(0, 127, volume)) / 127.0f;
+    const float expressionGain = static_cast<float>(juce::jlimit(0, 127, expression)) / 127.0f;
+    return volumeGain * expressionGain;
+}
+
 inline float velocityTrackGain(float velocity, float trackPercent) noexcept
 {
     const float boundedVelocity = std::isfinite(velocity) ? juce::jlimit(0.0f, 1.0f, velocity) : 1.0f;

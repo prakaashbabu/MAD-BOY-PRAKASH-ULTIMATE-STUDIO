@@ -70,6 +70,15 @@ public:
         expectEquals(settings.attackMs, 10);
         expectEquals(settings.releaseMs, 250);
 
+        beginTest("MIDI channel volume and expression multiply independently with neutral defaults");
+        expectWithinAbsoluteError(midiChannelGain(127, 127), 1.0f, 0.0001f);
+        expectWithinAbsoluteError(midiChannelGain(0, 127), 0.0f, 0.0001f);
+        expectWithinAbsoluteError(midiChannelGain(127, 0), 0.0f, 0.0001f);
+        expectWithinAbsoluteError(midiChannelGain(64, 127), 64.0f / 127.0f, 0.0001f);
+        expectWithinAbsoluteError(midiChannelGain(127, 64), 64.0f / 127.0f, 0.0001f);
+        expectWithinAbsoluteError(midiChannelGain(64, 64), (64.0f / 127.0f) * (64.0f / 127.0f), 0.0001f);
+        expectWithinAbsoluteError(midiChannelGain(-10, 200), 0.0f, 0.0001f);
+
         beginTest("SFZ stereo pan preserves centre image and attenuates opposite side");
         auto panGains = stereoBalanceGains(0.0f);
         expectWithinAbsoluteError(panGains.left, 1.0f, 0.0001f);

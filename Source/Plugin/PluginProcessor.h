@@ -148,6 +148,8 @@ private:
     std::array<SoundInstrumentVoice, 16> soundInstrumentVoices {};
     std::array<bool, 16> soundInstrumentSustainPedalDown {};
     std::array<bool, 16> soundInstrumentSostenutoPedalDown {};
+    std::array<int, 16> soundInstrumentChannelVolume = [] { std::array<int, 16> values {}; values.fill(127); return values; }();
+    std::array<int, 16> soundInstrumentChannelExpression = [] { std::array<int, 16> values {}; values.fill(127); return values; }();
     std::array<int, 16> soundInstrumentPitchWheel = [] { std::array<int, 16> values {}; values.fill(8192); return values; }();
     std::array<int, 16> soundInstrumentPitchBendSemitones = [] { std::array<int, 16> values {}; values.fill(2); return values; }();
     std::array<int, 16> soundInstrumentPitchBendCents {};
