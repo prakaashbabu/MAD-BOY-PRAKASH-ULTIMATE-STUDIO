@@ -362,7 +362,9 @@ bool MadBoyPrakashAudioProcessor::loadSoundLibraryInstrument(const juce::File& f
         destination.gain = juce::Decibels::decibelsToGain(definition.volumeDb);
         destination.pan = juce::jlimit(-100.0f, 100.0f, definition.pan);
         destination.tuneCents = juce::jlimit(-1200.0f, 1200.0f, definition.tuneCents);
+        destination.delaySeconds = definition.delaySeconds;
         destination.attackSeconds = definition.attackSeconds;
+        destination.holdSeconds = definition.holdSeconds;
         destination.decaySeconds = definition.decaySeconds;
         destination.sustainLevel = definition.sustainPercent < 0.0f ? -1.0f
             : juce::jlimit(0.0f, 1.0f, definition.sustainPercent / 100.0f);
@@ -549,12 +551,22 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                         voice.active = false;
                     }
                 }
+                else if (voice.delaySamplesRemaining > 0)
+                {
+                    voice.envelopeLevel = 0.0f;
+                    --voice.delaySamplesRemaining;
+                }
                 else if (voice.attackSamplesRemaining > 0)
                 {
                     voice.envelopeLevel = 1.0f
                         - static_cast<float>(voice.attackSamplesRemaining - 1)
                             / static_cast<float>(voice.attackSamplesTotal);
                     --voice.attackSamplesRemaining;
+                }
+                else if (voice.holdSamplesRemaining > 0)
+                {
+                    voice.envelopeLevel = 1.0f;
+                    --voice.holdSamplesRemaining;
                 }
                 else if (voice.decaySamplesRemaining > 0)
                 {
@@ -564,9 +576,9 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                     voice.envelopeLevel = 1.0f + (voice.sustainLevel - 1.0f) * progress;
                     --voice.decaySamplesRemaining;
                 }
-                else if (voice.attackSamplesRemaining == 0 && voice.decaySamplesTotal == 0)
+                else
                 {
-                    // SFZ permits an instantaneous transition from peak to sustain.
+                    // Once delay, attack, hold and decay finish, remain at sustain.
                     voice.envelopeLevel = voice.sustainLevel;
                 }
                 const float envelope = voice.envelopeLevel;
@@ -649,17 +661,25 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
             target->step = (source.sourceSampleRate / outputRate)
                 * mbp::resources::samplePitchRatio(target->midiNote, source.rootKey)
                 * std::pow(2.0, static_cast<double>(source.tuneCents) / 1200.0);
+            const int voiceDelay = source.delaySeconds >= 0.0f
+                ? static_cast<int>(std::round(source.delaySeconds * outputRate)) : 0;
             const int voiceAttack = source.attackSeconds >= 0.0f
                 ? static_cast<int>(std::round(source.attackSeconds * outputRate)) : attackSamples;
+            const int voiceHold = source.holdSeconds >= 0.0f
+                ? static_cast<int>(std::round(source.holdSeconds * outputRate)) : 0;
             const int voiceDecay = source.decaySeconds >= 0.0f
                 ? static_cast<int>(std::round(source.decaySeconds * outputRate)) : 0;
+            target->delaySamplesRemaining = voiceDelay;
+            target->delaySamplesTotal = voiceDelay;
             target->attackSamplesRemaining = voiceAttack;
             target->attackSamplesTotal = voiceAttack;
+            target->holdSamplesRemaining = voiceHold;
+            target->holdSamplesTotal = voiceHold;
             target->decaySamplesRemaining = voiceDecay;
             target->decaySamplesTotal = voiceDecay;
             target->sustainLevel = source.sustainLevel >= 0.0f ? source.sustainLevel : 1.0f;
             target->envelopeLevel = mbp::resources::initialEnvelopeLevel(
-                voiceAttack, voiceDecay, target->sustainLevel);
+                voiceAttack, voiceDecay, target->sustainLevel, voiceDelay, voiceHold);
             target->releaseSamples = 0;
             target->releaseSamplesTotal = 0;
             target->releaseStartLevel = 0.0f;

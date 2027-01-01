@@ -335,6 +335,39 @@ public:
         adsrSample.deleteFile();
 
 
+
+        beginTest("SFZ delay and hold envelope opcodes inherit and override with bounded values");
+        const auto delayHoldSfz = juce::File::createTempFile(".sfz");
+        const auto delayHoldSample = delayHoldSfz.getSiblingFile("delay-hold-zone.wav");
+        expect(delayHoldSample.replaceWithText("fixture"));
+        expect(delayHoldSfz.replaceWithText(
+            "<global> ampeg_delay=0.1 ampeg_attack=0.2 ampeg_hold=0.3 ampeg_decay=0.4\n"
+            "<group> ampeg_hold=0.6\n"
+            "<region> sample=delay-hold-zone.wav\n"
+            "<region> sample=delay-hold-zone.wav ampeg_delay=0 ampeg_hold=0.05\n"));
+        SfzPreset delayHoldPreset;
+        expect(parseSfzPreset(delayHoldSfz, delayHoldPreset, sfzReport), sfzReport);
+        expectWithinAbsoluteError(delayHoldPreset.regions[0].delaySeconds, 0.1f, 0.0001f);
+        expectWithinAbsoluteError(delayHoldPreset.regions[0].attackSeconds, 0.2f, 0.0001f);
+        expectWithinAbsoluteError(delayHoldPreset.regions[0].holdSeconds, 0.6f, 0.0001f);
+        expectWithinAbsoluteError(delayHoldPreset.regions[0].decaySeconds, 0.4f, 0.0001f);
+        expectWithinAbsoluteError(delayHoldPreset.regions[1].delaySeconds, 0.0f, 0.0001f);
+        expectWithinAbsoluteError(delayHoldPreset.regions[1].holdSeconds, 0.05f, 0.0001f);
+        expect(delayHoldSfz.replaceWithText("<region> sample=delay-hold-zone.wav ampeg_delay=30.1"));
+        expect(!parseSfzPreset(delayHoldSfz, delayHoldPreset, sfzReport));
+        expect(sfzReport.contains("30 seconds"));
+        expect(delayHoldSfz.replaceWithText("<region> sample=delay-hold-zone.wav ampeg_hold=-0.01"));
+        expect(!parseSfzPreset(delayHoldSfz, delayHoldPreset, sfzReport));
+        expect(sfzReport.contains("30 seconds"));
+        delayHoldSfz.deleteFile();
+        delayHoldSample.deleteFile();
+
+        beginTest("SFZ delay and hold select the correct initial envelope stage");
+        expectWithinAbsoluteError(initialEnvelopeLevel(0, 0, 0.4f, 100, 0), 0.0f, 0.0001f);
+        expectWithinAbsoluteError(initialEnvelopeLevel(0, 0, 0.4f, 0, 100), 1.0f, 0.0001f);
+        expectWithinAbsoluteError(initialEnvelopeLevel(0, 100, 0.4f, 0, 0), 1.0f, 0.0001f);
+        expectWithinAbsoluteError(initialEnvelopeLevel(0, 0, 0.4f, 0, 0), 0.4f, 0.0001f);
+
         beginTest("SFZ sample offsets, end points and continuous loops inherit and override");
         const auto loopSfz = juce::File::createTempFile(".sfz");
         const auto loopSample = loopSfz.getSiblingFile("loop-zone.wav");

@@ -24,7 +24,9 @@ struct SfzRegion
     float volumeDb = 0.0f;
     float pan = 0.0f;
     float tuneCents = 0.0f;
+    float delaySeconds = -1.0f;
     float attackSeconds = -1.0f;
+    float holdSeconds = -1.0f;
     float decaySeconds = -1.0f;
     float sustainPercent = -1.0f;
     float releaseSeconds = -1.0f;
@@ -394,7 +396,7 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
                 return false;
             }
         }
-        else if (key == "ampeg_attack" || key == "ampeg_decay" || key == "ampeg_sustain" || key == "ampeg_release")
+        else if (key == "ampeg_delay" || key == "ampeg_attack" || key == "ampeg_hold" || key == "ampeg_decay" || key == "ampeg_sustain" || key == "ampeg_release")
         {
             char* end = nullptr;
             const float number = std::strtof(value.c_str(), &end);
@@ -405,10 +407,12 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
             {
                 report = isSustain
                     ? "SFZ rejected: ampeg_sustain must be between 0 and 100 percent."
-                    : "SFZ rejected: ampeg attack/decay/release times must be between 0 and 30 seconds.";
+                    : "SFZ rejected: ampeg delay/attack/hold/decay/release times must be between 0 and 30 seconds.";
                 return false;
             }
-            if (key == "ampeg_attack") region.attackSeconds = number;
+            if (key == "ampeg_delay") region.delaySeconds = number;
+            else if (key == "ampeg_attack") region.attackSeconds = number;
+            else if (key == "ampeg_hold") region.holdSeconds = number;
             else if (key == "ampeg_decay") region.decaySeconds = number;
             else if (key == "ampeg_sustain") region.sustainPercent = number;
             else region.releaseSeconds = number;
@@ -436,7 +440,7 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
         else
         {
             report = "SFZ rejected: unsupported region opcode '" + juce::String::fromUTF8(key.c_str())
-                + "'. Supported opcodes are sample, lokey, hikey, pitch_keycenter, lovel, hivel, volume, pan, tune and ampeg_attack/decay/sustain/release, offset, end, loop_mode, loop_start and loop_end.";
+                + "'. Supported opcodes are sample, lokey, hikey, pitch_keycenter, lovel, hivel, volume, pan, tune and ampeg_delay/attack/hold/decay/sustain/release, offset, end, loop_mode, loop_start and loop_end.";
             return false;
         }
     }

@@ -84,8 +84,14 @@ checks = {
         and "loop_mode=one_shot" in UNIT_TESTS
     ),
     "SFZ parser supports bounded ADSR envelope opcodes and inheritance": (
-        all(opcode in SFZ for opcode in ("ampeg_attack", "ampeg_decay", "ampeg_sustain", "ampeg_release"))
+        all(opcode in SFZ for opcode in ("ampeg_delay", "ampeg_attack", "ampeg_hold", "ampeg_decay", "ampeg_sustain", "ampeg_release"))
+        and "destination.delaySeconds" in PROCESSOR
         and "destination.attackSeconds" in PROCESSOR
+        and "destination.holdSeconds" in PROCESSOR
+        and "voice.delaySamplesRemaining" in PROCESSOR
+        and "voice.holdSamplesRemaining" in PROCESSOR
+        and "SFZ delay and hold envelope opcodes inherit and override with bounded values" in UNIT_TESTS
+        and "SFZ delay and hold select the correct initial envelope stage" in UNIT_TESTS
         and "destination.decaySeconds" in PROCESSOR
         and "destination.sustainLevel" in PROCESSOR
         and "destination.releaseSeconds" in PROCESSOR

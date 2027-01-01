@@ -87,7 +87,9 @@ private:
         float gain = 1.0f;
         float pan = 0.0f;
         float tuneCents = 0.0f;
+        float delaySeconds = -1.0f;
         float attackSeconds = -1.0f;
+        float holdSeconds = -1.0f;
         float decaySeconds = -1.0f;
         float sustainLevel = -1.0f;
         float releaseSeconds = -1.0f;
@@ -114,8 +116,12 @@ private:
         int loopEnd = 0;
         bool loopContinuous = false;
         bool oneShot = false;
+        int delaySamplesRemaining = 0;
+        int delaySamplesTotal = 0;
         int attackSamplesRemaining = 0;
         int attackSamplesTotal = 0;
+        int holdSamplesRemaining = 0;
+        int holdSamplesTotal = 0;
         int decaySamplesRemaining = 0;
         int decaySamplesTotal = 0;
         float sustainLevel = 1.0f;
