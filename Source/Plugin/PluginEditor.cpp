@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include <cmath>
 #include "../FI/FIWorkspaceComponent.h"
 #include "../Office/OfficeWorkspaceComponent.h"
 
