@@ -49,6 +49,8 @@ public:
                             juce::String& note) const;
 
 private:
+    // Serialises append/read operations across worker threads sharing this ledger instance.
+    mutable juce::CriticalSection ledgerLock;
     juce::File ledgerFile;
 };
 }

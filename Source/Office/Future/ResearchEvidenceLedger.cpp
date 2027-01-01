@@ -40,6 +40,7 @@ bool ResearchEvidenceLedger::recordSource(const juce::File& source,
                                           const juce::String& limits,
                                           ResearchEvidenceRecord* output)
 {
+    const juce::ScopedLock lock(ledgerLock);
     if (!isReady() || !source.existsAsFile() || source.getSize() <= 0
         || source.getSize() > 64 * 1024 * 1024 || type.trim().isEmpty()
         || method.trim().isEmpty())
@@ -78,6 +79,7 @@ bool ResearchEvidenceLedger::setReviewStatus(const juce::String& id,
                                              EvidenceReviewStatus status,
                                              const juce::String& note)
 {
+    const juce::ScopedLock lock(ledgerLock);
     if (!isReady() || id.trim().isEmpty() || static_cast<int>(status) < 0
         || static_cast<int>(status) > 3 || note.trim().isEmpty())
         return false;
@@ -108,6 +110,7 @@ bool ResearchEvidenceLedger::setReviewStatus(const juce::String& id,
 
 juce::Array<juce::var> ResearchEvidenceLedger::loadRecords() const
 {
+    const juce::ScopedLock lock(ledgerLock);
     juce::Array<juce::var> records;
     if (!ledgerFile.existsAsFile())
         return records;
@@ -182,8 +185,10 @@ bool ResearchEvidenceLedger::latestReviewStatus(const juce::String& id,
                                                 EvidenceReviewStatus& status,
                                                 juce::String& note) const
 {
+    if (id.trim().isEmpty())
+        return false;
+
     bool found = false;
-    juce::int64 latestReviewTime = 0;
     for (const auto& row : loadRecords())
     {
         if (row.getProperty("recordType", {}).toString() != "evidence-review"
