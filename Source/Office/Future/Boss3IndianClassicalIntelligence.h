@@ -7,6 +7,7 @@ struct IndianRagaProfile {
     juce::Array<int> allowedSwaraSemitones; // Relative to Sa: 0..11, supplied by a reviewed source.
     juce::Array<int> aroha;
     juce::Array<int> avaroha;
+    juce::String sourceTitle, sourceCreator, sourceLocation, reviewStatus;
 };
 struct IndianTalaProfile {
     juce::String name;
@@ -14,6 +15,7 @@ struct IndianTalaProfile {
     juce::Array<juce::String> bols;          // Optional source-backed bol labels.
     juce::Array<int> vibhagStarts;
     int samMatraIndex = 0;
+    juce::String sourceTitle, sourceCreator, sourceLocation, reviewStatus;
 };
 struct IndianClassicalResult {
     int tonicMidi = -1;
@@ -21,9 +23,9 @@ struct IndianClassicalResult {
     double tonicConfidence = 0.0;
     juce::StringArray swaraSequence;
     juce::String observedSwaraSet;
-    juce::String ragaCandidate;
+    juce::String ragaCandidate, ragaSource;
     double ragaConfidence = 0.0;
-    juce::String talaCandidate;
+    juce::String talaCandidate, talaSource;
     double talaConfidence = 0.0;
     double ragaPhraseConfidence = 0.0;
     double estimatedBeatBpm = 0.0;

@@ -28,10 +28,24 @@ public:
         IndianRagaProfile profile;
         profile.name = "Reviewed test profile";
         profile.allowedSwaraSemitones.add(0);
+        profile.sourceTitle = "Test source";
+        profile.sourceCreator = "Test curator";
+        profile.sourceLocation = "Local test fixture";
+        profile.reviewStatus = "reviewed";
         ragas.add(profile);
         const auto profiled = Boss3IndianClassicalIntelligence::analyse(tone, 48000.0, 69, ragas, talas);
         expectEquals(profiled.ragaCandidate, juce::String("Reviewed test profile"));
         expect(profiled.ragaConfidence >= 0.0 && profiled.ragaConfidence <= 1.0);
+        expect(profiled.ragaSource.contains("Test source"));
+
+        beginTest("Unprovenanced raga names are never emitted as candidates");
+        IndianRagaProfile unverified;
+        unverified.name = "Unverified name";
+        unverified.allowedSwaraSemitones.add(0);
+        juce::Array<IndianRagaProfile> unverifiedOnly;
+        unverifiedOnly.add(unverified);
+        const auto guarded = Boss3IndianClassicalIntelligence::analyse(tone, 48000.0, 69, unverifiedOnly, talas);
+        expect(guarded.ragaCandidate.isEmpty());
 
         beginTest("Accent analysis estimates cycle and layakari candidates");
         juce::AudioBuffer<float> pulse(1, 48000 * 12);
@@ -47,7 +61,7 @@ public:
 
         beginTest("Profile JSON loads raga grammar and tala structure");
         const auto profileFile = juce::File::createTempFile(".json");
-        const auto profileJson = juce::String(R"({"ragas":[{"name":"Fixture Raga","allowedSwaraSemitones":[0,2,4],"aroha":[0,2,4],"avaroha":[4,2,0]}],"talas":[{"name":"Fixture Tala","matraAccentWeights":[1,0.2,0.6,0.2],"samMatraIndex":0,"vibhagStarts":[0,2]}]})");
+        const auto profileJson = juce::String(R"({"ragas":[{"name":"Fixture Raga","allowedSwaraSemitones":[0,2,4],"aroha":[0,2,4],"avaroha":[4,2,0],"sourceTitle":"Published test reference","sourceCreator":"Test editor","sourceLocation":"fixture://raga","reviewStatus":"reviewed"}],"talas":[{"name":"Fixture Tala","matraAccentWeights":[1,0.2,0.6,0.2],"samMatraIndex":0,"vibhagStarts":[0,2],"sourceTitle":"Published tala reference","sourceCreator":"Test editor","sourceLocation":"fixture://tala","reviewStatus":"source-backed"}]})");
         expect(profileFile.replaceWithText(profileJson));
         juce::Array<IndianRagaProfile> loadedRagas;
         juce::Array<IndianTalaProfile> loadedTalas;
@@ -56,6 +70,17 @@ public:
         expectEquals(loadedRagas.size(), 1);
         expectEquals(loadedTalas.size(), 1);
         expectEquals(loadedTalas[0].vibhagStarts.size(), 2);
+        expect(loadedRagas[0].sourceLocation == "fixture://raga");
+        expect(loadedTalas[0].sourceLocation == "fixture://tala");
+
+        beginTest("Profiles without source provenance are rejected");
+        const auto unprovenancedJson = juce::String(R"({"ragas":[{"name":"Guess","allowedSwaraSemitones":[0,2,4]}],"talas":[{"name":"Guess Tala","matraAccentWeights":[1,0.2,0.5]}]})");
+        expect(profileFile.replaceWithText(unprovenancedJson));
+        juce::Array<IndianRagaProfile> rejectedRagas;
+        juce::Array<IndianTalaProfile> rejectedTalas;
+        expect(!Boss3IndianClassicalIntelligence::loadProfiles(profileFile, rejectedRagas, rejectedTalas, profileReport));
+        expect(rejectedRagas.isEmpty());
+        expect(rejectedTalas.isEmpty());
         profileFile.deleteFile();
     }
 };

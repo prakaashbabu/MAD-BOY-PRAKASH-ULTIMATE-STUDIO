@@ -16,6 +16,18 @@ const char* swaras[12] = {"S","r","R","g","G","m","M","P","d","D","n","N"};
 const char* notes[12] = {"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};
 
 struct Frame { double rms=0.0; int midi=-1; std::array<double,12> chroma{}; };
+bool hasReviewedProvenance(const juce::String& title, const juce::String& creator,
+    const juce::String& location, const juce::String& status)
+{
+    return title.trim().isNotEmpty() && creator.trim().isNotEmpty()
+        && location.trim().isNotEmpty()
+        && (status == "reviewed" || status == "source-backed" || status == "candidate");
+}
+juce::String provenanceLabel(const juce::String& title, const juce::String& creator,
+    const juce::String& location)
+{
+    return title.trim() + " — " + creator.trim() + " (" + location.trim() + ")";
+}
 std::vector<float> monoOf(const juce::AudioBuffer<float>& audio) {
     std::vector<float> mono((size_t)audio.getNumSamples(),0.0f);
     if(audio.getNumChannels()<1)return mono;
@@ -76,6 +88,8 @@ juce::String IndianClassicalResult::summary() const {
      <<" ("<<juce::String(ragaConfidence,2)<<"); tala candidate: "
      <<(talaCandidate.isNotEmpty()?talaCandidate:"not assigned")
      <<" ("<<juce::String(talaConfidence,2)<<")";
+    if(ragaSource.isNotEmpty())s<<"; raga profile source: "<<ragaSource;
+    if(talaSource.isNotEmpty())s<<"; tala profile source: "<<talaSource;
     if(estimatedBeatBpm>0.0)s<<"; pulse estimate "<<juce::String(estimatedBeatBpm,1)<<" BPM";
     if(ragaPhraseConfidence>0.0)s<<"; phrase grammar "<<juce::String(ragaPhraseConfidence,2);
     if(cycleMatras>0)s<<"; cycle "<<juce::String(cycleMatras)<<" matras, sam estimate "<<juce::String(samMatraIndex+1);
@@ -129,7 +143,8 @@ IndianClassicalResult Boss3IndianClassicalIntelligence::analyse(const juce::Audi
         double best=-1.0,second=-1.0;int bestIndex=-1;double bestPhrase=0.0;
         for(int i=0;i<ragas.size();++i) {
             const auto& profile=ragas.getReference(i);
-            if(profile.name.isEmpty()||profile.allowedSwaraSemitones.isEmpty())continue;
+            if(profile.name.isEmpty()||profile.allowedSwaraSemitones.isEmpty()
+                || !hasReviewedProvenance(profile.sourceTitle,profile.sourceCreator,profile.sourceLocation,profile.reviewStatus))continue;
             std::set<int> allowed;
             for(int n:profile.allowedSwaraSemitones)if(n>=0&&n<12)allowed.insert(n);
             if(allowed.empty())continue;
@@ -153,6 +168,8 @@ IndianClassicalResult Boss3IndianClassicalIntelligence::analyse(const juce::Audi
         }
         if(bestIndex>=0) {
             result.ragaCandidate=ragas.getReference(bestIndex).name;
+            const auto& sourceProfile = ragas.getReference(bestIndex);
+            result.ragaSource = provenanceLabel(sourceProfile.sourceTitle,sourceProfile.sourceCreator,sourceProfile.sourceLocation);
             result.ragaConfidence=juce::jlimit(0.0,1.0,best*0.75+(best-second)*0.25);
             result.ragaPhraseConfidence=bestPhrase;
         }
@@ -223,7 +240,8 @@ IndianClassicalResult Boss3IndianClassicalIntelligence::analyse(const juce::Audi
             double best=-1.0,second=-1.0;int bestIndex=-1,bestShift=0;
             for(int t=0;t<talas.size();++t) {
                 const auto& profile=talas.getReference(t);const int matras=profile.matraAccentWeights.size();
-                if(profile.name.isEmpty()||matras!=result.cycleMatras)continue;
+                if(profile.name.isEmpty()||matras!=result.cycleMatras
+                    || !hasReviewedProvenance(profile.sourceTitle,profile.sourceCreator,profile.sourceLocation,profile.reviewStatus))continue;
                 for(int shift=0;shift<matras;++shift) {
                     double dot=0.0,aa=0.0,bb=0.0;
                     for(int m=0;m<matras;++m) {
@@ -238,6 +256,7 @@ IndianClassicalResult Boss3IndianClassicalIntelligence::analyse(const juce::Audi
             if(bestIndex>=0&&best>0.45) {
                 const auto& profile=talas.getReference(bestIndex);
                 result.talaCandidate=profile.name;
+                result.talaSource = provenanceLabel(profile.sourceTitle,profile.sourceCreator,profile.sourceLocation);
                 result.talaConfidence=juce::jlimit(0.0,1.0,best*0.65+(best-second)*0.35);
                 result.samMatraIndex=(profile.samMatraIndex+bestShift)%result.cycleMatras;
                 result.vibhagStarts=profile.vibhagStarts;
@@ -266,9 +285,14 @@ bool Boss3IndianClassicalIntelligence::loadProfiles(const juce::File& file,
     if(const auto* array=ragaValue.getArray())for(const auto& item:*array) {
         if(!item.isObject()){++rejected;continue;}
         IndianRagaProfile p;p.name=item.getProperty("name",{}).toString().trim();
+        p.sourceTitle=item.getProperty("sourceTitle",{}).toString().trim();
+        p.sourceCreator=item.getProperty("sourceCreator",{}).toString().trim();
+        p.sourceLocation=item.getProperty("sourceLocation",{}).toString().trim();
+        p.reviewStatus=item.getProperty("reviewStatus",{}).toString().trim();
         readInts(item,"allowedSwaraSemitones",p.allowedSwaraSemitones);
         readInts(item,"aroha",p.aroha);readInts(item,"avaroha",p.avaroha);
-        bool valid=p.name.isNotEmpty()&&!p.allowedSwaraSemitones.isEmpty();
+        bool valid=p.name.isNotEmpty()&&!p.allowedSwaraSemitones.isEmpty()
+            &&hasReviewedProvenance(p.sourceTitle,p.sourceCreator,p.sourceLocation,p.reviewStatus);
         for(int n:p.allowedSwaraSemitones)valid=valid&&n>=0&&n<12;
         for(int n:p.aroha)valid=valid&&n>=0&&n<12;
         for(int n:p.avaroha)valid=valid&&n>=0&&n<12;
@@ -280,12 +304,18 @@ bool Boss3IndianClassicalIntelligence::loadProfiles(const juce::File& file,
         if(!item.isObject()){++rejected;continue;}
         IndianTalaProfile p;p.name=item.getProperty("name",{}).toString().trim();
         p.samMatraIndex=(int)item.getProperty("samMatraIndex",0);
+        p.sourceTitle=item.getProperty("sourceTitle",{}).toString().trim();
+        p.sourceCreator=item.getProperty("sourceCreator",{}).toString().trim();
+        p.sourceLocation=item.getProperty("sourceLocation",{}).toString().trim();
+        p.reviewStatus=item.getProperty("reviewStatus",{}).toString().trim();
         const auto weights=item.getProperty("matraAccentWeights",{});
         if(const auto* values=weights.getArray())for(const auto& value:*values)p.matraAccentWeights.add((double)value);
         readInts(item,"vibhagStarts",p.vibhagStarts);
         const auto bols=item.getProperty("bols",{});
         if(const auto* values=bols.getArray())for(const auto& value:*values)p.bols.add(value.toString());
-        bool valid=p.name.isNotEmpty()&&p.matraAccentWeights.size()>=3&&p.matraAccentWeights.size()<=32
+        bool valid=p.name.isNotEmpty()
+            &&hasReviewedProvenance(p.sourceTitle,p.sourceCreator,p.sourceLocation,p.reviewStatus)
+            &&p.matraAccentWeights.size()>=3&&p.matraAccentWeights.size()<=32
             &&p.samMatraIndex>=0&&p.samMatraIndex<p.matraAccentWeights.size()
             &&(p.bols.isEmpty()||p.bols.size()==p.matraAccentWeights.size());
         for(double value:p.matraAccentWeights)valid=valid&&std::isfinite(value)&&value>=0.0&&value<=1.0;

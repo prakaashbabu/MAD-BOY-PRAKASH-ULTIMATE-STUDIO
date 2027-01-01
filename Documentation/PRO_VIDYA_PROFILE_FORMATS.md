@@ -17,7 +17,11 @@ File: IndianClassicalProfiles.json
       "name": "Source-authored candidate name",
       "allowedSwaraSemitones": [0, 2, 4, 7, 9],
       "aroha": [0, 2, 4, 7, 9],
-      "avaroha": [9, 7, 4, 2, 0]
+      "avaroha": [9, 7, 4, 2, 0],
+      "sourceTitle": "Published raga reference",
+      "sourceCreator": "Author or archive",
+      "sourceLocation": "Stable URL, page or catalogue identifier",
+      "reviewStatus": "reviewed"
     }
   ],
   "talas": [
@@ -26,13 +30,17 @@ File: IndianClassicalProfiles.json
       "matraAccentWeights": [1.0, 0.2, 0.6, 0.2, 0.8, 0.2],
       "samMatraIndex": 0,
       "vibhagStarts": [0, 3],
-      "bols": []
+      "bols": [],
+      "sourceTitle": "Published tala reference",
+      "sourceCreator": "Author or archive",
+      "sourceLocation": "Stable URL, page or catalogue identifier",
+      "reviewStatus": "source-backed"
     }
   ]
 }
 ```
 
-Swara values are semitone offsets relative to the selected tonic (Sa), in the range 0–11. Aroha/avaroha are ordered sequences of those offsets. Tala accent weights are normalized 0–1 values, one per matra; samMatraIndex and vibhagStarts are zero-based. The example is a schema fixture only, not a claim about any named raga or tala.
+Swara values are semitone offsets relative to the selected tonic (Sa), in the range 0–11. Aroha/avaroha are ordered sequences of those offsets. Tala accent weights are normalized 0–1 values, one per matra; samMatraIndex and vibhagStarts are zero-based. Every named raga and tala profile must include sourceTitle, sourceCreator, sourceLocation and reviewStatus (reviewed, source-backed or candidate). Profiles without complete provenance are rejected by the loader and ignored by direct analysis calls. The example is a schema fixture only, not a claim about any named raga or tala.
 
 ## Regional acoustic profiles
 
