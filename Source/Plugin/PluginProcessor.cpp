@@ -505,7 +505,7 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
     auto output = getBusBuffer(buffer, false, 0);
     const int outputChannels = output.getNumChannels();
     if (regionCount < 1 || regionCount > maximumSoundInstrumentRegions
-        || outputChannels < 1 || outputRate <= 0.0)
+        || outputChannels < 1 || !std::isfinite(outputRate) || outputRate <= 0.0)
     {
         soundInstrumentBankReaders.fetch_sub(1, std::memory_order_release);
         return;
@@ -530,12 +530,21 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                 const int sourceChannels = source.samples.getNumChannels();
                 const int sourceLength = source.samples.getNumSamples();
                 const int playbackEnd = juce::jlimit(0, sourceLength, voice.sampleEnd);
-                if (sourceChannels < 1 || sourceLength < 2 || source.sourceSampleRate <= 0.0
-                    || playbackEnd < 2)
+                if (sourceChannels < 1 || sourceLength < 2
+                    || !std::isfinite(source.sourceSampleRate) || source.sourceSampleRate <= 0.0
+                    || playbackEnd < 2 || !std::isfinite(voice.position)
+                    || !std::isfinite(voice.step) || voice.step <= 0.0)
                 {
+                    // A corrupt transport/pitch value must never reach the
+                    // interpolation math: NaN positions otherwise poison the
+                    // output buffer for the remainder of the block.
                     voice.active = false;
+                    voice.keyDown = false;
+                    voice.sustainHeld = false;
+                    voice.sostenutoHeld = false;
                     continue;
                 }
+                voice.position = juce::jmax(0.0, voice.position);
 
                 const bool looping = voice.loopContinuous || voice.loopSustain;
                 const int playbackBoundary = looping
@@ -654,6 +663,14 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                 voice.step = voice.baseStep * std::pow(2.0, wheelPosition * bendRange / 12.0)
                     * mbp::resources::modulationPitchRatio(
                         soundInstrumentModulationWheel[channelIndex], voice.modulationPhase);
+                if (!std::isfinite(voice.step) || voice.step <= 0.0)
+                {
+                    voice.active = false;
+                    voice.keyDown = false;
+                    voice.sustainHeld = false;
+                    voice.sostenutoHeld = false;
+                    continue;
+                }
                 voice.modulationPhase = std::fmod(voice.modulationPhase
                     + juce::MathConstants<double>::twoPi * 5.0 / outputRate,
                     juce::MathConstants<double>::twoPi);
