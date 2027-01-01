@@ -231,12 +231,18 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
     }
 
     SfzPreset parsed;
+    auto sampleBaseDirectory = sfzFile.getParentDirectory();
     SfzRegion globalDefaults;
     SfzRegion groupDefaults;
     int activeRegion = -1;
     const auto tokens = tokenizeSfz(sourceText);
     for (const auto& token : tokens)
     {
+        if (token == "<control>")
+        {
+            activeRegion = -4;
+            continue;
+        }
         if (token == "<global>")
         {
             globalDefaults = SfzRegion {};
@@ -279,6 +285,19 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
         if (value.empty())
             continue;
 
+        if (activeRegion == -4)
+        {
+            if (key == "default_path")
+            {
+                sampleBaseDirectory = sfzFile.getParentDirectory()
+                    .getChildFile(juce::String::fromUTF8(value.c_str()));
+                continue;
+            }
+            report = "SFZ rejected: unsupported control opcode '" + juce::String::fromUTF8(key.c_str())
+                + "'. The supported control opcode is default_path.";
+            return false;
+        }
+
         auto& region = activeRegion == -3
             ? globalDefaults
             : (activeRegion == -2
@@ -286,7 +305,7 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
                 : parsed.regions[static_cast<std::size_t>(activeRegion)]);
         if (key == "sample")
         {
-            region.sampleFile = sfzFile.getParentDirectory()
+            region.sampleFile = sampleBaseDirectory
                 .getChildFile(juce::String::fromUTF8(value.c_str()));
         }
         else if (key == "lokey" || key == "hikey" || key == "pitch_keycenter")

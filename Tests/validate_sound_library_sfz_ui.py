@@ -45,6 +45,12 @@ checks = {
         and "Group opcodes are inherited" in SFZ
         and "SFZ group opcodes are inherited and region opcodes override them" in UNIT_TESTS
     ),
+    "SFZ control default_path resolves quoted relative sample paths": (
+        'if (token == "<control>")' in SFZ
+        and 'key == "default_path"' in SFZ
+        and "sampleBaseDirectory.getChildFile" in SFZ
+        and "SFZ control default_path resolves quoted relative sample folders" in UNIT_TESTS
+    ),
     "SFZ global defaults flow through group and region scopes": (
         'if (token == "<global>")' in SFZ
         and "globalDefaults = SfzRegion {};" in SFZ

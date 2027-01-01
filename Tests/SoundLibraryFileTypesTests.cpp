@@ -249,6 +249,24 @@ public:
         groupSfz.deleteFile();
         groupSample.deleteFile();
 
+        beginTest("SFZ control default_path resolves quoted relative sample folders");
+        const auto controlSfz = juce::File::createTempFile(".sfz");
+        const auto sampleFolder = controlSfz.getParentDirectory().getChildFile("sfz-samples");
+        expect(sampleFolder.createDirectory().wasOk());
+        const auto controlSample = sampleFolder.getChildFile("quoted sample.wav");
+        expect(controlSample.replaceWithText("fixture"));
+        expect(controlSfz.replaceWithText(
+            "<control> default_path=\\\"sfz-samples/\\\"\\n"
+            "<group> lokey=C3 hikey=C5\\n"
+            "<region> sample=\\\"quoted sample.wav\\\" pitch_keycenter=C4\\n"));
+        SfzPreset controlPreset;
+        expect(parseSfzPreset(controlSfz, controlPreset, sfzReport), sfzReport);
+        expectEquals(static_cast<int>(controlPreset.regions.size()), 1);
+        expectEquals(controlPreset.regions.front().sampleFile.getFullPathName(), controlSample.getFullPathName());
+        controlSfz.deleteFile();
+        controlSample.deleteFile();
+        sampleFolder.deleteFile();
+
         beginTest("SFZ global opcodes flow through groups and regions");
         const auto globalSfz = juce::File::createTempFile(".sfz");
         const auto globalSample = globalSfz.getSiblingFile("global-default.wav");
