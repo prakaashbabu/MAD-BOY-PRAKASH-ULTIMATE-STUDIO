@@ -68,6 +68,24 @@ public:
         std::vector<MusicNoteEvent> badVelocity {{60, 0.0, 1.0, 128}};
         expect(rules.evaluateMelody(badVelocity, safePreset).hardViolation);
 
+        beginTest("Evidence-linked tala candidate recognition is confidence-gated");
+        std::vector<MusicNoteEvent> teentaal;
+        for (int cycle = 0; cycle < 4; ++cycle)
+            for (int beat = 0; beat < 16; ++beat)
+                teentaal.push_back({60, static_cast<double>(cycle * 16 + beat), 0.25,
+                    (beat == 0 || beat == 4 || beat == 12) ? 118 : (beat == 8 ? 42 : 72)});
+        const auto tala = rules.recognizeTalaFromPercussion(teentaal);
+        expect(tala.recognized);
+        expectEquals(tala.talaName, juce::String("Teentaal"));
+        expectEquals(tala.matras, 16);
+        expect(tala.evidenceUrl.startsWith("https://ncert.nic.in/"));
+        expect(tala.limitation.containsIgnoreCase("percussion-only"));
+
+        std::vector<MusicNoteEvent> shortPhrase {{60, 0.0, 0.25, 120}, {60, 1.0, 0.25, 40}};
+        const auto insufficient = rules.recognizeTalaFromPercussion(shortPhrase);
+        expect(!insufficient.recognized);
+        expectEquals(insufficient.matras, 0);
+
         beginTest("BOSS-2 music rule engine builds presets and evaluates melody");
         const auto preset = boss2.buildMusicPresetFor("Sambalpuri folk 105 BPM");
         expectEquals(preset.style, juce::String("sambalpuri_kosli"));

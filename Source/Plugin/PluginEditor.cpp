@@ -14,8 +14,8 @@ const std::array<juce::String, pageCount> pageDescriptions {
     "Build a song with sections, hooks, melodies and connected arrangement ideas.",
     "Organise percussion layers, groove ideas and rhythmic building blocks.",
     "Route generated MIDI to multiple FL Studio instruments through Patcher.",
-    "Generate MIDI and distribute event streams to multiple instrument destinations.",
-    "Organise the planned preset, kit and favourites browsing workflow.",
+    "Generate one merged MIDI stream; FI track identity is carried by MIDI channel events.",
+    "Audition audio samples and load SFZ or single-sample instruments into the built-in sampler.",
     "BOSS Office: BOSS-2 assigns work, reviews reports and controls the three worker seats.",
     "FI Office: track execution, BOSS-2 controlled regeneration and dedicated percussion management.",
     "Interface, workflow, performance and project preferences."
@@ -211,7 +211,7 @@ public:
             publishTrackParameters(parameters);
             updateGeneratorButton();
         };
-        generatorEnabled.setTooltip("Enable or disable generated MIDI events. Route the event output to one or more instrument nodes in FL Studio Patcher.");
+        generatorEnabled.setTooltip("Enable or disable generated MIDI events. All FI tracks and percussion share one host MIDI output; channel numbers distinguish events.");
         addAndMakeVisible(generatorEnabled);
         lowCpuModeButton.setClickingTogglesState(true);
         lowCpuModeButton.onClick = [this]
@@ -268,6 +268,32 @@ public:
             updatePatcherChecklistStatus();
         };
         addAndMakeVisible(patcherChecklistReset);
+
+        libraryLoadInstrument.setButtonText("LOAD INSTRUMENT (SFZ / SAMPLE)");
+        libraryLoadInstrument.setTooltip("Load a multi-region SFZ instrument or one audio sample into the built-in 16-voice sampler.");
+        libraryLoadInstrument.onClick = [this] { chooseLibraryFile(true); };
+        addAndMakeVisible(libraryLoadInstrument);
+
+        libraryPreview.setButtonText("AUDITION AUDIO");
+        libraryPreview.setTooltip("Load and audition a supported audio sample without replacing the loaded instrument.");
+        libraryPreview.onClick = [this] { chooseLibraryFile(false); };
+        addAndMakeVisible(libraryPreview);
+
+        libraryStopPreview.setButtonText("STOP PREVIEW");
+        libraryStopPreview.onClick = [this]
+        {
+            audioProcessor.stopSoundLibraryPreview();
+            libraryStatus.setText("Preview stopped. The loaded MIDI instrument is unchanged.",
+                                  juce::dontSendNotification);
+        };
+        addAndMakeVisible(libraryStopPreview);
+
+        libraryStatus.setText("No preview or instrument action yet. Supported instrument sources: SFZ or a single audio sample.",
+                              juce::dontSendNotification);
+        libraryStatus.setColour(juce::Label::textColourId, mbp::Theme::muted);
+        libraryStatus.setJustificationType(juce::Justification::centredLeft);
+        libraryStatus.setMinimumHorizontalScale(0.75f);
+        addAndMakeVisible(libraryStatus);
         for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
         {
             trackNames[(size_t)i].setColour(juce::Label::textColourId, mbp::Theme::text);
@@ -504,14 +530,15 @@ public:
 
         const bool isTrackPage = current == 1;
         const bool isPatcherAssistantPage = current == 3;
+        const bool isLibraryPage = current == 5;
         const bool isBossOfficePage = current == 6;
         const bool isFIOfficePage = current == 7;
         officeWorkspace->setVisible(isBossOfficePage);
         fiWorkspace->setVisible(isFIOfficePage);
         for (int i = 0; i < 4; ++i)
         {
-            labels[(size_t)i].setVisible(!isPatcherAssistantPage && !isTrackPage && !isBossOfficePage && !isFIOfficePage);
-            sliders[(size_t)i].setVisible(!isPatcherAssistantPage && !isTrackPage && !isBossOfficePage && !isFIOfficePage);
+            labels[(size_t)i].setVisible(!isPatcherAssistantPage && !isTrackPage && !isLibraryPage && !isBossOfficePage && !isFIOfficePage);
+            sliders[(size_t)i].setVisible(!isPatcherAssistantPage && !isTrackPage && !isLibraryPage && !isBossOfficePage && !isFIOfficePage);
         }
         for (int i = 0; i < mbp::MultiTrackArrangement::trackCount; ++i)
         {
@@ -532,6 +559,10 @@ public:
         patcherAssistantStatus.setVisible(isPatcherAssistantPage);
         patcherAssistantNotice.setVisible(isPatcherAssistantPage);
         patcherChecklistReset.setVisible(isPatcherAssistantPage);
+        libraryLoadInstrument.setVisible(isLibraryPage);
+        libraryPreview.setVisible(isLibraryPage);
+        libraryStopPreview.setVisible(isLibraryPage);
+        libraryStatus.setVisible(isLibraryPage);
         updatePatcherChecklistStatus();
 
         const bool isSettingsPage = current == 8;
@@ -794,6 +825,20 @@ public:
             patcherChecklistReset.setBounds(area.removeFromBottom(34).removeFromRight(170));
             return;
         }
+        if (current == 5)
+        {
+            for (auto& label : labels) label.setBounds({});
+            for (auto& slider : sliders) slider.setBounds({});
+            area.removeFromTop(10);
+            libraryLoadInstrument.setBounds(area.removeFromTop(44).reduced(4, 2));
+            area.removeFromTop(8);
+            libraryPreview.setBounds(area.removeFromTop(44).reduced(4, 2));
+            area.removeFromTop(8);
+            libraryStopPreview.setBounds(area.removeFromTop(38).removeFromLeft(190).reduced(4, 2));
+            area.removeFromTop(10);
+            libraryStatus.setBounds(area.removeFromTop(64).reduced(4, 2));
+            return;
+        }
         if (current == 4)
         {
             auto sectionRow = area.removeFromTop(38);
@@ -868,6 +913,41 @@ private:
     juce::Label patcherAssistantStatus;
     juce::Label patcherAssistantNotice;
     juce::TextButton patcherChecklistReset;
+    juce::TextButton libraryLoadInstrument;
+    juce::TextButton libraryPreview;
+    juce::TextButton libraryStopPreview;
+    juce::Label libraryStatus;
+    std::unique_ptr<juce::FileChooser> libraryFileChooser;
+
+    void chooseLibraryFile(bool asInstrument)
+    {
+        const auto title = asInstrument ? "Load Sound Library Instrument" : "Audition Sound Library Audio";
+        const auto filters = asInstrument
+            ? "*.sfz;*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg"
+            : "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg";
+        libraryFileChooser = std::make_unique<juce::FileChooser>(
+            title, juce::File(), filters);
+        juce::Component::SafePointer<StudioPage> safeThis(this);
+        libraryFileChooser->launchAsync(
+            juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+            [safeThis, asInstrument](const juce::FileChooser& chooser)
+            {
+                if (safeThis == nullptr)
+                    return;
+                const auto selected = chooser.getResult();
+                if (!selected.existsAsFile())
+                    return;
+                juce::String report;
+                const bool loaded = asInstrument
+                    ? safeThis->audioProcessor.loadSoundLibraryInstrument(selected, report)
+                    : safeThis->audioProcessor.loadSoundLibraryPreview(selected, report);
+                safeThis->libraryStatus.setText(
+                    juce::String(loaded ? "SUCCESS  •  " : "FAILED  •  ") + report,
+                    juce::dontSendNotification);
+                safeThis->libraryStatus.setColour(juce::Label::textColourId,
+                    loaded ? mbp::Theme::success : mbp::Theme::warning);
+            });
+    }
     int current = 0;
     std::array<juce::Label, 4> labels;
     std::array<juce::Slider, 4> sliders;

@@ -212,6 +212,146 @@ MusicPresetProfile Boss2MusicRuleEngine::buildPreset(const MusicPresetRequest& r
     return p;
 }
 
+TalaRecognitionResult Boss2MusicRuleEngine::recognizeTalaFromPercussion(
+    const std::vector<MusicNoteEvent>& events, double beatZero) const
+{
+    TalaRecognitionResult result;
+    result.evidenceTitle = "NCERT – Taal or Talam and Raga or Ragam in Indian Music";
+    result.evidenceUrl = "https://ncert.nic.in/textbook/pdf/fekr108.pdf";
+    result.limitation = "Provisional MIDI accent-pattern candidate only. Requires a percussion-only track "
+        "and caller-supplied sam alignment; it does not identify bols, gharana/local variants, layakari "
+        "or raga. Human/performance verification is required.";
+
+    if (events.empty() || !std::isfinite(beatZero))
+        return result;
+
+    struct Candidate
+    {
+        const char* name;
+        int beats;
+        std::vector<int> divisions;
+        std::vector<int> taali;
+        int khali;
+    };
+    static const Candidate candidates[] = {
+        { "Keharwa", 8, { 0, 4 }, { 0, 4 }, -1 },
+        { "Dadra", 6, { 0, 3 }, { 0, 3 }, -1 },
+        { "Rupak", 7, { 0, 3, 5 }, { 3, 5 }, 0 },
+        { "Jhaptal", 10, { 0, 2, 5, 7 }, { 0, 2, 7 }, 5 },
+        { "Teentaal", 16, { 0, 4, 8, 12 }, { 0, 4, 12 }, 8 }
+    };
+
+    int lastBeat = -1;
+    std::vector<std::pair<int, int>> aligned;
+    aligned.reserve(events.size());
+    for (const auto& event : events)
+    {
+        if (!std::isfinite(event.beat) || event.beat < beatZero
+            || event.velocity < 1 || event.velocity > 127)
+            return result;
+        const double relative = event.beat - beatZero;
+        const int beat = juce::roundToInt(relative);
+        if (std::abs(relative - static_cast<double>(beat)) > 0.18)
+            continue; // off-grid ornament/fill; not used as a tala accent
+        aligned.emplace_back(beat, event.velocity);
+        lastBeat = juce::jmax(lastBeat, beat);
+    }
+
+    double bestScore = 0.0;
+    const Candidate* best = nullptr;
+    for (const auto& candidate : candidates)
+    {
+        const int cycles = (lastBeat + 1) / candidate.beats;
+        if (cycles < 3)
+            continue; // avoid a confident guess from one short phrase
+
+        std::vector<double> beatEnergy(static_cast<std::size_t>(candidate.beats), 0.0);
+        std::vector<int> beatCount(static_cast<std::size_t>(candidate.beats), 0);
+        for (const auto& item : aligned)
+        {
+            const auto index = static_cast<std::size_t>(item.first % candidate.beats);
+            beatEnergy[index] += item.second;
+            ++beatCount[index];
+        }
+        for (int beat = 0; beat < candidate.beats; ++beat)
+            if (beatCount[static_cast<std::size_t>(beat)] > 0)
+                beatEnergy[static_cast<std::size_t>(beat)] /=
+                    static_cast<double>(beatCount[static_cast<std::size_t>(beat)]);
+
+        double strong = 0.0;
+        for (const auto beat : candidate.taali)
+            strong += beatEnergy[static_cast<std::size_t>(beat)];
+        strong /= static_cast<double>(candidate.taali.size());
+
+        double weak = 0.0;
+        int weakCount = 0;
+        for (int beat = 0; beat < candidate.beats; ++beat)
+        {
+            if (std::find(candidate.taali.begin(), candidate.taali.end(), beat) != candidate.taali.end())
+                continue;
+            weak += beatEnergy[static_cast<std::size_t>(beat)];
+            ++weakCount;
+        }
+        if (weakCount > 0)
+            weak /= static_cast<double>(weakCount);
+
+        double cycleConsistency = 0.0;
+        int compared = 0;
+        for (const auto beat : candidate.taali)
+        {
+            std::vector<double> cycleEnergy(static_cast<std::size_t>(cycles), 0.0);
+            for (const auto& item : aligned)
+            {
+                if ((item.first % candidate.beats) == beat)
+                {
+                    const auto cycle = static_cast<std::size_t>(item.first / candidate.beats);
+                    if (cycle < cycleEnergy.size())
+                        cycleEnergy[cycle] = juce::jmax(cycleEnergy[cycle], static_cast<double>(item.second));
+                }
+            }
+            double mean = 0.0;
+            for (const auto value : cycleEnergy)
+                mean += value;
+            mean /= static_cast<double>(cycles);
+            double variance = 0.0;
+            for (const auto value : cycleEnergy)
+            {
+                const auto difference = value - mean;
+                variance += difference * difference;
+            }
+            variance /= static_cast<double>(cycles);
+            const double deviation = std::sqrt(variance);
+            cycleConsistency += juce::jlimit(0.0, 1.0, 1.0 - deviation / 127.0);
+            ++compared;
+        }
+        cycleConsistency = compared > 0 ? cycleConsistency / compared : 0.0;
+        const double accentSeparation = juce::jlimit(0.0, 1.0, (strong - weak + 24.0) / 127.0);
+        const double score = juce::jlimit(0.0, 1.0,
+            0.78 * accentSeparation + 0.22 * cycleConsistency);
+        if (score > bestScore)
+        {
+            bestScore = score;
+            best = &candidate;
+        }
+    }
+
+    if (best == nullptr)
+        return result;
+
+    result.talaName = best->name;
+    result.matras = best->beats;
+    for (const auto beat : best->divisions)
+        result.vibhagStarts.add(beat);
+    for (const auto beat : best->taali)
+        result.taaliMatras.add(beat);
+    result.khaliMatra = best->khali;
+    result.confidence = bestScore;
+    result.recognized = bestScore >= 0.60;
+    if (!result.recognized)
+        result.limitation << " No candidate crossed the 0.60 confidence gate; treat the closest match as unclassified.";
+    return result;
+}
+
 MusicEvaluation Boss2MusicRuleEngine::evaluateMelody(const std::vector<MusicNoteEvent>& notes,
                                                        const MusicPresetProfile& preset) const {
     MusicEvaluation result;

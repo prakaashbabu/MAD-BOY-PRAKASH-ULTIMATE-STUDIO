@@ -101,6 +101,19 @@ struct MusicEvaluation
     double creativityRoom = 0.0;
     bool hardViolation = false;
 };
+struct TalaRecognitionResult
+{
+    juce::String talaName;
+    int matras = 0;
+    juce::Array<int> vibhagStarts;
+    juce::Array<int> taaliMatras;
+    int khaliMatra = -1;
+    double confidence = 0.0;
+    bool recognized = false;
+    juce::String evidenceTitle;
+    juce::String evidenceUrl;
+    juce::String limitation;
+};
 
 class Boss2MusicRuleEngine final
 {
@@ -111,6 +124,10 @@ public:
     MusicPresetProfile buildPreset(const MusicPresetRequest& request) const;
     MusicEvaluation evaluateMelody(const std::vector<MusicNoteEvent>& notes,
                                    const MusicPresetProfile& preset) const;
+    // Candidate recognition for a percussion-only MIDI event list. beatZero is the
+    // caller's proposed sam alignment; output is evidence-linked and never a raga claim.
+    TalaRecognitionResult recognizeTalaFromPercussion(
+        const std::vector<MusicNoteEvent>& percussionEvents, double beatZero = 0.0) const;
     juce::var exportRuleCatalog() const;
     juce::var exportPreset(const MusicPresetProfile& preset) const;
     juce::String buildRuleReport(const MusicEvaluation& evaluation) const;
