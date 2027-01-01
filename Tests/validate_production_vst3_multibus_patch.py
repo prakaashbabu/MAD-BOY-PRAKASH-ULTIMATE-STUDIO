@@ -43,6 +43,10 @@ def main() -> None:
     require("isMultiBusMidiOutputBusEnabled" in juce and "activateBus" in juce, "per-bus activation state is missing")
     require("event.busIndex = busIndex" in juce, "emitted events are not assigned to their destination bus")
     require("maxOutputEvents = 2048" in juce, "bounded event emission guard is missing")
+    require("mbpMultiBusOutputEvents" in juce, "bounded cross-bus event merge storage is missing")
+    require("std::sort(mbpMultiBusOutputEvents.begin()" in juce, "cross-bus events are not merged chronologically")
+    require("a.event.sampleOffset < b.event.sampleOffset" in juce, "event merge does not sort by sample offset")
+    require("a.sequence < b.sequence" in juce, "equal-offset event order is not stable")
     require("else if (isMidiOutputBusEnabled)" in juce, "legacy single-bus fallback was not preserved")
 
 

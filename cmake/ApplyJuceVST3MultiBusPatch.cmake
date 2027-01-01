@@ -28,6 +28,8 @@ endfunction()
 mbp_replace_once(_mbp_wrapper_source
 "#include <juce_audio_processors/format_types/juce_VST3Common.h>"
 "#include <juce_audio_processors/format_types/juce_VST3Common.h>
+#include <algorithm>
+#include <array>
 #include \"VST3/MultiBusMidiOutput.h\"
 // MBP_PRODUCTION_MULTIBUS_PATCH_V1"
 "include MBP multi-bus adapter")
@@ -156,11 +158,27 @@ mbp_replace_once(_mbp_wrapper_source
                         if (multiBusMidiEventList.getEvent (eventIndex, event) == kResultTrue)
                         {
                             event.busIndex = busIndex;
-                            data.outputEvents->addEvent (event);
+                            auto& queued = mbpMultiBusOutputEvents[static_cast<size_t> (totalOutputEvents)];
+                            queued.event = event;
+                            queued.sequence = totalOutputEvents;
                             ++totalOutputEvents;
                         }
                     }
                 }
+
+                // Merge all destinations into one chronological host event list.
+                // Sequence preserves the original order for events at equal offsets.
+                std::sort(mbpMultiBusOutputEvents.begin(),
+                          mbpMultiBusOutputEvents.begin() + totalOutputEvents,
+                          [] (const MBPMultiBusQueuedEvent& a, const MBPMultiBusQueuedEvent& b)
+                          {
+                              if (a.event.sampleOffset != b.event.sampleOffset)
+                                  return a.event.sampleOffset < b.event.sampleOffset;
+                              return a.sequence < b.sequence;
+                          });
+
+                for (Steinberg::int32 i = 0; i < totalOutputEvents; ++i)
+                    data.outputEvents->addEvent (mbpMultiBusOutputEvents[static_cast<size_t> (i)].event);
             }
             else if (isMidiOutputBusEnabled)
             {
@@ -185,7 +203,13 @@ mbp_replace_once(_mbp_wrapper_source
    #endif"
 "   #if JucePlugin_ProducesMidiOutput
     std::atomic<bool> isMidiOutputBusEnabled { true };
+    struct MBPMultiBusQueuedEvent
+    {
+        Steinberg::Vst::Event event {};
+        Steinberg::int32 sequence = 0;
+    };
     std::array<std::atomic<bool>, mbp::vst3::MultiBusMidiOutput::busCount> isMultiBusMidiOutputBusEnabled {};
+    std::array<MBPMultiBusQueuedEvent, 2048> mbpMultiBusOutputEvents {};
     MidiEventList multiBusMidiEventList;
    #endif"
 "multi-bus wrapper state")
