@@ -1,4 +1,6 @@
 #include <JuceHeader.h>
+#include <cmath>
+#include <limits>
 #include "../Source/Office/Boss2IntelligentCore.h"
 #include "../Source/Office/Future/OfficeCoordinator.h"
 #include "../Source/Office/Future/MusicVidyaKnowledgeBase.h"
@@ -49,6 +51,22 @@ public:
         expect(composerTask != nullptr && composerTask->latestReport.containsIgnoreCase("MUSIC VIDYA CONTEXT USED"));
         expect(composerTask != nullptr && composerTask->instructions.containsIgnoreCase("BOSS-2 MUSIC RULES"));
         expect(boss2.reviewTask(composerId, true, "Composition brief reviewed by BOSS-2."));
+
+        beginTest("BOSS-2 music rule engine rejects non-finite and invalid MIDI event data");
+        Boss2MusicRuleEngine rules;
+        MusicPresetRequest invalidTempo;
+        invalidTempo.style = MusicStyleId::Sambalpuri;
+        invalidTempo.targetBpm = std::numeric_limits<double>::quiet_NaN();
+        const auto safePreset = rules.buildPreset(invalidTempo);
+        expect(std::isfinite(safePreset.defaultBpm));
+        expect(safePreset.defaultBpm >= safePreset.bpmMin && safePreset.defaultBpm <= safePreset.bpmMax);
+        std::vector<MusicNoteEvent> badBeat {{60, std::numeric_limits<double>::quiet_NaN(), 1.0, 100}};
+        const auto badBeatResult = rules.evaluateMelody(badBeat, safePreset);
+        expect(badBeatResult.hardViolation);
+        std::vector<MusicNoteEvent> badDuration {{60, 0.0, std::numeric_limits<double>::infinity(), 100}};
+        expect(rules.evaluateMelody(badDuration, safePreset).hardViolation);
+        std::vector<MusicNoteEvent> badVelocity {{60, 0.0, 1.0, 128}};
+        expect(rules.evaluateMelody(badVelocity, safePreset).hardViolation);
 
         beginTest("BOSS-2 music rule engine builds presets and evaluates melody");
         const auto preset = boss2.buildMusicPresetFor("Sambalpuri folk 105 BPM");

@@ -6,6 +6,10 @@ namespace mbp::office
 class OfficePersistenceStore
 {
 public:
+    static constexpr juce::int64 maximumJournalBytes = 64LL * 1024 * 1024;
+    static constexpr juce::int64 maximumSnapshotBytes = 8LL * 1024 * 1024;
+    static constexpr juce::int64 maximumEventBytes = 1024LL * 1024;
+    static constexpr int maximumLoadedEvents = 100000;
     explicit OfficePersistenceStore(juce::File storageFile);
     bool isReady() const;
     bool appendEvent(const juce::var& event);

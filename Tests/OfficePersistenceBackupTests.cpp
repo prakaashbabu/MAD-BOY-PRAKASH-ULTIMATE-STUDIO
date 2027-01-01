@@ -38,6 +38,16 @@ public:
         }
         expectEquals(store.loadEvents().size(), 2);
 
+        beginTest("Oversized journal records and snapshots are rejected before persistence");
+        auto* oversized = new juce::DynamicObject();
+        oversized->setProperty("payload", juce::String::repeatedString("x",
+            static_cast<int>(OfficePersistenceStore::maximumEventBytes)));
+        expect(!store.appendEvent(juce::var(oversized)));
+        auto* oversizedSnapshot = new juce::DynamicObject();
+        oversizedSnapshot->setProperty("payload", juce::String::repeatedString("x",
+            static_cast<int>(OfficePersistenceStore::maximumSnapshotBytes)));
+        expect(!store.saveSnapshot(juce::var(oversizedSnapshot)));
+
         beginTest("Snapshot recovery falls back to the previous valid snapshot");
         auto* first = new juce::DynamicObject();
         first->setProperty("revision", 1);

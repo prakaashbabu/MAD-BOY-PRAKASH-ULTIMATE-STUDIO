@@ -677,7 +677,8 @@ juce::String fileDigest(const juce::File& file)
 
 bool safeRelative(const juce::String& path)
 {
-    if (path.isEmpty() || juce::File::isAbsolutePath(path))
+    if (path.isEmpty() || path.length() > 4096 || path.containsChar(':')
+        || juce::File::isAbsolutePath(path))
         return false;
     juce::StringArray parts;
     parts.addTokens(path.replaceCharacter('\\', '/'), "/", "");
@@ -704,8 +705,10 @@ juce::Array<juce::var> scanFiles(const juce::File& root)
 
 juce::var loadManifest(const juce::File& backup)
 {
+    constexpr juce::int64 maximumManifestBytes = 16LL * 1024 * 1024;
     const auto file = backup.getChildFile("manifest.json");
-    if (!file.existsAsFile())
+    if (!file.existsAsFile() || file.getSize() <= 0
+        || file.getSize() > maximumManifestBytes)
         return {};
     return juce::JSON::parse(file.loadFileAsString());
 }
@@ -719,7 +722,10 @@ bool saveManifest(const juce::File& backup, const juce::String& base,
     root->setProperty("baseBackup", base);
     root->setProperty("files", changed);
     root->setProperty("deleted", deleted);
-    return backup.getChildFile("manifest.json").replaceWithText(juce::JSON::toString(juce::var(root), true));
+    const auto serialized = juce::JSON::toString(juce::var(root), true);
+    constexpr int maximumManifestBytes = 16 * 1024 * 1024;
+    return serialized.getNumBytesAsUTF8() <= maximumManifestBytes
+        && backup.getChildFile("manifest.json").replaceWithText(serialized);
 }
 
 bool collectEffectiveHashes(const juce::File& backup,
@@ -747,14 +753,15 @@ bool collectEffectiveHashes(const juce::File& backup,
         }
     const auto files = object->getProperty("files");
     auto* rows = files.getArray();
-    if (rows == nullptr) return false;
+    if (rows == nullptr || rows->size() > 100000) return false;
     for (const auto& value : *rows)
     {
         auto* row = value.getDynamicObject();
         if (row == nullptr) return false;
         const auto path = row->getProperty("path").toString();
         const auto digest = row->getProperty("sha256").toString();
-        if (!safeRelative(path) || digest.isEmpty()) return false;
+        if (!safeRelative(path) || digest.length() != 64
+            || !digest.containsOnly("0123456789abcdefABCDEF")) return false;
         hashes[path] = digest;
     }
     return true;
@@ -823,7 +830,8 @@ bool restoreChain(const juce::File& backup, const juce::File& destination,
         }
         const auto relative = row->getProperty("path").toString();
         const auto expected = row->getProperty("sha256").toString();
-        if (!safeRelative(relative) || expected.isEmpty())
+        if (!safeRelative(relative) || expected.length() != 64
+            || !expected.containsOnly("0123456789abcdefABCDEF"))
         {
             report = "Backup manifest contains an unsafe path or missing checksum.";
             return false;

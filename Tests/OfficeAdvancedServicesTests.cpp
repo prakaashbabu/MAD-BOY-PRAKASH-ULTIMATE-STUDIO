@@ -115,6 +115,18 @@ public:
         expect(restoredIncremental.getChildFile("boss2.json").loadFileAsString().contains("[1]"));
         expect(!restoredIncremental.getChildFile("obsolete.txt").exists());
 
+        beginTest("Backup manifest rejects traversal paths and malformed checksums");
+        const auto unsafeManifestBackup = root.getChildFile("unsafe-manifest-backup");
+        expect(OfficeWorkspaceBackup::create(workspace, unsafeManifestBackup, message));
+        const auto unsafeManifest =
+            "{\"formatVersion\":1,\"baseBackup\":\"\",\"files\":[{\"path\":\"../escape.txt\",\"sha256\":\""
+            + juce::String::repeatedString("a", 64) + "\"}],\"deleted\":[]}";
+        expect(unsafeManifestBackup.getChildFile("manifest.json").replaceWithText(unsafeManifest));
+        const auto unsafeManifestRestore = root.getChildFile("unsafe-manifest-restore");
+        expect(!OfficeWorkspaceBackup::restore(unsafeManifestBackup, unsafeManifestRestore, message));
+        expect(!unsafeManifestRestore.exists());
+        expect(!root.getParentDirectory().getChildFile("escape.txt").existsAsFile());
+
         beginTest("Restore rejects modified backup payloads and non-empty destinations");
         const auto tamperedBackup = root.getChildFile("tampered-backup");
         expect(OfficeWorkspaceBackup::create(workspace, tamperedBackup, message));

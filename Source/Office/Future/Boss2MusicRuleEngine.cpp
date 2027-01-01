@@ -126,7 +126,9 @@ MusicPresetProfile Boss2MusicRuleEngine::buildPreset(const MusicPresetRequest& r
     p.numerator = juce::jlimit(1, 16, request.numerator);
     p.denominator = (request.denominator == 1 || request.denominator == 2 || request.denominator == 4 || request.denominator == 8 || request.denominator == 16) ? request.denominator : 4;
     p.scalePitchClasses = {0,2,4,5,7,9,11};
-    p.bpmMin = 80.0; p.bpmMax = 120.0; p.defaultBpm = juce::jlimit(p.bpmMin, p.bpmMax, request.targetBpm);
+    p.bpmMin = 80.0; p.bpmMax = 120.0;
+    p.defaultBpm = std::isfinite(request.targetBpm)
+        ? juce::jlimit(p.bpmMin, p.bpmMax, request.targetBpm) : 100.0;
     p.leadRoles.add("lead_melody"); p.rhythmRoles.add("primary_percussion");
     p.supportRoles.add("bass"); p.supportRoles.add("harmonic_support");
     p.generationPolicy = "Rule-guided generation; regional conventions remain editable and confidence-tagged.";
@@ -204,7 +206,8 @@ MusicPresetProfile Boss2MusicRuleEngine::buildPreset(const MusicPresetRequest& r
     } else if (request.family == PresetFamily::Ghazal) {
         p.ornamentDensity = juce::jmin(p.ornamentDensity, 0.45);
     }
-    p.defaultBpm = juce::jlimit(p.bpmMin, p.bpmMax, request.targetBpm);
+    const auto requestedBpm = std::isfinite(request.targetBpm) ? request.targetBpm : 100.0;
+    p.defaultBpm = juce::jlimit(p.bpmMin, p.bpmMax, requestedBpm);
     p.id = "B2-" + p.style + "-" + p.family + "-" + juce::String(p.numerator) + "x" + juce::String(p.denominator);
     return p;
 }
@@ -219,7 +222,10 @@ MusicEvaluation Boss2MusicRuleEngine::evaluateMelody(const std::vector<MusicNote
     double penalty = 0.0;
     for (const auto& n : notes) {
         const int pc = ((n.midiNote % 12) + 12) % 12;
-        if (n.midiNote < 0 || n.midiNote > 127 || n.durationBeats <= 0.0 || n.beat < 0.0) {
+        if (n.midiNote < 0 || n.midiNote > 127
+            || !std::isfinite(n.beat) || !std::isfinite(n.durationBeats)
+            || n.durationBeats <= 0.0 || n.beat < 0.0
+            || n.velocity < 1 || n.velocity > 127) {
             result.findings.add({ "PIT-001", "Invalid MIDI note, beat position or duration.", "Keep MIDI note in 0..127, beat >= 0 and duration > 0.", MusicRuleStrength::Hard, 100.0 });
             result.hardViolation = true; penalty += 100.0; break;
         }
@@ -233,7 +239,10 @@ MusicEvaluation Boss2MusicRuleEngine::evaluateMelody(const std::vector<MusicNote
             penalty += 8.0;
         }
     }
-    if (preset.defaultBpm < preset.bpmMin || preset.defaultBpm > preset.bpmMax) {
+    if (!std::isfinite(preset.bpmMin) || !std::isfinite(preset.bpmMax)
+        || !std::isfinite(preset.defaultBpm) || preset.bpmMin <= 0.0
+        || preset.bpmMax < preset.bpmMin
+        || preset.defaultBpm < preset.bpmMin || preset.defaultBpm > preset.bpmMax) {
         result.findings.add({ "RHY-001", "Preset tempo is outside its declared BPM range.", "Choose a tempo inside the preset range or edit the range.", MusicRuleStrength::Strong, 10.0 });
         penalty += 10.0;
     }
