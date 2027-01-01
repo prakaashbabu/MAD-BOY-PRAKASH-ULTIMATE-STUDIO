@@ -366,6 +366,8 @@ bool MadBoyPrakashAudioProcessor::loadSoundLibraryInstrument(const juce::File& f
         destination.amplitudeKeyTrackDb = juce::jlimit(-96.0f, 96.0f, definition.amplitudeKeyTrackDb);
         destination.pitchKeyTrack = juce::jlimit(-1200.0f, 1200.0f, definition.pitchKeyTrack);
         destination.pitchVelocityTrackCents = juce::jlimit(-9600.0f, 9600.0f, definition.pitchVelocityTrackCents);
+        destination.exclusiveGroup = juce::jlimit(0, 128, definition.exclusiveGroup);
+        destination.offBy = juce::jlimit(0, 128, definition.offBy);
         destination.pan = juce::jlimit(-100.0f, 100.0f, definition.pan);
         destination.tuneCents = juce::jlimit(-1200.0f, 1200.0f, definition.tuneCents);
         destination.transposeSemitones = juce::jlimit(-120.0f, 120.0f, definition.transposeSemitones);
@@ -646,6 +648,24 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
             const int note = message.getNoteNumber();
             const int velocity = juce::jlimit(0, 127,
                 static_cast<int>(std::lround(message.getVelocity() * 127.0f)));
+            // Apply incoming off_by classes before allocating any new layers.
+            // This prevents layers belonging to the same note from choking each other.
+            for (int region = 0; region < regionCount; ++region)
+            {
+                const auto& incoming = soundInstrumentRegions[static_cast<std::size_t>(region)];
+                if (note < incoming.lowKey || note > incoming.highKey
+                    || velocity < incoming.lowVelocity || velocity > incoming.highVelocity
+                    || incoming.offBy == 0)
+                    continue;
+                for (auto& activeVoice : soundInstrumentVoices)
+                    if (activeVoice.active && activeVoice.exclusiveGroup == incoming.offBy)
+                    {
+                        activeVoice.active = false;
+                        activeVoice.keyDown = false;
+                        activeVoice.releaseSamples = 0;
+                    }
+            }
+
             // SFZ permits overlapping regions: trigger every matching key/velocity zone.
             auto noteGroupId = ++soundInstrumentNoteGroupOrder;
             if (noteGroupId == 0)
@@ -678,6 +698,7 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                 target->noteGroupId = noteGroupId;
                 target->regionIndex = region;
                 target->velocity = message.getFloatVelocity();
+                target->exclusiveGroup = source.exclusiveGroup;
                 target->position = static_cast<double>(source.sampleStart);
                 target->sampleEnd = source.sampleEnd;
                 target->loopStart = source.loopStart;

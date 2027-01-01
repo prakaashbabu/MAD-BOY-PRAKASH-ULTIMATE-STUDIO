@@ -608,6 +608,30 @@ public:
         transposeSfz.deleteFile();
         transposeSample.deleteFile();
 
+        beginTest("SFZ exclusive groups and off_by classes inherit and validate");
+        const auto exclusiveSfz = juce::File::createTempFile(".sfz");
+        const auto exclusiveSample = exclusiveSfz.getSiblingFile("exclusive.wav");
+        expect(exclusiveSample.replaceWithText("fixture"));
+        expect(exclusiveSfz.replaceWithText(
+            "<global> group=1\n"
+            "<group> off_by=2\n"
+            "<region> sample=exclusive.wav\n"
+            "<region> sample=exclusive.wav group=3 off_by=0\n"));
+        SfzPreset exclusivePreset;
+        expect(parseSfzPreset(exclusiveSfz, exclusivePreset, sfzReport), sfzReport);
+        expectEquals(exclusivePreset.regions[0].exclusiveGroup, 1);
+        expectEquals(exclusivePreset.regions[0].offBy, 2);
+        expectEquals(exclusivePreset.regions[1].exclusiveGroup, 3);
+        expectEquals(exclusivePreset.regions[1].offBy, 0);
+        expect(exclusiveSfz.replaceWithText("<region> sample=exclusive.wav group=129"));
+        expect(!parseSfzPreset(exclusiveSfz, exclusivePreset, sfzReport));
+        expect(sfzReport.contains("group/off_by"));
+        expect(exclusiveSfz.replaceWithText("<region> sample=exclusive.wav off_by=-1"));
+        expect(!parseSfzPreset(exclusiveSfz, exclusivePreset, sfzReport));
+        expect(sfzReport.contains("group/off_by"));
+        exclusiveSfz.deleteFile();
+        exclusiveSample.deleteFile();
+
         beginTest("SFZ pitch_veltrack inherits, overrides and maps velocity to pitch");
         const auto pitchVelocitySfz = juce::File::createTempFile(".sfz");
         const auto pitchVelocitySample = pitchVelocitySfz.getSiblingFile("pitch-velocity.wav");

@@ -29,6 +29,8 @@ struct SfzRegion
     float amplitudeKeyTrackDb = 0.0f;
     float pitchKeyTrack = 100.0f;
     float pitchVelocityTrackCents = 0.0f;
+    int exclusiveGroup = 0;
+    int offBy = 0;
     float pan = 0.0f;
     float tuneCents = 0.0f;
     float transposeSemitones = 0.0f;
@@ -389,6 +391,18 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
             else if (key == "end") region.sampleEnd = static_cast<int>(position);
             else if (key == "loop_start") region.loopStart = static_cast<int>(position);
             else region.loopEnd = static_cast<int>(position);
+        }
+        else if (key == "group" || key == "off_by")
+        {
+            char* end = nullptr;
+            const long classNumber = std::strtol(value.c_str(), &end, 10);
+            if (end == value.c_str() || *end != '\0' || classNumber < 0 || classNumber > 128)
+            {
+                report = "SFZ rejected: group/off_by must be an integer from 0 to 128.";
+                return false;
+            }
+            if (key == "group") region.exclusiveGroup = static_cast<int>(classNumber);
+            else region.offBy = static_cast<int>(classNumber);
         }
         else if (key == "loop_mode")
         {

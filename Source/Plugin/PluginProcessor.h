@@ -91,6 +91,8 @@ private:
         float amplitudeKeyTrackDb = 0.0f;
         float pitchKeyTrack = 100.0f;
         float pitchVelocityTrackCents = 0.0f;
+        int exclusiveGroup = 0;
+        int offBy = 0;
         float pan = 0.0f;
         float tuneCents = 0.0f;
         float delaySeconds = -1.0f;
@@ -117,6 +119,7 @@ private:
         std::uint64_t noteGroupId = 0;
         int regionIndex = -1;
         float velocity = 0.0f;
+        int exclusiveGroup = 0;
         double position = 0.0;
         double step = 1.0;
         int sampleEnd = 0;
