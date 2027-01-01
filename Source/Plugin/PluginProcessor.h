@@ -7,6 +7,7 @@
 #include "../Core/ErrorReporter.h"
 #include "../Modules/StepMidiGenerator.h"
 #include "../Modules/MultiTrackArrangement.h"
+#include "../MIDI/PianoRollModel.h"
 #include "../Office/Future/OfficeRuntime.h"
 #include "../FI/FITrackOffice.h"
 #include "../FI/FIRealtimeEngine.h"
@@ -47,6 +48,7 @@ public:
     void setMidiGeneratorParameters(const mbp::StepMidiGenerator::Parameters& parameters) noexcept;
     mbp::StepMidiGenerator::Parameters getMidiGeneratorParameters() const noexcept;
     mbp::MultiTrackArrangement& getArrangement() noexcept { return arrangement; }
+    mbp::PianoRollModel& getPianoRoll() noexcept { return pianoRoll; }
     mbp::fi::FITrackOffice& getFIOffice() noexcept { return *fiOffice; }
     mbp::fi::FIRealtimeEngine& getFIRealtimeEngine() noexcept { return fiRealtime; }
     mbp::office::OfficeRuntime& getOfficeRuntime() noexcept { return *officeRuntime; }
@@ -67,6 +69,7 @@ private:
     mbp::PluginState state;
     mbp::StepMidiGenerator midiGenerator;
     mbp::MultiTrackArrangement arrangement; // legacy project-state reader only
+    mbp::PianoRollModel pianoRoll;
     mbp::fi::FIRealtimeEngine fiRealtime;
     juce::MidiBuffer generatedMidiOutput;
     std::unique_ptr<mbp::office::OfficeRuntime> officeRuntime;

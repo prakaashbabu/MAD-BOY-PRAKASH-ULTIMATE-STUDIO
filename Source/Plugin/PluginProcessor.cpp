@@ -1069,6 +1069,7 @@ void MadBoyPrakashAudioProcessor::getStateInformation(juce::MemoryBlock& destDat
     config.setInt("library.instrument.gainPercent", juce::roundToInt(soundSettings.gain * 100.0f));
     config.setInt("library.instrument.attackMs", soundSettings.attackMs);
     config.setInt("library.instrument.releaseMs", soundSettings.releaseMs);
+    config.setString("midi.pianoRoll.state", pianoRoll.toValueTree().toXmlString());
     fiRealtime.saveToConfig(config);
     if (fiOffice != nullptr) fiOffice->saveToConfig(config);
     if (officeRuntime != nullptr)
@@ -1083,6 +1084,9 @@ void MadBoyPrakashAudioProcessor::setStateInformation(const void* data, int size
     else
     {
         arrangement.loadFromConfig(config);
+        const auto pianoRollXml = juce::XmlDocument::parse(config.getString("midi.pianoRoll.state"));
+        if (pianoRollXml != nullptr)
+            pianoRoll.fromValueTree(juce::ValueTree::fromXml(*pianoRollXml));
         setSoundLibraryInstrumentSettings({
             config.getInt("library.instrument.rootNote", 60),
             static_cast<float>(config.getInt("library.instrument.gainPercent", 22)) / 100.0f,

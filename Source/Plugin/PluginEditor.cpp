@@ -2,6 +2,7 @@
 #include <cmath>
 #include "../FI/FIWorkspaceComponent.h"
 #include "../Office/OfficeWorkspaceComponent.h"
+#include "../MIDI/PianoRollComponent.h"
 
 namespace
 {
@@ -94,6 +95,9 @@ public:
         officeWorkspace = std::make_unique<mbp::office::OfficeWorkspaceComponent>(audioProcessor.getOfficeRuntime());
         addAndMakeVisible(*fiWorkspace);
         addAndMakeVisible(*officeWorkspace);
+        pianoRoll = std::make_unique<mbp::PianoRollComponent>(audioProcessor.getPianoRoll());
+        pianoRoll->setVisible(false);
+        addAndMakeVisible(*pianoRoll);
         for (int i = 0; i < mbp::fi::FITrackOffice::maximumTracks; ++i)
         {
             const auto& track = audioProcessor.getFIOffice().getTrack(i);
@@ -691,6 +695,7 @@ public:
         const bool isBossOfficePage = current == 6;
         const bool isFIOfficePage = current == 7;
         officeWorkspace->setVisible(isBossOfficePage);
+        pianoRoll->setVisible(current == 4);
         fiWorkspace->setVisible(isFIOfficePage);
         for (int i = 0; i < 4; ++i)
         {
@@ -1016,21 +1021,21 @@ public:
         }
         if (current == 4)
         {
-            auto sectionRow = area.removeFromTop(38);
-            sectionChoice.setBounds(sectionRow.removeFromLeft(210).reduced(2));
+            auto sectionRow = area.removeFromTop(30);
+            sectionChoice.setBounds(sectionRow.removeFromLeft(190).reduced(2));
             sectionRow.removeFromLeft(8);
-            sectionBarsChoice.setBounds(sectionRow.removeFromLeft(110).reduced(2));
-            area.removeFromTop(4);
-            auto top = area.removeFromTop(42);
-            scaleChoice.setBounds(top.removeFromLeft(150).reduced(2));
+            sectionBarsChoice.setBounds(sectionRow.removeFromLeft(100).reduced(2));
+            area.removeFromTop(3);
+            auto top = area.removeFromTop(34);
+            scaleChoice.setBounds(top.removeFromLeft(140).reduced(2));
             top.removeFromLeft(6);
-            trackChoice.setBounds(top.removeFromLeft(205).reduced(2));
+            trackChoice.setBounds(top.removeFromLeft(190).reduced(2));
             top.removeFromLeft(6);
-            divisionChoice.setBounds(top.removeFromLeft(125).reduced(2));
+            divisionChoice.setBounds(top.removeFromLeft(110).reduced(2));
             top.removeFromLeft(6);
-            generatorEnabled.setBounds(top.removeFromLeft(150).reduced(2));
-            area.removeFromTop(8);
-            auto stepArea = area.removeFromTop(176);
+            generatorEnabled.setBounds(top.removeFromLeft(140).reduced(2));
+            area.removeFromTop(5);
+            auto stepArea = area.removeFromTop(76);
             const int stepGap = 7;
             const int stepWidth = (stepArea.getWidth() - stepGap * 7) / 8;
             for (int i = 0; i < 16; ++i)
@@ -1038,20 +1043,24 @@ public:
                 const int row = i / 8;
                 const int column = i % 8;
                 auto bounds = juce::Rectangle<int>(stepArea.getX() + column * (stepWidth + stepGap),
-                    stepArea.getY() + row * 76, stepWidth, 62);
+                    stepArea.getY() + row * 38, stepWidth, 34);
                 stepButtons[(size_t)i].setBounds(bounds);
             }
-            area.removeFromTop(12);
-            const int gap = 12;
+            area.removeFromTop(6);
+            const int gap = 10;
             const int cardWidth = (area.getWidth() - gap * 3) / 4;
+            auto controls = area.removeFromTop(72);
             for (int i = 0; i < 4; ++i)
             {
-                auto card = area.removeFromLeft(cardWidth);
-                auto content = card.reduced(8);
-                labels[(size_t)i].setBounds(content.removeFromTop(24));
+                auto card = controls.removeFromLeft(cardWidth);
+                auto content = card.reduced(6, 3);
+                labels[(size_t)i].setBounds(content.removeFromTop(22));
                 sliders[(size_t)i].setBounds(content);
-                area.removeFromLeft(gap);
+                controls.removeFromLeft(gap);
             }
+            area.removeFromTop(6);
+            area.removeFromBottom(20);
+            pianoRoll->setBounds(area);
             return;
         }
         const int gap = 12;
@@ -1071,6 +1080,7 @@ private:
     MadBoyPrakashAudioProcessor& audioProcessor;
     std::unique_ptr<mbp::fi::FIWorkspaceComponent> fiWorkspace;
     std::unique_ptr<mbp::office::OfficeWorkspaceComponent> officeWorkspace;
+    std::unique_ptr<mbp::PianoRollComponent> pianoRoll;
     std::array<juce::TextButton, 16> stepButtons;
     std::array<juce::Label, mbp::MultiTrackArrangement::trackCount> trackNames;
     std::array<juce::TextEditor, mbp::MultiTrackArrangement::trackCount> trackInstrument;
