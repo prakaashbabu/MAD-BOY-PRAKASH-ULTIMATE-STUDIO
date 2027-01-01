@@ -14,21 +14,19 @@ public:
   const auto prediction = model.classify({});
   expect(!prediction.accepted); expect(prediction.bol.isEmpty());
   expect(prediction.status.contains("untrained"));
-  beginTest("Bol model load rejects duplicate labels and invalid feature ranges without replacing active model");
-  const auto modelFile = root.getChildFile("bol-model.json");
-  // A valid model fixture is generated through the public serializer only after labelled training;
-  // malformed external models must not clear an already-trained model.
-  expect(file.replaceWithText(R"({"format":"mbp-tabla-bol-centroid-model","version":1,"labels":[{"bol":"Na","samples":2,"centroid":[0.1,0.2,0.1,0.2,0.3,0.4]},{"bol":"Na","samples":2,"centroid":[0.1,0.2,0.1,0.2,0.3,0.4]}]})"));
-  TablaBolLearningModel untouchedModel;
-  expect(!untouchedModel.load(file, report));
-  expect(!untouchedModel.isTrained());
-
   beginTest("Named tala references validate provenance and vibhag totals");
   const auto root = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("MBP_TalaReferenceTests");
   root.deleteRecursively(); expect(root.createDirectory().wasOk());
   const auto file = root.getChildFile("references.json");
   expect(file.replaceWithText(R"({"format":"mbp-named-tala-reference-library","version":1,"talas":[{"name":"Fixture Cycle","beatCount":4,"vibhagLengths":[2,2],"accentWeights":[1,0.2,0.6,0.2],"source":"test fixture only"}]})"));
   NamedTalaReferenceLibrary library; juce::String report;
+
+  beginTest("Bol model loader rejects duplicate labels without accepting malformed model");
+  const auto modelFile = root.getChildFile("bol-model.json");
+  expect(modelFile.replaceWithText(R"({"format":"mbp-tabla-bol-centroid-model","version":1,"labels":[{"bol":"Na","samples":2,"centroid":[0.1,0.2,0.1,0.2,0.3,0.4]},{"bol":"Na","samples":2,"centroid":[0.1,0.2,0.1,0.2,0.3,0.4]}]})"));
+  TablaBolLearningModel malformedModel;
+  expect(!malformedModel.load(modelFile, report));
+  expect(!malformedModel.isTrained());
   expect(library.importReferenceFile(file, report)); expectEquals(library.size(), 1);
   juce::Array<double> profile { 1.0, 0.2, 0.6, 0.2 };
   const auto match = library.match(profile);
