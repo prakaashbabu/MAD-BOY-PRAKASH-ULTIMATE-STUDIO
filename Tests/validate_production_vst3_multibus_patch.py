@@ -29,9 +29,9 @@ def main() -> None:
     processor = processor_cpp.read_text(encoding="utf-8")
 
     require("MBP_PRODUCTION_MULTIBUS_PATCH_V1" in juce, "JUCE production patch marker is missing")
-    require(re.search(r"compositionBusCount\s*=\s*20", interface) is not None, "interface does not declare 20 composition buses")
-    require(re.search(r"percussionBusIndex\s*=\s*compositionBusCount", interface) is not None, "percussion bus is not index 20")
-    require(re.search(r"busCount\s*=\s*compositionBusCount\s*\+\s*1", interface) is not None, "interface does not declare 21 total buses")
+    require(re.search(r"compositionBusCount\\s*=\\s*20", interface) is not None, "interface does not declare 20 composition buses")
+    require(re.search(r"percussionBusIndex\\s*=\\s*compositionBusCount", interface) is not None, "percussion bus is not index 20")
+    require(re.search(r"busCount\\s*=\\s*compositionBusCount\\s*\\+\\s*1", interface) is not None, "interface does not declare 21 total buses")
     require("public mbp::vst3::MultiBusMidiOutput" in header, "production processor does not implement the multi-bus interface")
     require("vst3TrackMidiOutputs" in header and "vst3PercussionMidiOutput" in header, "production processor lacks separate track/percussion buffers")
     require("generateMidiByDestination(vst3TrackMidiOutputs, vst3PercussionMidiOutput" in processor, "FI destinations are not generated into the separate buffers")
@@ -49,34 +49,28 @@ def main() -> None:
     require("a.sequence < b.sequence" in juce, "equal-offset event order is not stable")
     require("else if (isMidiOutputBusEnabled)" in juce, "legacy single-bus fallback was not preserved")
 
-
-    # Verify that the public bus index is mapped to a distinct processor-owned
-    # buffer, rather than merely advertising 21 buses in the JUCE wrapper.
-    getter = re.search(
-        r"juce::MidiBuffer& MadBoyPrakashAudioProcessor::getVST3MidiOutputBuffer"
-        r"\s*\(int busIndex\).*?\n\}",
-        processor,
+    # The shared adapter owns the bounds-checked mapping. Verify its exact
+    # 20+1 destination semantics and that the processor delegates to it.
+    mapping = re.search(
+        r"static\\s+juce::MidiBuffer\\*\\s+getOutputBuffer\\s*\\(.*?\\n    \\}",
+        interface,
         re.DOTALL,
     )
-    require(getter is not None, "indexed MIDI output getter body is missing")
-    getter_body = getter.group(0)
-    require(
-        "vst3TrackMidiOutputs[static_cast<std::size_t>(busIndex)]" in getter_body,
-        "composition bus index is not mapped to its matching independent track buffer",
-    )
-    require(
-        "busIndex == mbp::vst3::MultiBusMidiOutput::percussionBusIndex"
-        in getter_body and "return vst3PercussionMidiOutput" in getter_body,
-        "percussion bus 20 is not mapped to its dedicated buffer",
-    )
-    require(
-        "return empty" in getter_body,
-        "invalid bus indices must return a safe empty buffer",
-    )
+    require(mapping is not None, "shared output-buffer mapping helper is missing")
+    mapping_body = mapping.group(0)
+    require("busIndex == percussionBusIndex" in mapping_body and "return &percussion" in mapping_body,
+            "percussion bus 20 is not mapped to its dedicated buffer")
+    require("busIndex >= 0 && busIndex < compositionBusCount" in mapping_body
+            and "return &composition[static_cast<std::size_t>(busIndex)]" in mapping_body,
+            "composition bus indices are not mapped one-to-one to independent buffers")
+    require("return nullptr" in mapping_body, "invalid bus indices must not alias a valid destination")
+    require("MultiBusMidiOutput::getOutputBuffer(" in processor,
+            "production processor does not use the shared bounds-checked mapping")
+
     require(
         re.search(
-            r"std::array\s*<\s*juce::MidiBuffer\s*,\s*"
-            r"mbp::vst3::MultiBusMidiOutput::compositionBusCount\s*>\s*"
+            r"std::array\\s*<\\s*juce::MidiBuffer\\s*,\\s*"
+            r"mbp::vst3::MultiBusMidiOutput::compositionBusCount\\s*>\\s*"
             r"vst3TrackMidiOutputs",
             header,
         ) is not None,
@@ -84,7 +78,7 @@ def main() -> None:
     )
 
     print("Production VST3 multi-bus contract passed: 20 FI track buses + 1 FI percussion bus.")
-    print("Verified: processor buffer mapping, bus count/names, main/aux metadata, activation, event busIndex and legacy fallback.")
+    print("Verified: shared buffer mapping, bus count/names, main/aux metadata, activation, event busIndex and legacy fallback.")
 
 
 if __name__ == "__main__":
