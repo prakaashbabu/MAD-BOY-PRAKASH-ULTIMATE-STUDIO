@@ -11,6 +11,40 @@ public:
     {
         using namespace mbp::resources;
 
+        beginTest("SFZ tokenizer enforces bounded token count and token length");
+        bool tokenLimitExceeded = false;
+        const auto oversizedToken = tokenizeSfz(std::string(4097, 'x'), &tokenLimitExceeded);
+        expect(tokenLimitExceeded);
+        expect(oversizedToken.empty());
+        std::string oversizedTokenList;
+        for (int i = 0; i < 16385; ++i)
+            oversizedTokenList += "x ";
+        tokenLimitExceeded = false;
+        const auto tooManyTokens = tokenizeSfz(oversizedTokenList, &tokenLimitExceeded);
+        expect(tokenLimitExceeded);
+        expect(tooManyTokens.empty());
+        tokenLimitExceeded = false;
+        const auto boundedTokens = tokenizeSfz("<region> sample=short.wav", &tokenLimitExceeded);
+        expect(!tokenLimitExceeded);
+        expectEquals(static_cast<int>(boundedTokens.size()), 2);
+        const auto tokenLimitSfz = juce::File::createTempFile(".sfz");
+        expect(tokenLimitSfz.replaceWithText("<region> sample=" + juce::String::repeatedString("x", 4097) + ".wav"));
+        SfzPreset tokenLimitPreset;
+        juce::String tokenLimitReport;
+        expect(!parseSfzPreset(tokenLimitSfz, tokenLimitPreset, tokenLimitReport));
+        expect(tokenLimitReport.contains("token count exceeds"));
+        tokenLimitSfz.deleteFile();
+
+        beginTest("Pitch and amplitude tracking clamp hostile MIDI note integers safely");
+        expectWithinAbsoluteError(samplePitchRatio(std::numeric_limits<int>::min(), 60), std::pow(2.0, -60.0 / 12.0), 0.000001);
+        expectWithinAbsoluteError(samplePitchRatio(std::numeric_limits<int>::max(), 60), std::pow(2.0, 67.0 / 12.0), 0.000001);
+        expectWithinAbsoluteError(samplePitchRatio(60, std::numeric_limits<int>::min()), 32.0, 0.000001);
+        expectWithinAbsoluteError(samplePitchRatio(60, std::numeric_limits<int>::max()), std::pow(2.0, -67.0 / 12.0), 0.000001);
+        expectWithinAbsoluteError(amplitudeKeyTrackGain(std::numeric_limits<int>::min(), 60, 1.0f),
+                                  juce::Decibels::decibelsToGain(-60.0f), 0.0001f);
+        expectWithinAbsoluteError(amplitudeKeyTrackGain(std::numeric_limits<int>::max(), 60, 1.0f),
+                                  juce::Decibels::decibelsToGain(67.0f), 0.0001f);
+
         beginTest("Supported audio samples are previewable and loadable");
         for (const auto* extension : { ".wav", ".aif", ".aiff", ".flac", ".mp3", ".ogg" })
         {

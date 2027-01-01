@@ -173,13 +173,32 @@ inline bool hasWellFormedSfzLexicalStructure(const std::string& source) noexcept
     return !inQuote && !inBlockComment;
 }
 
-inline std::vector<std::string> tokenizeSfz(const std::string& source)
+inline std::vector<std::string> tokenizeSfz(const std::string& source, bool* exceededLimits = nullptr)
 {
+    constexpr std::size_t maximumTokens = 16384;
+    constexpr std::size_t maximumTokenLength = 4096;
+    if (exceededLimits != nullptr)
+        *exceededLimits = false;
+
     std::vector<std::string> tokens;
     std::string token;
     bool inQuote = false;
     bool inLineComment = false;
     bool inBlockComment = false;
+    const auto pushToken = [&]() -> bool
+    {
+        if (token.empty())
+            return true;
+        if (tokens.size() >= maximumTokens || token.size() > maximumTokenLength)
+        {
+            if (exceededLimits != nullptr)
+                *exceededLimits = true;
+            return false;
+        }
+        tokens.push_back(token);
+        token.clear();
+        return true;
+    };
 
     for (std::size_t i = 0; i < source.size(); ++i)
     {
@@ -215,6 +234,11 @@ inline std::vector<std::string> tokenizeSfz(const std::string& source)
         }
         if (inQuote && c == '\\' && (next == '"' || next == '\\'))
         {
+            if (token.size() >= maximumTokenLength)
+            {
+                if (exceededLimits != nullptr) *exceededLimits = true;
+                return {};
+            }
             token.push_back(next);
             ++i;
             continue;
@@ -226,18 +250,20 @@ inline std::vector<std::string> tokenizeSfz(const std::string& source)
         }
         if (!inQuote && std::isspace(static_cast<unsigned char>(c)))
         {
-            if (!token.empty())
-            {
-                tokens.push_back(token);
-                token.clear();
-            }
+            if (!pushToken())
+                return {};
             continue;
+        }
+        if (token.size() >= maximumTokenLength)
+        {
+            if (exceededLimits != nullptr) *exceededLimits = true;
+            return {};
         }
         token.push_back(c);
     }
 
-    if (!token.empty())
-        tokens.push_back(token);
+    if (!pushToken())
+        return {};
     return tokens;
 }
 
@@ -278,7 +304,13 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
     SfzRegion globalDefaults;
     SfzRegion groupDefaults;
     int activeRegion = -1;
-    const auto tokens = tokenizeSfz(sourceText);
+    bool tokenLimitsExceeded = false;
+    const auto tokens = tokenizeSfz(sourceText, &tokenLimitsExceeded);
+    if (tokenLimitsExceeded)
+    {
+        report = "SFZ rejected: token count exceeds 16384 or an opcode/path exceeds 4096 characters.";
+        return false;
+    }
     for (const auto& token : tokens)
     {
         if (token == "<control>")

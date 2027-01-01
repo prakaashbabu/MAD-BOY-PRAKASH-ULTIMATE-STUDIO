@@ -69,10 +69,12 @@ inline SoundLibraryInstrumentSettings clampInstrumentSettings(SoundLibraryInstru
 
 inline float amplitudeKeyTrackGain(int midiNote, int keyCenter, float decibelsPerKey) noexcept
 {
+    const int boundedNote = juce::jlimit(0, 127, midiNote);
+    const int boundedCenter = juce::jlimit(0, 127, keyCenter);
     const float boundedTrack = std::isfinite(decibelsPerKey)
         ? juce::jlimit(-96.0f, 96.0f, decibelsPerKey) : 0.0f;
     const float decibels = juce::jlimit(-96.0f, 96.0f,
-        static_cast<float>(midiNote - juce::jlimit(0, 127, keyCenter)) * boundedTrack);
+        static_cast<float>(boundedNote - boundedCenter) * boundedTrack);
     return juce::Decibels::decibelsToGain(decibels);
 }
 
@@ -164,7 +166,9 @@ inline double samplePitchRatio(int midiNote, int rootNote, float centsPerKey = 1
 {
     const double boundedCents = std::isfinite(centsPerKey)
         ? static_cast<double>(juce::jlimit(-1200.0f, 1200.0f, centsPerKey)) : 100.0;
-    const double cents = static_cast<double>(midiNote - rootNote) * boundedCents;
+    const int boundedNote = juce::jlimit(0, 127, midiNote);
+    const int boundedRoot = juce::jlimit(0, 127, rootNote);
+    const double cents = static_cast<double>(boundedNote - boundedRoot) * boundedCents;
     return std::pow(2.0, cents / 1200.0);
 }
 
