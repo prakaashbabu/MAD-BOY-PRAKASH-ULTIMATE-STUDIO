@@ -22,6 +22,8 @@ private:
         recreate { "RE-CREATE" }, regenerate { "RE-GENERATE" },
         mute { "MUTE" }, solo { "SOLO" }, lock { "LOCK" }, undo { "UNDO" };
     juce::Label status;
+    juce::Label volumeLabel, panLabel;
+    juce::Slider trackVolume, trackPan;
     std::array<juce::TextButton, FITrackOffice::percussionPadCount> padButtons;
     int selectedTrack = 0;
 };

@@ -69,6 +69,39 @@ FIWorkspaceComponent::FIWorkspaceComponent(FITrackOffice& owner)
     status.setColour(juce::Label::textColourId, Theme::sky);
     status.setJustificationType(juce::Justification::centredLeft);
     addAndMakeVisible(status);
+
+    volumeLabel.setText("TRACK VOLUME", juce::dontSendNotification);
+    panLabel.setText("TRACK PAN", juce::dontSendNotification);
+    for (auto* label : { &volumeLabel, &panLabel })
+    {
+        label->setColour(juce::Label::textColourId, Theme::muted);
+        label->setFont(juce::Font(juce::FontOptions(10.0f, juce::Font::bold)));
+        label->setJustificationType(juce::Justification::centredLeft);
+        addAndMakeVisible(*label);
+    }
+    trackVolume.setSliderStyle(juce::Slider::LinearHorizontal);
+    trackVolume.setTextBoxStyle(juce::Slider::TextBoxRight, false, 42, 20);
+    trackVolume.setRange(0.0, 100.0, 1.0);
+    trackVolume.setTooltip("Selected FI track MIDI volume (CC 7).");
+    trackVolume.onValueChange = [this]
+    {
+        const auto& track = fi.getTrack(selectedTrack);
+        if (track.active)
+            fi.setTrackVolumePan(selectedTrack, static_cast<float>(trackVolume.getValue() / 100.0), track.pan);
+    };
+    trackPan.setSliderStyle(juce::Slider::LinearHorizontal);
+    trackPan.setTextBoxStyle(juce::Slider::TextBoxRight, false, 42, 20);
+    trackPan.setRange(-100.0, 100.0, 1.0);
+    trackPan.setTooltip("Selected FI track MIDI pan (CC 10).");
+    trackPan.onValueChange = [this]
+    {
+        const auto& track = fi.getTrack(selectedTrack);
+        if (track.active)
+            fi.setTrackVolumePan(selectedTrack, track.volume, static_cast<float>(trackPan.getValue() / 100.0));
+    };
+    addAndMakeVisible(trackVolume);
+    addAndMakeVisible(trackPan);
+
     for (int i = 0; i < FITrackOffice::percussionPadCount; ++i)
     {
         auto& button = padButtons[static_cast<size_t>(i)];
@@ -113,6 +146,12 @@ void FIWorkspaceComponent::refresh()
     duplicate.setEnabled(selected.active && fi.activeTrackCount() < fi.availableCompositionTrackCapacity());
     addTrack.setEnabled(fi.activeTrackCount() < fi.availableCompositionTrackCapacity());
     undo.setEnabled(fi.historyDepth(selectedTrack) > 0 && !selected.locked);
+    trackVolume.setEnabled(selected.active && !selected.locked);
+    trackPan.setEnabled(selected.active && !selected.locked);
+    if (!trackVolume.isMouseButtonDown())
+        trackVolume.setValue(static_cast<double>(selected.volume) * 100.0, juce::dontSendNotification);
+    if (!trackPan.isMouseButtonDown())
+        trackPan.setValue(static_cast<double>(selected.pan) * 100.0, juce::dontSendNotification);
     for (int i = 0; i < FITrackOffice::percussionPadCount; ++i)
     {
         const auto& pad = fi.getPercussionPad(i);
@@ -163,7 +202,13 @@ void FIWorkspaceComponent::resized()
     for (size_t i=0;i<6;++i) { controls[i]->setBounds(actions.removeFromLeft(widths[i]).reduced(2)); actions.removeFromLeft(4); }
     area.removeFromTop(5);
     status.setBounds(area.removeFromTop(26));
-    area.removeFromTop(6);
+    area.removeFromTop(4);
+    auto mix = area.removeFromTop(28);
+    volumeLabel.setBounds(mix.removeFromLeft(88));
+    trackVolume.setBounds(mix.removeFromLeft(juce::jmax(120, mix.getWidth() / 2 - 100)));
+    panLabel.setBounds(mix.removeFromLeft(72));
+    trackPan.setBounds(mix);
+    area.removeFromTop(5);
     const int gap = 5;
     const int cellW = (area.getWidth() - gap * 9) / 10;
     const int cellH = juce::jmax(26, (area.getHeight() - gap * 3) / 4);
