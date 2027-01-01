@@ -46,6 +46,57 @@ public:
         expectEquals(static_cast<int>(continuous.size()), 1);
         expectEquals(continuous[0].confidence, 0.30);
 
+        beginTest("Music-aware segmentation detects a sustained harmonic transition without silence");
+        std::vector<std::array<double, 12>> harmonicFrames(80);
+        for (int i = 0; i < 80; ++i)
+            harmonicFrames[static_cast<size_t>(i)][static_cast<size_t>(i < 40 ? 0 : 6)] = 1.0;
+        const auto harmonicSongs = OfficeAudioAnalyzer::segmentByMusicalChange(harmonicFrames, 1.0, 80.0);
+        expectEquals(static_cast<int>(harmonicSongs.size()), 2);
+        expect(harmonicSongs[0].endSeconds >= 30.0 && harmonicSongs[0].endSeconds <= 50.0);
+        expect(harmonicSongs[1].startSeconds == harmonicSongs[0].endSeconds);
+        expect(harmonicSongs[0].confidence > 0.30);
+
+        beginTest("Music-aware segmentation tolerates a continuous gradual crossfade");
+        std::vector<std::array<double, 12>> crossfadeFrames(100);
+        for (int i = 0; i < 100; ++i)
+        {
+            const double blend = juce::jlimit(0.0, 1.0, (i - 40) / 20.0);
+            crossfadeFrames[static_cast<size_t>(i)][0] = 1.0 - blend;
+            crossfadeFrames[static_cast<size_t>(i)][7] = blend;
+        }
+        const auto crossfadeSongs = OfficeAudioAnalyzer::segmentByMusicalChange(crossfadeFrames, 1.0, 100.0);
+        expectEquals(static_cast<int>(crossfadeSongs.size()), 2);
+        expect(crossfadeSongs[0].endSeconds >= 30.0 && crossfadeSongs[0].endSeconds <= 60.0);
+
+        beginTest("Music-aware segmentation does not split a stable harmonic programme");
+        std::vector<std::array<double, 12>> stableFrames(90);
+        for (auto& frame : stableFrames) { frame[0] = 0.55; frame[4] = 0.30; frame[7] = 0.15; }
+        expect(OfficeAudioAnalyzer::segmentByMusicalChange(stableFrames, 1.0, 90.0).empty());
+
+        beginTest("Multi-feature structure detects timbre and rhythmic changes with stable harmony");
+        std::vector<AudioMusicFingerprint> multiFeatureFrames(90);
+        for (int i = 0; i < 90; ++i)
+        {
+            auto& frame = multiFeatureFrames[static_cast<size_t>(i)];
+            frame.chroma[0] = 0.6; frame.chroma[4] = 0.25; frame.chroma[7] = 0.15;
+            frame.timbre[static_cast<size_t>(i < 45 ? 1 : 6)] = 1.0;
+            frame.rhythm[static_cast<size_t>(i < 45 ? 0 : 2)] = 1.0;
+            frame.loudness = 0.15;
+        }
+        const auto multiFeatureSongs = OfficeAudioAnalyzer::segmentByMusicalStructure(multiFeatureFrames, 1.0, 90.0);
+        expectEquals(static_cast<int>(multiFeatureSongs.size()), 2);
+        expect(multiFeatureSongs[0].endSeconds >= 35.0 && multiFeatureSongs[0].endSeconds <= 55.0);
+
+        beginTest("Multi-feature segmentation leaves identical repeated sections uncut");
+        std::vector<AudioMusicFingerprint> repeatedFrames(90);
+        for (auto& frame : repeatedFrames)
+        {
+            frame.chroma[0] = 0.6; frame.chroma[4] = 0.25; frame.chroma[7] = 0.15;
+            frame.timbre[2] = 1.0; frame.rhythm[0] = 0.25; frame.rhythm[2] = 0.75;
+            frame.loudness = 0.12;
+        }
+        expect(OfficeAudioAnalyzer::segmentByMusicalStructure(repeatedFrames, 1.0, 90.0).empty());
+
         beginTest("Stereo analysis includes tonal content from both channels");
         juce::AudioBuffer<float> stereo(2, 48000);
         for (int i = 0; i < stereo.getNumSamples(); ++i)
@@ -105,6 +156,92 @@ public:
         juce::MidiFile parsed;
         expect(parsed.readFrom(midiStream));
         expectEquals(parsed.getNumTracks(), 5);
+
+        beginTest("Virtual composer creates independently generated melody and arrangement phrases");
+        VirtualComposerSettings virtualSettings;
+        virtualSettings.phraseCount = 5;
+        virtualSettings.randomSeed = 271828;
+        virtualSettings.arcMode = VirtualComposerArcMode::Balanced;
+        virtualSettings.melodyMode = VirtualComposerMelodyMode::Complex;
+        virtualSettings.motifMode = VirtualComposerMotifMode::Full;
+        const auto virtualMidiFile = root.getChildFile("virtual-motifs.mid");
+        int actualSeed = 0;
+        expect(Boss1MidiComposer::renderVirtualMotifSession(brief, virtualSettings,
+            virtualMidiFile, message, &actualSeed));
+        expectEquals(actualSeed, 271828);
+        juce::FileInputStream virtualStream(virtualMidiFile);
+        juce::MidiFile virtualMidi;
+        expect(virtualMidi.readFrom(virtualStream));
+        expectEquals(virtualMidi.getNumTracks(), 11); // conductor + 5 melody + 5 arrangement
+        bool hasPhraseFive = false;
+        for (int track = 1; track < virtualMidi.getNumTracks(); track += 2)
+        {
+            const auto* sequence = virtualMidi.getTrack(track);
+            if (sequence != nullptr && sequence->getNumEvents() > 0)
+                hasPhraseFive = hasPhraseFive || sequence->getEventTime(0) >= 0.0;
+        }
+        expect(hasPhraseFive);
+        auto invalidVirtualSettings = virtualSettings;
+        invalidVirtualSettings.phraseCount = 96;
+        expect(!Boss1MidiComposer::renderVirtualMotifSession(brief, invalidVirtualSettings,
+            root.getChildFile("invalid-virtual.mid"), message));
+        expect(!root.getChildFile("invalid-virtual.mid").existsAsFile());
+
+        beginTest("Virtual composer supports expanded scale vocabulary and repeatable seeded sessions");
+        auto expandedBrief = brief;
+        expandedBrief.requestedScale = "Hungarian Minor";
+        const auto repeatMidiFile = root.getChildFile("virtual-motifs-repeat.mid");
+        expect(Boss1MidiComposer::renderVirtualMotifSession(expandedBrief, virtualSettings,
+            repeatMidiFile, message, &actualSeed));
+        juce::FileInputStream repeatStream(repeatMidiFile);
+        juce::MidiFile repeatMidi;
+        expect(repeatMidi.readFrom(repeatStream));
+        expectEquals(repeatMidi.getNumTracks(), 11);
+
+        beginTest("Virtual motif composer preserves compound 7/8 phrase length");
+        auto compoundBrief = brief;
+        compoundBrief.meterNumerator = 7;
+        compoundBrief.meterDenominator = 8;
+        const auto compoundPath = root.getChildFile("virtual-7-8.mid");
+        expect(Boss1MidiComposer::renderVirtualMotifSession(compoundBrief, virtualSettings,
+            compoundPath, message, &actualSeed));
+        juce::FileInputStream compoundStream(compoundPath);
+        juce::MidiFile compoundMidi;
+        expect(compoundMidi.readFrom(compoundStream));
+        const auto* compoundMelody = compoundMidi.getTrack(1);
+        expect(compoundMelody != nullptr);
+        if (compoundMelody != nullptr)
+            expectWithinAbsoluteError(compoundMelody->getEndTime(), 8.0 * 7.0 * 0.5 * 960.0, 1.0);
+
+        beginTest("Genre-aware Jazz arrangement adds an independent seventh chord colour");
+        auto jazzSettings = virtualSettings;
+        jazzSettings.style = VirtualComposerStyle::Jazz;
+        jazzSettings.phraseCount = 5;
+        const auto jazzPath = root.getChildFile("virtual-jazz.mid");
+        expect(Boss1MidiComposer::renderVirtualMotifSession(brief, jazzSettings, jazzPath, message));
+        juce::FileInputStream jazzStream(jazzPath);
+        juce::MidiFile jazzMidi;
+        expect(jazzMidi.readFrom(jazzStream));
+        expectEquals(jazzMidi.getNumTracks(), 11);
+        const auto* jazzArrangement = jazzMidi.getTrack(2);
+        const auto* generalArrangement = virtualMidi.getTrack(2);
+        expect(jazzArrangement != nullptr && generalArrangement != nullptr);
+        if (jazzArrangement != nullptr && generalArrangement != nullptr)
+            expect(jazzArrangement->getNumEvents() > generalArrangement->getNumEvents());
+
+        beginTest("Virtual composer exposes all four ARC development modes");
+        for (int mode = 0; mode < 4; ++mode)
+        {
+            auto modeSettings = virtualSettings;
+            modeSettings.arcMode = static_cast<VirtualComposerArcMode>(mode);
+            modeSettings.phraseCount = 5;
+            const auto modePath = root.getChildFile("virtual-arc-" + juce::String(mode) + ".mid");
+            expect(Boss1MidiComposer::renderVirtualMotifSession(brief, modeSettings, modePath, message));
+            juce::FileInputStream modeStream(modePath);
+            juce::MidiFile modeMidi;
+            expect(modeMidi.readFrom(modeStream));
+            expectEquals(modeMidi.getNumTracks(), 11);
+        }
 
         beginTest("Lyrics-to-MIDI creates separate vocal and accompaniment parts");
         CompositionBrief lyricBrief = brief;

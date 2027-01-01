@@ -2,6 +2,7 @@
 #include <JuceHeader.h>
 #include "Boss1ComposerEngine.h"
 #include <vector>
+#include <array>
 
 namespace mbp::office
 {
@@ -19,6 +20,16 @@ struct AudioSongSegment
     double startSeconds = 0.0;
     double endSeconds = 0.0;
     double confidence = 0.0;
+};
+
+// Beat/phrase-scale fingerprint used for music-structure analysis. Features are
+// normalized independently so no single loudness or frequency band dominates.
+struct AudioMusicFingerprint
+{
+    std::array<double, 12> chroma {};
+    std::array<double, 8> timbre {};
+    std::array<double, 4> rhythm {};
+    double loudness = 0.0;
 };
 
 struct AudioAnalysisResult
@@ -47,11 +58,44 @@ public:
                                  juce::String& report);
     static std::vector<AudioSongSegment> segmentBySilence(const std::vector<double>& frameRms,
                                                            double frameSeconds, double totalDuration);
+    static std::vector<AudioSongSegment> segmentByMusicalChange(
+        const std::vector<std::array<double, 12>>& chromaFrames,
+        double frameSeconds, double totalDuration);
+    static std::vector<AudioSongSegment> segmentByMusicalStructure(
+        const std::vector<AudioMusicFingerprint>& frames,
+        double frameSeconds, double totalDuration);
+};
+
+enum class VirtualComposerStyle { General, Jazz, Spanish, Gypsy, Folk, Classical, Electronic };
+enum class VirtualComposerArcMode { Balanced, Random, Algorithm, Variable };
+enum class VirtualComposerPitchMode { Regular, Free };
+enum class VirtualComposerMelodyMode { Simple, Complex };
+enum class VirtualComposerMotifMode { Basic, Full };
+
+struct VirtualComposerSettings
+{
+    int phraseCount = 12;                 // 5–95 independently generated ideas
+    int randomSeed = 0;                   // zero requests a fresh seed
+    VirtualComposerStyle style = VirtualComposerStyle::General;
+    VirtualComposerArcMode arcMode = VirtualComposerArcMode::Balanced;
+    VirtualComposerPitchMode pitchMode = VirtualComposerPitchMode::Regular;
+    VirtualComposerMelodyMode melodyMode = VirtualComposerMelodyMode::Simple;
+    VirtualComposerMotifMode motifMode = VirtualComposerMotifMode::Full;
+    bool advancedPhraseDevelopment = true;
+    bool includeAccompaniment = true;
 };
 
 class Boss1MidiComposer
 {
 public:
+    // Virtual-band workflow: generate many original motif/phrase candidates,
+    // each with a distinct melody and harmony-linked accompaniment, into one
+    // editable MIDI session. Select/edit the preferred phrase in the DAW.
+    static bool renderVirtualMotifSession(const CompositionBrief& brief,
+                                          const VirtualComposerSettings& settings,
+                                          const juce::File& destination,
+                                          juce::String& report,
+                                          int* actualSeed = nullptr);
     // Renders editable multitrack MIDI. Key, scale, tempo and meter must be explicit.
     static bool render(const CompositionBrief& brief, const juce::File& destination,
                        juce::String& error);

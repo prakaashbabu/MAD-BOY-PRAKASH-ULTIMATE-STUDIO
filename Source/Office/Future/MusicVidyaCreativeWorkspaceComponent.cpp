@@ -6,7 +6,8 @@ namespace mbp::office
 MusicVidyaCreativeWorkspaceComponent::MusicVidyaCreativeWorkspaceComponent(OfficeRuntime& runtime)
     : officeRuntime(runtime)
 {
-    for (auto* combo : { &presetChoice, &listChoice, &entryChoice, &sourceChoice, &scaleChoice, &meterChoice })
+    for (auto* combo : { &presetChoice, &listChoice, &entryChoice, &sourceChoice, &scaleChoice, &meterChoice,
+        &phraseCountChoice, &styleChoice, &arcModeChoice, &pitchModeChoice, &melodyModeChoice, &motifModeChoice })
         addAndMakeVisible(*combo);
     for (auto* editor : { &presetName, &listName, &entryTitle, &entryContent, &sourceReference, &keyEditor, &bpmEditor })
     {
@@ -25,14 +26,35 @@ MusicVidyaCreativeWorkspaceComponent::MusicVidyaCreativeWorkspaceComponent(Offic
     bpmEditor.setText("100", juce::dontSendNotification);
     scaleChoice.addItem("Major", 1); scaleChoice.addItem("Natural minor", 2);
     scaleChoice.addItem("Harmonic minor", 3); scaleChoice.addItem("Major pentatonic", 4);
-    scaleChoice.addItem("Minor pentatonic", 5); scaleChoice.setSelectedId(1);
+    scaleChoice.addItem("Minor pentatonic", 5); scaleChoice.addItem("Melodic minor", 6);
+    scaleChoice.addItem("Hungarian minor", 7); scaleChoice.addItem("Spanish", 8);
+    scaleChoice.addItem("Hindu", 9); scaleChoice.addItem("Double harmonic", 10);
+    scaleChoice.addItem("Arabic", 11); scaleChoice.addItem("Gregorian Dorian", 12);
+    scaleChoice.addItem("Jazz", 13); scaleChoice.addItem("Blues", 14);
+    scaleChoice.setSelectedId(1);
+    for (int count : { 5, 10, 12, 20, 30, 50, 95 }) phraseCountChoice.addItem(juce::String(count), count);
+    phraseCountChoice.setSelectedId(12);
+    styleChoice.addItem("General", 1); styleChoice.addItem("Jazz", 2);
+    styleChoice.addItem("Spanish", 3); styleChoice.addItem("Gypsy", 4);
+    styleChoice.addItem("Folk", 5); styleChoice.addItem("Classical", 6);
+    styleChoice.addItem("Electronic", 7); styleChoice.setSelectedId(1);
+    arcModeChoice.addItem("Balanced ARC", 1); arcModeChoice.addItem("Random ARC", 2);
+    arcModeChoice.addItem("Algorithm ARC", 3); arcModeChoice.addItem("Variable ARC", 4);
+    arcModeChoice.setSelectedId(1);
+    pitchModeChoice.addItem("Regular pitch", 1); pitchModeChoice.addItem("Free pitch", 2);
+    pitchModeChoice.setSelectedId(1);
+    melodyModeChoice.addItem("Simple melody", 1); melodyModeChoice.addItem("Complex melody", 2);
+    melodyModeChoice.setSelectedId(1);
+    motifModeChoice.addItem("Basic motif", 1); motifModeChoice.addItem("Full motif", 2);
+    motifModeChoice.setSelectedId(2);
+    advancedPhraseButton.setToggleState(true, juce::dontSendNotification);
     meterChoice.addItem("4/4", 1); meterChoice.addItem("3/4", 2);
     meterChoice.addItem("6/8", 3); meterChoice.addItem("7/8", 4);
     meterChoice.setSelectedId(1);
     for (auto* button : { &createPresetButton, &renamePresetButton, &duplicatePresetButton, &deletePresetButton,
         &createListButton, &renameListButton, &duplicateListButton, &deleteListButton, &moveListButton,
         &addEntryButton, &approveEntryButton, &rejectEntryButton, &deleteEntryButton,
-        &exportPresetButton, &generateMidiButton })
+        &exportPresetButton, &generateMidiButton, &virtualMotifButton })
         addAndMakeVisible(*button);
 
     presetChoice.onChange = [this] { refreshLists(); };
@@ -209,14 +231,10 @@ MusicVidyaCreativeWorkspaceComponent::MusicVidyaCreativeWorkspaceComponent(Offic
         if (context.isEmpty()) { setStatus("No approved knowledge in this selection. Candidate/rejected material cannot be used.", false); return; }
         CompositionBrief brief;
         brief.requestedKey = keyEditor.getText().trim();
-        switch (scaleChoice.getSelectedId())
-        {
-            case 2: brief.requestedScale = "natural minor"; break;
-            case 3: brief.requestedScale = "harmonic minor"; break;
-            case 4: brief.requestedScale = "major pentatonic"; break;
-            case 5: brief.requestedScale = "minor pentatonic"; break;
-            default: brief.requestedScale = "major"; break;
-        }
+        static const char* availableScales[] = { "major", "natural minor", "harmonic minor",
+            "major pentatonic", "minor pentatonic", "melodic minor", "Hungarian minor",
+            "Spanish", "Hindu", "Double harmonic", "Arabic", "Gregorian Dorian", "Jazz", "Blues" };
+        brief.requestedScale = availableScales[juce::jlimit(0, 13, scaleChoice.getSelectedId() - 1)];
         brief.tempoBpm = bpmEditor.getText().getDoubleValue();
         brief.tempoWasSpecified = brief.tempoBpm >= 20.0 && brief.tempoBpm <= 300.0;
         const int meter = meterChoice.getSelectedId();
@@ -246,6 +264,69 @@ MusicVidyaCreativeWorkspaceComponent::MusicVidyaCreativeWorkspaceComponent(Offic
         }
     };
 
+
+    virtualMotifButton.onClick = [this]
+    {
+        CompositionBrief brief;
+        brief.requestedKey = keyEditor.getText().trim();
+        static const char* scales[] = { "major", "natural minor", "harmonic minor",
+            "major pentatonic", "minor pentatonic", "melodic minor", "Hungarian minor",
+            "Spanish", "Hindu", "Double harmonic", "Arabic", "Gregorian Dorian", "Jazz", "Blues" };
+        const int scaleIndex = juce::jlimit(0, 13, scaleChoice.getSelectedId() - 1);
+        brief.requestedScale = scales[scaleIndex];
+        brief.tempoBpm = bpmEditor.getText().getDoubleValue();
+        brief.tempoWasSpecified = brief.tempoBpm >= 20.0 && brief.tempoBpm <= 300.0;
+        const int meter = meterChoice.getSelectedId();
+        brief.meterNumerator = meter == 2 ? 3 : (meter == 3 ? 6 : (meter == 4 ? 7 : 4));
+        brief.meterDenominator = meter == 3 || meter == 4 ? 8 : 4;
+        brief.meterWasSpecified = true;
+        brief.sectionPlan.add("Motif"); brief.sectionPlan.add("Development");
+        brief.sectionPlan.add("Cadence");
+        VirtualComposerSettings settings;
+        settings.phraseCount = phraseCountChoice.getSelectedId();
+        settings.style = static_cast<VirtualComposerStyle>(juce::jlimit(0, 6, styleChoice.getSelectedId() - 1));
+        settings.arcMode = static_cast<VirtualComposerArcMode>(juce::jlimit(0, 3, arcModeChoice.getSelectedId() - 1));
+        settings.pitchMode = pitchModeChoice.getSelectedId() == 2
+            ? VirtualComposerPitchMode::Free : VirtualComposerPitchMode::Regular;
+        settings.melodyMode = melodyModeChoice.getSelectedId() == 2
+            ? VirtualComposerMelodyMode::Complex : VirtualComposerMelodyMode::Simple;
+        settings.motifMode = motifModeChoice.getSelectedId() == 1
+            ? VirtualComposerMotifMode::Basic : VirtualComposerMotifMode::Full;
+        settings.advancedPhraseDevelopment = advancedPhraseButton.getToggleState();
+        settings.includeAccompaniment = true;
+        const auto directory = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
+            .getChildFile("MAD BOY PRAKASH").getChildFile("Virtual Motifs");
+        const auto stamp = juce::Time::getCurrentTime().formatted("%Y%m%d-%H%M%S");
+        const auto destination = directory.getChildFile("BOSS1-MOTIFS-" + stamp + ".mid");
+        juce::String report;
+        int actualSeed = 0;
+        if (!Boss1MidiComposer::renderVirtualMotifSession(brief, settings, destination, report, &actualSeed))
+        {
+            setStatus("Virtual composer failed: " + report, false);
+            return;
+        }
+        auto* manifest = new juce::DynamicObject();
+        manifest->setProperty("generator", "MAD BOY BOSS-1 Virtual Motif Composer");
+        manifest->setProperty("seed", actualSeed);
+        manifest->setProperty("phraseCount", settings.phraseCount);
+        manifest->setProperty("key", brief.requestedKey);
+        manifest->setProperty("scale", brief.requestedScale);
+        manifest->setProperty("tempoBpm", brief.tempoBpm);
+        manifest->setProperty("meterNumerator", brief.meterNumerator);
+        manifest->setProperty("meterDenominator", brief.meterDenominator);
+        manifest->setProperty("style", styleChoice.getText());
+        manifest->setProperty("arcMode", arcModeChoice.getText());
+        manifest->setProperty("pitchMode", pitchModeChoice.getText());
+        manifest->setProperty("melodyMode", melodyModeChoice.getText());
+        manifest->setProperty("motifMode", motifModeChoice.getText());
+        manifest->setProperty("advancedPhraseDevelopment", settings.advancedPhraseDevelopment);
+        manifest->setProperty("midiFile", destination.getFullPathName());
+        manifest->setProperty("createdAt", juce::Time::getCurrentTime().toISO8601(true));
+        destination.withFileExtension(".session.json").replaceWithText(
+            juce::JSON::toString(juce::var(manifest), true));
+        setStatus(report + " Seed " + juce::String(actualSeed) + ". Session details saved beside MIDI.");
+    };
+
     refreshPresets();
     refreshSources();
     statusLabel.setColour(juce::Label::textColourId, Theme::sky);
@@ -256,7 +337,8 @@ MusicVidyaCreativeWorkspaceComponent::MusicVidyaCreativeWorkspaceComponent(Offic
     compositionLabel.setText("BOSS-1 COMPOSITION SETTINGS", juce::dontSendNotification);
     compositionLabel.setColour(juce::Label::textColourId, Theme::ice);
     addAndMakeVisible(compositionLabel);
-    setSize(1040, 720);
+    addAndMakeVisible(advancedPhraseButton);
+    setSize(1040, 760);
 }
 
 juce::String MusicVidyaCreativeWorkspaceComponent::selectedPresetId() const
@@ -375,7 +457,16 @@ void MusicVidyaCreativeWorkspaceComponent::resized()
     scaleChoice.setBounds(row.removeFromLeft(170)); row.removeFromLeft(5);
     bpmEditor.setBounds(row.removeFromLeft(70)); row.removeFromLeft(5);
     meterChoice.setBounds(row.removeFromLeft(80)); row.removeFromLeft(8);
-    generateMidiButton.setBounds(row.removeFromLeft(250));
+    styleChoice.setBounds(row.removeFromLeft(150)); row.removeFromLeft(8);
+    generateMidiButton.setBounds(row.removeFromLeft(210));
+    area.removeFromTop(4); row = area.removeFromTop(28);
+    phraseCountChoice.setBounds(row.removeFromLeft(70)); row.removeFromLeft(5);
+    arcModeChoice.setBounds(row.removeFromLeft(125)); row.removeFromLeft(5);
+    pitchModeChoice.setBounds(row.removeFromLeft(110)); row.removeFromLeft(5);
+    melodyModeChoice.setBounds(row.removeFromLeft(120)); row.removeFromLeft(5);
+    motifModeChoice.setBounds(row.removeFromLeft(100)); row.removeFromLeft(8);
+    advancedPhraseButton.setBounds(row.removeFromLeft(210)); row.removeFromLeft(8);
+    virtualMotifButton.setBounds(row.removeFromLeft(220));
     area.removeFromTop(5); statusLabel.setBounds(area.removeFromTop(50));
 }
 }

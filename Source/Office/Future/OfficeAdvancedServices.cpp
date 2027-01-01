@@ -8,6 +8,7 @@
 #include <cmath>
 #include <limits>
 #include <map>
+#include <random>
 
 namespace mbp::office
 {
@@ -74,6 +75,17 @@ juce::Array<int> scaleIntervals(const juce::String& scale)
     if (s.contains("pentatonic")) return { 0, 2, 4, 7, 9 };
     if (s.contains("natural minor") || s == "minor" || s == "aeolian") return { 0, 2, 3, 5, 7, 8, 10 };
     if (s.contains("harmonic minor")) return { 0, 2, 3, 5, 7, 8, 11 };
+    if (s.contains("melodic minor")) return { 0, 2, 3, 5, 7, 9, 11 };
+    if (s.contains("hungarian") || s.contains("gypsy minor")) return { 0, 2, 3, 6, 7, 8, 11 };
+    if (s.contains("spanish") || s.contains("phrygian dominant")) return { 0, 1, 4, 5, 7, 8, 10 };
+    if (s.contains("double harmonic")) return { 0, 1, 4, 5, 7, 8, 11 };
+    if (s.contains("hindu")) return { 0, 2, 4, 5, 7, 8, 10 };
+    if (s.contains("arabic")) return { 0, 1, 4, 5, 6, 8, 10 };
+    if (s.contains("gregorian dorian") || s == "dorian") return { 0, 2, 3, 5, 7, 9, 10 };
+    if (s.contains("gregorian phrygian") || s == "phrygian") return { 0, 1, 3, 5, 7, 8, 10 };
+    if (s.contains("gregorian mixolydian") || s == "mixolydian") return { 0, 2, 4, 5, 7, 9, 10 };
+    if (s.contains("jazz")) return { 0, 2, 4, 5, 7, 8, 9, 11 };
+    if (s.contains("blues")) return { 0, 3, 5, 6, 7, 10 };
     if (s == "major" || s.contains("ionian")) return { 0, 2, 4, 5, 7, 9, 11 };
     return {};
 }
@@ -146,6 +158,128 @@ std::vector<AudioSongSegment> OfficeAudioAnalyzer::segmentBySilence(
     }
     if (activeStart >= 0) append(activeStart, count, segments.empty() ? 0.35 : 0.85);
     if (segments.empty()) { AudioSongSegment s; s.index = 1; s.startSeconds = 0.0; s.endSeconds = totalDuration; s.confidence = 0.30; segments.push_back(s); }
+    return segments;
+}
+
+
+
+std::vector<AudioSongSegment> OfficeAudioAnalyzer::segmentByMusicalChange(
+    const std::vector<std::array<double, 12>>& chromaFrames,
+    double frameSeconds, double totalDuration)
+{
+    std::vector<AudioMusicFingerprint> frames(chromaFrames.size());
+    for (size_t i = 0; i < chromaFrames.size(); ++i)
+        frames[i].chroma = chromaFrames[i];
+    return segmentByMusicalStructure(frames, frameSeconds, totalDuration);
+}
+
+std::vector<AudioSongSegment> OfficeAudioAnalyzer::segmentByMusicalStructure(
+    const std::vector<AudioMusicFingerprint>& frames,
+    double frameSeconds, double totalDuration)
+{
+    std::vector<AudioSongSegment> segments;
+    if (frames.size() < 40 || !std::isfinite(frameSeconds) || frameSeconds <= 0.0
+        || !std::isfinite(totalDuration) || totalDuration < 40.0)
+        return segments;
+
+    // Multi-cue music structure analysis: harmonic (chroma), timbral spectrum,
+    // rhythmic envelope and loudness. Context averaging reduces ordinary note
+    // and chord changes; this remains a transparent heuristic, not a trained net.
+    const int contextFrames = juce::jmax(6, static_cast<int>(std::ceil(6.0 / frameSeconds)));
+    const int minimumFrames = juce::jmax(1, static_cast<int>(std::ceil(20.0 / frameSeconds)));
+    const int count = static_cast<int>(frames.size());
+    struct Candidate { int frame; double score; };
+    std::vector<Candidate> candidates;
+
+    auto cosineDistance = [](const auto& a, const auto& b)
+    {
+        double dot = 0.0, na = 0.0, nb = 0.0;
+        for (size_t i = 0; i < a.size(); ++i)
+        { dot += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i]; }
+        if (na <= 1.0e-12 || nb <= 1.0e-12) return 0.0;
+        return juce::jlimit(0.0, 1.0, 1.0 - dot / std::sqrt(na * nb));
+    };
+    auto distanceAt = [&](int boundary)
+    {
+        std::array<double, 12> chromaA {}, chromaB {};
+        std::array<double, 8> timbreA {}, timbreB {};
+        std::array<double, 4> rhythmA {}, rhythmB {};
+        double loudA = 0.0, loudB = 0.0;
+        for (int i = boundary - contextFrames; i < boundary; ++i)
+        {
+            const auto& f = frames[static_cast<size_t>(i)];
+            for (size_t k = 0; k < chromaA.size(); ++k) chromaA[k] += f.chroma[k];
+            for (size_t k = 0; k < timbreA.size(); ++k) timbreA[k] += f.timbre[k];
+            for (size_t k = 0; k < rhythmA.size(); ++k) rhythmA[k] += f.rhythm[k];
+            loudA += std::log1p(100.0 * juce::jmax(0.0, f.loudness));
+        }
+        for (int i = boundary; i < boundary + contextFrames; ++i)
+        {
+            const auto& f = frames[static_cast<size_t>(i)];
+            for (size_t k = 0; k < chromaB.size(); ++k) chromaB[k] += f.chroma[k];
+            for (size_t k = 0; k < timbreB.size(); ++k) timbreB[k] += f.timbre[k];
+            for (size_t k = 0; k < rhythmB.size(); ++k) rhythmB[k] += f.rhythm[k];
+            loudB += std::log1p(100.0 * juce::jmax(0.0, f.loudness));
+        }
+        const double inv = 1.0 / contextFrames;
+        for (auto& v : chromaA) v *= inv;
+        for (auto& v : chromaB) v *= inv;
+        for (auto& v : timbreA) v *= inv;
+        for (auto& v : timbreB) v *= inv;
+        for (auto& v : rhythmA) v *= inv;
+        for (auto& v : rhythmB) v *= inv;
+        const double harmonic = cosineDistance(chromaA, chromaB);
+        const double timbral = cosineDistance(timbreA, timbreB);
+        const double rhythmic = cosineDistance(rhythmA, rhythmB);
+        const double dynamic = juce::jlimit(0.0, 1.0,
+            std::abs(loudA - loudB) * inv * 0.8);
+        return 0.38 * harmonic + 0.32 * timbral + 0.20 * rhythmic + 0.10 * dynamic;
+    };
+
+    for (int boundary = contextFrames; boundary + contextFrames < count; ++boundary)
+    {
+        const double score = distanceAt(boundary);
+        if (score < 0.12) continue;
+        bool localMaximum = true;
+        for (int neighbour = juce::jmax(contextFrames, boundary - 2);
+             neighbour <= juce::jmin(count - contextFrames - 1, boundary + 2); ++neighbour)
+            if (distanceAt(neighbour) > score + 1.0e-9) { localMaximum = false; break; }
+        if (localMaximum) candidates.push_back({ boundary, score });
+    }
+
+    std::sort(candidates.begin(), candidates.end(),
+        [](const Candidate& a, const Candidate& b) { return a.score > b.score; });
+    std::vector<Candidate> selected;
+    for (const auto& candidate : candidates)
+    {
+        bool separated = true;
+        for (const auto& existing : selected)
+            if (std::abs(existing.frame - candidate.frame) < minimumFrames) { separated = false; break; }
+        if (separated) selected.push_back(candidate);
+    }
+    std::sort(selected.begin(), selected.end(),
+        [](const Candidate& a, const Candidate& b) { return a.frame < b.frame; });
+
+    int startFrame = 0;
+    auto append = [&](int first, int last, double confidence)
+    {
+        if (last - first < minimumFrames) return;
+        AudioSongSegment segment;
+        segment.index = static_cast<int>(segments.size()) + 1;
+        segment.startSeconds = juce::jlimit(0.0, totalDuration, first * frameSeconds);
+        segment.endSeconds = juce::jlimit(segment.startSeconds, totalDuration, last * frameSeconds);
+        segment.confidence = confidence;
+        if (segment.endSeconds - segment.startSeconds >= 20.0) segments.push_back(segment);
+    };
+    for (const auto& candidate : selected)
+    {
+        const size_t previousCount = segments.size();
+        append(startFrame, candidate.frame, juce::jlimit(0.30, 0.82, 0.30 + candidate.score * 0.52));
+        if (segments.size() > previousCount) startFrame = candidate.frame;
+    }
+    append(startFrame, count, 0.35);
+    if (segments.size() < 2) segments.clear();
+    for (size_t i = 0; i < segments.size(); ++i) segments[i].index = static_cast<int>(i) + 1;
     return segments;
 }
 
@@ -447,7 +581,12 @@ bool OfficeAudioAnalyzer::analyseAudioFile(const juce::File& audioFile,
     double tempoWeighted = 0.0, tempoWeight = 0.0;
     double maximumPeak = 0.0;
     std::vector<double> segmentationFrameRms;
+    std::vector<AudioMusicFingerprint> segmentationMusicFrames;
     const int segmentationFrameSamples = juce::jmax(1, static_cast<int>(std::round(reader->sampleRate * 0.1)));
+    const int chromaFrameSamples = juce::jmax(4096, static_cast<int>(std::round(reader->sampleRate)));
+    constexpr int chromaFftOrder = 12, chromaFftSize = 1 << chromaFftOrder;
+    juce::dsp::FFT chromaFft(chromaFftOrder);
+    std::vector<float> chromaFftData(static_cast<size_t>(chromaFftSize) * 2, 0.0f);
     int windowIndex = 0;
     report = "Full-file streamed analysis; 60-second windows:";
     for (juce::int64 offset = 0; offset < totalSamples; offset += windowSamples)
@@ -473,6 +612,60 @@ bool OfficeAudioAnalyzer::analyseAudioFile(const juce::File& audioFile,
             for (int i = frameStart; i < frameStart + frameCount; ++i)
             { const double sample = mono.getSample(0, i); energy += sample * sample; }
             segmentationFrameRms.push_back(std::sqrt(energy / juce::jmax(1, frameCount)));
+        }
+        // One-second harmonic fingerprints provide a music-aware signal for
+        // transitions that have no silence (including some crossfades/medleys).
+        for (int frameStart = 0; frameStart < count; frameStart += chromaFrameSamples)
+        {
+            const int available = juce::jmin(chromaFrameSamples, count - frameStart);
+            AudioMusicFingerprint fingerprint;
+            double quarterEnergy[4] = {};
+            for (int quarter = 0; quarter < 4; ++quarter)
+            {
+                const int qStart = frameStart + (available * quarter) / 4;
+                const int qEnd = frameStart + (available * (quarter + 1)) / 4;
+                for (int sample = qStart; sample < qEnd; ++sample)
+                { const double v = mono.getSample(0, sample); quarterEnergy[quarter] += v * v; }
+                const int qCount = juce::jmax(1, qEnd - qStart);
+                fingerprint.rhythm[static_cast<size_t>(quarter)] = std::sqrt(quarterEnergy[quarter] / qCount);
+            }
+            double rhythmTotal = 0.0;
+            for (const auto v : fingerprint.rhythm) rhythmTotal += v;
+            if (rhythmTotal > 1.0e-9) for (auto& v : fingerprint.rhythm) v /= rhythmTotal;
+            double frameEnergy = 0.0;
+            for (int sample = frameStart; sample < frameStart + available; ++sample)
+            { const double v = mono.getSample(0, sample); frameEnergy += v * v; }
+            fingerprint.loudness = std::sqrt(frameEnergy / juce::jmax(1, available));
+            if (available >= chromaFftSize)
+            {
+                std::fill(chromaFftData.begin(), chromaFftData.end(), 0.0f);
+                const int offsetInFrame = (available - chromaFftSize) / 2;
+                for (int i = 0; i < chromaFftSize; ++i)
+                {
+                    const double window = 0.5 - 0.5 * std::cos(
+                        juce::MathConstants<double>::twoPi * i / (chromaFftSize - 1));
+                    chromaFftData[static_cast<size_t>(i)] =
+                        mono.getSample(0, frameStart + offsetInFrame + i) * static_cast<float>(window);
+                }
+                chromaFft.performFrequencyOnlyForwardTransform(chromaFftData.data());
+                for (int bin = 2; bin < chromaFftSize / 2; ++bin)
+                {
+                    const double hz = static_cast<double>(bin) * reader->sampleRate / chromaFftSize;
+                    if (hz < 55.0 || hz > 2200.0) continue;
+                    const int midi = static_cast<int>(std::round(69.0 + 12.0 * std::log2(hz / 440.0)));
+                    const double magnitude = chromaFftData[static_cast<size_t>(bin)];
+                    fingerprint.chroma[static_cast<size_t>((midi % 12 + 12) % 12)] += magnitude;
+                    const int band = juce::jlimit(0, 7, static_cast<int>(
+                        std::floor(8.0 * std::log(hz / 55.0) / std::log(2200.0 / 55.0))));
+                    fingerprint.timbre[static_cast<size_t>(band)] += magnitude;
+                }
+                double chromaTotal = 0.0, timbreTotal = 0.0;
+                for (const auto value : fingerprint.chroma) chromaTotal += value;
+                for (const auto value : fingerprint.timbre) timbreTotal += value;
+                if (chromaTotal > 1.0e-9) for (auto& value : fingerprint.chroma) value /= chromaTotal;
+                if (timbreTotal > 1.0e-9) for (auto& value : fingerprint.timbre) value /= timbreTotal;
+            }
+            segmentationMusicFrames.push_back(fingerprint);
         }
         auto windowResult = analyse(mono, reader->sampleRate);
         const double windowDuration = static_cast<double>(count) / reader->sampleRate;
@@ -521,6 +714,12 @@ bool OfficeAudioAnalyzer::analyseAudioFile(const juce::File& audioFile,
     }
     result.durationSeconds = totalDuration;
     result.songSegments = segmentBySilence(segmentationFrameRms, static_cast<double>(segmentationFrameSamples) / reader->sampleRate, totalDuration);
+    const auto musicalSegments = segmentByMusicalStructure(segmentationMusicFrames,
+        static_cast<double>(chromaFrameSamples) / reader->sampleRate, totalDuration);
+    // Silence remains the stronger boundary cue. Use harmonic novelty when the
+    // recording is otherwise one continuous programme with no detected gaps.
+    if (result.songSegments.size() <= 1 && musicalSegments.size() > 1)
+        result.songSegments = musicalSegments;
     result.rms = std::sqrt(weightedRmsSquares / totalDuration);
     result.peak = maximumPeak;
     if (tempoWeight > 0.0)
@@ -531,10 +730,11 @@ bool OfficeAudioAnalyzer::analyseAudioFile(const juce::File& audioFile,
     std::sort(result.noteEvents.begin(), result.noteEvents.end(),
         [](const AudioNoteEvent& a, const AudioNoteEvent& b) { return a.startSeconds < b.startSeconds; });
 
-    report << "\nDetected song/programme segments (silence-gap based; continuous medleys may remain combined):";
+    report << "\nDetected song/programme segments (silence gaps plus harmonic-change candidates; heuristic, not a trained boundary model):";
     for (const auto& segment : result.songSegments)
         report << "\nAUDIO_SONG: " << segment.index << ", " << juce::String(segment.startSeconds, 2)
                << ", " << juce::String(segment.endSeconds, 2) << ", " << juce::String(segment.confidence, 2);
+    report << "\nMusical-boundary analysis: fused harmonic, timbral-spectrum, rhythmic-envelope and loudness fingerprints compared across 6-second contexts; boundaries are candidates, not guaranteed song identities.";
     report << "\nAnalysed full recording: " << juce::String(result.durationSeconds, 1)
            << " seconds across " << windowIndex << " windows. " << result.summary();
     report << "\nSpectral note-event candidates (MIDI pitch, absolute start seconds, duration seconds, confidence):";
@@ -745,6 +945,224 @@ int estimateSyllables(const juce::String& word)
     }
     return juce::jmax(1, syllables);
 }
+}
+
+
+bool Boss1MidiComposer::renderVirtualMotifSession(const CompositionBrief& brief,
+                                                   const VirtualComposerSettings& settings,
+                                                   const juce::File& destination,
+                                                   juce::String& report,
+                                                   int* actualSeed)
+{
+    const int root = midiNoteForKey(brief.requestedKey);
+    const auto intervals = scaleIntervals(brief.requestedScale);
+    if (root < 0 || intervals.size() < 5 || !hasValidCompositionTiming(brief)
+        || destination == juce::File())
+    {
+        report = "Virtual composer needs a supported key/scale, explicit BPM and meter.";
+        return false;
+    }
+    if (settings.phraseCount < 5 || settings.phraseCount > 95)
+    {
+        report = "Virtual composer phrase count must be between 5 and 95.";
+        return false;
+    }
+    if (brief.meterNumerator < 2 || brief.meterNumerator > 12
+        || (brief.meterDenominator != 4 && brief.meterDenominator != 8))
+    {
+        report = "Virtual composer supports 2–12 beats per bar with quarter/eighth denominator.";
+        return false;
+    }
+
+    int seed = settings.randomSeed != 0 ? settings.randomSeed
+        : juce::Random::getSystemRandom().nextInt();
+    if (seed == 0) seed = 1;
+    if (actualSeed != nullptr) *actualSeed = seed;
+    std::mt19937 rng(static_cast<std::mt19937::result_type>(seed));
+    auto randomInt = [&](int low, int high)
+    {
+        return std::uniform_int_distribution<int>(low, high)(rng);
+    };
+    const int slotsPerBar = brief.meterNumerator;
+    const double noteUnitBeats = 4.0 / brief.meterDenominator;
+    const double quarterBeatsPerBar = slotsPerBar * noteUnitBeats;
+    const int barsPerPhrase = settings.motifMode == VirtualComposerMotifMode::Full ? 8 : 4;
+    const int motifSlots = slotsPerBar * 2;
+    const int scaleSize = intervals.size();
+    const double totalBeats = barsPerPhrase * quarterBeatsPerBar;
+
+    juce::MidiFile midi;
+    midi.setTicksPerQuarterNote(960);
+    juce::MidiMessageSequence conductor;
+    conductor.addEvent(juce::MidiMessage::tempoMetaEvent(
+        static_cast<int>(std::round(60000000.0 / brief.tempoBpm))), 0.0);
+    conductor.addEvent(juce::MidiMessage::timeSignatureMetaEvent(
+        brief.meterNumerator, brief.meterDenominator), 0.0);
+    conductor.addEvent(juce::MidiMessage::textMetaEvent(0x01,
+        "MAD BOY BOSS-1 Virtual Motif Composer; independent procedural generation; seed="
+        + juce::String(seed) + "; scale=" + brief.requestedScale
+        + "; style=" + juce::String(static_cast<int>(settings.style))
+        + "; arc=" + juce::String(static_cast<int>(settings.arcMode))
+        + "; pitch=" + juce::String(static_cast<int>(settings.pitchMode))), 0.0);
+    midi.addTrack(conductor);
+
+    const int phraseCount = settings.phraseCount;
+    for (int phrase = 0; phrase < phraseCount; ++phrase)
+    {
+        // A fresh random motif per phrase: no pre-authored loop or fixed phrase bank.
+        std::vector<int> motif(static_cast<size_t>(motifSlots), 0);
+        int degree = randomInt(0, scaleSize - 1);
+        for (int slot = 0; slot < motifSlots; ++slot)
+        {
+            if (slot > 0)
+            {
+                int step = 0;
+                switch (settings.arcMode)
+                {
+                    case VirtualComposerArcMode::Balanced:
+                        step = randomInt(-2, 2);
+                        if (randomInt(0, 4) == 0) step = randomInt(-4, 4);
+                        break;
+                    case VirtualComposerArcMode::Random:
+                        degree = randomInt(0, scaleSize - 1);
+                        break;
+                    case VirtualComposerArcMode::Algorithm:
+                        step = (slot % 4 == 0 ? 2 : (slot % 3 == 0 ? -1 : 1));
+                        break;
+                    case VirtualComposerArcMode::Variable:
+                        step = randomInt(-1 - (slot / juce::jmax(1, slotsPerBar)),
+                                          1 + (slot / juce::jmax(1, slotsPerBar)));
+                        break;
+                }
+                if (settings.arcMode != VirtualComposerArcMode::Random)
+                    degree = (degree + step + scaleSize * 4) % scaleSize;
+            }
+            if (slot > 0)
+            {
+                if (settings.style == VirtualComposerStyle::Folk && slot % 4 == 0)
+                    degree = motif[static_cast<size_t>(slot - 1)];
+                else if (settings.style == VirtualComposerStyle::Jazz && slot % 3 == 0)
+                    degree = (degree + randomInt(-1, 1) + scaleSize * 2) % scaleSize;
+                else if (settings.style == VirtualComposerStyle::Gypsy && randomInt(0, 5) == 0)
+                    degree = (degree + randomInt(-2, 2) + scaleSize * 2) % scaleSize;
+                else if (settings.style == VirtualComposerStyle::Electronic && slot % 2 == 1)
+                    degree = motif[static_cast<size_t>(slot - 1)];
+            }
+            motif[static_cast<size_t>(slot)] = degree;
+        }
+
+        juce::MidiMessageSequence melody, arrangement;
+        const auto phraseLabel = "Phrase " + juce::String(phrase + 1);
+        melody.addEvent(juce::MidiMessage::textMetaEvent(0x03, phraseLabel + " — Original Motif"), 0.0);
+        arrangement.addEvent(juce::MidiMessage::textMetaEvent(0x03, phraseLabel + " — Harmony-linked Arrangement"), 0.0);
+
+        for (int bar = 0; bar < barsPerPhrase; ++bar)
+        {
+            const int development = settings.advancedPhraseDevelopment ? (bar / 2) : 0;
+            for (int beat = 0; beat < slotsPerBar; ++beat)
+            {
+                const int slot = (bar % 2) * slotsPerBar + beat;
+                int motifDegree = motif[static_cast<size_t>(slot)];
+                if (settings.advancedPhraseDevelopment)
+                {
+                    if (development == 1) motifDegree = (motifDegree + 1) % scaleSize;
+                    else if (development == 2) motifDegree = (scaleSize - motifDegree + 2) % scaleSize;
+                    else if (development == 3) motifDegree = motif[static_cast<size_t>(motifSlots - 1 - slot)];
+                }
+                if (bar == barsPerPhrase - 1 && beat == slotsPerBar - 1)
+                    motifDegree = 0; // clear tonal cadence
+
+                int note = root + intervals[motifDegree] + 12
+                    + (bar >= barsPerPhrase / 2 && motifDegree >= scaleSize / 2 ? 12 : 0);
+                if (settings.pitchMode == VirtualComposerPitchMode::Free
+                    && randomInt(0, 7) == 0 && !(bar == barsPerPhrase - 1 && beat == slotsPerBar - 1))
+                    note += (randomInt(0, 1) == 0 ? -1 : 1);
+                note = juce::jlimit(36, 96, note);
+
+                const double beatStart = bar * quarterBeatsPerBar + beat * noteUnitBeats;
+                const bool complex = settings.melodyMode == VirtualComposerMelodyMode::Complex;
+                const double duration = noteUnitBeats * (complex ? (randomInt(0, 3) == 0 ? 0.5 : 0.75) : 0.9);
+                const int velocity = (beat == 0 ? 104 : randomInt(76, 96));
+                addNote(melody, note, velocity, beatStart, duration, 1);
+
+                if (complex && randomInt(0, 2) == 0)
+                {
+                    const int passingDegree = (motifDegree + (randomInt(0, 1) == 0 ? 1 : scaleSize - 1)) % scaleSize;
+                    int passingNote = root + intervals[passingDegree] + 12;
+                    if (settings.pitchMode == VirtualComposerPitchMode::Free && randomInt(0, 2) == 0)
+                        passingNote += 1;
+                    addNote(melody, juce::jlimit(36, 96, passingNote), randomInt(62, 82),
+                            beatStart + noteUnitBeats * 0.5, noteUnitBeats * 0.35, 1);
+                }
+            }
+
+            if (settings.includeAccompaniment)
+            {
+                static const int generalProgression[] = { 0, 3, 4, 5, 0, 2, 4, 0 };
+                static const int jazzProgression[] = { 0, 3, 4, 5, 0, 2, 4, 0 };
+                static const int spanishProgression[] = { 0, 6, 5, 4, 0, 6, 5, 0 };
+                static const int gypsyProgression[] = { 0, 4, 5, 3, 0, 4, 5, 0 };
+                static const int folkProgression[] = { 0, 3, 4, 0, 0, 3, 4, 0 };
+                static const int classicalProgression[] = { 0, 3, 4, 0, 5, 2, 4, 0 };
+                static const int electronicProgression[] = { 0, 0, 5, 5, 0, 0, 5, 5 };
+                const int* progression = generalProgression;
+                if (settings.style == VirtualComposerStyle::Jazz) progression = jazzProgression;
+                else if (settings.style == VirtualComposerStyle::Spanish) progression = spanishProgression;
+                else if (settings.style == VirtualComposerStyle::Gypsy) progression = gypsyProgression;
+                else if (settings.style == VirtualComposerStyle::Folk) progression = folkProgression;
+                else if (settings.style == VirtualComposerStyle::Classical) progression = classicalProgression;
+                else if (settings.style == VirtualComposerStyle::Electronic) progression = electronicProgression;
+                const int chordRoot = progression[bar % 8] % scaleSize;
+                const int third = (chordRoot + 2) % scaleSize;
+                const int fifth = (chordRoot + 4) % scaleSize;
+                const double barStart = bar * quarterBeatsPerBar;
+                const int bassNote = juce::jlimit(28, 60, root - 12 + intervals[chordRoot]);
+                addNote(arrangement, bassNote, 88, barStart, quarterBeatsPerBar * 0.72, 2);
+                addNote(arrangement, juce::jlimit(28, 60, root - 12 + intervals[fifth]),
+                        72, barStart + quarterBeatsPerBar / 2.0, quarterBeatsPerBar * 0.35, 2);
+                addNote(arrangement, juce::jlimit(48, 88, root + intervals[chordRoot] + 12),
+                        64, barStart, quarterBeatsPerBar * 0.85, 3);
+                addNote(arrangement, juce::jlimit(48, 88, root + intervals[third] + 12),
+                        60, barStart, quarterBeatsPerBar * 0.85, 3);
+                addNote(arrangement, juce::jlimit(48, 88, root + intervals[fifth] + 12),
+                        58, barStart, quarterBeatsPerBar * 0.85, 3);
+                if (settings.style == VirtualComposerStyle::Jazz)
+                {
+                    const int seventh = (chordRoot + 6) % scaleSize;
+                    addNote(arrangement, juce::jlimit(48, 88, root + intervals[seventh] + 12),
+                            48, barStart, quarterBeatsPerBar * 0.75, 3);
+                }
+            }
+        }
+        melody.addEvent(juce::MidiMessage::endOfTrack(), totalBeats * 960.0);
+        midi.addTrack(melody);
+        if (settings.includeAccompaniment)
+        {
+            arrangement.addEvent(juce::MidiMessage::endOfTrack(), totalBeats * 960.0);
+            midi.addTrack(arrangement);
+        }
+    }
+
+    if (!destination.getParentDirectory().createDirectory().wasOk()
+        && !destination.getParentDirectory().isDirectory())
+    {
+        report = "Could not create the virtual composer output folder.";
+        return false;
+    }
+    std::unique_ptr<juce::FileOutputStream> stream(destination.createOutputStream());
+    if (stream == nullptr || !stream->openedOk() || !midi.writeTo(*stream))
+    {
+        report = "Could not write the virtual motif MIDI session.";
+        return false;
+    }
+    stream->flush();
+    report = "Generated " + juce::String(phraseCount) + " original motif/phrase candidates; "
+        + juce::String(barsPerPhrase) + " bars each at " + juce::String(brief.tempoBpm, 1)
+        + " BPM, " + juce::String(brief.meterNumerator) + "/"
+        + juce::String(brief.meterDenominator) + ". Each phrase has an independently generated melody"
+        + (settings.includeAccompaniment ? " and harmony-linked accompaniment." : ".")
+        + " Export is editable multitrack MIDI; select a phrase and arrange it with your own instruments.";
+    return true;
 }
 
 bool Boss1MidiComposer::renderLyrics(const CompositionBrief& brief, const juce::String& lyrics,

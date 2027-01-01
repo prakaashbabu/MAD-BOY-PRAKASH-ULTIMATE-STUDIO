@@ -24,7 +24,8 @@ private:
     void setStatus(const juce::String& message, bool success = true);
 
     OfficeRuntime& officeRuntime;
-    juce::ComboBox presetChoice, listChoice, entryChoice, sourceChoice, scaleChoice, meterChoice;
+    juce::ComboBox presetChoice, listChoice, entryChoice, sourceChoice, scaleChoice, meterChoice,
+        phraseCountChoice, styleChoice, arcModeChoice, pitchModeChoice, melodyModeChoice, motifModeChoice;
     juce::TextEditor presetName, listName, entryTitle, entryContent, sourceReference, keyEditor, bpmEditor;
     juce::TextButton createPresetButton { "NEW PRESET" }, renamePresetButton { "RENAME" },
         duplicatePresetButton { "DUPLICATE" }, deletePresetButton { "DELETE" },
@@ -33,7 +34,9 @@ private:
         moveListButton { "MOVE TO PRESET" }, addEntryButton { "SAVE CANDIDATE" },
         approveEntryButton { "APPROVE" }, rejectEntryButton { "REJECT" },
         deleteEntryButton { "DELETE ENTRY" }, exportPresetButton { "EXPORT PRESET" },
-        generateMidiButton { "CREATE KNOWLEDGE-LED MIDI" };
+        generateMidiButton { "CREATE KNOWLEDGE-LED MIDI" },
+        virtualMotifButton { "GENERATE VIRTUAL MOTIFS" };
+    juce::ToggleButton advancedPhraseButton { "ADVANCED PHRASE DEVELOPMENT" };
     juce::Label statusLabel, knowledgeLabel, compositionLabel;
     juce::StringArray presetIds, listIds, entryIds, sourceIds;
     std::unique_ptr<juce::FileChooser> fileChooser;
