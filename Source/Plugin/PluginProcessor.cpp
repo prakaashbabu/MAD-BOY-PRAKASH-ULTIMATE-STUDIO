@@ -485,6 +485,7 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
         soundInstrumentSostenutoPedalDown.fill(false);
         soundInstrumentChannelVolume.fill(127);
         soundInstrumentChannelExpression.fill(127);
+        soundInstrumentModulationWheel.fill(0);
         soundInstrumentPitchWheel.fill(8192);
         soundInstrumentPitchBendSemitones.fill(2);
         soundInstrumentPitchBendCents.fill(0);
@@ -641,6 +642,19 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                     for (int channel = 2; channel < outputChannels; ++channel)
                         output.addSample(channel, sample, value * 0.70710678f);
                 }
+                const auto channelIndex = static_cast<std::size_t>(voice.midiChannel - 1);
+                const int wheel = soundInstrumentPitchWheel[channelIndex];
+                const double wheelPosition = wheel < 8192
+                    ? static_cast<double>(wheel - 8192) / 8192.0
+                    : static_cast<double>(wheel - 8192) / 8191.0;
+                const double bendRange = soundInstrumentPitchBendSemitones[channelIndex]
+                    + soundInstrumentPitchBendCents[channelIndex] / 100.0;
+                voice.step = voice.baseStep * std::pow(2.0, wheelPosition * bendRange / 12.0)
+                    * mbp::resources::modulationPitchRatio(
+                        soundInstrumentModulationWheel[channelIndex], voice.modulationPhase);
+                voice.modulationPhase = std::fmod(voice.modulationPhase
+                    + juce::MathConstants<double>::twoPi * 5.0 / outputRate,
+                    juce::MathConstants<double>::twoPi);
                 voice.position += voice.step;
             }
         }
@@ -779,6 +793,7 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
         else if (message.isController()
                  && (message.getControllerNumber() == 6 || message.getControllerNumber() == 38
                      || message.getControllerNumber() == 64 || message.getControllerNumber() == 66
+                     || message.getControllerNumber() == 1
                      || message.getControllerNumber() == 7 || message.getControllerNumber() == 11
                      || message.getControllerNumber() == 100 || message.getControllerNumber() == 101
                      || message.getControllerNumber() == 121))
@@ -788,7 +803,9 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
             {
                 const auto index = static_cast<std::size_t>(channelIndex);
                 const int controller = message.getControllerNumber();
-                if (controller == 7)
+                if (controller == 1)
+                    soundInstrumentModulationWheel[index] = message.getControllerValue();
+                else if (controller == 7)
                     soundInstrumentChannelVolume[index] = message.getControllerValue();
                 else if (controller == 11)
                     soundInstrumentChannelExpression[index] = message.getControllerValue();
@@ -858,6 +875,7 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                     soundInstrumentSostenutoPedalDown[index] = false;
                     soundInstrumentChannelVolume[index] = 127;
                     soundInstrumentChannelExpression[index] = 127;
+                    soundInstrumentModulationWheel[index] = 0;
                     soundInstrumentPitchWheel[index] = 8192;
                     soundInstrumentPitchBendSemitones[index] = 2;
                     soundInstrumentPitchBendCents[index] = 0;

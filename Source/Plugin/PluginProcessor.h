@@ -125,6 +125,7 @@ private:
         double position = 0.0;
         double baseStep = 1.0;
         double step = 1.0;
+        double modulationPhase = 0.0;
         int sampleEnd = 0;
         int loopStart = 0;
         int loopEnd = 0;
@@ -150,6 +151,7 @@ private:
     std::array<bool, 16> soundInstrumentSostenutoPedalDown {};
     std::array<int, 16> soundInstrumentChannelVolume = [] { std::array<int, 16> values {}; values.fill(127); return values; }();
     std::array<int, 16> soundInstrumentChannelExpression = [] { std::array<int, 16> values {}; values.fill(127); return values; }();
+    std::array<int, 16> soundInstrumentModulationWheel {};
     std::array<int, 16> soundInstrumentPitchWheel = [] { std::array<int, 16> values {}; values.fill(8192); return values; }();
     std::array<int, 16> soundInstrumentPitchBendSemitones = [] { std::array<int, 16> values {}; values.fill(2); return values; }();
     std::array<int, 16> soundInstrumentPitchBendCents {};

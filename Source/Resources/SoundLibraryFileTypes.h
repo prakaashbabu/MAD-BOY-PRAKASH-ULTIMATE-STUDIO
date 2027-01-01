@@ -110,6 +110,15 @@ inline float velocityCurveGain(float velocity, const SfzAmplitudeVelocityCurve& 
 // MIDI channel volume (CC7) and expression (CC11) are independent 0..127
 // multipliers. Their neutral value is 127; applying both preserves the
 // standard channel-level attenuation without changing per-note velocity.
+// MIDI CC1 drives a subtle 5 Hz vibrato up to +/-50 cents at full wheel.
+// The oscillator phase is kept per voice by the renderer; wheel depth is channel-wide.
+inline double modulationPitchRatio(int wheel, double phase) noexcept
+{
+    const double depthCents = static_cast<double>(juce::jlimit(0, 127, wheel)) / 127.0 * 50.0;
+    const double boundedPhase = std::isfinite(phase) ? phase : 0.0;
+    return std::pow(2.0, std::sin(boundedPhase) * depthCents / 1200.0);
+}
+
 inline float midiChannelGain(int volume, int expression) noexcept
 {
     const float volumeGain = static_cast<float>(juce::jlimit(0, 127, volume)) / 127.0f;

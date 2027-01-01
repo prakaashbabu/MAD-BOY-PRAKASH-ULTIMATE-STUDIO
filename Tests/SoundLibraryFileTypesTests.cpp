@@ -70,6 +70,18 @@ public:
         expectEquals(settings.attackMs, 10);
         expectEquals(settings.releaseMs, 250);
 
+        beginTest("MIDI modulation wheel controls bounded vibrato pitch");
+        expectWithinAbsoluteError(modulationPitchRatio(0, 0.0), 1.0, 0.000001);
+        expectWithinAbsoluteError(modulationPitchRatio(127, 0.0), 1.0, 0.000001);
+        expectWithinAbsoluteError(modulationPitchRatio(127, juce::MathConstants<double>::halfPi),
+                                  std::pow(2.0, 50.0 / 1200.0), 0.000001);
+        expectWithinAbsoluteError(modulationPitchRatio(127, -juce::MathConstants<double>::halfPi),
+                                  std::pow(2.0, -50.0 / 1200.0), 0.000001);
+        expectWithinAbsoluteError(modulationPitchRatio(64, juce::MathConstants<double>::halfPi),
+                                  std::pow(2.0, (64.0 / 127.0) * 50.0 / 1200.0), 0.000001);
+        expectWithinAbsoluteError(modulationPitchRatio(200, juce::MathConstants<double>::halfPi),
+                                  std::pow(2.0, 50.0 / 1200.0), 0.000001);
+
         beginTest("MIDI channel volume and expression multiply independently with neutral defaults");
         expectWithinAbsoluteError(midiChannelGain(127, 127), 1.0f, 0.0001f);
         expectWithinAbsoluteError(midiChannelGain(0, 127), 0.0f, 0.0001f);
