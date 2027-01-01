@@ -96,7 +96,7 @@ def run_negative_tests(data):
     broken = copy.deepcopy(data); broken["links"][1]["from_port"] = "output_19"; cases.append(("wrong Event source port", broken))
     broken = copy.deepcopy(data); broken["links"].append(copy.deepcopy(broken["links"][1])); broken["links"][-1]["id"] = "duplicate_event"; cases.append(("duplicate Event destination", broken))
     broken = copy.deepcopy(data); audio = next(x for x in broken["links"] if x["kind"] == "audio"); duplicate = copy.deepcopy(audio); duplicate["id"] = "duplicate_audio"; broken["links"].append(duplicate); cases.append(("duplicate Audio return", broken))
-    broken = copy.deepcopy(data); broken["links"] = [x for x in broken["links"] if x["id"] != "event_01"]; broken["nodes"][1]["note_min"] = 6; cases.append(("non-contiguous pitch zones", broken))
+    broken = copy.deepcopy(data); slot2 = next(x for x in broken["nodes"] if x.get("role") == "instrument_slot" and x["slot"] == 2); slot2["note_min"] = 7; slot2_link = next(x for x in broken["links"] if x.get("kind") == "event" and x["to"] == slot2["id"]); slot2_link["note_min"] = 7; cases.append(("non-contiguous pitch zones", broken))
     broken = copy.deepcopy(data); broken["safety"]["rollback_on_partial_failure"] = False; cases.append(("rollback safety disabled", broken))
     broken = copy.deepcopy(data); broken["capacity"]["maximum_instruments"] = 21; cases.append(("capacity exceeds router limit", broken))
     for name, candidate in cases:
