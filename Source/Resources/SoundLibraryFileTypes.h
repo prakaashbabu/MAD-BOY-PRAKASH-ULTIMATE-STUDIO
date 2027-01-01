@@ -1,7 +1,11 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
 
 namespace mbp::resources
 {
@@ -12,6 +16,38 @@ enum class SoundLibraryCategory
     midi,
     presets
 };
+
+// Select the oldest active voice by its monotonic note-on order. The same
+// ordering is used for note-off pairing and deterministic voice stealing.
+template <typename VoiceArray>
+inline std::size_t findOldestActiveVoiceIndex(const VoiceArray& voices) noexcept
+{
+    std::size_t selected = voices.size();
+    auto oldestOrder = std::numeric_limits<std::uint64_t>::max();
+    for (std::size_t index = 0; index < voices.size(); ++index)
+        if (voices[index].active && voices[index].startOrder < oldestOrder)
+        {
+            selected = index;
+            oldestOrder = voices[index].startOrder;
+        }
+    return selected;
+}
+
+template <typename VoiceArray>
+inline std::size_t findOldestMatchingVoiceIndex(
+    const VoiceArray& voices, int midiChannel, int midiNote) noexcept
+{
+    std::size_t selected = voices.size();
+    auto oldestOrder = std::numeric_limits<std::uint64_t>::max();
+    for (std::size_t index = 0; index < voices.size(); ++index)
+        if (voices[index].active && voices[index].midiChannel == midiChannel
+            && voices[index].midiNote == midiNote && voices[index].startOrder < oldestOrder)
+        {
+            selected = index;
+            oldestOrder = voices[index].startOrder;
+        }
+    return selected;
+}
 
 struct SoundLibraryInstrumentSettings
 {

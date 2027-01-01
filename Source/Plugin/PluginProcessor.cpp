@@ -532,11 +532,17 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
             for (auto& voice : soundInstrumentVoices)
                 if (!voice.active) { target = &voice; break; }
             if (target == nullptr)
-                target = &*std::min_element(soundInstrumentVoices.begin(), soundInstrumentVoices.end(),
-                    [](const auto& a, const auto& b) { return a.position > b.position; });
+            {
+                const auto oldest = mbp::resources::findOldestActiveVoiceIndex(soundInstrumentVoices);
+                if (oldest < soundInstrumentVoices.size())
+                    target = &soundInstrumentVoices[oldest];
+            }
+            if (target == nullptr)
+                continue;
             target->active = true;
             target->midiNote = message.getNoteNumber();
             target->midiChannel = message.getChannel();
+            target->startOrder = ++soundInstrumentVoiceOrder;
             target->regionIndex = selectedRegion;
             target->velocity = message.getFloatVelocity();
             target->position = 0.0;
@@ -549,15 +555,16 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
         }
         else if (message.isNoteOff())
         {
-            for (auto& voice : soundInstrumentVoices)
-                if (voice.active && voice.midiChannel == message.getChannel()
-                    && voice.midiNote == message.getNoteNumber())
-                {
-                    voice.releaseSamples = releaseSamples;
-                    voice.releaseSamplesTotal = releaseSamples;
-                    if (releaseSamples == 0)
-                        voice.active = false;
-                }
+            const auto oldest = mbp::resources::findOldestMatchingVoiceIndex(
+                soundInstrumentVoices, message.getChannel(), message.getNoteNumber());
+            if (oldest < soundInstrumentVoices.size())
+            {
+                auto& voice = soundInstrumentVoices[oldest];
+                voice.releaseSamples = releaseSamples;
+                voice.releaseSamplesTotal = releaseSamples;
+                if (releaseSamples == 0)
+                    voice.active = false;
+            }
         }
         else if (message.isAllNotesOff() || message.isAllSoundOff())
         {

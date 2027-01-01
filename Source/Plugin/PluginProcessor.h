@@ -88,6 +88,7 @@ private:
         bool active = false;
         int midiNote = -1;
         int midiChannel = 1;
+        std::uint64_t startOrder = 0;
         int regionIndex = -1;
         float velocity = 0.0f;
         double position = 0.0;
@@ -108,6 +109,7 @@ private:
     std::atomic<int> soundInstrumentReleaseMs { 80 };
     std::atomic<bool> soundLibraryInstrumentMode { false };
     std::uint64_t soundInstrumentGeneration = 0;
+    std::uint64_t soundInstrumentVoiceOrder = 0;
     juce::AudioFormatManager previewFormats;
     std::array<SoundPreviewSlot, 2> previewSlots;
     std::array<std::atomic<int>, 2> previewReaders {};

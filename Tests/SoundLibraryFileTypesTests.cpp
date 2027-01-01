@@ -84,6 +84,34 @@ public:
         expectWithinAbsoluteError(linearAttackGain(1, 1), 1.0f, 0.0001f);
 
 
+        beginTest("Overlapping same-pitch notes release one oldest voice per note-off");
+        struct VoiceFixture { bool active; int midiChannel; int midiNote; std::uint64_t startOrder; };
+        std::array<VoiceFixture, 4> voices {{
+            { true, 1, 60, 10 }, { true, 1, 60, 20 },
+            { true, 2, 60, 30 }, { true, 1, 62, 40 }
+        }};
+        auto selectedVoice = findOldestMatchingVoiceIndex(voices, 1, 60);
+        expectEquals(static_cast<int>(selectedVoice), 0);
+        voices[selectedVoice].active = false;
+        selectedVoice = findOldestMatchingVoiceIndex(voices, 1, 60);
+        expectEquals(static_cast<int>(selectedVoice), 1);
+        voices[selectedVoice].active = false;
+        expectEquals(static_cast<int>(findOldestMatchingVoiceIndex(voices, 1, 60)),
+                     static_cast<int>(voices.size()));
+        expectEquals(static_cast<int>(findOldestMatchingVoiceIndex(voices, 2, 60)), 2);
+        expectEquals(static_cast<int>(findOldestMatchingVoiceIndex(voices, 1, 62)), 3);
+
+        beginTest("Voice stealing selects oldest active voice, not greatest sample position");
+        voices = {{ { true, 1, 60, 90 }, { true, 1, 61, 10 },
+                    { false, 1, 62, 1 }, { true, 1, 63, 50 } }};
+        expectEquals(static_cast<int>(findOldestActiveVoiceIndex(voices)), 1);
+        voices[1].active = false;
+        expectEquals(static_cast<int>(findOldestActiveVoiceIndex(voices)), 3);
+        voices[0].active = false;
+        voices[3].active = false;
+        expectEquals(static_cast<int>(findOldestActiveVoiceIndex(voices)),
+                     static_cast<int>(voices.size()));
+
         beginTest("SFZ single-region mapping resolves sample and key range");
         const auto sfzFile=juce::File::createTempFile(".sfz");
         const auto sampleFile=sfzFile.getSiblingFile(sfzFile.getFileNameWithoutExtension()+".wav");
