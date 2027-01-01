@@ -185,11 +185,9 @@ int FIRealtimeEngine::getSectionBars(int section) const noexcept
         ? sectionBars[static_cast<std::size_t>(section)].load(std::memory_order_acquire) : 4;
 }
 
-void FIRealtimeEngine::generateMidiByDestination(
-    std::array<juce::MidiBuffer, trackCount>& outputs,
-    juce::MidiBuffer& percussionOutput, int numSamples)
+void FIRealtimeEngine::generateMidi(juce::MidiBuffer& output, int numSamples)
 {
-    percussionOutput.clear();
+    output.clear();
     if (numSamples <= 0)
         return;
 
@@ -204,7 +202,6 @@ void FIRealtimeEngine::generateMidiByDestination(
         const bool active = state.active.load(std::memory_order_acquire);
         const bool muted = state.muted.load(std::memory_order_acquire);
         const bool solo = state.solo.load(std::memory_order_acquire);
-        auto& destination = outputs[static_cast<std::size_t>(id)];
         if (active)
         {
             const auto parameters = state.generator.getParameters();
@@ -216,13 +213,13 @@ void FIRealtimeEngine::generateMidiByDestination(
             if (volume != lastSentVolume[static_cast<std::size_t>(id)]
                 || channel != lastSentChannel[static_cast<std::size_t>(id)])
             {
-                destination.addEvent(juce::MidiMessage::controllerEvent(channel, 7, volume), 0);
+                output.addEvent(juce::MidiMessage::controllerEvent(channel, 7, volume), 0);
                 lastSentVolume[static_cast<std::size_t>(id)] = volume;
             }
             if (pan != lastSentPan[static_cast<std::size_t>(id)]
                 || channel != lastSentChannel[static_cast<std::size_t>(id)])
             {
-                destination.addEvent(juce::MidiMessage::controllerEvent(channel, 10, pan), 0);
+                output.addEvent(juce::MidiMessage::controllerEvent(channel, 10, pan), 0);
                 lastSentPan[static_cast<std::size_t>(id)] = pan;
             }
             lastSentChannel[static_cast<std::size_t>(id)] = channel;
@@ -234,13 +231,13 @@ void FIRealtimeEngine::generateMidiByDestination(
             lastSentChannel[static_cast<std::size_t>(id)] = -1;
         }
         state.generator.setRuntimeEnabled(active && !muted && (!anySolo || solo));
-        state.generator.generateMidi(destination, numSamples);
+        state.generator.generateMidi(output, numSamples);
     }
 
     for (auto& pad : percussionPads)
     {
         pad.generator.setRuntimeEnabled(pad.enabled.load(std::memory_order_acquire));
-        pad.generator.generateMidi(percussionOutput, numSamples);
+        pad.generator.generateMidi(output, numSamples);
     }
 }
 

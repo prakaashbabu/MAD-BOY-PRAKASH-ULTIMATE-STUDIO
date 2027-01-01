@@ -10,14 +10,13 @@
 #include "../Office/Future/OfficeRuntime.h"
 #include "../FI/FITrackOffice.h"
 #include "../FI/FIRealtimeEngine.h"
-#include "../VST3/MultiBusMidiOutput.h"
 #include "../Resources/SoundLibraryFileTypes.h"
 #include "../Resources/SfzPreset.h"
 #include <array>
 #include <atomic>
 #include <cstdint>
 
-class MadBoyPrakashAudioProcessor final : public juce::AudioProcessor, public juce::AsyncUpdater, public mbp::vst3::MultiBusMidiOutput
+class MadBoyPrakashAudioProcessor final : public juce::AudioProcessor, public juce::AsyncUpdater
 {
 public:
     MadBoyPrakashAudioProcessor();
@@ -27,7 +26,6 @@ public:
     void releaseResources() override;
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
-    juce::MidiBuffer& getVST3MidiOutputBuffer(int busIndex) noexcept override;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -70,8 +68,7 @@ private:
     mbp::StepMidiGenerator midiGenerator;
     mbp::MultiTrackArrangement arrangement; // legacy project-state reader only
     mbp::fi::FIRealtimeEngine fiRealtime;
-    std::array<juce::MidiBuffer, mbp::vst3::MultiBusMidiOutput::compositionBusCount> vst3TrackMidiOutputs;
-    juce::MidiBuffer vst3PercussionMidiOutput;
+    juce::MidiBuffer generatedMidiOutput;
     std::unique_ptr<mbp::office::OfficeRuntime> officeRuntime;
     std::unique_ptr<mbp::fi::FITrackOffice> fiOffice;
     struct SoundPreviewSlot { juce::AudioBuffer<float> samples; double sourceSampleRate = 0.0; };

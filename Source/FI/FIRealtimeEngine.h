@@ -8,10 +8,11 @@
 namespace mbp::fi
 {
 /**
- * Real-time MIDI engine for FI's twenty independent composition destinations.
+ * Real-time MIDI engine for FI's twenty internal composition tracks.
+ * All enabled track and percussion events are merged into one host MIDI stream;
+ * MIDI channels remain event attributes, not separate physical outputs.
  * Control/state changes are published through atomics; the audio callback
- * performs no allocation or locking. Each song section owns an independent
- * set of generator patterns, while track routing/mix state remains global.
+ * performs no allocation or locking.
  */
 class FIRealtimeEngine
 {
@@ -43,9 +44,7 @@ public:
     void setSectionBars(int section, int bars) noexcept;
     int getSectionBars(int section) const noexcept;
 
-    void generateMidiByDestination(std::array<juce::MidiBuffer, trackCount>& trackOutputs,
-                                   juce::MidiBuffer& percussionOutput,
-                                   int numSamples);
+    void generateMidi(juce::MidiBuffer& output, int numSamples);
 
     void saveToConfig(ConfigService& config) const;
     void loadFromConfig(const ConfigService& config) noexcept;

@@ -33,10 +33,7 @@ MadBoyPrakashAudioProcessor::MadBoyPrakashAudioProcessor()
     : AudioProcessor(BusesProperties()
           .withInput("Main Input", juce::AudioChannelSet::stereo(), false)
           .withInput("Sidechain Input", juce::AudioChannelSet::stereo(), false)
-          .withOutput("Main Output", juce::AudioChannelSet::stereo(), true)
-          .withOutput("Output 2", juce::AudioChannelSet::stereo(), false)
-          .withOutput("Output 3", juce::AudioChannelSet::stereo(), false)
-          .withOutput("Output 4", juce::AudioChannelSet::stereo(), false))
+          .withOutput("Main Output", juce::AudioChannelSet::stereo(), true))
 {
     previewFormats.registerBasicFormats();
     setSoundLibraryInstrumentSettings({
@@ -111,9 +108,7 @@ void MadBoyPrakashAudioProcessor::prepareToPlay(double sampleRate, int samplesPe
     modules.prepareAll();
     midiGenerator.prepare(sampleRate);
     fiRealtime.prepare(sampleRate);
-    for (auto& output : vst3TrackMidiOutputs)
-        output.ensureSize(8192);
-    vst3PercussionMidiOutput.ensureSize(8192);
+    generatedMidiOutput.ensureSize(8192);
 }
 
 void MadBoyPrakashAudioProcessor::releaseResources()
@@ -178,16 +173,10 @@ void MadBoyPrakashAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     fiRealtime.setHostTransport(hasHostTransport, hostIsPlaying, hostBpm,
                                 hostPpq, hasHostPpq);
 
-    // Keep generated destinations isolated for the VST3 multi-event-bus adapter.
-    // Merge copies into JUCE's standard MIDI buffer for Standalone and audition.
-    for (auto& output : vst3TrackMidiOutputs)
-        output.clear();
-    vst3PercussionMidiOutput.clear();
-    fiRealtime.generateMidiByDestination(vst3TrackMidiOutputs, vst3PercussionMidiOutput,
-                                         buffer.getNumSamples());
-    for (const auto& output : vst3TrackMidiOutputs)
-        midi.addEvents(output, 0, buffer.getNumSamples(), 0);
-    midi.addEvents(vst3PercussionMidiOutput, 0, buffer.getNumSamples(), 0);
+    // All twenty logical FI tracks and percussion pads share one MIDI output.
+    // MIDI channels 1..16 remain event attributes, not separate host ports.
+    fiRealtime.generateMidi(generatedMidiOutput, buffer.getNumSamples());
+    midi.addEvents(generatedMidiOutput, 0, buffer.getNumSamples(), 0);
     if (soundLibraryInstrumentMode.load(std::memory_order_acquire))
         renderSoundLibraryInstrument(buffer, midi);
     else
@@ -195,15 +184,6 @@ void MadBoyPrakashAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
 }
 
 
-juce::MidiBuffer& MadBoyPrakashAudioProcessor::getVST3MidiOutputBuffer(int busIndex) noexcept
-{
-    if (auto* output = mbp::vst3::MultiBusMidiOutput::getOutputBuffer(
-            vst3TrackMidiOutputs, vst3PercussionMidiOutput, busIndex))
-        return *output;
-
-    static juce::MidiBuffer empty;
-    return empty;
-}
 bool MadBoyPrakashAudioProcessor::loadSoundLibraryPreview(const juce::File& file, juce::String& report)
 {
     if (!file.existsAsFile()

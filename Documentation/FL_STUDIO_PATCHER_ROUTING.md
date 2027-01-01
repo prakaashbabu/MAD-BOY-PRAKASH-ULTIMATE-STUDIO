@@ -55,22 +55,21 @@ A channel number is an identity tag in the MIDI stream. It does not create 16 in
 ## Current implementation boundary
 
 Implemented:
-- One generated MIDI event stream, sample-clocked by the plugin processor.
+- One generated MIDI output stream, sample-clocked by the plugin processor. All 20 logical FI tracks and percussion pads are merged into it.
 - MIDI input acceptance and generated MIDI output.
-- Selectable generated MIDI channel 1–16.
+- Selectable MIDI channel 1–16; channels are event attributes, not separate output ports.
 - Two optional stereo audio input buses (Main Input and Sidechain Input).
-- Four stereo audio output buses (Main Output and Output 2–4).
+- Exactly one stereo audio output bus (Main Output).
 
 Not yet implemented or verified:
-- Independent MIDI patterns/streams per instrument destination.
-- 16 separately addressable MIDI output buses.
+- Twenty independently addressable host MIDI destinations. The plugin intentionally exposes one merged MIDI output; channels 1–16 are tags within that stream, not separate ports.
 - Per-output audio rendering, processing, or internal instrument playback.
 - A verified Patcher project/preset on the user's FL Studio 20.7.2 installation.
 - Automatic channel filtering for every FL native or third-party instrument.
 - Automatic Patcher graph creation from inside the VST3.
 - A verified companion controller script or generated Patcher preset workflow.
 
-The exposed audio buses are host connection points only; they do not mean the plugin currently synthesizes or independently renders audio on those buses.
+The single stereo audio output is a host connection point; it does not mean the plugin currently synthesizes audio through arbitrary FL Studio instruments.
 
 ## Official Image-Line references
 
