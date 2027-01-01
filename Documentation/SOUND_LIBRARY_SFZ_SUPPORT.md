@@ -16,7 +16,8 @@ The parser handles multiline opcodes and `//` and `/* ... */` comments. It valid
 
 - The local Sound Library can select an indexed `.sfz` preset and send it to the instrument loader.
 - The direct instrument file chooser includes `.sfz` alongside supported audio samples.
-- `PREVIEW AUDIO` remains audio-file-only; SFZ is loaded as a MIDI-triggered instrument, not decoded as a single preview clip.
+- Selection feedback and the load action label distinguish audio samples, SFZ instruments, MIDI files and catalog-only preset formats.
+- `PREVIEW AUDIO` remains audio-file-only; selecting a non-audio file stops any previously playing preview and explains the correct action.
 - SF2, FST, FXP/FXB, NKI and NKSF remain catalog-only formats.
 
 ## Safety and resource limits

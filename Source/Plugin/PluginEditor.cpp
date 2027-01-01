@@ -135,7 +135,7 @@ public:
                 chooseLibraryPreview();
         };
         addAndMakeVisible(libraryPreviewButton);
-        libraryInstrumentButton.setButtonText("LOAD SAMPLE INSTRUMENT");
+        libraryInstrumentButton.setButtonText("LOAD INSTRUMENT");
         libraryInstrumentButton.setTooltip("Load a WAV/AIFF/FLAC/MP3/OGG sample or a multi-region SFZ preset as a 16-voice MIDI-triggered instrument.");
         libraryInstrumentButton.onClick = [this]
         {
@@ -216,6 +216,7 @@ public:
         {
             const auto selected = selectedLibraryFile();
             librarySelectedPath = selected.existsAsFile() ? selected.getFullPathName() : juce::String();
+            updateLibrarySelectionStatus();
         };
         addAndMakeVisible(libraryFileChoice);
         libraryResults.setMultiLine(true);
@@ -224,7 +225,7 @@ public:
         libraryResults.setCaretVisible(false);
         libraryResults.setColour(juce::TextEditor::backgroundColourId, mbp::Theme::panelRaised);
         libraryResults.setColour(juce::TextEditor::textColourId, mbp::Theme::ice);
-        libraryResults.setTooltip("Local file catalog. PREVIEW AUDIO auditions a file; LOAD SAMPLE INSTRUMENT maps it to a MIDI-triggered 16-voice sample instrument at the selected root note.");
+        libraryResults.setTooltip("Local file catalog. PREVIEW AUDIO auditions supported audio files; LOAD INSTRUMENT loads audio samples or bounded multi-region SFZ presets.");
         addAndMakeVisible(libraryResults);
         refreshLibraryIndex();
         // FIWorkspace is created on demand when the user opens a composition or FI page.
@@ -860,12 +861,55 @@ private:
             ? juce::File(libraryVisibleFiles[selected]) : juce::File();
     }
 
+    void updateLibrarySelectionStatus()
+    {
+        const auto selected = selectedLibraryFile();
+        if (!selected.existsAsFile())
+        {
+            libraryInstrumentButton.setButtonText("LOAD INSTRUMENT");
+            return;
+        }
+
+        const auto extension = selected.getFileExtension().toLowerCase();
+        if (extension == ".sfz")
+        {
+            libraryInstrumentButton.setButtonText("LOAD SFZ INSTRUMENT");
+            libraryPreviewStatus.setText(
+                "SFZ PRESET SELECTED • Load as a MIDI instrument. PREVIEW AUDIO is for audio samples only.",
+                juce::dontSendNotification);
+        }
+        else if (isAudioSampleFile(selected))
+        {
+            libraryInstrumentButton.setButtonText("LOAD SAMPLE INSTRUMENT");
+            libraryPreviewStatus.setText(
+                "AUDIO SAMPLE SELECTED • Preview it or load it as a MIDI instrument.",
+                juce::dontSendNotification);
+        }
+        else if (extension == ".mid" || extension == ".midi")
+        {
+            libraryInstrumentButton.setButtonText("LOAD INSTRUMENT");
+            libraryPreviewStatus.setText(
+                "MIDI FILE SELECTED • Use FI MIDI import to bring MIDI notes into a composition track.",
+                juce::dontSendNotification);
+        }
+        else
+        {
+            libraryInstrumentButton.setButtonText("LOAD INSTRUMENT");
+            libraryPreviewStatus.setText(
+                "PRESET CATALOG ENTRY • This format is indexed but is not currently loadable as an instrument.",
+                juce::dontSendNotification);
+        }
+    }
+
     void previewLibraryFile(const juce::File& file)
     {
         if (!isAudioSampleFile(file))
         {
+            audioProcessor.stopSoundLibraryPreview();
             libraryPreviewStatus.setText(
-                "Preview supports audio samples only (WAV, AIFF, FLAC, MP3 or OGG). MIDI and preset files remain catalogued but are not auditionable here.",
+                file.getFileExtension().equalsIgnoreCase(".sfz")
+                    ? "SFZ PRESET • Load it as a MIDI instrument; it cannot be auditioned with PREVIEW AUDIO."
+                    : "Preview supports audio samples only (WAV, AIFF, FLAC, MP3 or OGG). MIDI and other preset files remain catalogued but are not auditionable here.",
                 juce::dontSendNotification);
             return;
         }
@@ -897,7 +941,7 @@ private:
     {
         const auto root = juce::File(config.getString("library.root",
             juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getFullPathName()));
-        libraryChooser = std::make_unique<juce::FileChooser>("Choose an audio sample to load as a MIDI instrument", root,
+        libraryChooser = std::make_unique<juce::FileChooser>("Choose an audio sample or SFZ preset to load as a MIDI instrument", root,
             "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg;*.sfz");
         juce::Component::SafePointer<StudioPage> safeThis(this);
         libraryChooser->launchAsync(juce::FileBrowserComponent::openMode
@@ -1042,6 +1086,7 @@ private:
         if (matched > lines.size())
             report += "\n\nShowing first " + juce::String(lines.size()) + " matches.";
         libraryResults.setText(report, juce::dontSendNotification);
+        updateLibrarySelectionStatus();
     }
 
     void chooseChamberRoot()

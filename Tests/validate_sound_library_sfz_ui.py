@@ -10,6 +10,20 @@ UNIT_TESTS = (ROOT / "Tests" / "SoundLibraryFileTypesTests.cpp").read_text(encod
 
 checks = {
     "Sound Library instrument chooser offers SFZ": '*.ogg;*.sfz' in EDITOR,
+    "instrument chooser describes audio and SFZ formats": "Choose an audio sample or SFZ preset" in EDITOR,
+    "instrument action has a format-neutral default label": 'setButtonText("LOAD INSTRUMENT")' in EDITOR,
+    "selected SFZ preset receives a dedicated load action": 'setButtonText("LOAD SFZ INSTRUMENT")' in EDITOR,
+    "selected audio sample receives its own load action": 'setButtonText("LOAD SAMPLE INSTRUMENT")' in EDITOR,
+    "selection status distinguishes SFZ, audio, MIDI and catalog-only presets": all(
+        marker in EDITOR for marker in (
+            "SFZ PRESET SELECTED", "AUDIO SAMPLE SELECTED", "MIDI FILE SELECTED",
+            "PRESET CATALOG ENTRY"
+        )
+    ),
+    "previewing a non-audio file stops any previous preview": (
+        'audioProcessor.stopSoundLibraryPreview();' in EDITOR
+        and "it cannot be auditioned with PREVIEW AUDIO" in EDITOR
+    ),
     "indexed SFZ selection bypasses the audio-only guard": (
         'const bool isSfzPreset = file.getFileExtension().equalsIgnoreCase(".sfz");' in EDITOR
         and 'if (!isAudioSampleFile(file) && !isSfzPreset)' in EDITOR
