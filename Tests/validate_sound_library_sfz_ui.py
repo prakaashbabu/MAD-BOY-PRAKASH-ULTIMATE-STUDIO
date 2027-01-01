@@ -1,0 +1,33 @@
+#!/usr/bin/env python3
+"""Static integration check for Sound Library SFZ instrument selection."""
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+EDITOR = (ROOT / "Source" / "Plugin" / "PluginEditor.cpp").read_text(encoding="utf-8")
+PROCESSOR = (ROOT / "Source" / "Plugin" / "PluginProcessor.cpp").read_text(encoding="utf-8")
+SFZ = (ROOT / "Source" / "Resources" / "SfzPreset.h").read_text(encoding="utf-8")
+UNIT_TESTS = (ROOT / "Tests" / "SoundLibraryFileTypesTests.cpp").read_text(encoding="utf-8")
+
+checks = {
+    "Sound Library instrument chooser offers SFZ": '*.ogg;*.sfz' in EDITOR,
+    "indexed SFZ selection bypasses the audio-only guard": (
+        'const bool isSfzPreset = file.getFileExtension().equalsIgnoreCase(".sfz");' in EDITOR
+        and 'if (!isAudioSampleFile(file) && !isSfzPreset)' in EDITOR
+    ),
+    "unsupported-format message distinguishes SFZ from catalog-only formats": (
+        "bounded multi-region SFZ presets" in EDITOR
+        and "SF2 and host presets remain catalogued only" in EDITOR
+    ),
+    "instrument loader parses multi-region SFZ presets": "parseSfzPreset(file, preset, report)" in PROCESSOR,
+    "SFZ parser enforces bounded region capacity": "maximumRegions = 32" in SFZ,
+    "unit tests cover independent multi-region key zones": (
+        "SFZ multi-region presets preserve independent samples, ranges and roots" in UNIT_TESTS
+        and "SFZ parser accepts the complete 32-region bank capacity" in UNIT_TESTS
+    ),
+}
+failed = [name for name, passed in checks.items() if not passed]
+for name, passed in checks.items():
+    print(("PASS" if passed else "FAIL") + ": " + name)
+if failed:
+    raise SystemExit("Sound Library SFZ UI integration checks failed: " + "; ".join(failed))
+print("Sound Library SFZ UI integration validation passed.")

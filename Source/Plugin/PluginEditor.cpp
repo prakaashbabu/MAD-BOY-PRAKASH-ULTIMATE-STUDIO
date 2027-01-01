@@ -136,7 +136,7 @@ public:
         };
         addAndMakeVisible(libraryPreviewButton);
         libraryInstrumentButton.setButtonText("LOAD SAMPLE INSTRUMENT");
-        libraryInstrumentButton.setTooltip("Load a WAV/AIFF/FLAC/MP3/OGG sample as a 16-voice MIDI-triggered instrument (user-selected root note).");
+        libraryInstrumentButton.setTooltip("Load a WAV/AIFF/FLAC/MP3/OGG sample or a multi-region SFZ preset as a 16-voice MIDI-triggered instrument.");
         libraryInstrumentButton.onClick = [this]
         {
             const auto selected = selectedLibraryFile();
@@ -878,10 +878,11 @@ private:
 
     void loadLibraryInstrumentFile(const juce::File& file)
     {
-        if (!isAudioSampleFile(file))
+        const bool isSfzPreset = file.getFileExtension().equalsIgnoreCase(".sfz");
+        if (!isAudioSampleFile(file) && !isSfzPreset)
         {
             libraryPreviewStatus.setText(
-                "Sample-instrument loading supports audio samples only (WAV, AIFF, FLAC, MP3 or OGG). SF2/SFZ and host presets are indexed, not loaded as instruments.",
+                "Instrument loading supports audio samples (WAV, AIFF, FLAC, MP3, OGG) and bounded multi-region SFZ presets. SF2 and host presets remain catalogued only.",
                 juce::dontSendNotification);
             return;
         }
@@ -897,7 +898,7 @@ private:
         const auto root = juce::File(config.getString("library.root",
             juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getFullPathName()));
         libraryChooser = std::make_unique<juce::FileChooser>("Choose an audio sample to load as a MIDI instrument", root,
-            "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg");
+            "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg;*.sfz");
         juce::Component::SafePointer<StudioPage> safeThis(this);
         libraryChooser->launchAsync(juce::FileBrowserComponent::openMode
             | juce::FileBrowserComponent::canSelectFiles,

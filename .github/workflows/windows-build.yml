@@ -36,6 +36,9 @@ jobs:
       - name: Validate Patcher routing manifest
         run: python Tests/validate_patcher_manifest.py
 
+      - name: Validate Sound Library SFZ UI integration
+        run: python Tests/validate_sound_library_sfz_ui.py
+
       - name: Configure
         run: cmake -S . -B build -A x64 -DMBP_BUILD_TESTS=ON -DMBP_BUILD_VST3_MULTIBUS_PROBE=ON -DMBP_ENABLE_PRODUCTION_VST3_MULTIBUS=ON
 

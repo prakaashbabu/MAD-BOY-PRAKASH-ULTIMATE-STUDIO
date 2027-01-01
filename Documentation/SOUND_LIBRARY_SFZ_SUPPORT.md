@@ -12,6 +12,13 @@ Supported region opcodes:
 
 The parser handles multiline opcodes and `//` and `/* ... */` comments. It validates every referenced sample before the preset is committed to the live sampler bank.
 
+## Sound Library UI integration
+
+- The local Sound Library can select an indexed `.sfz` preset and send it to the instrument loader.
+- The direct instrument file chooser includes `.sfz` alongside supported audio samples.
+- `PREVIEW AUDIO` remains audio-file-only; SFZ is loaded as a MIDI-triggered instrument, not decoded as a single preview clip.
+- SF2, FST, FXP/FXB, NKI and NKSF remain catalog-only formats.
+
 ## Safety and resource limits
 
 - SFZ document: 1 MiB maximum.
