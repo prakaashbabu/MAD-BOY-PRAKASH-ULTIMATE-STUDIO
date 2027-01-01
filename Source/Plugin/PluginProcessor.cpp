@@ -645,7 +645,6 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                     for (int channel = 2; channel < outputChannels; ++channel)
                         output.addSample(channel, sample, value * 0.70710678f);
                 }
-                const auto channelIndex = static_cast<std::size_t>(voice.midiChannel - 1);
                 const int wheel = soundInstrumentPitchWheel[channelIndex];
                 const double wheelPosition = wheel < 8192
                     ? static_cast<double>(wheel - 8192) / 8192.0
