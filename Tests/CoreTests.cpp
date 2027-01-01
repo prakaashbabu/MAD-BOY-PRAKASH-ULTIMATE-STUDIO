@@ -405,41 +405,38 @@ public:
         expect(gatedResumeIt.getNextEvent(message, samplePosition));
         expect(message.isNoteOn());
 
-        beginTest("FI dedicated percussion pads generate isolated channel-10 MIDI output");
+        beginTest("FI percussion pads merge into the single host MIDI stream");
         mbp::fi::FIRealtimeEngine fiEngine;
-        std::array<juce::MidiBuffer, mbp::fi::FIRealtimeEngine::trackCount> fiTrackOutputs;
-        juce::MidiBuffer fiPercussionOutput;
+        juce::MidiBuffer fiOutput;
         fiEngine.prepare(48000.0);
         fiEngine.setPercussionPad(0, true, 112, 0x0001, 36);
-        fiEngine.generateMidiByDestination(fiTrackOutputs, fiPercussionOutput, 128);
-        juce::MidiBuffer::Iterator fiPercussionIt(fiPercussionOutput);
-        expect(fiPercussionIt.getNextEvent(message, samplePosition));
+        fiEngine.generateMidi(fiOutput, 128);
+        juce::MidiBuffer::Iterator fiIt(fiOutput);
+        expect(fiIt.getNextEvent(message, samplePosition));
         expect(message.isNoteOn());
         expectEquals(message.getChannel(), 10);
         expectEquals(message.getNoteNumber(), 36);
         expectEquals(message.getVelocity(), 112);
-        expect(fiTrackOutputs[0].isEmpty());
         fiEngine.setPercussionPad(0, false, 112, 0x0001, 36);
-        fiEngine.generateMidiByDestination(fiTrackOutputs, fiPercussionOutput, 128);
-        juce::MidiBuffer::Iterator fiMutedPercussionIt(fiPercussionOutput);
-        expect(fiMutedPercussionIt.getNextEvent(message, samplePosition));
+        fiEngine.generateMidi(fiOutput, 128);
+        juce::MidiBuffer::Iterator fiOffIt(fiOutput);
+        expect(fiOffIt.getNextEvent(message, samplePosition));
         expect(message.isNoteOff());
         expectEquals(message.getChannel(), 10);
-        expect(!fiMutedPercussionIt.getNextEvent(message, samplePosition));
+        expect(!fiOffIt.getNextEvent(message, samplePosition));
 
-        beginTest("FI track volume and pan emit change-only MIDI controllers on their own destination");
+        beginTest("FI track volume and pan emit change-only MIDI controllers on the merged stream");
         mbp::fi::FIRealtimeEngine mixControllerEngine;
         mixControllerEngine.prepare(48000.0);
         mbp::StepMidiGenerator::Parameters mixControllerParameters;
         mixControllerParameters.enabled = false;
         mixControllerParameters.midiChannel = 6;
         mixControllerEngine.setTrack(3, mixControllerParameters, true, false, false, 0.5f, -0.5f);
-        std::array<juce::MidiBuffer, mbp::fi::FIRealtimeEngine::trackCount> mixControllerOutputs;
-        juce::MidiBuffer mixControllerPercussion;
-        mixControllerEngine.generateMidiByDestination(mixControllerOutputs, mixControllerPercussion, 128);
-        juce::MidiBuffer::Iterator mixControllerIterator(mixControllerOutputs[3]);
+        juce::MidiBuffer mixControllerOutput;
+        mixControllerEngine.generateMidi(mixControllerOutput, 128);
+        juce::MidiBuffer::Iterator mixControllerIterator(mixControllerOutput);
         int mixControllerCount = 0;
-        bool sawVolume = false, sawPan = false;
+        bool fiSawVolume = false, fiSawPan = false;
         while (mixControllerIterator.getNextEvent(message, samplePosition))
         {
             ++mixControllerCount;
@@ -447,34 +444,32 @@ public:
             expect(message.isController());
             expectEquals(message.getChannel(), 6);
             if (message.getControllerNumber() == 7)
-            { sawVolume = true; expectEquals(message.getControllerValue(), 64); }
+            { fiSawVolume = true; expectEquals(message.getControllerValue(), 64); }
             else if (message.getControllerNumber() == 10)
-            { sawPan = true; expectEquals(message.getControllerValue(), 32); }
+            { fiSawPan = true; expectEquals(message.getControllerValue(), 32); }
             else expect(false);
         }
         expectEquals(mixControllerCount, 2);
-        expect(sawVolume && sawPan);
-        expect(mixControllerOutputs[2].isEmpty());
+        expect(fiSawVolume && fiSawPan);
 
-        for (auto& output : mixControllerOutputs) output.clear();
-        mixControllerEngine.generateMidiByDestination(mixControllerOutputs, mixControllerPercussion, 128);
-        expect(mixControllerOutputs[3].isEmpty());
-
+        mixControllerOutput.clear();
+        mixControllerEngine.generateMidi(mixControllerOutput, 128);
+        expect(mixControllerOutput.isEmpty());
         mixControllerEngine.setTrack(3, mixControllerParameters, true, false, false, 1.0f, 1.0f);
-        mixControllerEngine.generateMidiByDestination(mixControllerOutputs, mixControllerPercussion, 128);
-        juce::MidiBuffer::Iterator changedMixIterator(mixControllerOutputs[3]);
+        mixControllerEngine.generateMidi(mixControllerOutput, 128);
+        juce::MidiBuffer::Iterator changedMixIterator(mixControllerOutput);
         mixControllerCount = 0;
-        sawVolume = false; sawPan = false;
+        fiSawVolume = false; fiSawPan = false;
         while (changedMixIterator.getNextEvent(message, samplePosition))
         {
             ++mixControllerCount;
             if (message.isController() && message.getControllerNumber() == 7)
-            { sawVolume = true; expectEquals(message.getControllerValue(), 127); }
+            { fiSawVolume = true; expectEquals(message.getControllerValue(), 127); }
             if (message.isController() && message.getControllerNumber() == 10)
-            { sawPan = true; expectEquals(message.getControllerValue(), 127); }
+            { fiSawPan = true; expectEquals(message.getControllerValue(), 127); }
         }
         expectEquals(mixControllerCount, 2);
-        expect(sawVolume && sawPan);
+        expect(fiSawVolume && fiSawPan);
 
         beginTest("FI section reset releases active notes on the audio thread");
         mbp::StepMidiGenerator resetRequestGenerator;
@@ -529,11 +524,10 @@ public:
         beginTest("Fresh FI percussion banks stay silent until pads are enabled");
         mbp::fi::FIRealtimeEngine silentPadBank;
         silentPadBank.prepare(48000.0);
-        std::array<juce::MidiBuffer, mbp::fi::FIRealtimeEngine::trackCount> silentTrackOutputs;
-        juce::MidiBuffer silentPercussionOutput;
+        juce::MidiBuffer silentMergedOutput;
         silentPadBank.setActiveSection(1);
-        silentPadBank.generateMidiByDestination(silentTrackOutputs, silentPercussionOutput, 256);
-        expect(silentPercussionOutput.isEmpty());
+        silentPadBank.generateMidi(silentMergedOutput, 256);
+        expect(silentMergedOutput.isEmpty());
         for (int section = 0; section < mbp::fi::FIRealtimeEngine::sectionCount; ++section)
         {
             silentPadBank.setActiveSection(section);
@@ -544,8 +538,8 @@ public:
         mbp::fi::FIRealtimeEngine restoredEmptyPadBank;
         restoredEmptyPadBank.loadFromConfig(emptyPadConfig);
         restoredEmptyPadBank.prepare(48000.0);
-        restoredEmptyPadBank.generateMidiByDestination(silentTrackOutputs, silentPercussionOutput, 256);
-        expect(silentPercussionOutput.isEmpty());
+        restoredEmptyPadBank.generateMidi(silentMergedOutput, 256);
+        expect(silentMergedOutput.isEmpty());
 
         beginTest("FI section defaults preserve the four percussion pad layers");
         mbp::fi::FIRealtimeEngine defaultPadLayers;

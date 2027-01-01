@@ -1231,12 +1231,23 @@ void MadBoyPrakashAudioProcessor::setStateInformation(const void* data, int size
         }
         if (fiOffice != nullptr)
         {
+            // Rebuild immutable Piano Roll playback snapshots after ValueTree restore.
+            // Saved UI notes must be audible immediately, even when the editor stays closed.
+            for (int i = 0; i < mbp::PianoRollModel::trackCount; ++i)
+            {
+                const auto snapshot = pianoRoll.getTrackSnapshot(i);
+                if (fiOffice->getTrack(i).active || !snapshot.notes.empty())
+                    publishPianoRollTrack(i);
+            }
+            syncPianoRollTrackRouting();
+
             for (int i = 0; i < mbp::fi::FITrackOffice::maximumTracks; ++i)
             {
                 const auto& track = fiOffice->getTrack(i);
                 auto parameters = fiRealtime.getParameters(i);
                 parameters.midiChannel = track.midiChannel;
-                fiRealtime.setTrack(i, parameters, track.active, track.muted, track.solo, track.volume, track.pan);
+                fiRealtime.setTrack(i, parameters, track.active, track.muted || !track.outputEnabled,
+                                    track.solo, track.volume, track.pan);
             }
             // The realtime section bank owns pad pattern state. Reflect its active
             // section into FI Office before the editor's periodic Office->engine sync.

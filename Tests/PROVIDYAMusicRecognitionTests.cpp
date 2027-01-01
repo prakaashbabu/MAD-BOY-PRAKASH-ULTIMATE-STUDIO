@@ -61,4 +61,4 @@ public:
         expect(!engine.recognizeLayakari(invalid).recognized);
     }
 };
-static PROVIDIDYAMusicRecognitionTests proVidyaMusicRecognitionTests;
+static PROVIDYAMusicRecognitionTests proVidyaMusicRecognitionTests;
