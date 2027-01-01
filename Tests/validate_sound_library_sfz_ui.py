@@ -67,6 +67,20 @@ checks = {
         and "opcode names and values must not be empty" in SFZ
         and "SFZ parser rejects malformed and empty opcode values" in UNIT_TESTS
     ),
+    "SFZ parser supports bounded pan and fine-tune opcodes": (
+        'key == "volume" || key == "pan" || key == "tune"' in SFZ
+        and 'number < minimum || number > maximum' in SFZ
+        and "destination.pan" in PROCESSOR
+        and "destination.tuneCents" in PROCESSOR
+        and "source.pan" in PROCESSOR
+        and "source.tuneCents" in PROCESSOR
+        and "SFZ pan and tune opcodes reject out-of-range and non-finite values" in UNIT_TESTS
+    ),
+    "SFZ sample playback applies equal-power stereo pan and cents tuning": (
+        "const float leftGain = std::cos(angle);" in PROCESSOR
+        and "const float rightGain = std::sin(angle);" in PROCESSOR
+        and "static_cast<double>(source.tuneCents) / 1200.0" in PROCESSOR
+    ),
     "SFZ parser supports bounded velocity-zone opcodes": (
         'key == "lovel" || key == "hivel"' in SFZ
         and "region.lowVelocity > region.highVelocity" in SFZ

@@ -156,13 +156,15 @@ public:
             "<group> // group comment\n"
             "<region> /* region comment */\n"
             "sample=\"" + spacedSample.getFileName() + "\"\n"
-            "lokey=C3 hikey=C5 pitch_keycenter=C4 volume=-3\n"));
+            "lokey=C3 hikey=C5 pitch_keycenter=C4 volume=-3 pan=-35 tune=23.5\n"));
         expect(parseSfzSingleRegion(sfzFile, region, sfzReport), sfzReport);
         expectEquals(region.sampleFile.getFullPathName(), spacedSample.getFullPathName());
         expectEquals(region.lowKey, 48);
         expectEquals(region.highKey, 72);
         expectEquals(region.rootKey, 60);
         expectWithinAbsoluteError(region.volumeDb, -3.0f, 0.0001f);
+        expectWithinAbsoluteError(region.pan, -35.0f, 0.0001f);
+        expectWithinAbsoluteError(region.tuneCents, 23.5f, 0.0001f);
         sfzFile.deleteFile();
         spacedSample.deleteFile();
 
@@ -197,6 +199,16 @@ public:
         expectEquals(multiPreset.regions[1].rootKey, 72);
         expectWithinAbsoluteError(multiPreset.regions[0].volumeDb, -4.0f, 0.0001f);
         expectWithinAbsoluteError(multiPreset.regions[1].volumeDb, 2.0f, 0.0001f);
+        expect(multiSfz.replaceWithText(
+            "<global> pan=18 tune=-12\n"
+            "<group> pan=-25\n"
+            "<region> sample=low-zone.wav lokey=C1 hikey=B3 pitch_keycenter=C2\n"
+            "<region> sample=high-zone.wav lokey=C4 hikey=G9 pitch_keycenter=C5 pan=42 tune=7\n"));
+        expect(parseSfzPreset(multiSfz, multiPreset, sfzReport), sfzReport);
+        expectWithinAbsoluteError(multiPreset.regions[0].pan, -25.0f, 0.0001f);
+        expectWithinAbsoluteError(multiPreset.regions[0].tuneCents, -12.0f, 0.0001f);
+        expectWithinAbsoluteError(multiPreset.regions[1].pan, 42.0f, 0.0001f);
+        expectWithinAbsoluteError(multiPreset.regions[1].tuneCents, 7.0f, 0.0001f);
         expectEquals(findSfzRegionForNote(multiPreset, 24), 0);
         expectEquals(findSfzRegionForNote(multiPreset, 59), 0);
         expectEquals(findSfzRegionForNote(multiPreset, 60), 1);
@@ -307,6 +319,22 @@ public:
         expect(!parseSfzPreset(malformedOpcodeSfz, malformedOpcodePreset, sfzReport));
         expect(sfzReport.contains("must not be empty"));
         malformedOpcodeSfz.deleteFile();
+
+        beginTest("SFZ pan and tune opcodes reject out-of-range and non-finite values");
+        const auto invalidPanTune = juce::File::createTempFile(".sfz");
+        const auto invalidPanTuneSample = invalidPanTune.getSiblingFile("pan-tune.wav");
+        expect(invalidPanTuneSample.replaceWithText("fixture"));
+        expect(invalidPanTune.replaceWithText("<region> sample=pan-tune.wav pan=101"));
+        expect(!parseSfzPreset(invalidPanTune, malformedOpcodePreset, sfzReport));
+        expect(sfzReport.contains("pan"));
+        expect(invalidPanTune.replaceWithText("<region> sample=pan-tune.wav tune=nan"));
+        expect(!parseSfzPreset(invalidPanTune, malformedOpcodePreset, sfzReport));
+        expect(sfzReport.contains("tune"));
+        expect(invalidPanTune.replaceWithText("<region> sample=pan-tune.wav tune=1201"));
+        expect(!parseSfzPreset(invalidPanTune, malformedOpcodePreset, sfzReport));
+        expect(sfzReport.contains("tune"));
+        invalidPanTune.deleteFile();
+        invalidPanTuneSample.deleteFile();
 
         beginTest("SFZ parser rejects inverted velocity zones");
         const auto invalidVelocitySfz = juce::File::createTempFile(".sfz");

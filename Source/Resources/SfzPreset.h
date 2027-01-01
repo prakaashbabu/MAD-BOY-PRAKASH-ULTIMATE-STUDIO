@@ -21,6 +21,8 @@ struct SfzRegion
     int lowVelocity = 0;
     int highVelocity = 127;
     float volumeDb = 0.0f;
+    float pan = 0.0f;
+    float tuneCents = 0.0f;
 };
 
 using SfzSingleRegion = SfzRegion;
@@ -343,22 +345,30 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
             else
                 region.highVelocity = static_cast<int>(velocity);
         }
-        else if (key == "volume")
+        else if (key == "volume" || key == "pan" || key == "tune")
         {
             char* end = nullptr;
-            const float db = std::strtof(value.c_str(), &end);
-            if (end == value.c_str() || *end != '\0' || !std::isfinite(db)
-                || db < -60.0f || db > 12.0f)
+            const float number = std::strtof(value.c_str(), &end);
+            const float minimum = key == "volume" ? -60.0f : (key == "pan" ? -100.0f : -1200.0f);
+            const float maximum = key == "volume" ? 12.0f : (key == "pan" ? 100.0f : 1200.0f);
+            if (end == value.c_str() || *end != '\0' || !std::isfinite(number)
+                || number < minimum || number > maximum)
             {
-                report = "SFZ rejected: volume must be between -60 and +12 dB.";
+                report = key == "volume"
+                    ? "SFZ rejected: volume must be between -60 and +12 dB."
+                    : (key == "pan"
+                        ? "SFZ rejected: pan must be between -100 and +100."
+                        : "SFZ rejected: tune must be between -1200 and +1200 cents.");
                 return false;
             }
-            region.volumeDb = db;
+            if (key == "volume") region.volumeDb = number;
+            else if (key == "pan") region.pan = number;
+            else region.tuneCents = number;
         }
         else
         {
             report = "SFZ rejected: unsupported region opcode '" + juce::String::fromUTF8(key.c_str())
-                + "'. Supported opcodes are sample, lokey, hikey, pitch_keycenter, lovel, hivel and volume.";
+                + "'. Supported opcodes are sample, lokey, hikey, pitch_keycenter, lovel, hivel, volume, pan and tune.";
             return false;
         }
     }
@@ -390,7 +400,7 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
 
     result = std::move(parsed);
     report = "Validated " + juce::String(static_cast<int>(result.regions.size()))
-        + " SFZ region(s) (sample/key-zone/root/velocity-zone/volume subset).";
+        + " SFZ region(s) (sample/key-zone/root/velocity-zone/volume/pan/tune subset).";
     return true;
 }
 

@@ -360,6 +360,8 @@ bool MadBoyPrakashAudioProcessor::loadSoundLibraryInstrument(const juce::File& f
         destination.lowVelocity = definition.lowVelocity;
         destination.highVelocity = definition.highVelocity;
         destination.gain = juce::Decibels::decibelsToGain(definition.volumeDb);
+        destination.pan = juce::jlimit(-100.0f, 100.0f, definition.pan);
+        destination.tuneCents = juce::jlimit(-1200.0f, 1200.0f, definition.tuneCents);
     }
 
     // A successful user-initiated load supersedes any host-state restore that
@@ -520,8 +522,21 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                 }
 
                 const float value = mono * voice.velocity * envelope * instrumentSettings.gain * source.gain;
-                for (int channel = 0; channel < outputChannels; ++channel)
-                    output.addSample(channel, sample, value);
+                if (outputChannels == 1)
+                {
+                    output.addSample(0, sample, value);
+                }
+                else
+                {
+                    const float pan = juce::jlimit(-100.0f, 100.0f, source.pan) / 100.0f;
+                    const float angle = (pan + 1.0f) * juce::MathConstants<float>::pi * 0.25f;
+                    const float leftGain = std::cos(angle);
+                    const float rightGain = std::sin(angle);
+                    output.addSample(0, sample, value * leftGain);
+                    output.addSample(1, sample, value * rightGain);
+                    for (int channel = 2; channel < outputChannels; ++channel)
+                        output.addSample(channel, sample, value * 0.70710678f);
+                }
                 voice.position += voice.step;
             }
         }
@@ -577,7 +592,8 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
             target->velocity = message.getFloatVelocity();
             target->position = 0.0;
             target->step = (source.sourceSampleRate / outputRate)
-                * mbp::resources::samplePitchRatio(target->midiNote, source.rootKey);
+                * mbp::resources::samplePitchRatio(target->midiNote, source.rootKey)
+                * std::pow(2.0, static_cast<double>(source.tuneCents) / 1200.0);
             target->attackSamplesRemaining = attackSamples;
             target->attackSamplesTotal = attackSamples;
             target->releaseSamples = 0;

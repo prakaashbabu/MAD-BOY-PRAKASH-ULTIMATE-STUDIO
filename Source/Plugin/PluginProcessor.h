@@ -85,6 +85,8 @@ private:
         int lowVelocity = 0;
         int highVelocity = 127;
         float gain = 1.0f;
+        float pan = 0.0f;
+        float tuneCents = 0.0f;
     };
     struct SoundInstrumentVoice
     {
