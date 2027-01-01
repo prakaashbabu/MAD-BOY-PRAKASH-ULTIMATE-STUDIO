@@ -4,9 +4,110 @@
 
 namespace mbp::office
 {
+
+bool AudioWaveformSelectionComponent::loadFile(const juce::File& audioFile, juce::String& report)
+{
+    juce::AudioFormatManager manager; manager.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> reader(manager.createReaderFor(audioFile));
+    if (reader == nullptr || reader->sampleRate <= 0.0 || reader->lengthInSamples <= 0
+        || reader->lengthInSamples > 1800.0 * reader->sampleRate)
+    { report = "Waveform preview needs a supported audio file up to 30 minutes."; return false; }
+    constexpr int bins = 1024;
+    peakEnvelope.assign(bins, 0.0f);
+    const int channels = juce::jlimit(1, 2, static_cast<int>(reader->numChannels));
+    for (int bin = 0; bin < bins; ++bin)
+    {
+        const int first = static_cast<int>((static_cast<int64>(bin) * reader->lengthInSamples) / bins);
+        const int last = static_cast<int>((static_cast<int64>(bin + 1) * reader->lengthInSamples) / bins);
+        const int count = juce::jmax(1, last - first);
+        juce::AudioBuffer<float> block(channels, count); block.clear();
+        if (!reader->read(&block, 0, count, first, true, channels > 1))
+        { report = "Could not decode audio while building waveform."; peakEnvelope.clear(); return false; }
+        float peak = 0.0f;
+        for (int ch = 0; ch < channels; ++ch)
+            for (int sample = 0; sample < count; ++sample)
+                peak = juce::jmax(peak, std::abs(block.getSample(ch, sample)));
+        peakEnvelope[static_cast<size_t>(bin)] = peak;
+    }
+    durationSeconds = static_cast<double>(reader->lengthInSamples) / reader->sampleRate;
+    selectionStart = 0.0;
+    selectionEnd = durationSeconds;
+    dragAnchor = 0.0;
+    repaint();
+    report = "Loaded " + audioFile.getFileName() + " (" + juce::String(durationSeconds, 2) + " seconds).";
+    return true;
+}
+
+double AudioWaveformSelectionComponent::timeAtX(float x) const noexcept
+{
+    const auto bounds = getLocalBounds().toFloat().reduced(8.0f, 12.0f);
+    if (durationSeconds <= 0.0 || bounds.getWidth() <= 0.0f) return 0.0;
+    return juce::jlimit(0.0, durationSeconds,
+        (static_cast<double>(x - bounds.getX()) / bounds.getWidth()) * durationSeconds);
+}
+
+void AudioWaveformSelectionComponent::updateSelection(double currentTime)
+{
+    const double minimum = juce::jmin(0.02, durationSeconds);
+    selectionStart = juce::jlimit(0.0, durationSeconds, juce::jmin(dragAnchor, currentTime));
+    selectionEnd = juce::jlimit(selectionStart + minimum, durationSeconds, juce::jmax(dragAnchor, currentTime));
+    if (selectionEnd <= selectionStart) selectionStart = juce::jmax(0.0, selectionEnd - minimum);
+    repaint();
+    if (onSelectionChanged) onSelectionChanged(selectionStart, selectionEnd);
+}
+
+void AudioWaveformSelectionComponent::mouseDown(const juce::MouseEvent& event)
+{
+    dragAnchor = timeAtX(event.position.x);
+    updateSelection(dragAnchor + 0.02);
+}
+
+void AudioWaveformSelectionComponent::mouseDrag(const juce::MouseEvent& event)
+{
+    updateSelection(timeAtX(event.position.x));
+}
+
+void AudioWaveformSelectionComponent::paint(juce::Graphics& g)
+{
+    g.fillAll(Theme::panel);
+    auto bounds = getLocalBounds().toFloat().reduced(8.0f, 12.0f);
+    g.setColour(Theme::panelEdge); g.drawRoundedRectangle(bounds, 5.0f, 1.0f);
+    if (peakEnvelope.empty() || durationSeconds <= 0.0)
+    {
+        g.setColour(Theme::muted);
+        g.drawText("LOAD AUDIO WAVEFORM — drag to select a section", getLocalBounds(), juce::Justification::centred);
+        return;
+    }
+    const float xStart = bounds.getX() + static_cast<float>(selectionStart / durationSeconds) * bounds.getWidth();
+    const float xEnd = bounds.getX() + static_cast<float>(selectionEnd / durationSeconds) * bounds.getWidth();
+    g.setColour(Theme::glow.withAlpha(0.16f));
+    g.fillRect(juce::Rectangle<float>(xStart, bounds.getY(), juce::jmax(1.0f, xEnd - xStart), bounds.getHeight()));
+    const float centre = bounds.getCentreY();
+    const float half = bounds.getHeight() * 0.44f;
+    g.setColour(Theme::sky);
+    for (size_t i = 0; i < peakEnvelope.size(); ++i)
+    {
+        const float x = bounds.getX() + static_cast<float>(i) * bounds.getWidth() / static_cast<float>(peakEnvelope.size());
+        const float height = juce::jmax(1.0f, peakEnvelope[i] * half);
+        g.drawLine(x, centre - height, x, centre + height, 1.0f);
+    }
+    g.setColour(Theme::warning);
+    g.drawVerticalLine(juce::roundToInt(xStart), bounds.getY(), bounds.getBottom());
+    g.drawVerticalLine(juce::roundToInt(xEnd), bounds.getY(), bounds.getBottom());
+    g.setColour(Theme::muted);
+    g.drawText(juce::String(selectionStart, 2) + " s  —  " + juce::String(selectionEnd, 2) + " s",
+        bounds.toNearestInt().removeFromBottom(15), juce::Justification::centred);
+}
+
 MusicVidyaCreativeWorkspaceComponent::MusicVidyaCreativeWorkspaceComponent(OfficeRuntime& runtime)
     : officeRuntime(runtime)
 {
+    addAndMakeVisible(waveformSelection);
+    waveformSelection.onSelectionChanged = [this](double start, double end)
+    {
+        sectionStartEditor.setText(juce::String(start, 2), juce::dontSendNotification);
+        sectionEndEditor.setText(juce::String(end, 2), juce::dontSendNotification);
+    };
     for (auto* combo : { &presetChoice, &listChoice, &entryChoice, &sourceChoice, &scaleChoice, &meterChoice,
         &phraseCountChoice, &styleChoice, &arcModeChoice, &pitchModeChoice, &melodyModeChoice, &motifModeChoice })
         addAndMakeVisible(*combo);
@@ -65,7 +166,7 @@ MusicVidyaCreativeWorkspaceComponent::MusicVidyaCreativeWorkspaceComponent(Offic
     for (auto* button : { &createPresetButton, &renamePresetButton, &duplicatePresetButton, &deletePresetButton,
         &createListButton, &renameListButton, &duplicateListButton, &deleteListButton, &moveListButton,
         &addEntryButton, &approveEntryButton, &rejectEntryButton, &deleteEntryButton,
-        &exportPresetButton, &generateMidiButton, &virtualMotifButton, &fullSongButton, &renderAudioButton, &replaceSectionButton, &separateStemsButton })
+        &exportPresetButton, &generateMidiButton, &virtualMotifButton, &fullSongButton, &renderAudioButton, &loadWaveformButton, &replaceSectionButton, &separateStemsButton })
         addAndMakeVisible(*button);
 
     presetChoice.onChange = [this] { refreshLists(); };
@@ -349,29 +450,46 @@ MusicVidyaCreativeWorkspaceComponent::MusicVidyaCreativeWorkspaceComponent(Offic
             setStatus(report, false);
         else setStatus(report + " Saved: " + destination.getFullPathName());
     };
-    replaceSectionButton.onClick = [this]
+    loadWaveformButton.onClick = [this]
     {
-        fileChooser = std::make_unique<juce::FileChooser>("Choose original audio recording", juce::File(), "*.wav;*.aiff;*.aif;*.flac;*.mp3;*.ogg");
+        fileChooser = std::make_unique<juce::FileChooser>("Load audio waveform", juce::File(),
+            "*.wav;*.aiff;*.aif;*.flac;*.mp3;*.ogg");
         juce::Component::SafePointer<MusicVidyaCreativeWorkspaceComponent> safe(this);
         fileChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-            [safe](const juce::FileChooser& sourceChooser)
+            [safe](const juce::FileChooser& chooser)
             {
-                if (safe == nullptr || !sourceChooser.getResult().existsAsFile()) return;
-                const auto source = sourceChooser.getResult();
-                safe->fileChooser = std::make_unique<juce::FileChooser>("Choose replacement audio", juce::File(), "*.wav;*.aiff;*.aif;*.flac;*.mp3;*.ogg");
-                safe->fileChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                    [safe, source](const juce::FileChooser& replacementChooser)
-                    {
-                        if (safe == nullptr || !replacementChooser.getResult().existsAsFile()) return;
-                        const auto replacement = replacementChooser.getResult();
-                        const double start = safe->sectionStartEditor.getText().getDoubleValue();
-                        const double end = safe->sectionEndEditor.getText().getDoubleValue();
-                        const auto output = source.getSiblingFile(source.getFileNameWithoutExtension() + "-section-edited.wav");
-                        juce::String report;
-                        if (!Boss1MidiComposer::replaceAudioSection(source, replacement, start, end, output, 60.0, report))
-                            safe->setStatus(report, false);
-                        else safe->setStatus(report + " Saved: " + output.getFullPathName());
-                    });
+                if (safe == nullptr || !chooser.getResult().existsAsFile()) return;
+                juce::String report;
+                if (!safe->waveformSelection.loadFile(chooser.getResult(), report))
+                { safe->setStatus(report, false); return; }
+                safe->selectedSectionSource = chooser.getResult();
+                const auto selection = safe->waveformSelection.getSelection();
+                safe->sectionStartEditor.setText(juce::String(selection.getStart(), 2), juce::dontSendNotification);
+                safe->sectionEndEditor.setText(juce::String(selection.getEnd(), 2), juce::dontSendNotification);
+                safe->setStatus(report + " Drag across the waveform to select the section to replace.");
+            });
+    };
+    replaceSectionButton.onClick = [this]
+    {
+        if (!selectedSectionSource.existsAsFile())
+        { setStatus("Load an original audio waveform first.", false); return; }
+        fileChooser = std::make_unique<juce::FileChooser>("Choose replacement audio for selected waveform range",
+            juce::File(), "*.wav;*.aiff;*.aif;*.flac;*.mp3;*.ogg");
+        juce::Component::SafePointer<MusicVidyaCreativeWorkspaceComponent> safe(this);
+        fileChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+            [safe](const juce::FileChooser& chooser)
+            {
+                if (safe == nullptr || !chooser.getResult().existsAsFile()) return;
+                const auto replacement = chooser.getResult();
+                const double start = safe->sectionStartEditor.getText().getDoubleValue();
+                const double end = safe->sectionEndEditor.getText().getDoubleValue();
+                const auto output = safe->selectedSectionSource.getSiblingFile(
+                    safe->selectedSectionSource.getFileNameWithoutExtension() + "-section-edited.wav");
+                juce::String report;
+                if (!Boss1MidiComposer::replaceAudioSection(safe->selectedSectionSource, replacement,
+                    start, end, output, 60.0, report))
+                    safe->setStatus(report, false);
+                else safe->setStatus(report + " Saved: " + output.getFullPathName());
             });
     };
     separateStemsButton.onClick = [this]
@@ -480,7 +598,7 @@ MusicVidyaCreativeWorkspaceComponent::MusicVidyaCreativeWorkspaceComponent(Offic
     compositionLabel.setColour(juce::Label::textColourId, Theme::ice);
     addAndMakeVisible(compositionLabel);
     addAndMakeVisible(advancedPhraseButton);
-    setSize(1040, 1020);
+    setSize(1040, 1100);
 }
 
 juce::String MusicVidyaCreativeWorkspaceComponent::selectedPresetId() const
@@ -613,9 +731,11 @@ void MusicVidyaCreativeWorkspaceComponent::resized()
     area.removeFromTop(4); songLyricsEditor.setBounds(area.removeFromTop(104));
     area.removeFromTop(4); fullSongButton.setBounds(area.removeFromTop(28));
     area.removeFromTop(4); row = area.removeFromTop(28);
-    renderAudioButton.setBounds(row.removeFromLeft(205)); row.removeFromLeft(5);
-    replaceSectionButton.setBounds(row.removeFromLeft(205)); row.removeFromLeft(5);
-    separateStemsButton.setBounds(row.removeFromLeft(210));
+    renderAudioButton.setBounds(row.removeFromLeft(180)); row.removeFromLeft(4);
+    loadWaveformButton.setBounds(row.removeFromLeft(175)); row.removeFromLeft(4);
+    replaceSectionButton.setBounds(row.removeFromLeft(180)); row.removeFromLeft(4);
+    separateStemsButton.setBounds(row.removeFromLeft(190));
+    area.removeFromTop(4); waveformSelection.setBounds(area.removeFromTop(82));
     area.removeFromTop(4); row = area.removeFromTop(26);
     sectionStartEditor.setBounds(row.removeFromLeft(120)); row.removeFromLeft(6);
     sectionEndEditor.setBounds(row.removeFromLeft(120));
