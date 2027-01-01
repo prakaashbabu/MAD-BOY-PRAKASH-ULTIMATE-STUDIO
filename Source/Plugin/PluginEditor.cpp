@@ -81,13 +81,14 @@ public:
     }
 };
 
-class MadBoyPrakashAudioProcessorEditor::StudioPage final : public juce::Component
+class MadBoyPrakashAudioProcessorEditor::StudioPage final : public juce::Component, private juce::Timer
 {
 public:
     StudioPage(StudioLookAndFeel& look, MadBoyPrakashAudioProcessor& owner)
         : config(owner.getConfig()), audioProcessor(owner)
     {
         setLookAndFeel(&look);
+        startTimerHz(15);
         fiWorkspace = std::make_unique<mbp::fi::FIWorkspaceComponent>(audioProcessor.getFIOffice());
         officeWorkspace = std::make_unique<mbp::office::OfficeWorkspaceComponent>(audioProcessor.getOfficeRuntime());
         addAndMakeVisible(*fiWorkspace);
@@ -462,19 +463,34 @@ public:
                     config.setInt("library.instrument.attackMs", settings.attackMs);
                     config.setInt("library.instrument.releaseMs", settings.releaseMs);
                 }
-                else if (current == 8 && i == 3)
+                else if (current == 8)
                 {
-                    const bool lowCpu = sliders[(size_t)i].getValue() >= 3.0;
-                    config.setInt("performance.lowCpuMode", lowCpu ? 1 : 0);
-                    lowCpuModeButton.setToggleState(lowCpu, juce::dontSendNotification);
-                    updateLowCpuModeButton();
+                    const auto value = static_cast<int>(std::lround(sliders[(size_t)i].getValue()));
+                    if (i == 0) config.setInt("ui.scale.percent", value);
+                    else if (i == 1) config.setInt("ui.glow.percent", value);
+                    else if (i == 2) config.setInt("ui.page.8.control.2", value);
+                    else
+                    {
+                        const bool lowCpu = value >= 3;
+                        config.setInt("performance.lowCpuMode", lowCpu ? 1 : 0);
+                        lowCpuModeButton.setToggleState(lowCpu, juce::dontSendNotification);
+                        updateLowCpuModeButton();
+                    }
+                    repaint();
                 }
             };
             addAndMakeVisible(sliders[(size_t)i]);
         }
     }
 
-    ~StudioPage() override { setLookAndFeel(nullptr); }
+    ~StudioPage() override { stopTimer(); setLookAndFeel(nullptr); }
+
+    void timerCallback() override
+    {
+        if (current == 8 && config.getInt("ui.page.8.control.2", 25) > 0
+            && config.getInt("performance.lowCpuMode", 0) == 0)
+            repaint();
+    }
 
     void syncRealtimeTracks()
     {
@@ -562,14 +578,17 @@ public:
               "Set sampler release time in milliseconds.", "Set sampler output gain." },
             { "Step generator tempo in beats per minute.", "Root MIDI note used by the selected scale.",
               "Note gate ratio from short to full step length.", "Velocity of generated MIDI notes." },
-            { "Preset browser progress placeholder.", "Drum-kit browser progress placeholder.",
-              "Favourite collection placeholder.", "Recent-items list placeholder." },
+            { "Sound Library instrument root note.", "Sound Library instrument gain.",
+              "Sound Library attack envelope.", "Sound Library release envelope." },
             { "Total BOSS-2 managed Office tasks.", "Tasks awaiting a worker or prerequisite.",
               "Tasks approved by BOSS-2.", "Three worker seats plus BOSS-2." },
-            { "Composition style influence preview.", "Creative variation amount preview.",
-              "Arrangement detail preview.", "Assistant activity preview; no AI request is sent." },
-            { "Interface scale preview.", "Visual glow intensity preview.",
-              "Interface animation amount preview.", "Performance profile selection preview." }
+            { "FI Office track style and task controls are available in the FI Office workspace.",
+              "Creative variation and regeneration requests are managed by BOSS-2.",
+              "Arrangement detail is managed by FI track and section controls.",
+              "Assistant activity and approvals are visible in BOSS Office." },
+            { "Scale the workspace typography.", "Set the intensity of the interface glow.",
+              "Set the subtle interface pulse animation amount; zero disables it.",
+              "Choose the performance profile; higher values enable low-CPU mode." }
         }};
         const std::array<std::array<double, 4>, pageCount> minimums {{
             { 0.0, 30.0, 0.0, 0.0 },
@@ -852,14 +871,23 @@ public:
         auto header = getLocalBounds().reduced(26, 22);
         if (config.getInt("performance.lowCpuMode", 0) == 0)
         {
-            g.setColour(mbp::Theme::glow.withAlpha(0.10f));
+            const float glowAmount = static_cast<float>(juce::jlimit(0, 100,
+            config.getInt("ui.glow.percent", 35))) / 100.0f;
+        const float animationAmount = static_cast<float>(juce::jlimit(0, 100,
+            config.getInt("ui.page.8.control.2", 25))) / 100.0f;
+        const float pulse = animationAmount > 0.0f
+            ? 0.75f + 0.25f * static_cast<float>(std::sin(juce::Time::getMillisecondCounterHiRes() * 0.0015))
+            : 1.0f;
+        g.setColour(mbp::Theme::glow.withAlpha(0.22f * glowAmount * pulse));
             g.fillRoundedRectangle(area.reduced(3.0f), 12.0f);
         }
         g.setColour(mbp::Theme::sky);
-        g.setFont(juce::Font(juce::FontOptions(22.0f, juce::Font::bold)));
+        const float uiScale = static_cast<float>(juce::jlimit(75, 150,
+            config.getInt("ui.scale.percent", 100))) / 100.0f;
+        g.setFont(juce::Font(juce::FontOptions(22.0f * uiScale, juce::Font::bold)));
         g.drawText(pageNames[(size_t)current], header.removeFromTop(36), juce::Justification::centredLeft);
         g.setColour(mbp::Theme::muted);
-        g.setFont(13.0f);
+        g.setFont(13.0f * uiScale);
         g.drawFittedText(pageDescriptions[(size_t)current], header.removeFromTop(42),
                          juce::Justification::centredLeft, 2);
 
