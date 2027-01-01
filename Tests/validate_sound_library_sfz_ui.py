@@ -67,6 +67,14 @@ checks = {
         and "opcode names and values must not be empty" in SFZ
         and "SFZ parser rejects malformed and empty opcode values" in UNIT_TESTS
     ),
+    "SFZ parser supports bounded sample offsets and continuous loop playback": (
+        all(opcode in SFZ for opcode in ("offset", "loop_mode", "loop_start", "loop_end"))
+        and "destination.sampleStart" in PROCESSOR
+        and "destination.sampleEnd" in PROCESSOR
+        and "voice.loopContinuous" in PROCESSOR
+        and "playbackBoundary" in PROCESSOR
+        and "SFZ sample offsets, end points and continuous loops inherit and override" in UNIT_TESTS
+    ),
     "SFZ parser supports bounded ADSR envelope opcodes and inheritance": (
         all(opcode in SFZ for opcode in ("ampeg_attack", "ampeg_decay", "ampeg_sustain", "ampeg_release"))
         and "destination.attackSeconds" in PROCESSOR

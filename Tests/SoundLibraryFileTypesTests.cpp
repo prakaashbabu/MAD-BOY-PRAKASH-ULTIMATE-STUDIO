@@ -334,6 +334,38 @@ public:
         adsrSfz.deleteFile();
         adsrSample.deleteFile();
 
+
+        beginTest("SFZ sample offsets, end points and continuous loops inherit and override");
+        const auto loopSfz = juce::File::createTempFile(".sfz");
+        const auto loopSample = loopSfz.getSiblingFile("loop-zone.wav");
+        expect(loopSample.replaceWithText("fixture"));
+        expect(loopSfz.replaceWithText(
+            "<global> offset=100 end=900 loop_mode=loop_continuous loop_start=200 loop_end=800\\n"
+            "<group> loop_start=250\\n"
+            "<region> sample=loop-zone.wav\\n"
+            "<region> sample=loop-zone.wav offset=50 end=700 loop_mode=no_loop\\n"));
+        SfzPreset loopPreset;
+        expect(parseSfzPreset(loopSfz, loopPreset, sfzReport), sfzReport);
+        expectEquals(loopPreset.regions[0].sampleOffset, 100);
+        expectEquals(loopPreset.regions[0].sampleEnd, 900);
+        expectEquals(loopPreset.regions[0].loopStart, 250);
+        expectEquals(loopPreset.regions[0].loopEnd, 800);
+        expect(loopPreset.regions[0].loopContinuous);
+        expectEquals(loopPreset.regions[1].sampleOffset, 50);
+        expectEquals(loopPreset.regions[1].sampleEnd, 700);
+        expect(!loopPreset.regions[1].loopContinuous);
+        expect(loopSfz.replaceWithText("<region> sample=loop-zone.wav loop_start=400"));
+        expect(!parseSfzPreset(loopSfz, loopPreset, sfzReport));
+        expect(sfzReport.contains("loop start/end"));
+        expect(loopSfz.replaceWithText("<region> sample=loop-zone.wav offset=900 end=800"));
+        expect(!parseSfzPreset(loopSfz, loopPreset, sfzReport));
+        expect(sfzReport.contains("sample offset/end"));
+        expect(loopSfz.replaceWithText("<region> sample=loop-zone.wav loop_mode=pingpong"));
+        expect(!parseSfzPreset(loopSfz, loopPreset, sfzReport));
+        expect(sfzReport.contains("loop_mode"));
+        loopSfz.deleteFile();
+        loopSample.deleteFile();
+
         beginTest("SFZ parser rejects malformed and empty opcode values");
         const auto malformedOpcodeSfz = juce::File::createTempFile(".sfz");
         SfzPreset malformedOpcodePreset;

@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cctype>
 #include <cstring>
+#include <limits>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -27,6 +28,11 @@ struct SfzRegion
     float decaySeconds = -1.0f;
     float sustainPercent = -1.0f;
     float releaseSeconds = -1.0f;
+    int sampleOffset = 0;
+    int sampleEnd = -1;
+    int loopStart = -1;
+    int loopEnd = -1;
+    bool loopContinuous = false;
 };
 
 using SfzSingleRegion = SfzRegion;
@@ -349,6 +355,31 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
             else
                 region.highVelocity = static_cast<int>(velocity);
         }
+        else if (key == "offset" || key == "end" || key == "loop_start" || key == "loop_end")
+        {
+            char* end = nullptr;
+            const long position = std::strtol(value.c_str(), &end, 10);
+            if (end == value.c_str() || *end != '\0' || position < 0
+                || position > static_cast<long>(std::numeric_limits<int>::max()))
+            {
+                report = "SFZ rejected: offset/end/loop positions must be non-negative sample positions.";
+                return false;
+            }
+            if (key == "offset") region.sampleOffset = static_cast<int>(position);
+            else if (key == "end") region.sampleEnd = static_cast<int>(position);
+            else if (key == "loop_start") region.loopStart = static_cast<int>(position);
+            else region.loopEnd = static_cast<int>(position);
+        }
+        else if (key == "loop_mode")
+        {
+            if (value == "loop_continuous") region.loopContinuous = true;
+            else if (value == "no_loop") region.loopContinuous = false;
+            else
+            {
+                report = "SFZ rejected: loop_mode supports only loop_continuous and no_loop.";
+                return false;
+            }
+        }
         else if (key == "ampeg_attack" || key == "ampeg_decay" || key == "ampeg_sustain" || key == "ampeg_release")
         {
             char* end = nullptr;
@@ -391,7 +422,7 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
         else
         {
             report = "SFZ rejected: unsupported region opcode '" + juce::String::fromUTF8(key.c_str())
-                + "'. Supported opcodes are sample, lokey, hikey, pitch_keycenter, lovel, hivel, volume, pan, tune and ampeg_attack/decay/sustain/release.";
+                + "'. Supported opcodes are sample, lokey, hikey, pitch_keycenter, lovel, hivel, volume, pan, tune and ampeg_attack/decay/sustain/release, offset, end, loop_mode, loop_start and loop_end.";
             return false;
         }
     }
@@ -409,6 +440,13 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
             report = "SFZ rejected: every region must reference an existing supported audio sample.";
             return false;
         }
+        if (region.sampleOffset < 0 || (region.sampleEnd >= 0 && region.sampleEnd <= region.sampleOffset)
+            || (region.loopStart >= 0 && region.loopEnd >= 0 && region.loopStart >= region.loopEnd)
+            || ((region.loopStart >= 0) != (region.loopEnd >= 0)))
+        {
+            report = "SFZ rejected: sample offset/end and loop start/end positions are inconsistent.";
+            return false;
+        }
         if (region.lowKey > region.highKey)
         {
             report = "SFZ rejected: a region has an invalid lokey/hikey range.";
@@ -423,7 +461,7 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
 
     result = std::move(parsed);
     report = "Validated " + juce::String(static_cast<int>(result.regions.size()))
-        + " SFZ region(s) (sample/key-zone/root/velocity-zone/volume/pan/tune/ADSR subset).";
+        + " SFZ region(s) (sample/key-zone/root/velocity-zone/volume/pan/tune/ADSR/sample-offset/end/loop subset).";
     return true;
 }
 

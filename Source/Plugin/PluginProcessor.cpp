@@ -367,6 +367,19 @@ bool MadBoyPrakashAudioProcessor::loadSoundLibraryInstrument(const juce::File& f
         destination.sustainLevel = definition.sustainPercent < 0.0f ? -1.0f
             : juce::jlimit(0.0f, 1.0f, definition.sustainPercent / 100.0f);
         destination.releaseSeconds = definition.releaseSeconds;
+        destination.sampleStart = definition.sampleOffset;
+        destination.sampleEnd = definition.sampleEnd >= 0 ? definition.sampleEnd : sampleCount;
+        destination.loopStart = definition.loopStart >= 0 ? definition.loopStart : destination.sampleStart;
+        destination.loopEnd = definition.loopEnd >= 0 ? definition.loopEnd : destination.sampleEnd;
+        destination.loopContinuous = definition.loopContinuous;
+        if (destination.sampleStart >= destination.sampleEnd || destination.sampleEnd > sampleCount
+            || (destination.loopContinuous && (destination.loopStart < destination.sampleStart
+                || destination.loopEnd > destination.sampleEnd || destination.loopStart >= destination.loopEnd)))
+        {
+            report = "Instrument rejected: SFZ sample offset/end or loop points exceed the decoded sample.";
+            soundLibraryInstrumentMode.store(previousMode, std::memory_order_release);
+            return false;
+        }
     }
 
     // A successful user-initiated load supersedes any host-state restore that
@@ -490,15 +503,30 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                 const auto& source = soundInstrumentRegions[static_cast<std::size_t>(voice.regionIndex)];
                 const int sourceChannels = source.samples.getNumChannels();
                 const int sourceLength = source.samples.getNumSamples();
+                const int playbackEnd = juce::jlimit(0, sourceLength, voice.sampleEnd);
                 if (sourceChannels < 1 || sourceLength < 2 || source.sourceSampleRate <= 0.0
-                    || voice.position >= static_cast<double>(sourceLength))
+                    || playbackEnd < 2)
                 {
                     voice.active = false;
                     continue;
                 }
 
+                const int playbackBoundary = voice.loopContinuous
+                    ? juce::jlimit(1, playbackEnd, voice.loopEnd) : playbackEnd;
+                if (voice.position >= static_cast<double>(playbackBoundary))
+                {
+                    if (voice.loopContinuous && voice.loopEnd > voice.loopStart)
+                        voice.position = static_cast<double>(voice.loopStart)
+                            + std::fmod(voice.position - static_cast<double>(voice.loopStart),
+                                static_cast<double>(voice.loopEnd - voice.loopStart));
+                    else
+                    {
+                        voice.active = false;
+                        continue;
+                    }
+                }
                 const int first = static_cast<int>(voice.position);
-                const int second = juce::jmin(first + 1, sourceLength - 1);
+                const int second = juce::jmin(first + 1, playbackBoundary - 1);
                 const float fraction = static_cast<float>(voice.position - first);
                 float mono = 0.0f;
                 for (int channel = 0; channel < sourceChannels; ++channel)
@@ -606,7 +634,11 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
             target->startOrder = ++soundInstrumentVoiceOrder;
             target->regionIndex = selectedRegion;
             target->velocity = message.getFloatVelocity();
-            target->position = 0.0;
+            target->position = static_cast<double>(source.sampleStart);
+            target->sampleEnd = source.sampleEnd;
+            target->loopStart = source.loopStart;
+            target->loopEnd = source.loopEnd;
+            target->loopContinuous = source.loopContinuous;
             target->step = (source.sourceSampleRate / outputRate)
                 * mbp::resources::samplePitchRatio(target->midiNote, source.rootKey)
                 * std::pow(2.0, static_cast<double>(source.tuneCents) / 1200.0);
