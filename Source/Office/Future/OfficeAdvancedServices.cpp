@@ -104,7 +104,8 @@ juce::String AudioAnalysisResult::summary() const
         + "; polyphonic candidates " + [&]() { juce::String s; for (auto hz : prominentPitchHz) s << juce::String(hz, 1) << " Hz "; return s.isEmpty() ? juce::String("none") : s; }()
         + " (confidence " + juce::String(pitchConfidence, 2) + "); tempo "
         + (estimatedTempoBpm > 0.0 ? juce::String(estimatedTempoBpm, 1) + " BPM" : "not confidently detected")
-        + " (confidence " + juce::String(tempoConfidence, 2) + ").";
+        + " (confidence " + juce::String(tempoConfidence, 2) + "); spectral note-event candidates "
+        + juce::String(static_cast<int>(noteEvents.size())) + ".";
 }
 
 AudioAnalysisResult OfficeAudioAnalyzer::analyse(const juce::AudioBuffer<float>& audio,
@@ -251,6 +252,81 @@ AudioAnalysisResult OfficeAudioAnalyzer::analyse(const juce::AudioBuffer<float>&
         }
     }
 
+    // Frame-based spectral note candidates. This is not source separation or expert transcription.
+    constexpr int noteFftOrder = 12, noteFftSize = 1 << noteFftOrder, noteHop = noteFftSize / 4;
+    constexpr int firstMidi = 33, lastMidi = 90;
+    const int noteFrames = audio.getNumSamples() >= noteFftSize
+        ? 1 + (audio.getNumSamples() - noteFftSize) / noteHop : 0;
+    std::array<int, 128> activeStart {};
+    std::array<double, 128> activeConfidence {};
+    std::array<int, 128> activeFrames {};
+    activeStart.fill(-1);
+    juce::dsp::FFT noteFft(noteFftOrder);
+    std::vector<float> noteFftData(static_cast<size_t>(noteFftSize) * 2, 0.0f);
+    for (int frame = 0; frame < noteFrames; ++frame)
+    {
+        std::fill(noteFftData.begin(), noteFftData.end(), 0.0f);
+        const int offset = frame * noteHop;
+        for (int i = 0; i < noteFftSize; ++i)
+        {
+            const double window = 0.5 - 0.5 * std::cos(
+                juce::MathConstants<double>::twoPi * i / (noteFftSize - 1));
+            noteFftData[static_cast<size_t>(i)] = static_cast<float>(data[offset + i] * window);
+        }
+        noteFft.performFrequencyOnlyForwardTransform(noteFftData.data());
+        std::array<double, 128> magnitudes {};
+        double frameMaximum = 0.0;
+        for (int bin = 2; bin < noteFftSize / 2 - 1; ++bin)
+        {
+            const double magnitude = noteFftData[static_cast<size_t>(bin)];
+            if (magnitude <= noteFftData[static_cast<size_t>(bin - 1)]
+                || magnitude < noteFftData[static_cast<size_t>(bin + 1)]) continue;
+            const double hz = static_cast<double>(bin) * sampleRate / noteFftSize;
+            if (hz < 55.0 || hz > 1500.0) continue;
+            const int midi = juce::jlimit(0, 127,
+                static_cast<int>(std::round(69.0 + 12.0 * std::log2(hz / 440.0))));
+            if (midi < firstMidi || midi > lastMidi) continue;
+            magnitudes[static_cast<size_t>(midi)] =
+                juce::jmax(magnitudes[static_cast<size_t>(midi)], magnitude);
+            frameMaximum = juce::jmax(frameMaximum, magnitude);
+        }
+        const double threshold = frameMaximum * 0.20;
+        for (int midi = firstMidi; midi <= lastMidi; ++midi)
+        {
+            const double magnitude = magnitudes[static_cast<size_t>(midi)];
+            const bool present = frameMaximum > 1.0e-5 && magnitude >= threshold && magnitude > 1.0e-4;
+            if (present)
+            {
+                if (activeStart[static_cast<size_t>(midi)] < 0)
+                    activeStart[static_cast<size_t>(midi)] = frame;
+                activeConfidence[static_cast<size_t>(midi)] += magnitude / frameMaximum;
+                ++activeFrames[static_cast<size_t>(midi)];
+            }
+            else if (activeStart[static_cast<size_t>(midi)] >= 0)
+            {
+                const int length = frame - activeStart[static_cast<size_t>(midi)];
+                if (length >= 3)
+                    result.noteEvents.push_back({ midi, activeStart[static_cast<size_t>(midi)] * noteHop / sampleRate,
+                        length * noteHop / sampleRate,
+                        activeConfidence[static_cast<size_t>(midi)] / juce::jmax(1, activeFrames[static_cast<size_t>(midi)]) });
+                activeStart[static_cast<size_t>(midi)] = -1;
+                activeConfidence[static_cast<size_t>(midi)] = 0.0;
+                activeFrames[static_cast<size_t>(midi)] = 0;
+            }
+        }
+    }
+    for (int midi = firstMidi; midi <= lastMidi; ++midi)
+    {
+        if (activeStart[static_cast<size_t>(midi)] < 0) continue;
+        const int length = noteFrames - activeStart[static_cast<size_t>(midi)];
+        if (length >= 3)
+            result.noteEvents.push_back({ midi, activeStart[static_cast<size_t>(midi)] * noteHop / sampleRate,
+                length * noteHop / sampleRate,
+                activeConfidence[static_cast<size_t>(midi)] / juce::jmax(1, activeFrames[static_cast<size_t>(midi)]) });
+    }
+    std::sort(result.noteEvents.begin(), result.noteEvents.end(),
+        [](const AudioNoteEvent& a, const AudioNoteEvent& b) { return a.startSeconds < b.startSeconds; });
+
     // Envelope-onset autocorrelation gives a practical pulse estimate, not a beat tracker.
     const int hop = juce::jmax(1, (int) (sampleRate * 0.01));
     const int frames = audio.getNumSamples() / hop;
@@ -332,6 +408,17 @@ bool OfficeAudioAnalyzer::analyseAudioFile(const juce::File& audioFile,
     report = "Analysed first " + juce::String(result.durationSeconds, 1)
         + " seconds. " + result.summary()
         + (reader->lengthInSamples > sampleCount ? " Analysis window limited to 60 seconds." : "");
+    report << "\nSpectral note-event candidates (MIDI pitch, start seconds, duration seconds, confidence):";
+    const auto reportCount = juce::jmin(256, static_cast<int>(result.noteEvents.size()));
+    for (int i = 0; i < reportCount; ++i)
+    {
+        const auto& note = result.noteEvents[static_cast<size_t>(i)];
+        report << "\n" << note.midiNote << ", " << juce::String(note.startSeconds, 3)
+               << ", " << juce::String(note.durationSeconds, 3)
+               << ", " << juce::String(note.confidence, 2);
+    }
+    if (result.noteEvents.empty())
+        report << "\nNo stable spectral note candidates; audio may be percussive, noisy or masked.";
     return true;
 }
 

@@ -23,6 +23,15 @@ public:
                                   + 0.25f * std::sin(juce::MathConstants<double>::twoPi * 330.0 * i / 48000.0));
         const auto polyphonic = OfficeAudioAnalyzer::analyse(chord, 48000.0);
         expect(polyphonic.prominentPitchHz.size() >= 2);
+        expect(polyphonic.noteEvents.size() >= 2);
+        bool foundA3 = false, foundE4 = false;
+        for (const auto& note : polyphonic.noteEvents)
+        {
+            foundA3 = foundA3 || note.midiNote == 57;
+            foundE4 = foundE4 || note.midiNote == 64;
+            expect(note.durationSeconds > 0.0 && note.confidence > 0.0);
+        }
+        expect(foundA3 && foundE4);
 
         beginTest("Stereo analysis includes tonal content from both channels");
         juce::AudioBuffer<float> stereo(2, 48000);

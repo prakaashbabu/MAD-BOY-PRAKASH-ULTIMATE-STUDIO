@@ -1,9 +1,18 @@
 #pragma once
 #include <JuceHeader.h>
 #include "Boss1ComposerEngine.h"
+#include <vector>
 
 namespace mbp::office
 {
+struct AudioNoteEvent
+{
+    int midiNote = 0;
+    double startSeconds = 0.0;
+    double durationSeconds = 0.0;
+    double confidence = 0.0;
+};
+
 struct AudioAnalysisResult
 {
     double durationSeconds = 0.0;
@@ -11,6 +20,7 @@ struct AudioAnalysisResult
     double peak = 0.0;
     double estimatedPitchHz = 0.0;
     juce::Array<double> prominentPitchHz;
+    std::vector<AudioNoteEvent> noteEvents;
     double pitchConfidence = 0.0;
     double estimatedTempoBpm = 0.0;
     double tempoConfidence = 0.0;
