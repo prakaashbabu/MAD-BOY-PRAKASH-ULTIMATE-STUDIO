@@ -141,6 +141,35 @@ bool MadBoyPrakashAudioProcessor::isBusesLayoutSupported(const BusesLayout& layo
     return true;
 }
 
+void MadBoyPrakashAudioProcessor::publishPianoRollTrack(int track) noexcept
+{
+    if (track < 0 || track >= mbp::PianoRollModel::trackCount || fiOffice == nullptr)
+        return;
+    const auto snapshot = pianoRoll.getTrackSnapshot(track);
+    auto notes = std::make_shared<PianoRollPlaybackNotes>(snapshot.notes);
+    std::atomic_store_explicit(&pianoRollPlayback[static_cast<size_t>(track)],
+        std::shared_ptr<const PianoRollPlaybackNotes>(std::move(notes)), std::memory_order_release);
+
+    auto& office = *fiOffice;
+    if (!office.getTrack(track).active)
+        office.createTrackAt(track, snapshot.name, track % 16 + 1);
+    const auto& fiTrack = office.getTrack(track);
+    if (fiTrack.active)
+    {
+        std::vector<mbp::fi::FITrackOffice::NoteEvent> fiNotes;
+        fiNotes.reserve(snapshot.notes.size());
+        for (const auto& note : snapshot.notes)
+            fiNotes.push_back({ note.key, note.velocity,
+                static_cast<double>(note.startTick) / mbp::PianoRollModel::ticksPerQuarter,
+                static_cast<double>(note.lengthTicks) / mbp::PianoRollModel::ticksPerQuarter });
+        office.replaceTrackNotes(track, fiNotes);
+        pianoRollTrackActive[static_cast<size_t>(track)].store(true, std::memory_order_release);
+        pianoRollTrackMuted[static_cast<size_t>(track)].store(fiTrack.muted, std::memory_order_release);
+        pianoRollTrackSolo[static_cast<size_t>(track)].store(fiTrack.solo, std::memory_order_release);
+        pianoRollTrackChannel[static_cast<size_t>(track)].store(fiTrack.midiChannel, std::memory_order_release);
+    }
+}
+
 void MadBoyPrakashAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
@@ -178,6 +207,54 @@ void MadBoyPrakashAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     // MIDI channels 1..16 remain event attributes, not separate host ports.
     fiRealtime.generateMidi(generatedMidiOutput, buffer.getNumSamples());
     midi.addEvents(generatedMidiOutput, 0, buffer.getNumSamples(), 0);
+    // Schedule editable Piano Roll notes on the host PPQ timeline. When a host
+    // does not expose PPQ, use a free-running 110 BPM fallback clock.
+    const double playbackBpm = hostBpm > 0.0 ? juce::jlimit(30.0, 300.0, hostBpm) : 110.0;
+    const double sampleRate = getSampleRate();
+    if (buffer.getNumSamples() > 0 && sampleRate > 0.0 && std::isfinite(sampleRate))
+    {
+        const double blockStartBeat = hasHostPpq ? hostPpq : pianoRollFreeRunPpq;
+        const double beatsPerSample = playbackBpm / (60.0 * sampleRate);
+        const double blockEndBeat = blockStartBeat + beatsPerSample * buffer.getNumSamples();
+        if (hostIsPlaying)
+        {
+            bool anySolo = false;
+            for (int track = 0; track < mbp::PianoRollModel::trackCount; ++track)
+                anySolo = anySolo || pianoRollTrackActive[static_cast<size_t>(track)].load(std::memory_order_acquire)
+                    && pianoRollTrackSolo[static_cast<size_t>(track)].load(std::memory_order_acquire);
+            for (int track = 0; track < mbp::PianoRollModel::trackCount; ++track)
+            {
+                const auto index = static_cast<size_t>(track);
+                if (!pianoRollTrackActive[index].load(std::memory_order_acquire)
+                    || pianoRollTrackMuted[index].load(std::memory_order_acquire)
+                    || (anySolo && !pianoRollTrackSolo[index].load(std::memory_order_acquire)))
+                    continue;
+                const auto notes = std::atomic_load_explicit(&pianoRollPlayback[index], std::memory_order_acquire);
+                if (!notes) continue;
+                const int channel = juce::jlimit(1, 16, pianoRollTrackChannel[index].load(std::memory_order_acquire));
+                for (const auto& note : *notes)
+                {
+                    const double startBeat = static_cast<double>(note.startTick) / mbp::PianoRollModel::ticksPerQuarter;
+                    const double endBeat = startBeat + static_cast<double>(note.lengthTicks) / mbp::PianoRollModel::ticksPerQuarter;
+                    if (startBeat >= blockStartBeat && startBeat < blockEndBeat)
+                    {
+                        const int offset = juce::jlimit(0, buffer.getNumSamples() - 1,
+                            static_cast<int>(std::floor((startBeat - blockStartBeat) / beatsPerSample)));
+                        midi.addEvent(juce::MidiMessage::noteOn(channel, note.key,
+                            static_cast<juce::uint8>(note.velocity)), offset);
+                    }
+                    if (endBeat >= blockStartBeat && endBeat < blockEndBeat)
+                    {
+                        const int offset = juce::jlimit(0, buffer.getNumSamples() - 1,
+                            static_cast<int>(std::floor((endBeat - blockStartBeat) / beatsPerSample)));
+                        midi.addEvent(juce::MidiMessage::noteOff(channel, note.key), offset);
+                    }
+                }
+            }
+        }
+        if (!hasHostPpq && hostIsPlaying)
+            pianoRollFreeRunPpq = blockEndBeat;
+    }
     if (soundLibraryInstrumentMode.load(std::memory_order_acquire))
         renderSoundLibraryInstrument(buffer, midi);
     else

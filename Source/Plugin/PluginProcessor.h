@@ -61,6 +61,7 @@ public:
     void setSoundLibraryInstrumentSettings(const mbp::resources::SoundLibraryInstrumentSettings& settings) noexcept;
     mbp::resources::SoundLibraryInstrumentSettings getSoundLibraryInstrumentSettings() const noexcept;
     void stopSoundLibraryPreview() noexcept;
+    void publishPianoRollTrack(int track) noexcept;
 
 private:
     void handleAsyncUpdate() override;
@@ -72,6 +73,13 @@ private:
     mbp::PianoRollModel pianoRoll;
     mbp::fi::FIRealtimeEngine fiRealtime;
     juce::MidiBuffer generatedMidiOutput;
+    using PianoRollPlaybackNotes = std::vector<mbp::PianoRollModel::Note>;
+    std::array<std::shared_ptr<const PianoRollPlaybackNotes>, mbp::PianoRollModel::trackCount> pianoRollPlayback;
+    std::array<std::atomic<bool>, mbp::PianoRollModel::trackCount> pianoRollTrackActive {};
+    std::array<std::atomic<bool>, mbp::PianoRollModel::trackCount> pianoRollTrackMuted {};
+    std::array<std::atomic<bool>, mbp::PianoRollModel::trackCount> pianoRollTrackSolo {};
+    std::array<std::atomic<int>, mbp::PianoRollModel::trackCount> pianoRollTrackChannel {};
+    double pianoRollFreeRunPpq = 0.0;
     std::unique_ptr<mbp::office::OfficeRuntime> officeRuntime;
     std::unique_ptr<mbp::fi::FITrackOffice> fiOffice;
     struct SoundPreviewSlot { juce::AudioBuffer<float> samples; double sourceSampleRate = 0.0; };

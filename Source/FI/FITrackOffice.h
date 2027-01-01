@@ -66,6 +66,7 @@ public:
     int totalUsedSlots() const noexcept { return compositionTrackCount() + externalReferenceSlotCount(); }
     int availableCompositionTrackCapacity() const noexcept { return maximumTracks - externalReferenceSlotCount(); }
     int createTrack(const juce::String& name, int midiChannel = 1);
+    bool createTrackAt(int trackId, const juce::String& name, int midiChannel = 1);
     int duplicateTrack(int trackId);
     bool replaceTrack(int targetTrackId, int sourceTrackId);
     bool setTrackMute(int trackId, bool value) noexcept;
@@ -73,6 +74,7 @@ public:
     bool setTrackLock(int trackId, bool value) noexcept;
     bool setTrackRouting(int trackId, int midiChannel, const juce::String& instrumentLabel);
     bool setTrackVolumePan(int trackId, float volume, float pan) noexcept;
+    bool replaceTrackNotes(int trackId, const std::vector<NoteEvent>& notes);
 
     juce::String requestTrackWork(int trackId, Operation operation,
                                   const juce::String& additionalInstructions = {});

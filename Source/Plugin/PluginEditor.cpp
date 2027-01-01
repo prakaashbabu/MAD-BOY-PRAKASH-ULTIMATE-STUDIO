@@ -98,6 +98,7 @@ public:
         addAndMakeVisible(*officeWorkspace);
         pianoRoll = std::make_unique<mbp::PianoRollComponent>(audioProcessor.getPianoRoll());
         pianoRoll->setVisible(false);
+        pianoRoll->setNotesChangedCallback([this](int track) { audioProcessor.publishPianoRollTrack(track); });
         addAndMakeVisible(*pianoRoll);
         for (int i = 0; i < mbp::fi::FITrackOffice::maximumTracks; ++i)
         {

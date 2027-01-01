@@ -65,6 +65,25 @@ int FITrackOffice::createTrack(const juce::String& name, int midiChannel)
     return -1;
 }
 
+bool FITrackOffice::createTrackAt(int id, const juce::String& name, int midiChannel)
+{
+    if (id < 0 || id >= maximumTracks || name.trim().isEmpty()
+        || tracks[static_cast<size_t>(id)].active
+        || activeTrackCount() >= availableCompositionTrackCapacity())
+        return false;
+    auto& track = tracks[static_cast<size_t>(id)];
+    track = {};
+    track.id = id;
+    track.name = name.trim().substring(0, 64);
+    track.instrumentLabel = "Assign in FL Studio";
+    track.midiChannel = juce::jlimit(1, 16, midiChannel);
+    track.active = true;
+    history[static_cast<size_t>(id)].clear();
+    Track previous; previous.id = id;
+    history[static_cast<size_t>(id)].push_back(std::move(previous));
+    return true;
+}
+
 int FITrackOffice::duplicateTrack(int id)
 {
     if (!isValidTrack(id) || tracks[static_cast<size_t>(id)].percussion
@@ -142,6 +161,21 @@ bool FITrackOffice::setTrackVolumePan(int id, float volume, float pan) noexcept
     auto& track = tracks[static_cast<size_t>(id)];
     track.volume = juce::jlimit(0.0f, 1.0f, volume);
     track.pan = juce::jlimit(-1.0f, 1.0f, pan);
+    return true;
+}
+
+bool FITrackOffice::replaceTrackNotes(int id, const std::vector<NoteEvent>& notes)
+{
+    if (!isValidTrack(id) || tracks[static_cast<size_t>(id)].locked || notes.size() > 100000)
+        return false;
+    for (const auto& note : notes)
+        if (note.note < 0 || note.note > 127 || note.velocity < 1 || note.velocity > 127
+            || !std::isfinite(note.startBeat) || !std::isfinite(note.lengthBeats)
+            || note.startBeat < 0.0 || note.lengthBeats <= 0.0
+            || !std::isfinite(note.startBeat + note.lengthBeats))
+            return false;
+    pushHistory(id);
+    tracks[static_cast<size_t>(id)].notes = notes;
     return true;
 }
 

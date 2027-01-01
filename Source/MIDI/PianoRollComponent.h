@@ -14,6 +14,7 @@ public:
     void paint(juce::Graphics&) override;
     void resized() override;
     void setSelectedTrack(int track) noexcept;
+    void setNotesChangedCallback(std::function<void(int)> callback) { notesChanged = std::move(callback); }
     bool isInterestedInFileDrag(const juce::StringArray& files) override;
     void filesDropped(const juce::StringArray& files, int x, int y) override;
 
@@ -46,6 +47,7 @@ private:
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
     PianoRollModel& model;
+    std::function<void(int)> notesChanged;
     juce::ComboBox trackBox, snapBox, lengthBox;
     juce::TextButton drawButton { "DRAW" }, selectButton { "SELECT" },
         undoButton { "UNDO" }, redoButton { "REDO" }, quantizeButton { "QUANTIZE" },

@@ -212,6 +212,7 @@ void PianoRollComponent::refresh()
     grid.setSize(contentWidth, gridTop + 128 * keyHeight + velocityHeight);
     grid.repaint();
     repaint();
+    if (notesChanged) notesChanged(selectedTrack);
 }
 
 void PianoRollComponent::paintGrid(juce::Graphics& g)
