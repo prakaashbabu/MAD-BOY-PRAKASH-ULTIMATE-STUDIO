@@ -30,6 +30,12 @@ jobs:
       - name: Test read-only FST container inspector
         run: python Tests/test_fst_inspector.py
 
+      - name: Validate Music Vidya source provenance
+        run: python scripts/validate_musicvidya_sources.py
+
+      - name: Test Music Vidya source provenance validator
+        run: python -m unittest Tests/test_musicvidya_sources.py -v
+
       - name: Test logical Patcher manifest generator
         run: python Tests/test_patcher_manifest_generator.py
 
