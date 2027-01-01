@@ -399,10 +399,10 @@ public:
         const auto loopSample = loopSfz.getSiblingFile("loop-zone.wav");
         expect(loopSample.replaceWithText("fixture"));
         expect(loopSfz.replaceWithText(
-            "<global> offset=100 end=900 loop_mode=loop_continuous loop_start=200 loop_end=800\\n"
-            "<group> loop_start=250\\n"
-            "<region> sample=loop-zone.wav\\n"
-            "<region> sample=loop-zone.wav offset=50 end=700 loop_mode=no_loop\\n"));
+            "<global> offset=100 end=900 loop_mode=loop_continuous loop_start=200 loop_end=800\n"
+            "<group> loop_start=250\n"
+            "<region> sample=loop-zone.wav\n"
+            "<region> sample=loop-zone.wav offset=50 end=700 loop_mode=no_loop\n"));
         SfzPreset loopPreset;
         expect(parseSfzPreset(loopSfz, loopPreset, sfzReport), sfzReport);
         expectEquals(loopPreset.regions[0].sampleOffset, 100);
@@ -483,10 +483,10 @@ public:
         const auto pitchTrackSample = pitchTrackSfz.getSiblingFile("pitch-track.wav");
         expect(pitchTrackSample.replaceWithText("fixture"));
         expect(pitchTrackSfz.replaceWithText(
-            "<global> pitch_keytrack=100\\n"
-            "<group> pitch_keytrack=50\\n"
-            "<region> sample=pitch-track.wav pitch_keycenter=C4\\n"
-            "<region> sample=pitch-track.wav pitch_keytrack=0\\n"));
+            "<global> pitch_keytrack=100\n"
+            "<group> pitch_keytrack=50\n"
+            "<region> sample=pitch-track.wav pitch_keycenter=C4\n"
+            "<region> sample=pitch-track.wav pitch_keytrack=0\n"));
         SfzPreset pitchTrackPreset;
         expect(parseSfzPreset(pitchTrackSfz, pitchTrackPreset, sfzReport), sfzReport);
         expectWithinAbsoluteError(pitchTrackPreset.regions[0].pitchKeyTrack, 50.0f, 0.0001f);

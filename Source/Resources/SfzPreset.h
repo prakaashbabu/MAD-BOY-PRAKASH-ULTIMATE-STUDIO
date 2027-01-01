@@ -457,7 +457,7 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
         {
             char* end = nullptr;
             const float number = std::strtof(value.c_str(), &end);
-            if (end == value.c_str() || *end != '\\0' || !std::isfinite(number)
+            if (end == value.c_str() || *end != '\0' || !std::isfinite(number)
                 || number < -1200.0f || number > 1200.0f)
             {
                 report = "SFZ rejected: pitch_keytrack must be between -1200 and +1200 cents per key.";
