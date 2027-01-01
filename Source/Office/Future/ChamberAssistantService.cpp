@@ -68,11 +68,11 @@ ChamberAssistantService::ChamberAssistantService(OfficeCore& office, juce::File 
 bool ChamberAssistantService::initializeWorkspace(const juce::File& root)
 {
     workspaceInitialized = false;
-    if (root == juce::File())
+    // A workspace root must be an existing, real directory. Reject a symlink
+    // root before creating managed folders in a location the user did not select.
+    if (root == juce::File() || !root.isDirectory() || root.isSymbolicLink())
         return false;
 
-    // The selected root must already exist; only create the Office-owned
-    // subdirectories here, outside the service constructor.
     const auto normalizedRoot = root.getFullPathName();
     const juce::String areas[] { "BOSS-1", "BOSS-2", "BOSS-3", "Shared" };
     for (const auto& area : areas)
@@ -129,17 +129,27 @@ bool ChamberAssistantService::exportFile(const juce::String& relativePath, const
 bool ChamberAssistantService::resolveSafePath(const juce::String& relativePath,
                                                juce::File& result) const
 {
-    if (!workspaceInitialized || rootDirectory == juce::File() || relativePath.isEmpty()
-        || juce::File::isAbsolutePath(relativePath))
+    if (!workspaceInitialized || rootDirectory == juce::File()
+        || !rootDirectory.isDirectory() || rootDirectory.isSymbolicLink()
+        || relativePath.isEmpty() || juce::File::isAbsolutePath(relativePath))
         return false;
 
     juce::StringArray parts;
     parts.addTokens(relativePath.replaceCharacter('\\', '/'), "/", "");
+    juce::File candidate = rootDirectory;
     for (const auto& part : parts)
+    {
         if (part == ".." || part == "." || part.isEmpty())
             return false;
 
-    result = rootDirectory.getChildFile(relativePath);
+        candidate = candidate.getChildFile(part);
+        // Lexical containment alone is insufficient: an in-workspace symlink
+        // can redirect reads or writes into an arbitrary external directory.
+        if (candidate.isSymbolicLink())
+            return false;
+    }
+
+    result = candidate;
     return result.isAChildOf(rootDirectory);
 }
 

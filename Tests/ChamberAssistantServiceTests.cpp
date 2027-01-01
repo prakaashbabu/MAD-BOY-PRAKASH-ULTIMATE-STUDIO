@@ -51,6 +51,50 @@ public:
         expectEquals(exported.loadFileAsString(), source.loadFileAsString());
         expect(!assistant.exportFile("Shared/source file.txt", exported));
 
+        beginTest("Chamber command protocol creates, reads, lists and scopes real workspace files");
+        auto runCommand = [&transport, &assistant, this](const juce::String& payload)
+        {
+            expect(transport.send(MemberId::Boss2IntelligentCore, MemberId::ChamberAssistant,
+                MessageKind::Command, "Chamber integration test", payload, "chamber-e2e"));
+            expectEquals(assistant.processPendingCommands(), 1);
+            OfficeMessage report;
+            expect(transport.tryReceive(MemberId::Boss2IntelligentCore, report));
+            expect(report.kind == MessageKind::Report);
+            return report.payload;
+        };
+
+        const auto created = runCommand("CREATE:BOSS-1/notes/plan.md|First draft");
+        expect(created.startsWith("Created:"));
+        expectEquals(root.getChildFile("BOSS-1/notes/plan.md").loadFileAsString(),
+                     juce::String("First draft"));
+        expectEquals(runCommand("READ:BOSS-1/notes/plan.md"), juce::String("First draft"));
+        expect(runCommand("LIST:BOSS-1/notes").contains("plan.md"));
+        expect(runCommand("CREATE:BOSS-1/notes/plan.md|overwrite attempt").startsWith("Rejected:"));
+        expectEquals(root.getChildFile("BOSS-1/notes/plan.md").loadFileAsString(),
+                     juce::String("First draft"));
+        expect(runCommand("CREATE:BOSS-1/notes/payload.exe|not text").startsWith("Rejected:"));
+        expect(runCommand("CREATE:../outside.md|blocked").startsWith("Rejected:"));
+
+        beginTest("Scoped BOSS operations stay inside their own area and keep an audit history");
+        expect(runCommand("BOSS-3|CREATE:research/field-notes.md|Odia and Sambalpuri source notes")
+            .startsWith("Created:"));
+        expectEquals(root.getChildFile("BOSS-3/research/field-notes.md").loadFileAsString(),
+                     juce::String("Odia and Sambalpuri source notes"));
+        expect(runCommand("BOSS-3|HISTORY").contains("CREATE:research/field-notes.md"));
+
+        beginTest("Auto-name and batch-create commands write multiple bounded text files");
+        const auto autoCreated = runCommand("BOSS-2|CREATE_AUTO:History|meeting notes|md|Agenda");
+        expect(autoCreated.startsWith("Created:"));
+        expect(root.getChildFile(autoCreated.fromFirstOccurrenceOf("Created: ", false, false)).existsAsFile());
+        const auto batchCreated = runCommand(
+            "BATCH_CREATE:Shared/imported|[{\"name\":\"one\",\"extension\":\"txt\",\"content\":\"alpha\"},"
+            "{\"name\":\"two\",\"extension\":\"md\",\"content\":\"beta\"}]");
+        expect(batchCreated.startsWith("Batch created 2 files:"));
+        expectEquals(root.getChildFile("Shared/imported").findChildFiles(
+            juce::File::findFiles, false, "*.txt").size(), 1);
+        expectEquals(root.getChildFile("Shared/imported").findChildFiles(
+            juce::File::findFiles, false, "*.md").size(), 1);
+
         beginTest("Chamber file transfer limit matches the shared 400 MiB project intake ceiling");
         expectEquals(ChamberAssistantService::maximumTransferBytes,
                      (juce::int64)(400LL * 1024LL * 1024LL));
@@ -59,6 +103,12 @@ public:
         expect(!assistant.importFile(source, "../outside.txt"));
         expect(!assistant.exportFile("../outside.txt", base.getChildFile("escape.txt")));
         expect(!assistant.setPermittedRoot(juce::File()));
+        expect(assistant.initializeWorkspace(root));
+
+        const auto regularFileRoot = base.getChildFile("not-a-workspace");
+        expect(regularFileRoot.replaceWithText("not a directory"));
+        expect(!assistant.initializeWorkspace(regularFileRoot));
+        expect(assistant.initializeWorkspace(root));
 
         // Where the runner permits symlink creation, verify that a path which
         // looks in-root but resolves outside the selected root is rejected.
@@ -74,6 +124,12 @@ public:
                                          linkedFolder.getChildFile("escaped-export.txt")));
             expect(!assistant.setPermittedRoot(linkedFolder));
             expect(!externalFolder.getChildFile("escape.txt").exists());
+
+            // A symlink selected as the workspace root must be rejected
+            // before any managed directory is created in its external target.
+            expect(!externalFolder.getChildFile("BOSS-1").exists());
+            expect(!assistant.initializeWorkspace(linkedFolder));
+            expect(!externalFolder.getChildFile("BOSS-1").exists());
         }
 
         base.deleteRecursively();
