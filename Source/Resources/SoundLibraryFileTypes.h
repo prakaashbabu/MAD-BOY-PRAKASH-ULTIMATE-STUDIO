@@ -4,6 +4,14 @@
 
 namespace mbp::resources
 {
+enum class SoundLibraryCategory
+{
+    all = 0,
+    audioSamples,
+    midi,
+    presets
+};
+
 inline bool isAudioSampleExtension(juce::String extension)
 {
     extension = extension.toLowerCase();
@@ -11,13 +19,36 @@ inline bool isAudioSampleExtension(juce::String extension)
         || extension == ".flac" || extension == ".mp3" || extension == ".ogg";
 }
 
-inline bool isCataloguedLibraryExtension(juce::String extension)
+inline bool isMidiExtension(juce::String extension)
 {
     extension = extension.toLowerCase();
-    return isAudioSampleExtension(extension)
-        || extension == ".mid" || extension == ".midi" || extension == ".sf2"
-        || extension == ".sfz" || extension == ".fst" || extension == ".fxp"
-        || extension == ".fxb" || extension == ".nki" || extension == ".nksf";
+    return extension == ".mid" || extension == ".midi";
+}
+
+inline bool isPresetExtension(juce::String extension)
+{
+    extension = extension.toLowerCase();
+    return extension == ".sf2" || extension == ".sfz" || extension == ".fst"
+        || extension == ".fxp" || extension == ".fxb" || extension == ".nki"
+        || extension == ".nksf";
+}
+
+inline bool isCataloguedLibraryExtension(juce::String extension)
+{
+    return isAudioSampleExtension(extension) || isMidiExtension(extension)
+        || isPresetExtension(extension);
+}
+
+inline bool matchesLibraryCategory(juce::String extension, int category)
+{
+    switch (static_cast<SoundLibraryCategory>(category))
+    {
+        case SoundLibraryCategory::all: return isCataloguedLibraryExtension(extension);
+        case SoundLibraryCategory::audioSamples: return isAudioSampleExtension(extension);
+        case SoundLibraryCategory::midi: return isMidiExtension(extension);
+        case SoundLibraryCategory::presets: return isPresetExtension(extension);
+        default: return false;
+    }
 }
 
 inline bool isAudioSampleFile(const juce::File& file)

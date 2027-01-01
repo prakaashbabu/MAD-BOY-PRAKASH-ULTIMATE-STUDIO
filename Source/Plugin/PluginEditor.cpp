@@ -159,8 +159,21 @@ public:
         librarySearch.setTextToShowWhenEmpty("Search indexed files…", mbp::Theme::muted);
         librarySearch.onTextChange = [this] { renderLibraryResults(); };
         addAndMakeVisible(librarySearch);
+        libraryCategoryChoice.addItem("ALL FILE TYPES", 1);
+        libraryCategoryChoice.addItem("AUDIO SAMPLES", 2);
+        libraryCategoryChoice.addItem("MIDI FILES", 3);
+        libraryCategoryChoice.addItem("PRESETS", 4);
+        libraryCategoryChoice.setSelectedId(1, juce::dontSendNotification);
+        libraryCategoryChoice.setTooltip("Filter the local index by audio samples, MIDI files or instrument/preset formats.");
+        libraryCategoryChoice.onChange = [this] { renderLibraryResults(); };
+        addAndMakeVisible(libraryCategoryChoice);
         libraryFileChoice.setTextWhenNothingSelected("Select an indexed file to preview or load…");
         libraryFileChoice.setTooltip("Choose a file from the current search results. Preview and Load use this selection; if nothing is selected, they open the file chooser.");
+        libraryFileChoice.onChange = [this]
+        {
+            const auto selected = selectedLibraryFile();
+            librarySelectedPath = selected.existsAsFile() ? selected.getFullPathName() : juce::String();
+        };
         addAndMakeVisible(libraryFileChoice);
         libraryResults.setMultiLine(true);
         libraryResults.setReadOnly(true);
@@ -680,6 +693,8 @@ public:
             controls.removeFromLeft(4);
             libraryStopButton.setBounds(controls.removeFromLeft(54).reduced(1));
             controls.removeFromLeft(6);
+            libraryCategoryChoice.setBounds(controls.removeFromLeft(128).reduced(1));
+            controls.removeFromLeft(5);
             librarySearch.setBounds(controls.reduced(1));
             area.removeFromTop(4);
             libraryFileChoice.setBounds(area.removeFromTop(32));
@@ -890,6 +905,9 @@ private:
         const auto root = juce::File(config.getString("library.root",
             juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getFullPathName()));
         libraryRoot.setText("LIBRARY FOLDER: " + root.getFullPathName(), juce::dontSendNotification);
+        const auto previousSelection = selectedLibraryFile();
+        if (previousSelection.existsAsFile())
+            librarySelectedPath = previousSelection.getFullPathName();
         libraryIndexedFiles.clear();
         libraryScanLimitReached = false;
         if (!root.isDirectory())
@@ -918,7 +936,11 @@ private:
 
     void renderLibraryResults()
     {
+        const auto currentSelection = selectedLibraryFile();
+        if (currentSelection.existsAsFile())
+            librarySelectedPath = currentSelection.getFullPathName();
         const auto query = librarySearch.getText().trim().toLowerCase();
+        const int category = libraryCategoryChoice.getSelectedId() - 1;
         juce::StringArray lines;
         libraryVisibleFiles.clear();
         libraryFileChoice.clear(juce::dontSendNotification);
@@ -928,6 +950,8 @@ private:
             const juce::File file(path);
             const auto name = file.getFileName();
             if (query.isNotEmpty() && !name.toLowerCase().contains(query))
+                continue;
+            if (!mbp::resources::matchesLibraryCategory(file.getFileExtension(), category))
                 continue;
             ++matched;
             if (lines.size() < 500)
@@ -939,11 +963,22 @@ private:
             }
         }
 
-        if (libraryVisibleFiles.size() > 0)
-            libraryFileChoice.setSelectedId(1, juce::dontSendNotification);
+        int restoredSelection = 0;
+        for (int i = 0; i < libraryVisibleFiles.size(); ++i)
+            if (libraryVisibleFiles[i] == librarySelectedPath)
+            {
+                restoredSelection = i + 1;
+                break;
+            }
+        if (restoredSelection == 0 && libraryVisibleFiles.size() > 0)
+            restoredSelection = 1;
+        libraryFileChoice.setSelectedId(restoredSelection, juce::dontSendNotification);
+        librarySelectedPath = restoredSelection > 0
+            ? libraryVisibleFiles[restoredSelection - 1] : juce::String();
 
+        const auto categoryName = libraryCategoryChoice.getText();
         juce::String report = "INDEXED FILES: " + juce::String(libraryIndexedFiles.size())
-            + "    •    MATCHES: " + juce::String(matched);
+            + "    •    FILTER: " + categoryName + "    •    MATCHES: " + juce::String(matched);
         if (libraryScanLimitReached)
             report += "    •    SCAN LIMIT REACHED (5000 FILES)";
         report += "\n\n";
@@ -1029,8 +1064,9 @@ private:
     juce::TextButton libraryChooseFolder, libraryRefresh, libraryPreviewButton, libraryInstrumentButton, libraryStopButton;
     juce::Label libraryPreviewStatus;
     juce::TextEditor librarySearch, libraryResults;
-    juce::ComboBox libraryFileChoice;
+    juce::ComboBox libraryFileChoice, libraryCategoryChoice;
     juce::StringArray libraryIndexedFiles, libraryVisibleFiles;
+    juce::String librarySelectedPath;
     bool libraryScanLimitReached = false;
     std::unique_ptr<juce::FileChooser> libraryChooser;
     juce::Label chamberRootStatus;

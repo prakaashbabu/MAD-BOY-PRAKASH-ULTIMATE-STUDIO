@@ -15,6 +15,9 @@ public:
         {
             expect(isAudioSampleExtension(extension), extension);
             expect(isCataloguedLibraryExtension(extension), extension);
+            expect(matchesLibraryCategory(extension, 1), extension);
+            expect(!matchesLibraryCategory(extension, 2), extension);
+            expect(!matchesLibraryCategory(extension, 3), extension);
         }
 
         beginTest("Audio extension matching is case-insensitive");
@@ -22,19 +25,36 @@ public:
         expect(isAudioSampleExtension(".FlAc"));
         expect(isCataloguedLibraryExtension(".MP3"));
 
-        beginTest("MIDI and instrument presets are catalogued but not treated as audio samples");
-        for (const auto* extension : { ".mid", ".midi", ".sf2", ".sfz", ".fst", ".fxp", ".fxb", ".nki", ".nksf" })
+        beginTest("MIDI files are isolated by the MIDI filter");
+        for (const auto* extension : { ".mid", ".midi" })
         {
             expect(!isAudioSampleExtension(extension), extension);
             expect(isCataloguedLibraryExtension(extension), extension);
+            expect(matchesLibraryCategory(extension, 2), extension);
+            expect(!matchesLibraryCategory(extension, 1), extension);
+            expect(!matchesLibraryCategory(extension, 3), extension);
         }
 
-        beginTest("Unknown and executable extensions are rejected");
+        beginTest("Preset formats are isolated by the preset filter");
+        for (const auto* extension : { ".sf2", ".sfz", ".fst", ".fxp", ".fxb", ".nki", ".nksf" })
+        {
+            expect(!isAudioSampleExtension(extension), extension);
+            expect(isCataloguedLibraryExtension(extension), extension);
+            expect(matchesLibraryCategory(extension, 3), extension);
+            expect(!matchesLibraryCategory(extension, 1), extension);
+            expect(!matchesLibraryCategory(extension, 2), extension);
+        }
+
+        beginTest("All category includes each catalogued format only");
+        for (const auto* extension : { ".wav", ".mid", ".sf2" })
+            expect(matchesLibraryCategory(extension, 0), extension);
         for (const auto* extension : { ".txt", ".exe", ".dll", ".zip", "" })
         {
             expect(!isAudioSampleExtension(extension), extension);
             expect(!isCataloguedLibraryExtension(extension), extension);
+            expect(!matchesLibraryCategory(extension, 0), extension);
         }
+        expect(!matchesLibraryCategory(".wav", 99));
     }
 };
 
