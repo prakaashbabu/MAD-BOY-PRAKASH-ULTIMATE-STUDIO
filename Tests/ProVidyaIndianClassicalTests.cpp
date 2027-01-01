@@ -118,6 +118,22 @@ public:
         expect(malformedRagaProfiles.isEmpty());
         expect(profileReport.contains("rejected 2"));
 
+        beginTest("Profile numeric fields reject strings and fractional semitones");
+        const auto malformedNumbersJson = juce::String(R"({"ragas":[
+            {"name":"Fractional swara","allowedSwaraSemitones":[0,2.5,4],"sourceTitle":"Source","sourceCreator":"Editor","sourceLocation":"fixture://fractional","reviewStatus":"reviewed"},
+            {"name":"String swara","allowedSwaraSemitones":[0,"2",4],"sourceTitle":"Source","sourceCreator":"Editor","sourceLocation":"fixture://string","reviewStatus":"reviewed"}
+        ],"talas":[
+            {"name":"String accent","matraAccentWeights":[1,"0.2",0.5],"samMatraIndex":0,"sourceTitle":"Source","sourceCreator":"Editor","sourceLocation":"fixture://string-accent","reviewStatus":"reviewed"},
+            {"name":"Fractional sam","matraAccentWeights":[1,0.2,0.5],"samMatraIndex":1.5,"sourceTitle":"Source","sourceCreator":"Editor","sourceLocation":"fixture://fractional-sam","reviewStatus":"reviewed"}
+        ]})");
+        expect(profileFile.replaceWithText(malformedNumbersJson));
+        juce::Array<IndianRagaProfile> malformedNumberRagas;
+        juce::Array<IndianTalaProfile> malformedNumberTalas;
+        expect(!Boss3IndianClassicalIntelligence::loadProfiles(profileFile, malformedNumberRagas,
+            malformedNumberTalas, profileReport));
+        expect(malformedNumberRagas.isEmpty());
+        expect(malformedNumberTalas.isEmpty());
+        
         profileFile.deleteFile();
     }
 };

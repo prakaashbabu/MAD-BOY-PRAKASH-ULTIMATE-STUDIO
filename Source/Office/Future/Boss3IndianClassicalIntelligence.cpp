@@ -322,9 +322,27 @@ bool Boss3IndianClassicalIntelligence::loadProfiles(const juce::File& file,
     }
     juce::var root;const auto parsed=juce::JSON::parse(file.loadFileAsString(),root);
     if(parsed.failed()||!root.isObject()){report="Invalid Indian classical profile JSON object.";return false;}
-    auto readInts=[](const juce::var& object,const juce::Identifier& key,juce::Array<int>& out) {
+    const auto isNumber=[](const juce::var& value)
+    {
+        return value.isInt() || value.isInt64() || value.isDouble();
+    };
+    auto readInts=[&](const juce::var& object,const juce::Identifier& key,juce::Array<int>& out,
+        bool required=false)
+    {
         const auto value=object.getProperty(key,{});
-        if(const auto* array=value.getArray())for(const auto& item:*array)out.add((int)item);
+        if(value.isVoid())return !required;
+        const auto* array=value.getArray();
+        if(array==nullptr || (required && array->isEmpty()))return false;
+        for(const auto& item:*array)
+        {
+            if(!isNumber(item))return false;
+            const double number=item.toDouble();
+            if(!std::isfinite(number) || number<std::numeric_limits<int>::min()
+                || number>std::numeric_limits<int>::max() || std::floor(number)!=number)
+                return false;
+            out.add((int)number);
+        }
+        return true;
     };
     int rejected=0;
     const auto ragaValue=root.getProperty("ragas",{});
