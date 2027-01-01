@@ -92,6 +92,23 @@ public:
             writer.join();
         expectEquals(successfulCaptures.load(std::memory_order_relaxed), 20);
         expectEquals(ledger.loadRecords().size(), 23);
+
+        beginTest("Evidence ledger rejects invalid review states and oversized sources");
+        expect(!ledger.setReviewStatus(record.evidenceId,
+                                       static_cast<EvidenceReviewStatus>(99),
+                                       "Invalid status must be rejected."));
+        const auto oversizedSource = root.getChildFile("oversized.bin");
+        {
+            juce::FileOutputStream oversizedStream(oversizedSource);
+            expect(oversizedStream.openedOk());
+            juce::MemoryBlock block(1024 * 1024, 0);
+            for (int i = 0; i < 65 && oversizedStream.openedOk(); ++i)
+                oversizedStream.write(block.getData(), block.getSize());
+            oversizedStream.flush();
+        }
+        expect(oversizedSource.getSize() > 64LL * 1024 * 1024);
+        expect(!ledger.recordSource(oversizedSource, "binary", "bounded test",
+                                    {}, "Must reject before loading the source."));
         root.deleteRecursively();
     }
 };

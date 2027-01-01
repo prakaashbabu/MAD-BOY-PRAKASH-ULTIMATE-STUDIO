@@ -17,7 +17,7 @@ OfficeRuntime::OfficeRuntime(juce::File assistantRoot, juce::File persistenceFil
  : evidence(juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
        .getChildFile("MAD BOY PRAKASH").getChildFile("Ultimate Studio")
        .getChildFile("Office").getChildFile("research-evidence.jsonl")),
-   intelligentCore(office, &knowledge), workers(office, std::move(assistantRoot), &knowledge),
+   intelligentCore(office, &knowledge), workers(office, std::move(assistantRoot), &knowledge, &evidence),
    store(std::move(persistenceFile)),
    learning(juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
        .getChildFile("MAD BOY PRAKASH").getChildFile("Ultimate Studio")

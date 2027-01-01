@@ -20,7 +20,35 @@ MusicVidyaKnowledgeBase::MusicVidyaKnowledgeBase()
     const bool hindi = load("hindi_music_curriculum_json", "Hindi");
     const bool odia = load("odia_music_curriculum_json", "Odia");
     const bool sambalpuri = load("sambalpuri_music_curriculum_json", "Sambalpuri");
-    ready = manifest.isObject() && hindi && odia && sambalpuri;
+
+    bool manifestValid = manifest.isObject()
+        && manifest.getProperty("schema_version", {}).toString().isNotEmpty()
+        && manifest.getProperty("dataset_id", {}).toString().isNotEmpty();
+    const auto declarations = manifest.getProperty("language_datasets", {});
+    manifestValid = manifestValid && declarations.getArray() != nullptr
+        && declarations.getArray()->size() == 3;
+    if (manifestValid)
+    {
+        juce::StringArray declaredFiles;
+        juce::StringArray declaredLanguages;
+        for (const auto& declaration : *declarations.getArray())
+        {
+            const auto file = declaration.getProperty("file", {}).toString().trim();
+            const auto languageCode = declaration.getProperty("language", {}).toString().trim();
+            const auto scope = declaration.getProperty("scope", {}).toString().trim();
+            if (file.isEmpty() || languageCode.isEmpty() || scope.isEmpty()
+                || declaredFiles.contains(file) || declaredLanguages.contains(languageCode))
+            {
+                manifestValid = false;
+                break;
+            }
+            declaredFiles.add(file);
+            declaredLanguages.add(languageCode);
+        }
+    }
+    ready = manifestValid && hindi && odia && sambalpuri
+        && datasets.size() == 3 && hasLanguage("Hindi")
+        && hasLanguage("Odia") && hasLanguage("Sambalpuri");
 }
 
 bool MusicVidyaKnowledgeBase::load(const char* resourceName, const char* language)
@@ -33,9 +61,13 @@ bool MusicVidyaKnowledgeBase::load(const char* resourceName, const char* languag
     const auto modules = parsed.getProperty("modules", {});
     const auto sources = parsed.getProperty("sources", {});
     if (datasetId.isEmpty() || declaredLanguage.isEmpty()
+        || !declaredLanguage.equalsIgnoreCase(language)
         || modules.getArray() == nullptr || modules.getArray()->isEmpty()
         || sources.getArray() == nullptr || sources.getArray()->isEmpty())
         return false;
+    for (const auto& existing : datasets)
+        if (existing.id == datasetId || existing.language.equalsIgnoreCase(language))
+            return false;
     for (const auto& source : *sources.getArray())
     {
         const auto title = source.getProperty("title", {}).toString().trim();
@@ -43,7 +75,12 @@ bool MusicVidyaKnowledgeBase::load(const char* resourceName, const char* languag
         const auto url = source.getProperty("url", {}).toString().trim();
         const auto accessed = source.getProperty("accessed_on", {}).toString().trim();
         const auto scope = source.getProperty("claim_scope", {}).toString().trim();
-        if (title.isEmpty() || publisher.isEmpty() || accessed.isEmpty() || scope.isEmpty()
+        const bool validAccessDate = accessed.length() == 10
+            && accessed[4] == '-' && accessed[7] == '-'
+            && accessed.substring(0, 4).containsOnly("0123456789")
+            && accessed.substring(5, 7).containsOnly("0123456789")
+            && accessed.substring(8, 10).containsOnly("0123456789");
+        if (title.isEmpty() || publisher.isEmpty() || !validAccessDate || scope.isEmpty()
             || !url.startsWithIgnoreCase("https://"))
             return false;
     }

@@ -1,6 +1,7 @@
 #include "Boss3ResearchEngine.h"
 #include "MusicVidyaKnowledgeBase.h"
 #include "OfficeAdvancedServices.h"
+#include "ResearchEvidenceLedger.h"
 #include <cstdlib>
 
 namespace mbp::office
@@ -57,8 +58,9 @@ ResearchToolchainStatus Boss3ResearchEngine::detectLocalToolchain()
     return status;
 }
 
-Boss3ResearchEngine::Boss3ResearchEngine(OfficeCore& office, const MusicVidyaKnowledgeBase* knowledge) noexcept
-    : OfficeWorker(office, MemberId::Boss3Research), knowledgeBase(knowledge) {}
+Boss3ResearchEngine::Boss3ResearchEngine(OfficeCore& office, const MusicVidyaKnowledgeBase* knowledge,
+                                         ResearchEvidenceLedger* ledger) noexcept
+    : OfficeWorker(office, MemberId::Boss3Research), knowledgeBase(knowledge), evidenceLedger(ledger) {}
 
 ResearchFinding Boss3ResearchEngine::prepareResearch(const juce::String& question)
 {
@@ -171,7 +173,23 @@ juce::String Boss3ResearchEngine::handleCommand(const OfficeMessage& command)
         if (executed) report << "\nTranscription:\n" << juce::File(fields[3]).loadFileAsString().substring(0, 80000);
     }
     if (operation.isNotEmpty())
+    {
+        if (executed && evidenceLedger != nullptr && fields.size() >= 2)
+        {
+            const juce::File evidenceSource(fields[1].trim());
+            ResearchEvidenceRecord evidence;
+            const auto extractionMethod = "BOSS-3 local operation: " + operation;
+            const auto limitations = "Original source path: " + evidenceSource.getFullPathName()
+                + ". Captured output is a local extraction or analysis report; it does not independently validate musical claims.";
+            if (evidenceLedger->recordSource(evidenceSource, operation, extractionMethod,
+                                             report, limitations, &evidence))
+                report << "\nEvidence ledger record: " << evidence.evidenceId
+                       << " (SHA-256 " << evidence.sha256 << ").";
+            else
+                report << "\nEvidence ledger capture skipped: original source must be readable and no larger than 64 MiB, and ledger storage must be available.";
+        }
         return "BOSS-3 " + operation + (executed ? " succeeded: " : " failed: ") + report;
+    }
 
     const auto finding = prepareResearch(command.payload);
     const auto tools = detectLocalToolchain();

@@ -1,5 +1,6 @@
 #include <JuceHeader.h>
 #include <cmath>
+#include <limits>
 #include "../Source/Office/Future/OfficeAdvancedServices.h"
 
 class OfficeAdvancedServicesTests final : public juce::UnitTest
@@ -65,6 +66,19 @@ public:
         const auto midiFile = root.getChildFile("draft.mid");
         expect(Boss1MidiComposer::render(brief, midiFile, message));
         expect(midiFile.existsAsFile());
+
+        beginTest("Composer rejects unsafe tempo and meter values before rendering");
+        auto invalidTiming = brief;
+        invalidTiming.tempoBpm = 0.0;
+        const auto invalidTempoFile = root.getChildFile("invalid-tempo.mid");
+        expect(!Boss1MidiComposer::render(invalidTiming, invalidTempoFile, message));
+        expect(!invalidTempoFile.existsAsFile());
+        invalidTiming = brief;
+        invalidTiming.tempoBpm = std::numeric_limits<double>::quiet_NaN();
+        expect(!Boss1MidiComposer::render(invalidTiming, root.getChildFile("nan-tempo.mid"), message));
+        invalidTiming = brief;
+        invalidTiming.meterNumerator = 0;
+        expect(!Boss1MidiComposer::render(invalidTiming, root.getChildFile("invalid-meter.mid"), message));
         juce::FileInputStream midiStream(midiFile);
         juce::MidiFile parsed;
         expect(parsed.readFrom(midiStream));

@@ -2,6 +2,12 @@
 #include <juce_cryptography/juce_cryptography.h>
 #include <memory>
 
+namespace
+{
+constexpr juce::int64 maximumEvidenceLedgerBytes = 64LL * 1024 * 1024;
+constexpr juce::int64 maximumEvidenceSourceBytes = 64LL * 1024 * 1024;
+}
+
 namespace mbp::office {
 namespace {
 juce::var encode(const ResearchEvidenceRecord& r)
@@ -30,6 +36,8 @@ bool ResearchEvidenceLedger::isReady() const
     if (ledgerFile == juce::File() || ledgerFile.isDirectory())
         return false;
     const auto parent = ledgerFile.getParentDirectory();
+    if (ledgerFile.existsAsFile() && ledgerFile.getSize() > maximumEvidenceLedgerBytes)
+        return false;
     return parent.exists() ? parent.isDirectory() : parent.createDirectory().wasOk();
 }
 
@@ -42,8 +50,9 @@ bool ResearchEvidenceLedger::recordSource(const juce::File& source,
 {
     const juce::ScopedLock lock(ledgerLock);
     if (!isReady() || !source.existsAsFile() || source.getSize() <= 0
-        || source.getSize() > 64 * 1024 * 1024 || type.trim().isEmpty()
-        || method.trim().isEmpty())
+        || source.getSize() > maximumEvidenceSourceBytes
+        || ledgerFile.getSize() > maximumEvidenceLedgerBytes - 8192
+        || type.trim().isEmpty() || method.trim().isEmpty())
         return false;
 
     juce::MemoryBlock data;
@@ -80,7 +89,8 @@ bool ResearchEvidenceLedger::setReviewStatus(const juce::String& id,
                                              const juce::String& note)
 {
     const juce::ScopedLock lock(ledgerLock);
-    if (!isReady() || id.trim().isEmpty() || static_cast<int>(status) < 0
+    if (!isReady() || ledgerFile.getSize() > maximumEvidenceLedgerBytes - 8192
+        || id.trim().isEmpty() || static_cast<int>(status) < 0
         || static_cast<int>(status) > 3 || note.trim().isEmpty())
         return false;
 
@@ -112,7 +122,7 @@ juce::Array<juce::var> ResearchEvidenceLedger::loadRecords() const
 {
     const juce::ScopedLock lock(ledgerLock);
     juce::Array<juce::var> records;
-    if (!ledgerFile.existsAsFile())
+    if (!ledgerFile.existsAsFile() || ledgerFile.getSize() > maximumEvidenceLedgerBytes)
         return records;
 
     juce::StringArray lines;
@@ -155,7 +165,7 @@ bool ResearchEvidenceLedger::verifySourceIntegrity(const juce::String& id, juce:
         return false;
     }
     const auto expectedSize = static_cast<juce::int64>(matching->getProperty("byteSize", 0));
-    if (expectedSize <= 0 || expectedSize > 64 * 1024 * 1024
+    if (expectedSize <= 0 || expectedSize > maximumEvidenceSourceBytes
         || source.getSize() != expectedSize)
     {
         report = "Evidence source changed after capture: byte size differs from the captured size or exceeds the 64 MB verification limit.";

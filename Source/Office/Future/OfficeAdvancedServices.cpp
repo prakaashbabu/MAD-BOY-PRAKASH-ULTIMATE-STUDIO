@@ -60,6 +60,15 @@ juce::Array<int> scaleIntervals(const juce::String& scale)
     return {};
 }
 
+bool hasValidCompositionTiming(const CompositionBrief& brief) noexcept
+{
+    return brief.tempoWasSpecified && std::isfinite(brief.tempoBpm)
+        && brief.tempoBpm >= 20.0 && brief.tempoBpm <= 300.0
+        && brief.meterWasSpecified && brief.meterNumerator >= 1
+        && brief.meterNumerator <= 32
+        && (brief.meterDenominator == 4 || brief.meterDenominator == 8);
+}
+
 void addNote(juce::MidiMessageSequence& sequence, int note, int velocity,
              double startBeat, double durationBeat, int channel)
 {
@@ -273,12 +282,21 @@ bool OfficeAudioAnalyzer::analyseAudioFile(const juce::File& audioFile,
         report = "Audio file does not exist.";
         return false;
     }
+    constexpr juce::int64 maximumAnalysisFileBytes = 400LL * 1024 * 1024;
+    if (audioFile.getSize() <= 0 || audioFile.getSize() > maximumAnalysisFileBytes)
+    {
+        report = "Audio analysis requires a file between 1 byte and 400 MiB.";
+        return false;
+    }
+
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
     std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(audioFile));
-    if (reader == nullptr || reader->sampleRate <= 0.0 || reader->lengthInSamples < 2048)
+    if (reader == nullptr || reader->numChannels < 1 || reader->numChannels > 2
+        || !std::isfinite(reader->sampleRate) || reader->sampleRate < 8000.0
+        || reader->sampleRate > 192000.0 || reader->lengthInSamples < 2048)
     {
-        report = "Unsupported audio format or audio is too short for analysis.";
+        report = "Unsupported audio metadata: analysis accepts 1–2 channels, 8–192 kHz and at least 2048 samples.";
         return false;
     }
     const auto sampleCount = (int) juce::jmin<juce::int64>(reader->lengthInSamples,
@@ -305,8 +323,8 @@ bool Boss1MidiComposer::render(const CompositionBrief& brief, const juce::File& 
 {
     const int root = midiNoteForKey(brief.requestedKey);
     const auto intervals = scaleIntervals(brief.requestedScale);
-    if (root < 0 || intervals.isEmpty() || !brief.tempoWasSpecified
-        || !brief.meterWasSpecified || destination == juce::File())
+    if (root < 0 || intervals.isEmpty() || !hasValidCompositionTiming(brief)
+        || destination == juce::File())
     {
         error = "MIDI render needs an explicit supported key, scale, BPM and meter. Supported scales: major, natural minor, harmonic minor, major pentatonic, minor pentatonic.";
         return false;
@@ -418,8 +436,8 @@ bool Boss1MidiComposer::renderLyrics(const CompositionBrief& brief, const juce::
 {
     const int root = midiNoteForKey(brief.requestedKey);
     const auto intervals = scaleIntervals(brief.requestedScale);
-    if (root < 0 || intervals.isEmpty() || !brief.tempoWasSpecified
-        || !brief.meterWasSpecified || lyrics.trim().isEmpty())
+    if (root < 0 || intervals.isEmpty() || !hasValidCompositionTiming(brief)
+        || lyrics.trim().isEmpty() || lyrics.getNumBytesAsUTF8() > 1024 * 1024)
     {
         error = "Lyrics MIDI needs lyrics plus explicit supported key, scale, BPM and meter.";
         return false;
@@ -435,6 +453,17 @@ bool Boss1MidiComposer::renderLyrics(const CompositionBrief& brief, const juce::
     lines.trim();
     lines.removeEmptyStrings();
     if (lines.isEmpty()) { error = "No non-empty lyric lines were found."; return false; }
+    if (lines.size() > 512)
+    {
+        error = "Lyrics MIDI is limited to 512 non-empty lines per draft.";
+        return false;
+    }
+    for (const auto& line : lines)
+        if (line.length() > 4096)
+        {
+            error = "A lyric line exceeds the 4096-character safety limit.";
+            return false;
+        }
 
     juce::MidiFile midi;
     midi.setTicksPerQuarterNote(960);
