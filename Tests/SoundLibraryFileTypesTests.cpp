@@ -181,7 +181,11 @@ public:
         expect(parseSfzMidiKey("Db4", parsedKey)); expectEquals(parsedKey, 61);
         expect(parseSfzMidiKey("G9", parsedKey)); expectEquals(parsedKey, 127);
         expect(!parseSfzMidiKey("H4", parsedKey));
+        expect(parseSfzMidiKey("C-1", parsedKey)); expectEquals(parsedKey, 0);
+        expect(parseSfzMidiKey("B-1", parsedKey)); expectEquals(parsedKey, 11);
         expect(!parseSfzMidiKey("C10", parsedKey));
+        expect(!parseSfzMidiKey("C999999999999999999999999999", parsedKey));
+        expect(!parseSfzMidiKey("C-999999999999999999999999999", parsedKey));
         expect(!parseSfzMidiKey("128", parsedKey));
 
         beginTest("SFZ key alias sets low, high and root key with scope inheritance");

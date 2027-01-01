@@ -3,6 +3,7 @@
 #include "SoundLibraryFileTypes.h"
 #include <cmath>
 #include <cstdlib>
+#include <cerrno>
 #include <cctype>
 #include <cstring>
 #include <limits>
@@ -68,10 +69,11 @@ inline bool parseSfzMidiKey(const std::string& value, int& midiNote) noexcept
         return false;
 
     char* end = nullptr;
+    errno = 0;
     const long numeric = std::strtol(value.c_str(), &end, 10);
     if (end != value.c_str() && *end == '\0')
     {
-        if (numeric < 0 || numeric > 127)
+        if (errno == ERANGE || numeric < 0 || numeric > 127)
             return false;
         midiNote = static_cast<int>(numeric);
         return true;
@@ -95,8 +97,12 @@ inline bool parseSfzMidiKey(const std::string& value, int& midiNote) noexcept
         return false;
 
     char* octaveEnd = nullptr;
+    errno = 0;
     const long octave = std::strtol(value.c_str() + octaveIndex, &octaveEnd, 10);
-    if (octaveEnd == value.c_str() + octaveIndex || *octaveEnd != '\0')
+    // MIDI note names can only use octaves -1 through 9. Bound the parsed
+    // value before arithmetic so hostile, oversized input cannot overflow.
+    if (errno == ERANGE || octaveEnd == value.c_str() + octaveIndex
+        || *octaveEnd != '\0' || octave < -1 || octave > 9)
         return false;
 
     const long note = (octave + 1) * 12 + semitone;
