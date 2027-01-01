@@ -7,8 +7,10 @@ namespace mbp
 namespace
 {
 const std::array<const char*, PianoRollModel::trackCount> defaultNames {
-    "Bassline", "Pluck", "Synth Lead", "Pad / Chords",
-    "Drums / Percussion", "Piano", "Strings", "Vocal Melody"
+    "Bassline", "Pluck", "Synth Lead", "Pad / Chords", "Keys",
+    "Piano", "Strings", "Vocal Melody", "Lead 2", "Bass 2",
+    "Arpeggio", "Texture", "Counter Melody", "Brass", "Flute",
+    "Oud / Sitar", "Bell", "Drone", "FX Melody", "User Track"
 };
 
 juce::String noteType() { return "NOTE"; }

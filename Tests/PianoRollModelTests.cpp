@@ -8,7 +8,7 @@ public:
 
     void runTest() override
     {
-        beginTest("Eight independent tracks retain stable MIDI channels");
+        beginTest("Twenty independent tracks retain stable MIDI channels");
         mbp::PianoRollModel model;
         expectEquals(model.getTrack(0).midiChannel, 1);
         expectEquals(model.getTrack(7).midiChannel, 8);
@@ -41,7 +41,7 @@ public:
         expect(model.getTrack(0).notes.front().isValid());
         expect(first != 0);
 
-        beginTest("ValueTree round trip preserves eight-track notes and note controllers");
+        beginTest("ValueTree round trip preserves twenty-track notes and note controllers");
         auto& noteModel = model;
         auto track = noteModel.getTrackSnapshot(0);
         expectEquals(static_cast<int>(track.notes.size()), 2);

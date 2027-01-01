@@ -30,6 +30,7 @@ private:
     };
     void paintGrid(juce::Graphics&);
     void refresh();
+    void updateTrackChoices();
     void importMidi(const juce::File&);
     void exportMidi(const juce::File&);
     void pushUndo();
@@ -44,7 +45,7 @@ private:
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
     PianoRollModel& model;
-    juce::ComboBox snapBox, lengthBox;
+    juce::ComboBox trackBox, snapBox, lengthBox;
     juce::TextButton drawButton { "DRAW" }, selectButton { "SELECT" },
         undoButton { "UNDO" }, redoButton { "REDO" }, quantizeButton { "QUANTIZE" },
         importButton { "IMPORT MIDI" }, exportButton { "EXPORT MIDI" },

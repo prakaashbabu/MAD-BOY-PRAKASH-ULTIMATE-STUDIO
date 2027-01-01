@@ -25,6 +25,16 @@ PianoRollComponent::PianoRollComponent(PianoRollModel& m) : model(m), grid(*this
     setOpaque(false);
     setWantsKeyboardFocus(true);
 
+    updateTrackChoices();
+    trackBox.setTooltip("Choose the instrument MIDI track being edited.");
+    trackBox.onChange = [this]
+    {
+        selectedTrack = juce::jlimit(0, PianoRollModel::trackCount - 1, trackBox.getSelectedId() - 1);
+        selectedNote = 0;
+        refresh();
+    };
+    addAndMakeVisible(trackBox);
+
     for (auto item : { std::pair<const char*, int>{ "1/4", 960 },
                        { "1/8", 480 }, { "1/16", 240 },
                        { "1/32", 120 }, { "1/64", 60 } })
@@ -70,7 +80,7 @@ PianoRollComponent::PianoRollComponent(PianoRollModel& m) : model(m), grid(*this
     quantizeButton.onClick = [this]
     {
         pushUndo();
-        model.quantizeTrack(0, snapTicks);
+        model.quantizeTrack(selectedTrack, snapTicks);
         refresh();
     };
     clearButton.onClick = [this]
@@ -174,6 +184,20 @@ int PianoRollComponent::keyAt(float y) const noexcept
     return juce::jlimit(0, 127, 127 - (int) ((y - gridTop) / keyHeight));
 }
 
+void PianoRollComponent::updateTrackChoices()
+{
+    const int previous = selectedTrack;
+    trackBox.clear(juce::dontSendNotification);
+    for (int i = 0; i < PianoRollModel::trackCount; ++i)
+    {
+        const auto& track = model.getTrack(i);
+        const auto name = track.name.isNotEmpty() ? track.name : ("INSTRUMENT " + juce::String(i + 1));
+        trackBox.addItem(name, i + 1);
+    }
+    selectedTrack = juce::jlimit(0, PianoRollModel::trackCount - 1, previous);
+    trackBox.setSelectedId(selectedTrack + 1, juce::dontSendNotification);
+}
+
 void PianoRollComponent::refresh()
 {
     const int contentWidth = keyboardWidth + juce::jmax(240, (int) (pixelsPerBeat * 64.0));
@@ -267,6 +291,8 @@ void PianoRollComponent::resized()
 {
     auto area = getLocalBounds();
     auto top = area.removeFromTop(42).reduced(4, 3);
+    trackBox.setBounds(top.removeFromLeft(142));
+    top.removeFromLeft(5);
     drawButton.setBounds(top.removeFromLeft(56));
     selectButton.setBounds(top.removeFromLeft(64));
     top.removeFromLeft(6);
@@ -311,7 +337,7 @@ void PianoRollComponent::mouseDown(const juce::MouseEvent& e)
         if (hit != 0)
         {
             pushUndo();
-            model.deleteNote(0, hit);
+            model.deleteNote(selectedTrack, hit);
             if (selectedNote == hit) selectedNote = 0;
             refresh();
         }
@@ -327,7 +353,7 @@ void PianoRollComponent::mouseDown(const juce::MouseEvent& e)
             editingVelocity = true;
             const int velocity = juce::jlimit(1, 127,
                 127 - (int) ((p.y - velocityTop) * 127.0f / (float) velocityHeight));
-            model.setNoteVelocity(0, selectedNote, velocity);
+            model.setNoteVelocity(selectedTrack, selectedNote, velocity);
             refresh();
         }
         return;
@@ -362,7 +388,7 @@ void PianoRollComponent::mouseDown(const juce::MouseEvent& e)
     if (drawMode)
     {
         pushUndo();
-        selectedNote = model.addNote(0, keyAt(p.y), snap(tickAt(p.x)), defaultLength);
+        selectedNote = model.addNote(selectedTrack, keyAt(p.y), snap(tickAt(p.x)), defaultLength);
         refresh();
     }
     else
@@ -380,7 +406,7 @@ void PianoRollComponent::mouseDrag(const juce::MouseEvent& e)
         const int velocityTop = gridTop + 128 * keyHeight;
         const int velocity = juce::jlimit(1, 127,
             127 - (int) ((p.y - velocityTop) * 127.0f / (float) velocityHeight));
-        model.setNoteVelocity(0, selectedNote, velocity);
+        model.setNoteVelocity(selectedTrack, selectedNote, velocity);
         refresh();
         return;
     }
@@ -388,10 +414,10 @@ void PianoRollComponent::mouseDrag(const juce::MouseEvent& e)
 
     const auto delta = (std::int64_t) ((p.x - dragStartX) / pixelsPerBeat * 960.0);
     if (resizing)
-        model.resizeNote(0, selectedNote,
+        model.resizeNote(selectedTrack, selectedNote,
             juce::jmax<std::int64_t>(60, snap(originalLength + delta)));
     else
-        model.moveNote(0, selectedNote,
+        model.moveNote(selectedTrack, selectedNote,
             snap(juce::jmax<std::int64_t>(0, originalStart + delta)), keyAt(p.y));
     refresh();
 }
@@ -460,7 +486,7 @@ void PianoRollComponent::importMidi(const juce::File& file)
             const auto startTick = juce::jmax<std::int64_t>(0,
                 (std::int64_t) std::llround(message.getTimeStamp() * scale));
             const auto endTick = (std::int64_t) std::llround(endTime * scale);
-            model.addNote(0, message.getNoteNumber(), startTick,
+            model.addNote(selectedTrack, message.getNoteNumber(), startTick,
                 juce::jmax<std::int64_t>(60, endTick - startTick), message.getVelocity());
         }
     }

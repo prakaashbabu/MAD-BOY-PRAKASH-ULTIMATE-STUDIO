@@ -14,7 +14,7 @@ namespace mbp
 class PianoRollModel
 {
 public:
-    static constexpr int trackCount = 8;
+    static constexpr int trackCount = 20;
     static constexpr int ticksPerQuarter = 960;
     static constexpr int defaultVelocity = 96;
 
