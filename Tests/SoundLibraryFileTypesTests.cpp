@@ -74,6 +74,20 @@ public:
         expectWithinAbsoluteError(samplePitchRatio(72, 60), 2.0, 0.000001);
         expectWithinAbsoluteError(samplePitchRatio(48, 60), 0.5, 0.000001);
         expectWithinAbsoluteError(samplePitchRatio(61, 60), std::pow(2.0, 1.0 / 12.0), 0.000001);
+
+        beginTest("Sample instrument attack envelope is monotonic and reaches unity");
+        expectWithinAbsoluteError(linearAttackGain(4, 4), 0.0f, 0.0001f);
+        expectWithinAbsoluteError(linearAttackGain(3, 4), 1.0f / 3.0f, 0.0001f);
+        expectWithinAbsoluteError(linearAttackGain(2, 4), 2.0f / 3.0f, 0.0001f);
+        expectWithinAbsoluteError(linearAttackGain(1, 4), 1.0f, 0.0001f);
+        expectWithinAbsoluteError(linearAttackGain(1, 1), 1.0f, 0.0001f);
+
+        beginTest("Sample instrument release envelope reaches exact silence");
+        expectWithinAbsoluteError(linearReleaseGain(4, 4), 1.0f, 0.0001f);
+        expectWithinAbsoluteError(linearReleaseGain(3, 4), 2.0f / 3.0f, 0.0001f);
+        expectWithinAbsoluteError(linearReleaseGain(2, 4), 1.0f / 3.0f, 0.0001f);
+        expectWithinAbsoluteError(linearReleaseGain(1, 4), 0.0f, 0.0001f);
+        expectWithinAbsoluteError(linearReleaseGain(1, 1), 0.0f, 0.0001f);
     }
 };
 

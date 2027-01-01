@@ -3,6 +3,7 @@ MAD BOY PRAKASH — 20-Zone Patcher Event Router
 Image-Line VFX Script API. The script routes notes into 20 indexed Patcher Event
 outputs by configurable pitch ranges. Each output index is zero-based.
 """
+import math
 import flvfx as vfx
 
 
@@ -24,20 +25,38 @@ def _default_note_range(slot):
     return (low, high)
 
 
+def _finite_integer(value):
+    """Convert a finite numeric control value; return None for malformed input."""
+    if isinstance(value, bool):
+        return None
+    try:
+        numeric = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if not math.isfinite(numeric):
+        return None
+    return int(round(numeric))
+
+
 def _matching_outputs(note):
     """Return every configured output covering this note.
 
     Overlapping or invalid ranges are never resolved by slot order: ambiguity
     is dropped so one note cannot silently trigger multiple instruments.
+    Malformed host values are treated as invalid, never as a valid route.
     """
-    note_number = int(round(note))
-    if note_number < MIDI_NOTE_MIN or note_number > MIDI_NOTE_MAX:
+    note_number = _finite_integer(note)
+    if note_number is None or note_number < MIDI_NOTE_MIN or note_number > MIDI_NOTE_MAX:
         return ()
     matches = []
     for slot in range(SLOT_COUNT):
         group = "Slot " + str(slot + 1).zfill(2)
-        low = max(MIDI_NOTE_MIN, min(MIDI_NOTE_MAX, int(vfx.context.form.getInputValue(group + ": Low"))))
-        high = max(MIDI_NOTE_MIN, min(MIDI_NOTE_MAX, int(vfx.context.form.getInputValue(group + ": High"))))
+        low = _finite_integer(vfx.context.form.getInputValue(group + ": Low"))
+        high = _finite_integer(vfx.context.form.getInputValue(group + ": High"))
+        if low is None or high is None:
+            continue
+        low = max(MIDI_NOTE_MIN, min(MIDI_NOTE_MAX, low))
+        high = max(MIDI_NOTE_MIN, min(MIDI_NOTE_MAX, high))
         if low <= high and low <= note_number <= high:
             matches.append(slot)
     return tuple(matches)

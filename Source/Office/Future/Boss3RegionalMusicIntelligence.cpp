@@ -32,9 +32,17 @@ bool Boss3RegionalMusicIntelligence::validateProfile(const RegionalMusicProfile&
        (!finiteRange(p.tempoMinBpm,1.0,400.0)||!finiteRange(p.tempoMaxBpm,p.tempoMinBpm,400.0))){
         reason="Tempo range must be a valid 1–400 BPM interval.";return false;
     }
-    if(p.spectralCentroidToleranceHz<0.0||p.onsetRateTolerance<0.0||
-       !std::isfinite(p.spectralCentroidMeanHz)||!std::isfinite(p.onsetRateMean)){
-        reason="Audio descriptor means and tolerances must be finite and tolerances non-negative.";return false;
+    if(!finiteRange(p.spectralCentroidMeanHz,0.0,20000.0)
+       || !finiteRange(p.spectralCentroidToleranceHz,0.0,20000.0)
+       || !finiteRange(p.onsetRateMean,0.0,100.0)
+       || !finiteRange(p.onsetRateTolerance,0.0,100.0)){
+        reason="Audio descriptor means and tolerances must be finite and within supported ranges.";return false;
+    }
+    const bool hasTempo = p.tempoMinBpm > 0.0 && p.tempoMaxBpm >= p.tempoMinBpm;
+    const bool hasCentroid = p.spectralCentroidMeanHz > 0.0 && p.spectralCentroidToleranceHz > 0.0;
+    const bool hasOnset = p.onsetRateTolerance > 0.0;
+    if (!hasTempo && !hasCentroid && !hasOnset){
+        reason="At least one usable acoustic descriptor (tempo, spectral centroid or onset rate) is required.";return false;
     }
     reason="Profile provenance and descriptor fields are valid.";return true;
 }
@@ -148,6 +156,7 @@ bool Boss3RegionalMusicIntelligence::loadProfiles(const juce::File& file,juce::A
     const auto* array=profilesValue.getArray();
     if(array==nullptr){report="JSON must contain a profiles array.";return false;}
     int rejected=0;
+    juce::StringArray acceptedIds;
     for(const auto& item:*array){
         if(!item.isObject()){++rejected;continue;}
         RegionalMusicProfile p;
@@ -161,7 +170,11 @@ bool Boss3RegionalMusicIntelligence::loadProfiles(const juce::File& file,juce::A
         p.spectralCentroidMeanHz=(double)item.getProperty("spectralCentroidMeanHz",0.0);
         p.spectralCentroidToleranceHz=(double)item.getProperty("spectralCentroidToleranceHz",0.0);
         p.onsetRateMean=(double)item.getProperty("onsetRateMean",0.0);p.onsetRateTolerance=(double)item.getProperty("onsetRateTolerance",0.0);
-        juce::String reason;if(validateProfile(p,reason))profiles.add(p);else ++rejected;
+        juce::String reason;
+        if(validateProfile(p,reason) && !acceptedIds.contains(p.profileId)){
+            acceptedIds.add(p.profileId);
+            profiles.add(p);
+        }else ++rejected;
     }
     report="Loaded "+juce::String(profiles.size())+" source-backed/candidate regional profiles; rejected "+juce::String(rejected)+".";
     return profiles.size()>0;

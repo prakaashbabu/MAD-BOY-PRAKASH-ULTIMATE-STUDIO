@@ -369,14 +369,14 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                 float envelope = 1.0f;
                 if (voice.attackSamplesRemaining > 0)
                 {
-                    envelope = 1.0f - static_cast<float>(voice.attackSamplesRemaining)
-                        / static_cast<float>(juce::jmax(1, voice.attackSamplesTotal));
+                    envelope = mbp::resources::linearAttackGain(
+                        voice.attackSamplesRemaining, voice.attackSamplesTotal);
                     --voice.attackSamplesRemaining;
                 }
                 if (voice.releaseSamples > 0)
                 {
-                    const float releaseEnvelope = static_cast<float>(voice.releaseSamples)
-                        / static_cast<float>(juce::jmax(1, voice.releaseSamplesTotal));
+                    const float releaseEnvelope = mbp::resources::linearReleaseGain(
+                        voice.releaseSamples, voice.releaseSamplesTotal);
                     envelope *= releaseEnvelope;
                     --voice.releaseSamples;
                     if (voice.releaseSamples == 0)

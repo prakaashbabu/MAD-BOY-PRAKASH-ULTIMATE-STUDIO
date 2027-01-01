@@ -24,7 +24,7 @@ struct SoundLibraryInstrumentSettings
 inline SoundLibraryInstrumentSettings clampInstrumentSettings(SoundLibraryInstrumentSettings settings)
 {
     settings.rootNote = juce::jlimit(0, 127, settings.rootNote);
-    settings.gain = juce::jlimit(0.0f, 1.0f, settings.gain);
+    settings.gain = std::isfinite(settings.gain) ? juce::jlimit(0.0f, 1.0f, settings.gain) : 0.22f;
     settings.attackMs = juce::jlimit(0, 5000, settings.attackMs);
     settings.releaseMs = juce::jlimit(0, 5000, settings.releaseMs);
     return settings;
@@ -33,6 +33,24 @@ inline SoundLibraryInstrumentSettings clampInstrumentSettings(SoundLibraryInstru
 inline double samplePitchRatio(int midiNote, int rootNote) noexcept
 {
     return std::pow(2.0, static_cast<double>(midiNote - rootNote) / 12.0);
+}
+
+// Linear one-shot envelope gains. Remaining counts are inclusive: attack starts
+// at zero and reaches unity; release starts at unity and ends at exact silence.
+inline float linearAttackGain(int samplesRemaining, int totalSamples) noexcept
+{
+    if (totalSamples <= 1)
+        return 1.0f;
+    const int remaining = juce::jlimit(1, totalSamples, samplesRemaining);
+    return static_cast<float>(totalSamples - remaining) / static_cast<float>(totalSamples - 1);
+}
+
+inline float linearReleaseGain(int samplesRemaining, int totalSamples) noexcept
+{
+    if (totalSamples <= 1)
+        return 0.0f;
+    const int remaining = juce::jlimit(1, totalSamples, samplesRemaining);
+    return static_cast<float>(remaining - 1) / static_cast<float>(totalSamples - 1);
 }
 
 inline bool isAudioSampleExtension(juce::String extension)
