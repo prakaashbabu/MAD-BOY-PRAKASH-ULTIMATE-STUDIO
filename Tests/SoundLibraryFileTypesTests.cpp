@@ -55,6 +55,25 @@ public:
             expect(!matchesLibraryCategory(extension, 0), extension);
         }
         expect(!matchesLibraryCategory(".wav", 99));
+
+        beginTest("Sample instrument controls clamp to safe musical ranges");
+        SoundLibraryInstrumentSettings settings { -8, 1.8f, -100, 9000 };
+        settings = clampInstrumentSettings(settings);
+        expectEquals(settings.rootNote, 0);
+        expectWithinAbsoluteError(settings.gain, 1.0f, 0.0001f);
+        expectEquals(settings.attackMs, 0);
+        expectEquals(settings.releaseMs, 5000);
+        settings = clampInstrumentSettings({ 60, -0.5f, 10, 250 });
+        expectEquals(settings.rootNote, 60);
+        expectWithinAbsoluteError(settings.gain, 0.0f, 0.0001f);
+        expectEquals(settings.attackMs, 10);
+        expectEquals(settings.releaseMs, 250);
+
+        beginTest("Root-note pitch mapping is chromatic and octave-correct");
+        expectWithinAbsoluteError(samplePitchRatio(60, 60), 1.0, 0.000001);
+        expectWithinAbsoluteError(samplePitchRatio(72, 60), 2.0, 0.000001);
+        expectWithinAbsoluteError(samplePitchRatio(48, 60), 0.5, 0.000001);
+        expectWithinAbsoluteError(samplePitchRatio(61, 60), std::pow(2.0, 1.0 / 12.0), 0.000001);
     }
 };
 

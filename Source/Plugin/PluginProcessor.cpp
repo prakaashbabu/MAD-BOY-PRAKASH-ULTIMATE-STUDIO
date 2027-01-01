@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "../Resources/SoundLibraryFileTypes.h"
 #include "../Modules/FoundationModule.h"
 #include <algorithm>
 #include <cmath>
@@ -37,6 +38,12 @@ MadBoyPrakashAudioProcessor::MadBoyPrakashAudioProcessor()
           .withOutput("Output 4", juce::AudioChannelSet::stereo(), false))
 {
     previewFormats.registerBasicFormats();
+    setSoundLibraryInstrumentSettings({
+        config.getInt("library.instrument.rootNote", 60),
+        static_cast<float>(config.getInt("library.instrument.gainPercent", 22)) / 100.0f,
+        config.getInt("library.instrument.attackMs", 5),
+        config.getInt("library.instrument.releaseMs", 80)
+    });
     writeStartupDiagnostic("processor constructor: entered");
     writeStartupDiagnostic("processor constructor: before module registration");
     modules.registerModule(std::make_unique<mbp::FoundationModule>());
@@ -255,9 +262,33 @@ bool MadBoyPrakashAudioProcessor::loadSoundLibraryInstrument(const juce::File& f
     if (!loadSoundLibraryPreview(file, report))
         return false;
     soundLibraryInstrumentMode.store(true, std::memory_order_release);
+    const auto settings = getSoundLibraryInstrumentSettings();
     report = "Loaded MIDI-triggered sample instrument: " + file.getFileName()
-        + " • root C4 (MIDI 60) • 16-voice polyphony. Play MIDI notes to trigger it.";
+        + " • root " + juce::MidiMessage::getMidiNoteName(settings.rootNote, true, false, 4)
+        + " • 16 voices • level " + juce::String(settings.gain * 100.0f, 0) + "%"
+        + " • attack " + juce::String(settings.attackMs) + " ms"
+        + " • release " + juce::String(settings.releaseMs) + " ms.";
     return true;
+}
+
+void MadBoyPrakashAudioProcessor::setSoundLibraryInstrumentSettings(
+    const mbp::resources::SoundLibraryInstrumentSettings& settings) noexcept
+{
+    const auto bounded = mbp::resources::clampInstrumentSettings(settings);
+    soundInstrumentRootNote.store(bounded.rootNote, std::memory_order_release);
+    soundInstrumentGain.store(bounded.gain, std::memory_order_release);
+    soundInstrumentAttackMs.store(bounded.attackMs, std::memory_order_release);
+    soundInstrumentReleaseMs.store(bounded.releaseMs, std::memory_order_release);
+}
+
+mbp::resources::SoundLibraryInstrumentSettings MadBoyPrakashAudioProcessor::getSoundLibraryInstrumentSettings() const noexcept
+{
+    return {
+        soundInstrumentRootNote.load(std::memory_order_acquire),
+        soundInstrumentGain.load(std::memory_order_acquire),
+        soundInstrumentAttackMs.load(std::memory_order_acquire),
+        soundInstrumentReleaseMs.load(std::memory_order_acquire)
+    };
 }
 
 void MadBoyPrakashAudioProcessor::stopSoundLibraryPreview() noexcept
@@ -292,6 +323,11 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
     }
 
     const auto& source = previewSlots[static_cast<std::size_t>(slotIndex)];
+    const auto instrumentSettings = getSoundLibraryInstrumentSettings();
+    const int attackSamples = static_cast<int>(std::round(
+        static_cast<double>(instrumentSettings.attackMs) * getSampleRate() / 1000.0));
+    const int releaseSamples = static_cast<int>(std::round(
+        static_cast<double>(instrumentSettings.releaseMs) * getSampleRate() / 1000.0));
     const int sourceChannels = source.samples.getNumChannels();
     const int sourceLength = source.samples.getNumSamples();
     const double outputRate = getSampleRate();
@@ -331,15 +367,23 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                 mono /= static_cast<float>(sourceChannels);
 
                 float envelope = 1.0f;
+                if (voice.attackSamplesRemaining > 0)
+                {
+                    envelope = 1.0f - static_cast<float>(voice.attackSamplesRemaining)
+                        / static_cast<float>(juce::jmax(1, voice.attackSamplesTotal));
+                    --voice.attackSamplesRemaining;
+                }
                 if (voice.releaseSamples > 0)
                 {
-                    envelope = static_cast<float>(voice.releaseSamples) / 128.0f;
+                    const float releaseEnvelope = static_cast<float>(voice.releaseSamples)
+                        / static_cast<float>(juce::jmax(1, voice.releaseSamplesTotal));
+                    envelope *= releaseEnvelope;
                     --voice.releaseSamples;
                     if (voice.releaseSamples == 0)
                         voice.active = false;
                 }
 
-                const float value = mono * voice.velocity * envelope * 0.22f;
+                const float value = mono * voice.velocity * envelope * instrumentSettings.gain;
                 for (int channel = 0; channel < outputChannels; ++channel)
                     output.addSample(channel, sample, value);
 
@@ -372,15 +416,23 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
             target->velocity = message.getFloatVelocity();
             target->position = 0.0;
             target->step = (source.sourceSampleRate / outputRate)
-                * std::pow(2.0, static_cast<double>(target->midiNote - 60) / 12.0);
+                * mbp::resources::samplePitchRatio(target->midiNote, instrumentSettings.rootNote);
+            target->attackSamplesRemaining = attackSamples;
+            target->attackSamplesTotal = attackSamples;
             target->releaseSamples = 0;
+            target->releaseSamplesTotal = 0;
         }
         else if (message.isNoteOff())
         {
             for (auto& voice : soundInstrumentVoices)
                 if (voice.active && voice.midiChannel == message.getChannel()
                     && voice.midiNote == message.getNoteNumber())
-                    voice.releaseSamples = 128;
+                {
+                    voice.releaseSamples = releaseSamples;
+                    voice.releaseSamplesTotal = releaseSamples;
+                    if (releaseSamples == 0)
+                        voice.active = false;
+                }
         }
         else if (message.isAllNotesOff() || message.isAllSoundOff())
         {
@@ -473,6 +525,11 @@ juce::AudioProcessorEditor* MadBoyPrakashAudioProcessor::createEditor()
 void MadBoyPrakashAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
     arrangement.saveToConfig(config); // legacy compatibility snapshot
+    const auto soundSettings = getSoundLibraryInstrumentSettings();
+    config.setInt("library.instrument.rootNote", soundSettings.rootNote);
+    config.setInt("library.instrument.gainPercent", juce::roundToInt(soundSettings.gain * 100.0f));
+    config.setInt("library.instrument.attackMs", soundSettings.attackMs);
+    config.setInt("library.instrument.releaseMs", soundSettings.releaseMs);
     fiRealtime.saveToConfig(config);
     if (fiOffice != nullptr) fiOffice->saveToConfig(config);
     if (officeRuntime != nullptr)
@@ -487,6 +544,12 @@ void MadBoyPrakashAudioProcessor::setStateInformation(const void* data, int size
     else
     {
         arrangement.loadFromConfig(config);
+        setSoundLibraryInstrumentSettings({
+            config.getInt("library.instrument.rootNote", 60),
+            static_cast<float>(config.getInt("library.instrument.gainPercent", 22)) / 100.0f,
+            config.getInt("library.instrument.attackMs", 5),
+            config.getInt("library.instrument.releaseMs", 80)
+        });
         const bool hasFIState = config.getString("fi.office.state").isNotEmpty();
         if (fiOffice != nullptr) fiOffice->loadFromConfig(config);
         // Restore the user's Chamber Assistant folder only after the host state

@@ -136,7 +136,7 @@ public:
         };
         addAndMakeVisible(libraryPreviewButton);
         libraryInstrumentButton.setButtonText("LOAD SAMPLE INSTRUMENT");
-        libraryInstrumentButton.setTooltip("Load a WAV/AIFF/FLAC/MP3/OGG sample as a 16-voice MIDI-triggered instrument (root C4).");
+        libraryInstrumentButton.setTooltip("Load a WAV/AIFF/FLAC/MP3/OGG sample as a 16-voice MIDI-triggered instrument (user-selected root note).");
         libraryInstrumentButton.onClick = [this]
         {
             const auto selected = selectedLibraryFile();
@@ -167,6 +167,49 @@ public:
         libraryCategoryChoice.setTooltip("Filter the local index by audio samples, MIDI files or instrument/preset formats.");
         libraryCategoryChoice.onChange = [this] { renderLibraryResults(); };
         addAndMakeVisible(libraryCategoryChoice);
+        const auto instrumentSettings = audioProcessor.getSoundLibraryInstrumentSettings();
+        const std::array<juce::String, 4> instrumentControlNames {
+            "ROOT NOTE", "LEVEL %", "ATTACK ms", "RELEASE ms"
+        };
+        const std::array<double, 4> instrumentValues {
+            static_cast<double>(instrumentSettings.rootNote),
+            static_cast<double>(instrumentSettings.gain * 100.0f),
+            static_cast<double>(instrumentSettings.attackMs),
+            static_cast<double>(instrumentSettings.releaseMs)
+        };
+        const std::array<double, 4> instrumentMinimums { 0.0, 0.0, 0.0, 0.0 };
+        const std::array<double, 4> instrumentMaximums { 127.0, 100.0, 5000.0, 5000.0 };
+        const std::array<double, 4> instrumentSteps { 1.0, 1.0, 1.0, 1.0 };
+        for (int i = 0; i < 4; ++i)
+        {
+            auto& label = libraryInstrumentLabels[static_cast<size_t>(i)];
+            auto& slider = libraryInstrumentSliders[static_cast<size_t>(i)];
+            label.setText(instrumentControlNames[static_cast<size_t>(i)], juce::dontSendNotification);
+            label.setColour(juce::Label::textColourId, mbp::Theme::muted);
+            label.setJustificationType(juce::Justification::centredLeft);
+            addAndMakeVisible(label);
+            slider.setSliderStyle(juce::Slider::LinearHorizontal);
+            slider.setTextBoxStyle(juce::Slider::TextBoxRight, false, 54, 20);
+            slider.setRange(instrumentMinimums[static_cast<size_t>(i)],
+                instrumentMaximums[static_cast<size_t>(i)], instrumentSteps[static_cast<size_t>(i)]);
+            slider.setValue(instrumentValues[static_cast<size_t>(i)], juce::dontSendNotification);
+            slider.setColour(juce::Slider::trackColourId, mbp::Theme::sky);
+            slider.setColour(juce::Slider::thumbColourId, mbp::Theme::ice);
+            slider.onValueChange = [this]
+            {
+                mbp::resources::SoundLibraryInstrumentSettings settings;
+                settings.rootNote = juce::roundToInt(libraryInstrumentSliders[0].getValue());
+                settings.gain = static_cast<float>(libraryInstrumentSliders[1].getValue() / 100.0);
+                settings.attackMs = juce::roundToInt(libraryInstrumentSliders[2].getValue());
+                settings.releaseMs = juce::roundToInt(libraryInstrumentSliders[3].getValue());
+                audioProcessor.setSoundLibraryInstrumentSettings(settings);
+                config.setInt("library.instrument.rootNote", settings.rootNote);
+                config.setInt("library.instrument.gainPercent", juce::roundToInt(settings.gain * 100.0f));
+                config.setInt("library.instrument.attackMs", settings.attackMs);
+                config.setInt("library.instrument.releaseMs", settings.releaseMs);
+            };
+            addAndMakeVisible(slider);
+        }
         libraryFileChoice.setTextWhenNothingSelected("Select an indexed file to preview or load…");
         libraryFileChoice.setTooltip("Choose a file from the current search results. Preview and Load use this selection; if nothing is selected, they open the file chooser.");
         libraryFileChoice.onChange = [this]
@@ -181,7 +224,7 @@ public:
         libraryResults.setCaretVisible(false);
         libraryResults.setColour(juce::TextEditor::backgroundColourId, mbp::Theme::panelRaised);
         libraryResults.setColour(juce::TextEditor::textColourId, mbp::Theme::ice);
-        libraryResults.setTooltip("Local file catalog. PREVIEW AUDIO auditions a file; LOAD SAMPLE INSTRUMENT maps it to a MIDI-triggered 16-voice sample instrument at root C4.");
+        libraryResults.setTooltip("Local file catalog. PREVIEW AUDIO auditions a file; LOAD SAMPLE INSTRUMENT maps it to a MIDI-triggered 16-voice sample instrument at the selected root note.");
         addAndMakeVisible(libraryResults);
         refreshLibraryIndex();
         // FIWorkspace is created on demand when the user opens a composition or FI page.
@@ -698,7 +741,18 @@ public:
             librarySearch.setBounds(controls.reduced(1));
             area.removeFromTop(4);
             libraryFileChoice.setBounds(area.removeFromTop(32));
-            area.removeFromTop(4);
+            area.removeFromTop(3);
+            auto instrumentControls = area.removeFromTop(50);
+            const int controlGap = 8;
+            const int controlWidth = (instrumentControls.getWidth() - controlGap * 3) / 4;
+            for (int i = 0; i < 4; ++i)
+            {
+                auto control = instrumentControls.removeFromLeft(controlWidth);
+                libraryInstrumentLabels[static_cast<size_t>(i)].setBounds(control.removeFromTop(18));
+                libraryInstrumentSliders[static_cast<size_t>(i)].setBounds(control);
+                instrumentControls.removeFromLeft(controlGap);
+            }
+            area.removeFromTop(3);
             libraryPreviewStatus.setBounds(area.removeFromTop(24));
             area.removeFromTop(4);
             libraryResults.setBounds(area);
@@ -1065,6 +1119,8 @@ private:
     juce::Label libraryPreviewStatus;
     juce::TextEditor librarySearch, libraryResults;
     juce::ComboBox libraryFileChoice, libraryCategoryChoice;
+    std::array<juce::Label, 4> libraryInstrumentLabels;
+    std::array<juce::Slider, 4> libraryInstrumentSliders;
     juce::StringArray libraryIndexedFiles, libraryVisibleFiles;
     juce::String librarySelectedPath;
     bool libraryScanLimitReached = false;

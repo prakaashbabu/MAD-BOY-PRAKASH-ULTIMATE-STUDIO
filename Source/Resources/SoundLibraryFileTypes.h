@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <cmath>
 
 namespace mbp::resources
 {
@@ -11,6 +12,28 @@ enum class SoundLibraryCategory
     midi,
     presets
 };
+
+struct SoundLibraryInstrumentSettings
+{
+    int rootNote = 60;
+    float gain = 0.22f;
+    int attackMs = 5;
+    int releaseMs = 80;
+};
+
+inline SoundLibraryInstrumentSettings clampInstrumentSettings(SoundLibraryInstrumentSettings settings)
+{
+    settings.rootNote = juce::jlimit(0, 127, settings.rootNote);
+    settings.gain = juce::jlimit(0.0f, 1.0f, settings.gain);
+    settings.attackMs = juce::jlimit(0, 5000, settings.attackMs);
+    settings.releaseMs = juce::jlimit(0, 5000, settings.releaseMs);
+    return settings;
+}
+
+inline double samplePitchRatio(int midiNote, int rootNote) noexcept
+{
+    return std::pow(2.0, static_cast<double>(midiNote - rootNote) / 12.0);
+}
 
 inline bool isAudioSampleExtension(juce::String extension)
 {

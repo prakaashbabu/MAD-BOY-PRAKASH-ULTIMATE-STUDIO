@@ -11,6 +11,7 @@
 #include "../FI/FITrackOffice.h"
 #include "../FI/FIRealtimeEngine.h"
 #include "../VST3/MultiBusMidiOutput.h"
+#include "../Resources/SoundLibraryFileTypes.h"
 #include <array>
 #include <atomic>
 #include <cstdint>
@@ -56,6 +57,8 @@ public:
     bool isOfficeRuntimeReady() const noexcept;
     bool loadSoundLibraryPreview(const juce::File& file, juce::String& report);
     bool loadSoundLibraryInstrument(const juce::File& file, juce::String& report);
+    void setSoundLibraryInstrumentSettings(const mbp::resources::SoundLibraryInstrumentSettings& settings) noexcept;
+    mbp::resources::SoundLibraryInstrumentSettings getSoundLibraryInstrumentSettings() const noexcept;
     void stopSoundLibraryPreview() noexcept;
 
 private:
@@ -78,9 +81,16 @@ private:
         float velocity = 0.0f;
         double position = 0.0;
         double step = 1.0;
+        int attackSamplesRemaining = 0;
+        int attackSamplesTotal = 0;
         int releaseSamples = 0;
+        int releaseSamplesTotal = 0;
     };
     std::array<SoundInstrumentVoice, 16> soundInstrumentVoices {};
+    std::atomic<int> soundInstrumentRootNote { 60 };
+    std::atomic<float> soundInstrumentGain { 0.22f };
+    std::atomic<int> soundInstrumentAttackMs { 5 };
+    std::atomic<int> soundInstrumentReleaseMs { 80 };
     std::atomic<bool> soundLibraryInstrumentMode { false };
     std::uint64_t soundInstrumentGeneration = 0;
     juce::AudioFormatManager previewFormats;
