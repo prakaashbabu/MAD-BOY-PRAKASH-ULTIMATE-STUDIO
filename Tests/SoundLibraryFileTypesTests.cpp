@@ -149,6 +149,29 @@ public:
         expect(!parseSfzMidiKey("C10", parsedKey));
         expect(!parseSfzMidiKey("128", parsedKey));
 
+        beginTest("SFZ key alias sets low, high and root key with scope inheritance");
+        const auto keyAliasSfz = juce::File::createTempFile(".sfz");
+        const auto keyAliasSample = keyAliasSfz.getSiblingFile("key-alias.wav");
+        expect(keyAliasSample.replaceWithText("fixture"));
+        expect(keyAliasSfz.replaceWithText(
+            "<global> key=C3\n"
+            "<group> key=G3\n"
+            "<region> sample=key-alias.wav\n"
+            "<region> sample=key-alias.wav key=F#4\n"));
+        SfzPreset keyAliasPreset;
+        expect(parseSfzPreset(keyAliasSfz, keyAliasPreset, sfzReport), sfzReport);
+        expectEquals(keyAliasPreset.regions[0].lowKey, 55);
+        expectEquals(keyAliasPreset.regions[0].highKey, 55);
+        expectEquals(keyAliasPreset.regions[0].rootKey, 55);
+        expectEquals(keyAliasPreset.regions[1].lowKey, 66);
+        expectEquals(keyAliasPreset.regions[1].highKey, 66);
+        expectEquals(keyAliasPreset.regions[1].rootKey, 66);
+        expect(keyAliasSfz.replaceWithText("<region> sample=key-alias.wav key=128"));
+        expect(!parseSfzPreset(keyAliasSfz, keyAliasPreset, sfzReport));
+        expect(sfzReport.contains("key opcodes"));
+        keyAliasSfz.deleteFile();
+        keyAliasSample.deleteFile();
+
         beginTest("SFZ parser handles multiline opcodes, quoted sample paths and comments");
         const auto spacedSample = sfzFile.getSiblingFile("fixture sample.wav");
         expect(spacedSample.replaceWithText("fixture"));

@@ -336,7 +336,7 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
             region.sampleFile = sampleBaseDirectory
                 .getChildFile(juce::String::fromUTF8(value.c_str()));
         }
-        else if (key == "lokey" || key == "hikey" || key == "pitch_keycenter")
+        else if (key == "key" || key == "lokey" || key == "hikey" || key == "pitch_keycenter")
         {
             int note = 0;
             if (!parseSfzMidiKey(value, note))
@@ -344,7 +344,15 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
                 report = "SFZ rejected: key opcodes must be MIDI notes 0–127 or note names such as C4 or F#3.";
                 return false;
             }
-            if (key == "lokey")
+            if (key == "key")
+            {
+                // SFZ key is the shorthand for a single-key region whose
+                // playback root is the same MIDI note.
+                region.lowKey = note;
+                region.highKey = note;
+                region.rootKey = note;
+            }
+            else if (key == "lokey")
                 region.lowKey = note;
             else if (key == "hikey")
                 region.highKey = note;

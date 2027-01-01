@@ -34,6 +34,13 @@ checks = {
     ),
     "instrument loader parses multi-region SFZ presets": "parseSfzPreset(file, preset, report)" in PROCESSOR,
     "SFZ parser enforces bounded region capacity": "maximumRegions = 32" in SFZ,
+    "SFZ key alias sets low, high and root key together": (
+        'key == "key" || key == "lokey"' in SFZ
+        and "region.lowKey = note;" in SFZ
+        and "region.highKey = note;" in SFZ
+        and "region.rootKey = note;" in SFZ
+        and "SFZ key alias sets low, high and root key with scope inheritance" in UNIT_TESTS
+    ),
     "SFZ parser rejects unterminated quoted values and block comments": (
         "hasWellFormedSfzLexicalStructure" in SFZ
         and "unterminated quoted value or block comment" in SFZ
