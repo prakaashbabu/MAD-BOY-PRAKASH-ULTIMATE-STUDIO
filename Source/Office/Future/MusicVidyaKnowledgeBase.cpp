@@ -37,11 +37,16 @@ bool MusicVidyaKnowledgeBase::load(const char* resourceName, const char* languag
         || sources.getArray() == nullptr || sources.getArray()->isEmpty())
         return false;
     for (const auto& source : *sources.getArray())
-        if (!source.getProperty("title", {}).isString()
-            || source.getProperty("title", {}).toString().trim().isEmpty()
-            || !source.getProperty("url", {}).isString()
-            || !source.getProperty("url", {}).toString().startsWithIgnoreCase("https://"))
+    {
+        const auto title = source.getProperty("title", {}).toString().trim();
+        const auto publisher = source.getProperty("publisher_or_author", {}).toString().trim();
+        const auto url = source.getProperty("url", {}).toString().trim();
+        const auto accessed = source.getProperty("accessed_on", {}).toString().trim();
+        const auto scope = source.getProperty("claim_scope", {}).toString().trim();
+        if (title.isEmpty() || publisher.isEmpty() || accessed.isEmpty() || scope.isEmpty()
+            || !url.startsWithIgnoreCase("https://"))
             return false;
+    }
     Dataset item;
     item.language = language;
     item.id = datasetId;
@@ -91,7 +96,10 @@ juce::String MusicVidyaKnowledgeBase::summarize(const Dataset& dataset) const
             const auto source = array->getReference(i);
             if (i != 0) result << "; ";
             result << source.getProperty("title", {}).toString()
-                   << " [" << source.getProperty("url", {}).toString() << "]";
+                   << " — " << source.getProperty("publisher_or_author", {}).toString()
+                   << " [" << source.getProperty("url", {}).toString() << "]"
+                   << " (accessed " << source.getProperty("accessed_on", {}).toString()
+                   << "; scope: " << source.getProperty("claim_scope", {}).toString() << ")";
         }
     }
     const auto instruments = dataset.document.getProperty("instruments", {});

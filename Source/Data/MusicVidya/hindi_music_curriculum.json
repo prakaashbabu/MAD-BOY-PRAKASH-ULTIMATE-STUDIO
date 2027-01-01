@@ -116,5 +116,35 @@
     "गायक की रेंज से बाहर धुन न बनाएं",
     "लोक-परंपरा का नाम तभी दें जब शैलीगत आधार हो",
     "राग का नाम अनुमान से न जोड़ें; प्रमाण या गुरु-सत्यापन जरूरी"
+  ],
+  "sources": [
+    {
+      "title": "NCERT – Rāga and Tāla",
+      "publisher_or_author": "National Council of Educational Research and Training, Government of India",
+      "url": "https://ncert.nic.in/textbook/pdf/iemr108.pdf",
+      "accessed_on": "2027-01-01",
+      "claim_scope": "Introductory explanation of raga framework and classification; use only for the concepts covered in the cited textbook chapter."
+    },
+    {
+      "title": "NCERT – Taal or Talam and Raga or Ragam in Indian Music",
+      "publisher_or_author": "National Council of Educational Research and Training, Government of India",
+      "url": "https://ncert.nic.in/textbook/pdf/fekr108.pdf",
+      "accessed_on": "2027-01-01",
+      "claim_scope": "Hindustani tala examples including Keharva, Dadra and Teen Taal, with matra, vibhag, tali, khali and sam."
+    },
+    {
+      "title": "Music – Sangeet Natak Akademi",
+      "publisher_or_author": "Sangeet Natak Akademi, Ministry of Culture, Government of India",
+      "url": "https://sangeetnatak.gov.in/public/sections/music",
+      "accessed_on": "2027-01-01",
+      "claim_scope": "Institutional overview of Indian classical music, raga, tala and oral guru-shishya tradition."
+    },
+    {
+      "title": "IGNCA Books on Music",
+      "publisher_or_author": "Indira Gandhi National Centre for the Arts, Ministry of Culture, Government of India",
+      "url": "https://ignca.gov.in/hi/ignca-books-on-music/",
+      "accessed_on": "2027-01-01",
+      "claim_scope": "Bibliographic descriptions of primary and scholarly Indian music texts; supports further source discovery, not automatic validation of every curriculum claim."
+    }
   ]
 }

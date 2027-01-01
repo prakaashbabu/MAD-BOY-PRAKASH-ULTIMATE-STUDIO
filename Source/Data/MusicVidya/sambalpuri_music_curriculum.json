@@ -150,15 +150,24 @@
   "sources": [
     {
       "title": "Sambalpur District - Culture & Heritage",
-      "url": "https://sambalpur.odisha.gov.in/en/tourism/culture-Heritage"
+      "url": "https://sambalpur.odisha.gov.in/en/tourism/culture-Heritage",
+      "publisher_or_author": "Sambalpur District Administration, Government of Odisha",
+      "accessed_on": "2027-01-01",
+      "claim_scope": "District-level cultural and heritage context; regional variation must be retained."
     },
     {
       "title": "Odisha Tourism - Culture, Music & Dance",
-      "url": "https://odishatourism.gov.in/en/culture-music-dance"
+      "url": "https://odishatourism.gov.in/en/culture-music-dance",
+      "publisher_or_author": "Odisha Tourism, Government of Odisha",
+      "accessed_on": "2027-01-01",
+      "claim_scope": "Regional performing arts and culture overview; contextual reference only."
     },
     {
       "title": "Eastern Zonal Cultural Centre - Odisha",
-      "url": "https://www.ezcc-india.org/states/odisha"
+      "url": "https://www.ezcc-india.org/states/odisha",
+      "publisher_or_author": "Eastern Zonal Cultural Centre, Ministry of Culture, Government of India",
+      "accessed_on": "2027-01-01",
+      "claim_scope": "Regional performing arts and cultural context; not a substitute for performer-verified rhythmic transcription."
     }
   ],
   "research_gaps": [

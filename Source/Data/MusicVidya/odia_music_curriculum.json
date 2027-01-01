@@ -125,15 +125,24 @@
   "sources": [
     {
       "title": "Odisha Tourism - Culture, Music & Dance",
-      "url": "https://odishatourism.gov.in/en/culture-music-dance"
+      "url": "https://odishatourism.gov.in/en/culture-music-dance",
+      "publisher_or_author": "Odisha Tourism, Government of Odisha",
+      "accessed_on": "2027-01-01",
+      "claim_scope": "Regional performing arts and culture overview; contextual reference only."
     },
     {
       "title": "Odisha Review - Essential Attributes of Odissi Music",
-      "url": "https://magazines.odisha.gov.in/Orissareview/2021/Jan/engpdf/january-or-2021.pdf"
+      "url": "https://magazines.odisha.gov.in/Orissareview/2021/Jan/engpdf/january-or-2021.pdf",
+      "publisher_or_author": "Odisha Review, Government of Odisha",
+      "accessed_on": "2027-01-01",
+      "claim_scope": "Odissi music attributes described in the cited article; does not establish universal practice across all Odia folk forms."
     },
     {
       "title": "Odissi Music reference library",
-      "url": "https://odissimusic.co.in/"
+      "url": "https://odissimusic.co.in/",
+      "publisher_or_author": "Odissi Music reference library",
+      "accessed_on": "2027-01-01",
+      "claim_scope": "Specialist reference resource for Odissi music; claims require corroboration against primary or scholarly sources."
     }
   ],
   "quality_rules": [
