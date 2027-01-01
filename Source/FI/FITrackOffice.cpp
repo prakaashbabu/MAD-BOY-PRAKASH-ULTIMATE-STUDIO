@@ -176,7 +176,8 @@ bool FITrackOffice::validateNotes(const std::vector<NoteEvent>& notes) noexcept
     for (const auto& note : notes)
         if (note.note < 0 || note.note > 127 || note.velocity < 1 || note.velocity > 127
             || !std::isfinite(note.startBeat) || !std::isfinite(note.lengthBeats)
-            || note.startBeat < 0.0 || note.lengthBeats <= 0.0)
+            || note.startBeat < 0.0 || note.lengthBeats <= 0.0
+            || !std::isfinite(note.startBeat + note.lengthBeats))
             return false;
     return true;
 }
@@ -280,7 +281,9 @@ const FITrackOffice::Pad& FITrackOffice::getPercussionPad(int index) const noexc
 
 bool FITrackOffice::setPercussionPad(int index, const Pad& value) noexcept
 {
-    if (index < 0 || index >= percussionPadCount)
+    if (index < 0 || index >= percussionPadCount
+        || static_cast<int>(value.layer) < static_cast<int>(PadLayer::Low)
+        || static_cast<int>(value.layer) > static_cast<int>(PadLayer::FX))
         return false;
     auto& pad = pads[static_cast<size_t>(index)];
     if (pad.locked) return false;
@@ -364,6 +367,11 @@ bool FITrackOffice::loadFromConfig(const ConfigService& config)
         const int sourceIndex = legacyPercussionSlot ? i + 1 : i;
         if (sourceIndex >= maximumTracks) break;
         const auto item = (*trackArray.getArray())[sourceIndex];
+        if (!item.isObject()) return false;
+        // Validate the serialized slot before normalizing legacy slot 1..19 to 0..18.
+        // The previous check compared the newly assigned track.id and was therefore tautological.
+        if (static_cast<int>(item.getProperty("id", sourceIndex)) != sourceIndex)
+            return false;
         Track track;
         track.id = i;
         track.name = item.getProperty("name", {}).toString();
@@ -374,16 +382,22 @@ bool FITrackOffice::loadFromConfig(const ConfigService& config)
         track.muted = static_cast<bool>(item.getProperty("muted", false));
         track.solo = static_cast<bool>(item.getProperty("solo", false));
         track.locked = static_cast<bool>(item.getProperty("locked", false));
-        track.volume = juce::jlimit(0.0f, 1.0f, static_cast<float>(item.getProperty("volume", 0.8)));
-        track.pan = juce::jlimit(-1.0f, 1.0f, static_cast<float>(item.getProperty("pan", 0.0)));
-        if (track.id != i || (track.active && track.name.isEmpty())) return false;
+        const double storedVolume = static_cast<double>(item.getProperty("volume", 0.8));
+        const double storedPan = static_cast<double>(item.getProperty("pan", 0.0));
+        if (!std::isfinite(storedVolume) || !std::isfinite(storedPan)
+            || (track.active && track.name.isEmpty())) return false;
+        track.volume = juce::jlimit(0.0f, 1.0f, static_cast<float>(storedVolume));
+        track.pan = juce::jlimit(-1.0f, 1.0f, static_cast<float>(storedPan));
         const auto noteArray = item.getProperty("notes", {});
         if (!noteArray.isArray() || noteArray.getArray()->size() > 100000) return false;
         for (const auto& n : *noteArray.getArray())
+        {
+            if (!n.isObject()) return false;
             track.notes.push_back({ static_cast<int>(n.getProperty("note", 60)),
                 static_cast<int>(n.getProperty("velocity", 96)),
                 static_cast<double>(n.getProperty("start", 0.0)),
                 static_cast<double>(n.getProperty("length", 1.0)) });
+        }
         if (!track.notes.empty() && !validateNotes(track.notes)) return false;
         loadedTracks[static_cast<size_t>(i)] = std::move(track);
     }
@@ -391,13 +405,15 @@ bool FITrackOffice::loadFromConfig(const ConfigService& config)
     for (int i = 0; i < percussionPadCount; ++i)
     {
         const auto item = (*padArray.getArray())[i];
+        if (!item.isObject()) return false;
         const int layer = static_cast<int>(item.getProperty("layer", 0));
         if (layer < 0 || layer > 3) return false;
         loadedPads[static_cast<size_t>(i)] = {
             static_cast<bool>(item.getProperty("enabled", true)),
             static_cast<bool>(item.getProperty("locked", false)),
             juce::jlimit(1, 127, static_cast<int>(item.getProperty("velocity", 96))),
-            static_cast<std::uint16_t>(static_cast<int>(item.getProperty("mask", 0x1111))),
+            static_cast<std::uint16_t>(juce::jlimit(0, 65535,
+                static_cast<int>(item.getProperty("mask", 0x1111)))),
             static_cast<PadLayer>(layer) };
     }
     const int mode = static_cast<int>(parsed.getProperty("referenceMode", 2));

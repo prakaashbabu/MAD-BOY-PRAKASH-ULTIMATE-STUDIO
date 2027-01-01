@@ -101,6 +101,33 @@ public:
         expectEquals(static_cast<int>(fi.getTrack(1).notes.size()), 2);
         expect(fi.undoTrack(1));
         expect(fi.getTrack(1).notes.empty());
+
+        beginTest("Malformed restore is rejected without replacing live FI state");
+        ConfigService validState;
+        fi.saveToConfig(validState);
+        auto malformedState = validState;
+        auto parsedState = juce::JSON::parse(malformedState.getString("fi.office.state"));
+        auto* stateObject = parsedState.getDynamicObject();
+        if (stateObject != nullptr)
+        {
+            auto storedTracks = stateObject->getProperty("tracks");
+            if (storedTracks.isArray() && !storedTracks.getArray()->isEmpty())
+            {
+                auto* firstTrack = storedTracks.getArray()->getReference(0).getDynamicObject();
+                if (firstTrack != nullptr)
+                    firstTrack->setProperty("id", 99);
+            }
+        }
+        malformedState.setString("fi.office.state", juce::JSON::toString(parsedState, false));
+        expect(!fi.loadFromConfig(malformedState));
+        expect(fi.getTrack(1).active);
+        expectEquals(static_cast<int>(fi.getTrack(1).notes.size()), 0);
+
+        beginTest("Invalid percussion layer is rejected before mutation");
+        auto invalidLayerPad = fi.getPercussionPad(2);
+        invalidLayerPad.layer = static_cast<FITrackOffice::PadLayer>(99);
+        expect(!fi.setPercussionPad(2, invalidLayerPad));
+        expect(fi.getPercussionPad(2).layer != invalidLayerPad.layer);
         root.deleteRecursively();
     }
 };
