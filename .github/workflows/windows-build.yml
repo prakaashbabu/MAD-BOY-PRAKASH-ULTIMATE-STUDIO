@@ -27,6 +27,9 @@ jobs:
       - name: Validate Patcher routing manifest
         run: python Tests/validate_patcher_manifest.py
 
+      - name: Test read-only FST container inspector
+        run: python Tests/test_fst_inspector.py
+
       - name: Configure
         run: cmake -S . -B build -A x64 -DMBP_BUILD_TESTS=ON
 
