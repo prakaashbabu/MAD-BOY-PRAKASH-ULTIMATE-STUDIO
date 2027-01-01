@@ -2,12 +2,13 @@
 
 ## Implemented subset
 
-The Sound Library can load an SFZ preset containing up to 32 independent regions. Each region has its own sample file, inclusive MIDI key range, root note and volume. A MIDI note selects the first matching region; notes outside every region are ignored. Each voice retains its selected region for the full note lifetime, including release.
+The Sound Library can load an SFZ preset containing up to 32 independent regions. Each region has its own sample file, inclusive MIDI key range, root note and volume. A MIDI note selects the first matching region; notes outside every region are ignored. Velocity zones can split the same key range into soft and hard sample layers. Each voice retains its selected region for the full note lifetime, including release.
 
 Supported region opcodes:
 - `sample` — relative audio sample path (quoted paths may contain spaces)
 - `lokey` and `hikey` — MIDI number or pitch name (for example `C4`, `F#3`, `Db4`)
 - `pitch_keycenter` — region root note
+- `lovel` and `hivel` — inclusive MIDI velocity range (0–127), enabling soft/hard sample layers
 - `volume` — region gain in dB, bounded to -60 through +12 dB
 
 The parser handles multiline opcodes and `//` and `/* ... */` comments. It validates every referenced sample before the preset is committed to the live sampler bank.
@@ -33,6 +34,6 @@ The parser handles multiline opcodes and `//` and `/* ... */` comments. It valid
 
 ## Explicit limitations
 
-This is a bounded SFZ subset, not full SFZ 2.0 compatibility. Group/global inheritance, envelopes, filters, velocity layers, round-robin, key switches, looping, sample offsets and other unlisted opcodes are not implemented. Unsupported region opcodes are rejected rather than silently approximated. SF2, FST, FXP/FXB, NKI and NKSF are catalogued but are not loaded as instruments by this implementation.
+This is a bounded SFZ subset, not full SFZ 2.0 compatibility. Group/global inheritance, envelopes, filters, round-robin, key switches, looping, sample offsets and other unlisted opcodes are not implemented. Unsupported region opcodes are rejected rather than silently approximated. SF2, FST, FXP/FXB, NKI and NKSF are catalogued but are not loaded as instruments by this implementation.
 
 The Windows CI build and parser tests do not replace the final FL Studio 20.7.2+ audition and save/reopen acceptance test.

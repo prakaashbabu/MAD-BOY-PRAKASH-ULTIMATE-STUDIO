@@ -34,6 +34,15 @@ checks = {
     ),
     "instrument loader parses multi-region SFZ presets": "parseSfzPreset(file, preset, report)" in PROCESSOR,
     "SFZ parser enforces bounded region capacity": "maximumRegions = 32" in SFZ,
+    "SFZ parser supports bounded velocity-zone opcodes": (
+        'key == "lovel" || key == "hivel"' in SFZ
+        and "region.lowVelocity > region.highVelocity" in SFZ
+    ),
+    "MIDI velocity selects the matching SFZ region": (
+        "velocity >= candidate.lowVelocity && velocity <= candidate.highVelocity" in PROCESSOR
+        and "definition.lowVelocity" in PROCESSOR
+        and "definition.highVelocity" in PROCESSOR
+    ),
     "unit tests cover independent multi-region key zones": (
         "SFZ multi-region presets preserve independent samples, ranges and roots" in UNIT_TESTS
         and "SFZ parser accepts the complete 32-region bank capacity" in UNIT_TESTS

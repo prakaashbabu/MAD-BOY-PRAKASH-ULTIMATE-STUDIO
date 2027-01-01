@@ -82,6 +82,8 @@ private:
         int lowKey = 0;
         int highKey = 127;
         int rootKey = 60;
+        int lowVelocity = 0;
+        int highVelocity = 127;
         float gain = 1.0f;
     };
     struct SoundInstrumentVoice

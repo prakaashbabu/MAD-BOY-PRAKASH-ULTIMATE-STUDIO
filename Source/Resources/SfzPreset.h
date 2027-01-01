@@ -18,6 +18,8 @@ struct SfzRegion
     int lowKey = 0;
     int highKey = 127;
     int rootKey = 60;
+    int lowVelocity = 0;
+    int highVelocity = 127;
     float volumeDb = 0.0f;
 };
 
@@ -28,9 +30,10 @@ struct SfzPreset
     std::vector<SfzRegion> regions;
 };
 
-inline bool sfzRegionContainsNote(const SfzRegion& region, int midiNote) noexcept
+inline bool sfzRegionContainsNote(const SfzRegion& region, int midiNote, int velocity = 127) noexcept
 {
-    return midiNote >= region.lowKey && midiNote <= region.highKey;
+    return midiNote >= region.lowKey && midiNote <= region.highKey
+        && velocity >= region.lowVelocity && velocity <= region.highVelocity;
 }
 
 inline bool parseSfzMidiKey(const std::string& value, int& midiNote) noexcept
@@ -142,10 +145,10 @@ inline std::vector<std::string> tokenizeSfz(const std::string& source)
     return tokens;
 }
 
-inline int findSfzRegionForNote(const SfzPreset& preset, int midiNote) noexcept
+inline int findSfzRegionForNote(const SfzPreset& preset, int midiNote, int velocity = 127) noexcept
 {
     for (std::size_t i = 0; i < preset.regions.size(); ++i)
-        if (sfzRegionContainsNote(preset.regions[i], midiNote))
+        if (sfzRegionContainsNote(preset.regions[i], midiNote, velocity))
             return static_cast<int>(i);
     return -1;
 }
@@ -220,6 +223,20 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
             else
                 region.rootKey = note;
         }
+        else if (key == "lovel" || key == "hivel")
+        {
+            char* end = nullptr;
+            const long velocity = std::strtol(value.c_str(), &end, 10);
+            if (end == value.c_str() || *end != '\0' || velocity < 0 || velocity > 127)
+            {
+                report = "SFZ rejected: lovel/hivel must be MIDI velocities 0–127.";
+                return false;
+            }
+            if (key == "lovel")
+                region.lowVelocity = static_cast<int>(velocity);
+            else
+                region.highVelocity = static_cast<int>(velocity);
+        }
         else if (key == "volume")
         {
             char* end = nullptr;
@@ -235,7 +252,7 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
         else
         {
             report = "SFZ rejected: unsupported region opcode '" + juce::String::fromUTF8(key.c_str())
-                + "'. Supported opcodes are sample, lokey, hikey, pitch_keycenter and volume.";
+                + "'. Supported opcodes are sample, lokey, hikey, pitch_keycenter, lovel, hivel and volume.";
             return false;
         }
     }
@@ -258,11 +275,16 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
             report = "SFZ rejected: a region has an invalid lokey/hikey range.";
             return false;
         }
+        if (region.lowVelocity > region.highVelocity)
+        {
+            report = "SFZ rejected: a region has an invalid lovel/hivel range.";
+            return false;
+        }
     }
 
     result = std::move(parsed);
     report = "Validated " + juce::String(static_cast<int>(result.regions.size()))
-        + " SFZ region(s) (sample/key-zone/root/volume subset).";
+        + " SFZ region(s) (sample/key-zone/root/velocity-zone/volume subset).";
     return true;
 }
 

@@ -191,6 +191,38 @@ public:
         expectEquals(findSfzRegionForNote(multiPreset, 60), 1);
         expectEquals(findSfzRegionForNote(multiPreset, 127), 1);
         expectEquals(findSfzRegionForNote(multiPreset, 23), -1);
+
+        beginTest("SFZ velocity zones select independent samples for soft and hard notes");
+        const auto velocitySfz = juce::File::createTempFile(".sfz");
+        const auto softSample = velocitySfz.getSiblingFile("soft-zone.wav");
+        const auto hardSample = velocitySfz.getSiblingFile("hard-zone.wav");
+        expect(softSample.replaceWithText("fixture"));
+        expect(hardSample.replaceWithText("fixture"));
+        expect(velocitySfz.replaceWithText(
+            "<region> sample=soft-zone.wav lokey=C3 hikey=C5 lovel=0 hivel=79\n"
+            "<region> sample=hard-zone.wav lokey=C3 hikey=C5 lovel=80 hivel=127\n"));
+        SfzPreset velocityPreset;
+        expect(parseSfzPreset(velocitySfz, velocityPreset, sfzReport), sfzReport);
+        expectEquals(findSfzRegionForNote(velocityPreset, 60, 1), 0);
+        expectEquals(findSfzRegionForNote(velocityPreset, 60, 79), 0);
+        expectEquals(findSfzRegionForNote(velocityPreset, 60, 80), 1);
+        expectEquals(findSfzRegionForNote(velocityPreset, 60, 127), 1);
+        expectEquals(findSfzRegionForNote(velocityPreset, 60, 0), 0);
+        expectEquals(findSfzRegionForNote(velocityPreset, 60, 128), -1);
+        velocitySfz.deleteFile();
+        softSample.deleteFile();
+        hardSample.deleteFile();
+
+        beginTest("SFZ parser rejects inverted velocity zones");
+        const auto invalidVelocitySfz = juce::File::createTempFile(".sfz");
+        const auto invalidVelocitySample = invalidVelocitySfz.getSiblingFile("invalid-velocity.wav");
+        expect(invalidVelocitySample.replaceWithText("fixture"));
+        expect(invalidVelocitySfz.replaceWithText(
+            "<region> sample=invalid-velocity.wav lovel=100 hivel=20\n"));
+        expect(!parseSfzPreset(invalidVelocitySfz, velocityPreset, sfzReport));
+        expect(sfzReport.contains("invalid lovel/hivel"));
+        invalidVelocitySfz.deleteFile();
+        invalidVelocitySample.deleteFile();
         expectEquals(multiPreset.regions[0].sampleFile.getFullPathName(), lowSample.getFullPathName());
         expectEquals(multiPreset.regions[1].sampleFile.getFullPathName(), highSample.getFullPathName());
         SfzSingleRegion legacyRegion;

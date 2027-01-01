@@ -359,6 +359,8 @@ bool MadBoyPrakashAudioProcessor::loadSoundLibraryInstrument(const juce::File& f
         destination.lowKey = definition.lowKey;
         destination.highKey = definition.highKey;
         destination.rootKey = definition.rootKey;
+        destination.lowVelocity = definition.lowVelocity;
+        destination.highVelocity = definition.highVelocity;
         destination.gain = juce::Decibels::decibelsToGain(definition.volumeDb);
     }
 
@@ -526,14 +528,19 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
         if (message.isNoteOn())
         {
             const int note = message.getNoteNumber();
+            const int velocity = juce::jlimit(0, 127,
+                static_cast<int>(std::lround(message.getVelocity() * 127.0f)));
             int selectedRegion = -1;
             for (int region = 0; region < regionCount; ++region)
-                if (note >= soundInstrumentRegions[static_cast<std::size_t>(region)].lowKey
-                    && note <= soundInstrumentRegions[static_cast<std::size_t>(region)].highKey)
+            {
+                const auto& candidate = soundInstrumentRegions[static_cast<std::size_t>(region)];
+                if (note >= candidate.lowKey && note <= candidate.highKey
+                    && velocity >= candidate.lowVelocity && velocity <= candidate.highVelocity)
                 {
                     selectedRegion = region;
                     break;
                 }
+            }
             if (selectedRegion < 0)
                 continue;
 
