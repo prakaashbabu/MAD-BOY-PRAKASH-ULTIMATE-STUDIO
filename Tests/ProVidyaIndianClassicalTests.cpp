@@ -14,6 +14,15 @@ public:
         const auto invalid = Boss3IndianClassicalIntelligence::analyse(empty, 48000.0, -1, ragas, talas);
         expectEquals(invalid.tonicMidi, -1);
 
+        beginTest("Silence does not invent a tonic");
+        juce::AudioBuffer<float> silence(1, 48000);
+        silence.clear();
+        const auto silentResult = Boss3IndianClassicalIntelligence::analyse(silence, 48000.0, -1, ragas, talas);
+        expectEquals(silentResult.tonicMidi, -1);
+        expectEquals(silentResult.tonicPitchClass, -1);
+        expectEquals(silentResult.tonicConfidence, 0.0);
+        expect(silentResult.observedSwaraSet.isEmpty());
+
         beginTest("Tonic hint maps a stable tone to Sa");
         juce::AudioBuffer<float> tone(1, 48000);
         for (int i = 0; i < tone.getNumSamples(); ++i)

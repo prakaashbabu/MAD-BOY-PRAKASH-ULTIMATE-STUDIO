@@ -150,6 +150,9 @@ IndianClassicalResult Boss3IndianClassicalIntelligence::analyse(const juce::Audi
     if(frames.empty())return result;
     std::array<double,12> chroma{};double total=0.0;
     for(const auto& f:frames)for(int pc=0;pc<12;++pc){chroma[(size_t)pc]+=f.chroma[(size_t)pc];total+=f.chroma[(size_t)pc];}
+    // Silence (or audio with no usable pitched energy) must not be labelled as C by the tie-breaker.
+    if (!std::isfinite(total) || total <= 1.0e-12)
+        return result;
     int tonicPc=-1;
     if(tonicMidiHint>=0&&tonicMidiHint<=127)tonicPc=tonicMidiHint%12;
     else {
