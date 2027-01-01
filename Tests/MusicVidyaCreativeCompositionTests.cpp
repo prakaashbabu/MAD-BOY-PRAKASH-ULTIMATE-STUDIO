@@ -82,9 +82,9 @@ public:
             expect(pitchClass == 0 || pitchClass == 2 || pitchClass == 4 || pitchClass == 7 || pitchClass == 9);
         beginTest("Approved audio note candidates influence the generated melody");
         const juce::String audioKnowledge =
-            "AUDIO_NOTE: 57, 0.100, 0.300, 0.92\\n"
-            "AUDIO_NOTE: 64, 0.450, 0.250, 0.88\\n"
-            "SOURCE: recording-01 / audio analysis\\n";
+            "AUDIO_NOTE: 57, 0.100, 0.300, 0.92\n"
+            "AUDIO_NOTE: 64, 0.450, 0.250, 0.88\n"
+            "SOURCE: recording-01 / audio analysis\n";
         const auto audioGuidedPath = root.getChildFile("audio-guided.mid");
         expect(Boss1MidiComposer::renderKnowledgeGuided(brief, audioKnowledge, audioGuidedPath, error));
         juce::FileInputStream audioGuidedInput(audioGuidedPath);
