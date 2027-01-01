@@ -73,6 +73,20 @@ checks = {
         and "hasPendingSoundInstrumentRestore = false;" in load
         and load.find("cancelPendingUpdate();") < load.find("soundInstrumentRegions[index] = std::move(stagedRegions[index]);")
     ),
+    "instrument load never mutates the audition preview slot during staging": (
+        "loadSoundLibraryPreview(" not in load
+        and "decode into the staging bank without" in load
+    ),
+    "successful instrument-bank replacement invalidates voices from the old bank": (
+        "previewGeneration.fetch_add(1, std::memory_order_acq_rel);" in load
+        and load.find("soundInstrumentRegionCount.store") < load.find("previewGeneration.fetch_add")
+        and load.find("previewGeneration.fetch_add") < load.find("soundLibraryInstrumentMode.store(true")
+    ),
+    "failed region decode preserves the prior active mode and preview slot": (
+        "soundLibraryInstrumentMode.store(previousMode, std::memory_order_release);" in load
+        and "activePreviewSlot.store" not in load
+        and "previewGeneration.fetch_add" in load
+    ),
     "successful load records the source path for next save": (
         "loadedSoundInstrumentPath = file.getFullPathName();" in load
         and "soundLibraryInstrumentMode.store(true" in load

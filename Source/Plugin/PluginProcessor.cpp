@@ -294,11 +294,9 @@ bool MadBoyPrakashAudioProcessor::loadSoundLibraryInstrument(const juce::File& f
         return false;
     }
 
-    if (!loadSoundLibraryPreview(preset.regions.front().sampleFile, report))
-    {
-        soundLibraryInstrumentMode.store(previousMode, std::memory_order_release);
-        return false;
-    }
+    // Instrument loading is transactional: decode into the staging bank without
+    // touching the audition preview slot. A failed region must leave the current
+    // preview and the previously loaded instrument state unchanged.
 
     std::array<SoundInstrumentRegion, maximumSoundInstrumentRegions> stagedRegions;
     std::int64_t totalFileBytes = 0;
@@ -378,6 +376,10 @@ bool MadBoyPrakashAudioProcessor::loadSoundLibraryInstrument(const juce::File& f
         soundInstrumentRegions[index] = std::move(stagedRegions[index]);
 
     soundInstrumentRegionCount.store(static_cast<int>(preset.regions.size()), std::memory_order_release);
+    // Invalidate voices from the previous bank before the audio callback sees
+    // the newly published regions. The callback clears its voice state when
+    // this generation changes.
+    previewGeneration.fetch_add(1, std::memory_order_acq_rel);
     if (isSfz)
     {
         auto settings = getSoundLibraryInstrumentSettings();
