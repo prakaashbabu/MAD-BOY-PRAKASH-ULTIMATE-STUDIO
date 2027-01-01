@@ -17,6 +17,15 @@ public:
         beginTest("Ingest validates categories and detects exact duplicates");
         MusicVidyaLearningSystem learning(root.getChildFile("library"));
         expect(learning.initialise(error));
+        beginTest("User-defined Music Vidya categories persist across restart");
+        LearningCategory customCategory;
+        expect(learning.createCategory("Field Recordings", customCategory, error));
+        MusicVidyaLearningSystem categoryRecovery(root.getChildFile("library"));
+        expect(categoryRecovery.initialise(error));
+        bool categoryRestored = false;
+        for (const auto& category : categoryRecovery.categories())
+            categoryRestored = categoryRestored || (category.id == customCategory.id && category.userDefined);
+        expect(categoryRestored);
         expect(source.replaceWithText("Odia folk rhythm study notes.\n"));
         LearningMaterial material;
         expect(learning.ingest(source, "odia-folk", material, error));

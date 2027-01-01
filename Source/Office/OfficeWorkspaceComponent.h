@@ -28,7 +28,9 @@ private:
         approveEvidenceButton { "VERIFY + APPROVE EVIDENCE" };
     juce::Label statusLabel;
     juce::ComboBox learningCategory;
-    juce::TextButton addMaterialButton { "ADD MATERIAL" }, researchToggleButton { "RESEARCH OFF" }, processResearchButton { "PROCESS NEXT" };
+    juce::TextEditor newCategoryName;
+    juce::TextButton addMaterialButton { "ADD MATERIAL" }, researchToggleButton { "RESEARCH OFF" },
+        processResearchButton { "PROCESS NEXT" }, createCategoryButton { "CREATE CATEGORY" };
     juce::Label learningStatusLabel;
     std::unique_ptr<juce::FileChooser> learningFileChooser;
     juce::String activeLearningTaskId, activeLearningMaterialId;

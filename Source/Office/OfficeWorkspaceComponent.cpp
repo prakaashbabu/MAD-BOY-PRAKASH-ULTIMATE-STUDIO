@@ -92,6 +92,35 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
         learningCategory.addItem(learningCategories.getReference(i).label, i + 1);
     if (!learningCategories.isEmpty()) learningCategory.setSelectedId(1, juce::dontSendNotification);
     addAndMakeVisible(learningCategory);
+    newCategoryName.setMultiLine(false);
+    newCategoryName.setColour(juce::TextEditor::backgroundColourId, Theme::panel);
+    newCategoryName.setColour(juce::TextEditor::textColourId, Theme::ice);
+    newCategoryName.setTextToShowWhenEmpty("New Music Vidya category", Theme::muted);
+    addAndMakeVisible(newCategoryName);
+    createCategoryButton.onClick = [this]
+    {
+        LearningCategory created;
+        juce::String error;
+        if (!officeRuntime.learningSystem().createCategory(newCategoryName.getText(), created, error))
+        {
+            learningStatusLabel.setText("Category creation failed: " + error, juce::dontSendNotification);
+            return;
+        }
+        const auto categories = officeRuntime.learningSystem().categories();
+        learningCategory.clear(juce::dontSendNotification);
+        int selectedId = 0;
+        for (int i = 0; i < categories.size(); ++i)
+        {
+            const int itemId = i + 1;
+            learningCategory.addItem(categories.getReference(i).label, itemId);
+            if (categories.getReference(i).id == created.id) selectedId = itemId;
+        }
+        learningCategory.setSelectedId(selectedId, juce::dontSendNotification);
+        newCategoryName.clear();
+        learningStatusLabel.setText("Created category: " + created.label, juce::dontSendNotification);
+        refreshLearning();
+    };
+    addAndMakeVisible(createCategoryButton);
     addMaterialButton.onClick = [this]
     {
         learningFileChooser = std::make_unique<juce::FileChooser>("Add Music Vidya source", juce::File(), "*");
@@ -118,11 +147,29 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
         researchToggleButton.setButtonText(enabled ? "RESEARCH ON" : "RESEARCH OFF");
         refreshLearning();
     };
-    chooseWhisperModelButton.onClick = [this]
+    const auto officeSettings = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+        .getChildFile("MAD BOY PRAKASH").getChildFile("Ultimate Studio").getChildFile("Office");
+    officeSettings.createDirectory();
+    const auto whisperPathFile = officeSettings.getChildFile("whisper-model-path.txt");
+    if (whisperPathFile.existsAsFile())
     {
-        learningFileChooser = std::make_unique<juce::FileChooser>("Choose local whisper.cpp model", juce::File(), "*.bin");
+        const juce::File savedModel(whisperPathFile.loadFileAsString().trim());
+        if (savedModel.existsAsFile()) whisperModelFile = savedModel;
+    }
+    chooseWhisperModelButton.onClick = [this, whisperPathFile]
+    {
+        learningFileChooser = std::make_unique<juce::FileChooser>("Choose local whisper.cpp model", whisperModelFile, "*.bin");
         learningFileChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-            [this](const juce::FileChooser& chooser) { const auto f = chooser.getResult(); if (f.existsAsFile()) { whisperModelFile = f; learningStatusLabel.setText("Whisper model: " + f.getFileName(), juce::dontSendNotification); } });
+            [this, whisperPathFile](const juce::FileChooser& chooser)
+            {
+                const auto file = chooser.getResult();
+                if (!file.existsAsFile()) return;
+                whisperModelFile = file;
+                if (!whisperPathFile.replaceWithText(file.getFullPathName()))
+                    learningStatusLabel.setText("Whisper model selected, but its path could not be persisted.", juce::dontSendNotification);
+                else
+                    learningStatusLabel.setText("Whisper model saved: " + file.getFileName(), juce::dontSendNotification);
+            });
     };
     addAndMakeVisible(chooseWhisperModelButton);
 
@@ -486,6 +533,10 @@ void OfficeWorkspaceComponent::resized()
     researchToggleButton.setBounds(learning.removeFromLeft(110)); learning.removeFromLeft(5);
     processResearchButton.setBounds(learning.removeFromLeft(110)); learning.removeFromLeft(5);
     chooseWhisperModelButton.setBounds(learning.removeFromLeft(130));
+    area.removeFromTop(4);
+    auto categoryRow = area.removeFromTop(28);
+    newCategoryName.setBounds(categoryRow.removeFromLeft(220)); categoryRow.removeFromLeft(6);
+    createCategoryButton.setBounds(categoryRow.removeFromLeft(140));
     area.removeFromTop(3); learningStatusLabel.setBounds(area.removeFromTop(22));
     area.removeFromTop(4);
     auto presets = area.removeFromTop(30);
