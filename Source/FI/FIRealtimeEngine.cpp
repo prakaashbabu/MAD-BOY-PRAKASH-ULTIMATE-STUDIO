@@ -7,6 +7,8 @@ void FIRealtimeEngine::prepare(double sampleRate) noexcept
 {
     for (auto& track : tracks)
         track.generator.prepare(sampleRate);
+    for (auto& pad : percussionPads)
+        pad.generator.prepare(sampleRate);
 }
 
 void FIRealtimeEngine::setHostTransport(bool available, bool playing, double bpm,
@@ -14,6 +16,8 @@ void FIRealtimeEngine::setHostTransport(bool available, bool playing, double bpm
 {
     for (auto& track : tracks)
         track.generator.setHostTransport(available, playing, bpm, ppqPosition, ppqAvailable);
+    for (auto& pad : percussionPads)
+        pad.generator.setHostTransport(available, playing, bpm, ppqPosition, ppqAvailable);
 }
 
 void FIRealtimeEngine::setTrack(int id, const StepMidiGenerator::Parameters& parameters,
@@ -38,6 +42,29 @@ StepMidiGenerator::Parameters FIRealtimeEngine::getParameters(int id) const noex
     return id >= 0 && id < trackCount
         ? tracks[static_cast<std::size_t>(id)].generator.getParameters()
         : StepMidiGenerator::Parameters{};
+}
+
+void FIRealtimeEngine::setPercussionPad(int padIndex, bool enabled, int velocity,
+                                           std::uint16_t stepMask, int midiNote) noexcept
+{
+    if (padIndex < 0 || padIndex >= static_cast<int>(percussionPads.size()))
+        return;
+
+    auto& pad = percussionPads[static_cast<std::size_t>(padIndex)];
+    StepMidiGenerator::Parameters parameters;
+    parameters.tempoBpm = 110.0f;
+    parameters.rootNote = juce::jlimit(0, 127, midiNote);
+    parameters.scale = 0;
+    parameters.stepMask = stepMask;
+    parameters.gate = 0.72f;
+    parameters.velocity = juce::jlimit(1, 127, velocity);
+    parameters.midiChannel = 10;
+    parameters.stepDivision = 4;
+    parameters.enabled = true;
+    pad.generator.setParameters(parameters);
+    pad.enabled.store(enabled, std::memory_order_release);
+    if (!enabled)
+        pad.generator.setRuntimeEnabled(false);
 }
 
 void FIRealtimeEngine::setActiveSection(int section) noexcept
@@ -83,6 +110,12 @@ void FIRealtimeEngine::generateMidiByDestination(
         const bool solo = state.solo.load(std::memory_order_acquire);
         state.generator.setRuntimeEnabled(active && !muted && (!anySolo || solo));
         state.generator.generateMidi(outputs[static_cast<std::size_t>(id)], numSamples);
+    }
+
+    for (auto& pad : percussionPads)
+    {
+        pad.generator.setRuntimeEnabled(pad.enabled.load(std::memory_order_acquire));
+        pad.generator.generateMidi(percussionOutput, numSamples);
     }
 }
 

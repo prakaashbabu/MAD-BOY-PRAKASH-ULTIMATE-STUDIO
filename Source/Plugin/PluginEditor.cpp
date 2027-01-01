@@ -332,6 +332,16 @@ public:
                             track.volume, track.pan);
         }
 
+        for (int i = 0; i < mbp::fi::FITrackOffice::percussionPadCount; ++i)
+        {
+            const auto& pad = office.getPercussionPad(i);
+            const int layerBase = pad.layer == mbp::fi::FITrackOffice::PadLayer::Low ? 36
+                : (pad.layer == mbp::fi::FITrackOffice::PadLayer::Mid ? 48
+                : (pad.layer == mbp::fi::FITrackOffice::PadLayer::High ? 60 : 72));
+            const int midiNote = layerBase + (i % 10);
+            engine.setPercussionPad(i, pad.enabled, pad.velocity, pad.stepMask, midiNote);
+        }
+
         if (!trackChoice.isPopupActive())
         {
             const int selectedId = juce::jlimit(1, mbp::fi::FITrackOffice::maximumTracks,

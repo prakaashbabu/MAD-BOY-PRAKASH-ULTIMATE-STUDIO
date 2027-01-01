@@ -3,6 +3,7 @@
 #include "../Source/Core/ConfigService.h"
 #include "../Source/Modules/FoundationModule.h"
 #include "../Source/Modules/StepMidiGenerator.h"
+#include "../Source/FI/FIRealtimeEngine.h"
 #include "../Source/Modules/MultiTrackArrangement.h"
 #include "../Source/Office/OfficeCore.h"
 #include <iostream>
@@ -403,6 +404,28 @@ public:
         juce::MidiBuffer::Iterator gatedResumeIt(gatedResume);
         expect(gatedResumeIt.getNextEvent(message, samplePosition));
         expect(message.isNoteOn());
+
+        beginTest("FI dedicated percussion pads generate isolated channel-10 MIDI output");
+        mbp::fi::FIRealtimeEngine fiEngine;
+        std::array<juce::MidiBuffer, mbp::fi::FIRealtimeEngine::trackCount> fiTrackOutputs;
+        juce::MidiBuffer fiPercussionOutput;
+        fiEngine.prepare(48000.0);
+        fiEngine.setPercussionPad(0, true, 112, 0x0001, 36);
+        fiEngine.generateMidiByDestination(fiTrackOutputs, fiPercussionOutput, 128);
+        juce::MidiBuffer::Iterator fiPercussionIt(fiPercussionOutput);
+        expect(fiPercussionIt.getNextEvent(message, samplePosition));
+        expect(message.isNoteOn());
+        expectEquals(message.getChannel(), 10);
+        expectEquals(message.getNoteNumber(), 36);
+        expectEquals(message.getVelocity(), 112);
+        expect(fiTrackOutputs[0].isEmpty());
+        fiEngine.setPercussionPad(0, false, 112, 0x0001, 36);
+        fiEngine.generateMidiByDestination(fiTrackOutputs, fiPercussionOutput, 128);
+        juce::MidiBuffer::Iterator fiMutedPercussionIt(fiPercussionOutput);
+        expect(fiMutedPercussionIt.getNextEvent(message, samplePosition));
+        expect(message.isNoteOff());
+        expectEquals(message.getChannel(), 10);
+        expect(!fiMutedPercussionIt.getNextEvent(message, samplePosition));
 
         beginTest("Disabling generator releases an already active note");
         mbp::StepMidiGenerator releaseGenerator;
