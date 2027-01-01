@@ -414,7 +414,7 @@ bool OfficeAudioAnalyzer::analyseAudioFile(const juce::File& audioFile,
     for (int i = 0; i < reportCount; ++i)
     {
         const auto& note = result.noteEvents[static_cast<size_t>(i)];
-        report << "\n" << note.midiNote << ", " << juce::String(note.startSeconds, 3)
+        report << "\nAUDIO_NOTE: " << note.midiNote << ", " << juce::String(note.startSeconds, 3)
                << ", " << juce::String(note.durationSeconds, 3)
                << ", " << juce::String(note.confidence, 2);
     }
@@ -453,6 +453,24 @@ bool Boss1MidiComposer::render(const CompositionBrief& brief, const juce::File& 
 
     juce::MidiMessageSequence melody, bass, harmony, percussion;
     const double totalBeats = bars * beatsPerBar;
+    juce::Array<int> approvedAudioPitchClasses;
+    if (brief.constraints.containsIgnoreCase("MUSIC VIDYA APPROVED KNOWLEDGE"))
+    {
+        juce::StringArray evidenceLines;
+        evidenceLines.addLines(brief.constraints);
+        for (const auto& line : evidenceLines)
+        {
+            if (!line.trimStart().startsWithIgnoreCase("AUDIO_NOTE:")) continue;
+            const auto pitchText = line.fromFirstOccurrenceOf("AUDIO_NOTE:", false, true)
+                .upToFirstOccurrenceOf(",", false, false).trim();
+            if (!pitchText.containsOnly("0123456789")) continue;
+            const int sourcePitch = pitchText.getIntValue();
+            if (sourcePitch < 0 || sourcePitch > 127) continue;
+            const int pitchClass = sourcePitch % 12;
+            if (!approvedAudioPitchClasses.contains(pitchClass))
+                approvedAudioPitchClasses.add(pitchClass);
+        }
+    }
     for (int bar = 0; bar < bars; ++bar)
     {
         const double base = bar * beatsPerBar;
@@ -461,7 +479,22 @@ bool Boss1MidiComposer::render(const CompositionBrief& brief, const juce::File& 
             const int knowledgeOffset = brief.constraints.containsIgnoreCase("MUSIC VIDYA APPROVED KNOWLEDGE")
                 ? (juce::uint32) brief.constraints.hashCode() % (juce::uint32) intervals.size() : 0;
             const int phraseTurn = (bar % 4 == 3 ? 1 : 0);
-            const int degree = (bar * 3 + beat * 2 + (bar % 3) + (int) knowledgeOffset + phraseTurn) % intervals.size();
+            int degree = (bar * 3 + beat * 2 + (bar % 3) + (int) knowledgeOffset + phraseTurn) % intervals.size();
+            if (!approvedAudioPitchClasses.isEmpty())
+            {
+                const int sourcePitchClass = approvedAudioPitchClasses[
+                    (bar * beatsPerBar + beat) % approvedAudioPitchClasses.size()];
+                const int relative = (sourcePitchClass - root % 12 + 12) % 12;
+                int closestDegree = 0, closestDistance = 13;
+                for (int candidate = 0; candidate < intervals.size(); ++candidate)
+                {
+                    const int distance = juce::jmin((relative - intervals[candidate] + 12) % 12,
+                                                    (intervals[candidate] - relative + 12) % 12);
+                    if (distance < closestDistance)
+                    { closestDistance = distance; closestDegree = candidate; }
+                }
+                degree = closestDegree;
+            }
             const int octave = (bar % 4 == 3 ? 1 : 0);
             const int note = root + intervals[degree] + 12 + octave * 12;
             const double start = base + beat;

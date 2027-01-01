@@ -80,6 +80,26 @@ public:
         expect(usedPitchClasses.size() > 0);
         for (const auto pitchClass : usedPitchClasses)
             expect(pitchClass == 0 || pitchClass == 2 || pitchClass == 4 || pitchClass == 7 || pitchClass == 9);
+        beginTest("Approved audio note candidates influence the generated melody");
+        const juce::String audioKnowledge =
+            "AUDIO_NOTE: 57, 0.100, 0.300, 0.92\\n"
+            "AUDIO_NOTE: 64, 0.450, 0.250, 0.88\\n"
+            "SOURCE: recording-01 / audio analysis\\n";
+        const auto audioGuidedPath = root.getChildFile("audio-guided.mid");
+        expect(Boss1MidiComposer::renderKnowledgeGuided(brief, audioKnowledge, audioGuidedPath, error));
+        juce::FileInputStream audioGuidedInput(audioGuidedPath);
+        juce::MidiFile audioGuidedMidi;
+        expect(audioGuidedInput.openedOk() && audioGuidedMidi.readFrom(audioGuidedInput));
+        bool hasA = false, hasE = false;
+        const auto* audioMelody = audioGuidedMidi.getTrack(1);
+        for (int i = 0; i < audioMelody->getNumEvents(); ++i)
+        {
+            const auto& message = audioMelody->getEventPointer(i)->message;
+            if (!message.isNoteOn()) continue;
+            hasA = hasA || message.getNoteNumber() % 12 == 9;
+            hasE = hasE || message.getNoteNumber() % 12 == 4;
+        }
+        expect(hasA && hasE);
         root.deleteRecursively();
     }
 };
