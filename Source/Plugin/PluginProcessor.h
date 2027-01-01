@@ -74,11 +74,21 @@ private:
     std::unique_ptr<mbp::office::OfficeRuntime> officeRuntime;
     std::unique_ptr<mbp::fi::FITrackOffice> fiOffice;
     struct SoundPreviewSlot { juce::AudioBuffer<float> samples; double sourceSampleRate = 0.0; };
+    struct SoundInstrumentRegion
+    {
+        juce::AudioBuffer<float> samples;
+        double sourceSampleRate = 0.0;
+        int lowKey = 0;
+        int highKey = 127;
+        int rootKey = 60;
+        float gain = 1.0f;
+    };
     struct SoundInstrumentVoice
     {
         bool active = false;
         int midiNote = -1;
         int midiChannel = 1;
+        int regionIndex = -1;
         float velocity = 0.0f;
         double position = 0.0;
         double step = 1.0;
@@ -88,10 +98,11 @@ private:
         int releaseSamplesTotal = 0;
     };
     std::array<SoundInstrumentVoice, 16> soundInstrumentVoices {};
+    static constexpr int maximumSoundInstrumentRegions = 32;
+    std::array<SoundInstrumentRegion, maximumSoundInstrumentRegions> soundInstrumentRegions;
+    std::atomic<int> soundInstrumentRegionCount { 0 };
+    std::atomic<int> soundInstrumentBankReaders { 0 };
     std::atomic<int> soundInstrumentRootNote { 60 };
-    std::atomic<int> soundInstrumentLowKey { 0 };
-    std::atomic<int> soundInstrumentHighKey { 127 };
-    std::atomic<float> soundInstrumentSfzGain { 1.0f };
     std::atomic<float> soundInstrumentGain { 0.22f };
     std::atomic<int> soundInstrumentAttackMs { 5 };
     std::atomic<int> soundInstrumentReleaseMs { 80 };

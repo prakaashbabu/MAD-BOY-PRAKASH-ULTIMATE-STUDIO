@@ -260,36 +260,125 @@ bool MadBoyPrakashAudioProcessor::loadSoundLibraryPreview(const juce::File& file
 
 bool MadBoyPrakashAudioProcessor::loadSoundLibraryInstrument(const juce::File& file, juce::String& report)
 {
-    auto sampleFile = file;
-    mbp::resources::SfzSingleRegion sfzRegion;
     const bool isSfz = file.getFileExtension().equalsIgnoreCase(".sfz");
+    mbp::resources::SfzPreset preset;
     if (isSfz)
     {
-        if (!mbp::resources::parseSfzSingleRegion(file, sfzRegion, report))
+        if (!mbp::resources::parseSfzPreset(file, preset, report))
             return false;
-        sampleFile = sfzRegion.sampleFile;
     }
-    if (!loadSoundLibraryPreview(sampleFile, report))
-        return false;
+    else
+    {
+        mbp::resources::SfzRegion region;
+        region.sampleFile = file;
+        region.rootKey = getSoundLibraryInstrumentSettings().rootNote;
+        preset.regions.push_back(region);
+    }
 
-    soundInstrumentLowKey.store(isSfz ? sfzRegion.lowKey : 0, std::memory_order_release);
-    soundInstrumentHighKey.store(isSfz ? sfzRegion.highKey : 127, std::memory_order_release);
-    soundInstrumentSfzGain.store(isSfz ? juce::Decibels::decibelsToGain(sfzRegion.volumeDb) : 1.0f,
-                                 std::memory_order_release);
+    if (preset.regions.empty() || preset.regions.size() > maximumSoundInstrumentRegions)
+    {
+        report = "Instrument rejected: region count must be between 1 and 32.";
+        return false;
+    }
+
+    // Quiesce the audio reader before changing the fixed region bank. The audio
+    // callback increments before checking mode, so a reader that races this
+    // transition either gets counted or observes the disabled mode.
+    const bool previousMode = soundLibraryInstrumentMode.exchange(false, std::memory_order_acq_rel);
+    for (int attempt = 0; attempt < 2000
+         && soundInstrumentBankReaders.load(std::memory_order_acquire) > 0; ++attempt)
+        juce::Thread::sleep(1);
+    if (soundInstrumentBankReaders.load(std::memory_order_acquire) > 0)
+    {
+        soundLibraryInstrumentMode.store(previousMode, std::memory_order_release);
+        report = "Instrument bank is busy; stop playback and try loading again.";
+        return false;
+    }
+
+    if (!loadSoundLibraryPreview(preset.regions.front().sampleFile, report))
+    {
+        soundLibraryInstrumentMode.store(previousMode, std::memory_order_release);
+        return false;
+    }
+
+    std::array<SoundInstrumentRegion, maximumSoundInstrumentRegions> stagedRegions;
+    std::int64_t totalFileBytes = 0;
+    std::int64_t totalDecodedBytes = 0;
+    constexpr std::int64_t maximumFileBytes = 256ll * 1024ll * 1024ll;
+    constexpr std::int64_t maximumTotalBytes = 512ll * 1024ll * 1024ll;
+    constexpr std::int64_t maximumDecodedBytes = 512ll * 1024ll * 1024ll;
+    constexpr double maximumDurationSeconds = 120.0;
+
+    for (std::size_t index = 0; index < preset.regions.size(); ++index)
+    {
+        const auto& definition = preset.regions[index];
+        auto& destination = stagedRegions[index];
+        if (!definition.sampleFile.existsAsFile() || definition.sampleFile.getSize() <= 0
+            || definition.sampleFile.getSize() > maximumFileBytes)
+        {
+            report = "Instrument rejected: each region sample must exist and be no larger than 256 MiB.";
+            soundLibraryInstrumentMode.store(previousMode, std::memory_order_release);
+            return false;
+        }
+        totalFileBytes += definition.sampleFile.getSize();
+        if (totalFileBytes > maximumTotalBytes)
+        {
+            report = "Instrument rejected: total region sample files exceed the 512 MiB preset limit.";
+            soundLibraryInstrumentMode.store(previousMode, std::memory_order_release);
+            return false;
+        }
+
+        std::unique_ptr<juce::AudioFormatReader> reader(previewFormats.createReaderFor(definition.sampleFile));
+        if (reader == nullptr || reader->numChannels < 1 || reader->numChannels > 2
+            || !std::isfinite(reader->sampleRate) || reader->sampleRate < 8000.0
+            || reader->sampleRate > 384000.0 || reader->lengthInSamples <= 0
+            || reader->lengthInSamples > static_cast<std::int64_t>(reader->sampleRate * maximumDurationSeconds)
+            || reader->lengthInSamples > static_cast<std::int64_t>(std::numeric_limits<int>::max()))
+        {
+            report = "Instrument rejected: a region has an unsupported audio format, channel count or duration.";
+            soundLibraryInstrumentMode.store(previousMode, std::memory_order_release);
+            return false;
+        }
+
+        const int sampleCount = static_cast<int>(reader->lengthInSamples);
+        totalDecodedBytes += static_cast<std::int64_t>(reader->numChannels)
+            * static_cast<std::int64_t>(sampleCount) * static_cast<std::int64_t>(sizeof(float));
+        if (totalDecodedBytes > maximumDecodedBytes)
+        {
+            report = "Instrument rejected: decoded region audio exceeds the 512 MiB memory limit.";
+            soundLibraryInstrumentMode.store(previousMode, std::memory_order_release);
+            return false;
+        }
+        destination.samples.setSize(static_cast<int>(reader->numChannels), sampleCount, false, true, false);
+        if (!reader->read(&destination.samples, 0, sampleCount, 0, true, true))
+        {
+            report = "Instrument rejected: a region sample could not be decoded.";
+            soundLibraryInstrumentMode.store(previousMode, std::memory_order_release);
+            return false;
+        }
+        destination.sourceSampleRate = reader->sampleRate;
+        destination.lowKey = definition.lowKey;
+        destination.highKey = definition.highKey;
+        destination.rootKey = definition.rootKey;
+        destination.gain = juce::Decibels::decibelsToGain(definition.volumeDb);
+    }
+
+    for (std::size_t index = 0; index < stagedRegions.size(); ++index)
+        soundInstrumentRegions[index] = std::move(stagedRegions[index]);
+
+    soundInstrumentRegionCount.store(static_cast<int>(preset.regions.size()), std::memory_order_release);
     if (isSfz)
     {
         auto settings = getSoundLibraryInstrumentSettings();
-        settings.rootNote = sfzRegion.rootKey;
+        settings.rootNote = preset.regions.front().rootKey;
         setSoundLibraryInstrumentSettings(settings);
     }
     soundLibraryInstrumentMode.store(true, std::memory_order_release);
     const auto settings = getSoundLibraryInstrumentSettings();
-    report = "Loaded MIDI-triggered sample instrument: " + sampleFile.getFileName()
-        + (isSfz ? " via single-region SFZ" : "")
-        + " • key range " + juce::String(soundInstrumentLowKey.load()) + "–"
-        + juce::String(soundInstrumentHighKey.load())
-        + " • root " + juce::MidiMessage::getMidiNoteName(settings.rootNote, true, false, 4)
-        + " • 16 voices • level " + juce::String(settings.gain * 100.0f, 0) + "%"
+    report = "Loaded MIDI-triggered sample instrument: " + file.getFileName()
+        + (isSfz ? " via " + juce::String(static_cast<int>(preset.regions.size())) + "-region SFZ" : "")
+        + " • 16 voices • " + juce::String(static_cast<int>(preset.regions.size())) + " key zones"
+        + " • level " + juce::String(settings.gain * 100.0f, 0) + "%"
         + " • attack " + juce::String(settings.attackMs) + " ms"
         + " • release " + juce::String(settings.releaseMs) + " ms.";
     return true;
@@ -326,6 +415,13 @@ void MadBoyPrakashAudioProcessor::stopSoundLibraryPreview() noexcept
 void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
     juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midi) noexcept
 {
+    soundInstrumentBankReaders.fetch_add(1, std::memory_order_acq_rel);
+    if (!soundLibraryInstrumentMode.load(std::memory_order_acquire))
+    {
+        soundInstrumentBankReaders.fetch_sub(1, std::memory_order_release);
+        return;
+    }
+
     const auto generation = previewGeneration.load(std::memory_order_acquire);
     if (generation != soundInstrumentGeneration)
     {
@@ -333,34 +429,19 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
         soundInstrumentGeneration = generation;
     }
 
-    const int slotIndex = activePreviewSlot.load(std::memory_order_acquire);
-    if (slotIndex < 0 || slotIndex >= static_cast<int>(previewSlots.size()))
-        return;
-
-    auto& readers = previewReaders[static_cast<std::size_t>(slotIndex)];
-    readers.fetch_add(1, std::memory_order_acq_rel);
-    if (activePreviewSlot.load(std::memory_order_acquire) != slotIndex
-        || !soundLibraryInstrumentMode.load(std::memory_order_acquire))
-    {
-        readers.fetch_sub(1, std::memory_order_release);
-        return;
-    }
-
-    const auto& source = previewSlots[static_cast<std::size_t>(slotIndex)];
+    const int regionCount = soundInstrumentRegionCount.load(std::memory_order_acquire);
     const auto instrumentSettings = getSoundLibraryInstrumentSettings();
     const int attackSamples = static_cast<int>(std::round(
         static_cast<double>(instrumentSettings.attackMs) * getSampleRate() / 1000.0));
     const int releaseSamples = static_cast<int>(std::round(
         static_cast<double>(instrumentSettings.releaseMs) * getSampleRate() / 1000.0));
-    const int sourceChannels = source.samples.getNumChannels();
-    const int sourceLength = source.samples.getNumSamples();
     const double outputRate = getSampleRate();
     auto output = getBusBuffer(buffer, false, 0);
     const int outputChannels = output.getNumChannels();
-    if (sourceChannels < 1 || sourceLength < 2 || outputChannels < 1
-        || source.sourceSampleRate <= 0.0 || outputRate <= 0.0)
+    if (regionCount < 1 || regionCount > maximumSoundInstrumentRegions
+        || outputChannels < 1 || outputRate <= 0.0)
     {
-        readers.fetch_sub(1, std::memory_order_release);
+        soundInstrumentBankReaders.fetch_sub(1, std::memory_order_release);
         return;
     }
 
@@ -372,7 +453,16 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
             {
                 if (!voice.active)
                     continue;
-                if (voice.position >= static_cast<double>(sourceLength))
+                if (voice.regionIndex < 0 || voice.regionIndex >= regionCount)
+                {
+                    voice.active = false;
+                    continue;
+                }
+                const auto& source = soundInstrumentRegions[static_cast<std::size_t>(voice.regionIndex)];
+                const int sourceChannels = source.samples.getNumChannels();
+                const int sourceLength = source.samples.getNumSamples();
+                if (sourceChannels < 1 || sourceLength < 2 || source.sourceSampleRate <= 0.0
+                    || voice.position >= static_cast<double>(sourceLength))
                 {
                     voice.active = false;
                     continue;
@@ -407,11 +497,9 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                         voice.active = false;
                 }
 
-                const float value = mono * voice.velocity * envelope * instrumentSettings.gain
-                    * soundInstrumentSfzGain.load(std::memory_order_relaxed);
+                const float value = mono * voice.velocity * envelope * instrumentSettings.gain * source.gain;
                 for (int channel = 0; channel < outputChannels; ++channel)
                     output.addSample(channel, sample, value);
-
                 voice.position += voice.step;
             }
         }
@@ -430,10 +518,18 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
         if (message.isNoteOn())
         {
             const int note = message.getNoteNumber();
-            if (note < soundInstrumentLowKey.load(std::memory_order_relaxed)
-                || note > soundInstrumentHighKey.load(std::memory_order_relaxed))
+            int selectedRegion = -1;
+            for (int region = 0; region < regionCount; ++region)
+                if (note >= soundInstrumentRegions[static_cast<std::size_t>(region)].lowKey
+                    && note <= soundInstrumentRegions[static_cast<std::size_t>(region)].highKey)
+                {
+                    selectedRegion = region;
+                    break;
+                }
+            if (selectedRegion < 0)
                 continue;
 
+            const auto& source = soundInstrumentRegions[static_cast<std::size_t>(selectedRegion)];
             SoundInstrumentVoice* target = nullptr;
             for (auto& voice : soundInstrumentVoices)
                 if (!voice.active) { target = &voice; break; }
@@ -443,10 +539,11 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
             target->active = true;
             target->midiNote = message.getNoteNumber();
             target->midiChannel = message.getChannel();
+            target->regionIndex = selectedRegion;
             target->velocity = message.getFloatVelocity();
             target->position = 0.0;
             target->step = (source.sourceSampleRate / outputRate)
-                * mbp::resources::samplePitchRatio(target->midiNote, instrumentSettings.rootNote);
+                * mbp::resources::samplePitchRatio(target->midiNote, source.rootKey);
             target->attackSamplesRemaining = attackSamples;
             target->attackSamplesTotal = attackSamples;
             target->releaseSamples = 0;
@@ -472,7 +569,7 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
         }
     }
     renderRange(renderedUntil, buffer.getNumSamples());
-    readers.fetch_sub(1, std::memory_order_release);
+    soundInstrumentBankReaders.fetch_sub(1, std::memory_order_release);
 }
 
 void MadBoyPrakashAudioProcessor::renderSoundLibraryPreview(juce::AudioBuffer<float>& buffer) noexcept

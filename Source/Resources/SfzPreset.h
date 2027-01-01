@@ -8,10 +8,11 @@
 #include <sstream>
 #include <string>
 #include <vector>
+#include <utility>
 
 namespace mbp::resources
 {
-struct SfzSingleRegion
+struct SfzRegion
 {
     juce::File sampleFile;
     int lowKey = 0;
@@ -20,7 +21,14 @@ struct SfzSingleRegion
     float volumeDb = 0.0f;
 };
 
-inline bool sfzRegionContainsNote(const SfzSingleRegion& region, int midiNote) noexcept
+using SfzSingleRegion = SfzRegion;
+
+struct SfzPreset
+{
+    std::vector<SfzRegion> regions;
+};
+
+inline bool sfzRegionContainsNote(const SfzRegion& region, int midiNote) noexcept
 {
     return midiNote >= region.lowKey && midiNote <= region.highKey;
 }
@@ -134,11 +142,18 @@ inline std::vector<std::string> tokenizeSfz(const std::string& source)
     return tokens;
 }
 
-inline bool parseSfzSingleRegion(const juce::File& sfzFile,
-                                 SfzSingleRegion& result,
-                                 juce::String& report)
+inline int findSfzRegionForNote(const SfzPreset& preset, int midiNote) noexcept
+{
+    for (std::size_t i = 0; i < preset.regions.size(); ++i)
+        if (sfzRegionContainsNote(preset.regions[i], midiNote))
+            return static_cast<int>(i);
+    return -1;
+}
+
+inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::String& report)
 {
     constexpr std::int64_t maximumBytes = 1024 * 1024;
+    constexpr std::size_t maximumRegions = 32;
     if (!sfzFile.existsAsFile() || sfzFile.getSize() <= 0 || sfzFile.getSize() > maximumBytes)
     {
         report = "SFZ rejected: file must exist and be no larger than 1 MiB.";
@@ -152,42 +167,43 @@ inline bool parseSfzSingleRegion(const juce::File& sfzFile,
         return false;
     }
 
-    SfzSingleRegion parsed;
-    bool inRegion = false;
-    bool hasSample = false;
-    int regionCount = 0;
+    SfzPreset parsed;
+    int activeRegion = -1;
     const auto tokens = tokenizeSfz(source.toStdString());
-
     for (const auto& token : tokens)
     {
         if (token == "<region>")
         {
-            ++regionCount;
-            inRegion = true;
+            if (parsed.regions.size() >= maximumRegions)
+            {
+                report = "SFZ rejected: the maximum supported region count is 32.";
+                return false;
+            }
+            parsed.regions.emplace_back();
+            activeRegion = static_cast<int>(parsed.regions.size() - 1);
             continue;
         }
         if (token.size() > 2 && token.front() == '<' && token.back() == '>')
         {
-            inRegion = false;
+            activeRegion = -1;
             continue;
         }
-        if (!inRegion)
+        if (activeRegion < 0)
             continue;
 
         const auto equals = token.find('=');
         if (equals == std::string::npos)
             continue;
-
         const auto key = token.substr(0, equals);
         const auto value = token.substr(equals + 1);
         if (value.empty())
             continue;
 
+        auto& region = parsed.regions[static_cast<std::size_t>(activeRegion)];
         if (key == "sample")
         {
-            parsed.sampleFile = sfzFile.getParentDirectory()
+            region.sampleFile = sfzFile.getParentDirectory()
                 .getChildFile(juce::String::fromUTF8(value.c_str()));
-            hasSample = true;
         }
         else if (key == "lokey" || key == "hikey" || key == "pitch_keycenter")
         {
@@ -198,11 +214,11 @@ inline bool parseSfzSingleRegion(const juce::File& sfzFile,
                 return false;
             }
             if (key == "lokey")
-                parsed.lowKey = note;
+                region.lowKey = note;
             else if (key == "hikey")
-                parsed.highKey = note;
+                region.highKey = note;
             else
-                parsed.rootKey = note;
+                region.rootKey = note;
         }
         else if (key == "volume")
         {
@@ -214,30 +230,57 @@ inline bool parseSfzSingleRegion(const juce::File& sfzFile,
                 report = "SFZ rejected: volume must be between -60 and +12 dB.";
                 return false;
             }
-            parsed.volumeDb = db;
+            region.volumeDb = db;
+        }
+        else
+        {
+            report = "SFZ rejected: unsupported region opcode '" + juce::String::fromUTF8(key.c_str())
+                + "'. Supported opcodes are sample, lokey, hikey, pitch_keycenter and volume.";
+            return false;
         }
     }
 
-    if (regionCount != 1)
+    if (parsed.regions.empty())
     {
-        report = regionCount > 1
-            ? "SFZ rejected: this build supports one region per SFZ file; multi-region mapping is not silently approximated."
-            : "SFZ rejected: no <region> block was found.";
+        report = "SFZ rejected: no <region> block was found.";
         return false;
     }
-    if (!hasSample || !parsed.sampleFile.existsAsFile() || !isAudioSampleFile(parsed.sampleFile))
+    for (std::size_t i = 0; i < parsed.regions.size(); ++i)
     {
-        report = "SFZ rejected: its region must reference an existing supported audio sample.";
-        return false;
-    }
-    if (parsed.lowKey > parsed.highKey)
-    {
-        report = "SFZ rejected: lokey, hikey and pitch_keycenter form an invalid key range.";
-        return false;
+        const auto& region = parsed.regions[i];
+        if (!region.sampleFile.existsAsFile() || !isAudioSampleFile(region.sampleFile))
+        {
+            report = "SFZ rejected: every region must reference an existing supported audio sample.";
+            return false;
+        }
+        if (region.lowKey > region.highKey)
+        {
+            report = "SFZ rejected: a region has an invalid lokey/hikey range.";
+            return false;
+        }
     }
 
-    result = parsed;
-    report = "Validated single-region SFZ mapping.";
+    result = std::move(parsed);
+    report = "Validated " + juce::String(static_cast<int>(result.regions.size()))
+        + " SFZ region(s) (sample/key-zone/root/volume subset).";
+    return true;
+}
+
+// Kept for callers that explicitly require a single-region preset. Multi-region
+// content must use parseSfzPreset and is never silently collapsed to one sample.
+inline bool parseSfzSingleRegion(const juce::File& sfzFile,
+                                 SfzSingleRegion& result,
+                                 juce::String& report)
+{
+    SfzPreset preset;
+    if (!parseSfzPreset(sfzFile, preset, report))
+        return false;
+    if (preset.regions.size() != 1)
+    {
+        report = "SFZ rejected: this caller requires exactly one region.";
+        return false;
+    }
+    result = preset.regions.front();
     return true;
 }
 } // namespace mbp::resources

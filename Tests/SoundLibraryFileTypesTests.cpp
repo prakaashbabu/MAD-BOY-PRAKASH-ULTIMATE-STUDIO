@@ -129,11 +129,79 @@ public:
         sfzFile.deleteFile();
         spacedSample.deleteFile();
 
-        beginTest("SFZ multi-region files are rejected");
-        const auto multiSfz=juce::File::createTempFile(".sfz");
-        expect(multiSfz.replaceWithText("<region> sample=one.wav lokey=0 hikey=60\n<region> sample=two.wav lokey=61 hikey=127"));
-        expect(!parseSfzSingleRegion(multiSfz,region,sfzReport));
-        expect(sfzReport.contains("one region")); multiSfz.deleteFile();
+        beginTest("SFZ multi-region presets preserve independent samples, ranges and roots");
+        const auto multiSfz = juce::File::createTempFile(".sfz");
+        const auto lowSample = multiSfz.getSiblingFile("low-zone.wav");
+        const auto highSample = multiSfz.getSiblingFile("high-zone.wav");
+        expect(lowSample.replaceWithText("fixture"));
+        expect(highSample.replaceWithText("fixture"));
+        expect(multiSfz.replaceWithText(
+            "<region> sample=low-zone.wav lokey=C1 hikey=B3 pitch_keycenter=C2 volume=-4\n"
+            "<region> sample=high-zone.wav lokey=C4 hikey=G9 pitch_keycenter=C5 volume=+2\n"));
+        SfzPreset multiPreset;
+        expect(parseSfzPreset(multiSfz, multiPreset, sfzReport), sfzReport);
+        expectEquals(static_cast<int>(multiPreset.regions.size()), 2);
+        expectEquals(multiPreset.regions[0].lowKey, 24);
+        expectEquals(multiPreset.regions[0].highKey, 59);
+        expectEquals(multiPreset.regions[0].rootKey, 36);
+        expectEquals(multiPreset.regions[1].lowKey, 60);
+        expectEquals(multiPreset.regions[1].highKey, 127);
+        expectEquals(multiPreset.regions[1].rootKey, 72);
+        expectWithinAbsoluteError(multiPreset.regions[0].volumeDb, -4.0f, 0.0001f);
+        expectWithinAbsoluteError(multiPreset.regions[1].volumeDb, 2.0f, 0.0001f);
+        expectEquals(findSfzRegionForNote(multiPreset, 24), 0);
+        expectEquals(findSfzRegionForNote(multiPreset, 59), 0);
+        expectEquals(findSfzRegionForNote(multiPreset, 60), 1);
+        expectEquals(findSfzRegionForNote(multiPreset, 127), 1);
+        expectEquals(findSfzRegionForNote(multiPreset, 23), -1);
+        expectEquals(multiPreset.regions[0].sampleFile.getFullPathName(), lowSample.getFullPathName());
+        expectEquals(multiPreset.regions[1].sampleFile.getFullPathName(), highSample.getFullPathName());
+        SfzSingleRegion legacyRegion;
+        expect(!parseSfzSingleRegion(multiSfz, legacyRegion, sfzReport));
+        expect(sfzReport.contains("exactly one region"));
+        multiSfz.deleteFile();
+        lowSample.deleteFile();
+        highSample.deleteFile();
+
+        beginTest("SFZ parser accepts the complete 32-region bank capacity");
+        const auto capacitySfz = juce::File::createTempFile(".sfz");
+        const auto capacitySample = capacitySfz.getSiblingFile("capacity.wav");
+        expect(capacitySample.replaceWithText("fixture"));
+        juce::String capacityText;
+        for (int i = 0; i < 32; ++i)
+            capacityText += "<region> sample=capacity.wav lokey=0 hikey=127 pitch_keycenter=60\n";
+        expect(capacitySfz.replaceWithText(capacityText));
+        expect(parseSfzPreset(capacitySfz, multiPreset, sfzReport), sfzReport);
+        expectEquals(static_cast<int>(multiPreset.regions.size()), 32);
+        capacitySfz.deleteFile();
+        capacitySample.deleteFile();
+
+        beginTest("SFZ parser rejects unsupported region opcodes instead of ignoring them");
+        const auto unsupportedSfz = juce::File::createTempFile(".sfz");
+        const auto unsupportedSample = unsupportedSfz.getSiblingFile("unsupported.wav");
+        expect(unsupportedSample.replaceWithText("fixture"));
+        expect(unsupportedSfz.replaceWithText(
+            "<region> sample=unsupported.wav lokey=0 hikey=127 ampeg_attack=0.5\n"));
+        expect(!parseSfzPreset(unsupportedSfz, multiPreset, sfzReport));
+        expect(sfzReport.contains("unsupported region opcode"));
+        unsupportedSfz.deleteFile();
+        unsupportedSample.deleteFile();
+
+        beginTest("SFZ presets reject more than 32 regions and invalid individual zones");
+        const auto oversizedSfz = juce::File::createTempFile(".sfz");
+        juce::String oversizedText;
+        for (int i = 0; i < 33; ++i)
+            oversizedText += "<region> sample=missing.wav lokey=0 hikey=127\n";
+        expect(oversizedSfz.replaceWithText(oversizedText));
+        expect(!parseSfzPreset(oversizedSfz, multiPreset, sfzReport));
+        expect(sfzReport.contains("32"));
+        const auto invalidZoneSample = oversizedSfz.getSiblingFile("invalid-zone.wav");
+        expect(invalidZoneSample.replaceWithText("fixture"));
+        expect(oversizedSfz.replaceWithText("<region> sample=invalid-zone.wav lokey=90 hikey=20\n"));
+        expect(!parseSfzPreset(oversizedSfz, multiPreset, sfzReport));
+        expect(sfzReport.contains("invalid lokey/hikey"));
+        invalidZoneSample.deleteFile();
+        oversizedSfz.deleteFile();
 
         beginTest("SFZ invalid key range and volume are rejected");
         const auto invalidSfz=juce::File::createTempFile(".sfz");
