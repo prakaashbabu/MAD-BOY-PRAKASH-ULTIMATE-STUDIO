@@ -49,7 +49,8 @@ def validate(data):
         require(n.get("event_output_index") == n.get("slot") - 1, "Slot and Event output index must remain aligned")
     link_ids = [l.get("id") for l in links]
     require(len(link_ids) == len(set(link_ids)), "Link IDs must be unique")
-    event_input_count, event_targets, audio_sources = 0, set(), set()
+    event_input_count, event_link_count, audio_link_count = 0, 0, 0
+    event_targets, audio_sources = set(), set()
     for link in links:
         source, target = node_map.get(link.get("from")), node_map.get(link.get("to"))
         require(source is not None and target is not None, "Unknown link endpoint")
@@ -61,14 +62,20 @@ def validate(data):
             require(link.get("event_output_index") == target.get("event_output_index"), "Output index mismatch")
             require(link.get("from_port") == "output_" + str(target.get("event_output_index")).zfill(2), "Event source port does not match its output index")
             require(link.get("note_min") == target.get("note_min") and link.get("note_max") == target.get("note_max"), "Note zone mismatch")
+            event_link_count += 1
+            require(target["id"] not in event_targets, "Duplicate Event destination for " + target["id"])
             event_targets.add(target["id"])
         elif link.get("kind") == "audio":
             require(source.get("role") == "instrument_slot" and target.get("role") == "fl_studio_output", "Audio return must reach host output")
             require(link.get("mix") == "sum", "Audio returns must declare sum mixing")
+            audio_link_count += 1
+            require(source["id"] not in audio_sources, "Duplicate Audio return for " + source["id"])
             audio_sources.add(source["id"])
         else:
             raise ValueError("Unknown link kind")
     require(event_input_count == 1, "Exactly one host Event input is required")
+    require(event_link_count == len(instruments), "Exactly one Event link is required per instrument")
+    require(audio_link_count == len(instruments), "Exactly one Audio link is required per instrument")
     require(len(event_targets) == len(instruments), "Each instrument must have exactly one Event destination")
     require(len(audio_sources) == len(instruments), "Each instrument must have exactly one Audio return")
     for n in instruments:
@@ -86,6 +93,12 @@ def run_negative_tests(data):
     broken = copy.deepcopy(data); broken["nodes"][-1]["event_output_index"] = 0; cases.append(("duplicate event output", broken))
     broken = copy.deepcopy(data); broken["links"][0]["to"] = "missing_node"; cases.append(("unknown endpoint", broken))
     broken = copy.deepcopy(data); broken["nodes"][-1]["note_max"] = 128; cases.append(("invalid MIDI note zone", broken))
+    broken = copy.deepcopy(data); broken["links"][1]["from_port"] = "output_19"; cases.append(("wrong Event source port", broken))
+    broken = copy.deepcopy(data); broken["links"].append(copy.deepcopy(broken["links"][1])); broken["links"][-1]["id"] = "duplicate_event"; cases.append(("duplicate Event destination", broken))
+    broken = copy.deepcopy(data); audio = next(x for x in broken["links"] if x["kind"] == "audio"); duplicate = copy.deepcopy(audio); duplicate["id"] = "duplicate_audio"; broken["links"].append(duplicate); cases.append(("duplicate Audio return", broken))
+    broken = copy.deepcopy(data); broken["links"] = [x for x in broken["links"] if x["id"] != "event_01"]; broken["nodes"][1]["note_min"] = 6; cases.append(("non-contiguous pitch zones", broken))
+    broken = copy.deepcopy(data); broken["safety"]["rollback_on_partial_failure"] = False; cases.append(("rollback safety disabled", broken))
+    broken = copy.deepcopy(data); broken["capacity"]["maximum_instruments"] = 21; cases.append(("capacity exceeds router limit", broken))
     for name, candidate in cases:
         try:
             validate(candidate)
