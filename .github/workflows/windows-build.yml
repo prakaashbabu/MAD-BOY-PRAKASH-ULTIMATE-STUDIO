@@ -1,5 +1,8 @@
 name: Windows Build
 on:
+  push:
+    branches:
+      - build/verify-windows-final-20261218
   workflow_dispatch:
     inputs:
       enable_final_package:

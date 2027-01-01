@@ -35,7 +35,8 @@ inline bool walk(const std::uint8_t* data,std::size_t begin,std::size_t end,
     while(at<end)
     {
         if(end-at<8)return false;
-        const auto id=u32(data+at), size=static_cast<std::size_t>(u32(data+at+4));
+        const auto id=u32(data+at);
+        const auto size=static_cast<std::size_t>(u32(data+at+4));
         const auto payload=at+8;
         if(size>end-payload)return false;
         chunks.push_back({id,payload,size});
