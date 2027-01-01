@@ -47,6 +47,7 @@ public:
 
     const Track& getTrack(int index) const noexcept;
     Track getTrackSnapshot(int index) const;
+    int importMidiFileToTracks(const juce::File& file, int firstTrack);
     bool setTrackName(int index, const juce::String& name);
     bool setTrackMuted(int index, bool muted);
     bool setTrackSolo(int index, bool solo);

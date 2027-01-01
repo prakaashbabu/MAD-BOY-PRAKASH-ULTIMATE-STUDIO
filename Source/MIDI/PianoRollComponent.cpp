@@ -504,6 +504,21 @@ void PianoRollComponent::importMidi(const juce::File& file)
     refresh();
 }
 
+bool PianoRollComponent::importMidiFileToTracks(const juce::File& file, int firstTrack)
+{
+    if (firstTrack < 0 || firstTrack >= PianoRollModel::trackCount) return false;
+    pushUndo();
+    const int imported = model.importMidiFileToTracks(file, firstTrack);
+    if (imported <= 0) { undoStates.pop_back(); return false; }
+    for (int i = 0; i < imported; ++i)
+        if (notesChanged) notesChanged(firstTrack + i);
+    selectedTrack = firstTrack;
+    selectedNote = 0;
+    updateTrackChoices();
+    refresh();
+    return true;
+}
+
 void PianoRollComponent::exportMidi(const juce::File& file)
 {
     juce::MidiFile midiFile;

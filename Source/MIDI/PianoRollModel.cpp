@@ -69,6 +69,52 @@ bool PianoRollModel::setTrackSolo(int index, bool solo)
     return true;
 }
 
+int PianoRollModel::importMidiFileToTracks(const juce::File& file, int firstTrack)
+{
+    if (!file.existsAsFile() || firstTrack < 0 || firstTrack >= trackCount) return 0;
+    juce::FileInputStream input(file);
+    if (!input.openedOk()) return 0;
+    juce::MidiFile midiFile;
+    if (!midiFile.readFrom(input) || midiFile.getNumTracks() <= 0) return 0;
+    const int timeFormat = midiFile.getTimeFormat();
+    const double scale = timeFormat > 0 ? static_cast<double>(ticksPerQuarter) / timeFormat : 1.0;
+    if (!std::isfinite(scale) || scale <= 0.0) return 0;
+    int imported = 0;
+    for (int sourceTrack = 0; sourceTrack < midiFile.getNumTracks(); ++sourceTrack)
+    {
+        auto* sequence = midiFile.getTrack(sourceTrack);
+        if (sequence == nullptr) continue;
+        bool hasNotes = false;
+        for (int i = 0; i < sequence->getNumEvents(); ++i)
+            if (sequence->getEventPointer(i)->message.isNoteOn()) { hasNotes = true; break; }
+        if (!hasNotes) continue;
+        if (firstTrack + imported >= trackCount) break;
+        const int destination = firstTrack + imported++;
+        clearTrack(destination);
+        std::vector<bool> consumed(static_cast<size_t>(sequence->getNumEvents()), false);
+        for (int i = 0; i < sequence->getNumEvents(); ++i)
+        {
+            const auto& on = sequence->getEventPointer(i)->message;
+            if (!on.isNoteOn()) continue;
+            double end = on.getTimeStamp() + (timeFormat > 0 ? timeFormat * 0.5 : 480.0);
+            for (int j = i + 1; j < sequence->getNumEvents(); ++j)
+            {
+                const auto& off = sequence->getEventPointer(j)->message;
+                if (!consumed[static_cast<size_t>(j)]
+                    && (off.isNoteOff() || (off.isNoteOn() && off.getVelocity() == 0))
+                    && off.getNoteNumber() == on.getNoteNumber() && off.getChannel() == on.getChannel())
+                { end = off.getTimeStamp(); consumed[static_cast<size_t>(j)] = true; break; }
+            }
+            const auto startTick = juce::jmax<std::int64_t>(0,
+                static_cast<std::int64_t>(std::llround(on.getTimeStamp() * scale)));
+            const auto endTick = static_cast<std::int64_t>(std::llround(end * scale));
+            addNote(destination, on.getNoteNumber(), startTick,
+                juce::jmax<std::int64_t>(60, endTick - startTick), on.getVelocity());
+        }
+    }
+    return imported;
+}
+
 std::uint64_t PianoRollModel::addNote(int track, int key, std::int64_t startTick,
                                       std::int64_t lengthTicks, int velocity)
 {

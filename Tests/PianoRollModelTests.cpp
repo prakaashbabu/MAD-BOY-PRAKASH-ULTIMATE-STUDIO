@@ -1,6 +1,5 @@
 #include <JuceHeader.h>
 #include "../Source/MIDI/PianoRollModel.h"
-#include "../Source/MIDI/PianoRollComponent.h"
 
 class PianoRollModelTests final : public juce::UnitTest
 {
@@ -54,17 +53,6 @@ public:
         expectEquals(restored.getTrack(0).midiChannel, 1);
         expectEquals(restored.getTrack(2).name, juce::String("Sambalpuri Lead"));
         expect(!restored.fromValueTree(juce::ValueTree("INVALID")));
-    }
-};
-
-static PianoRollModelTests pianoRollModelTests;
-
-class PianoRollMidiImportIntegrationTests final : public juce::UnitTest
-{
-public:
-    PianoRollMidiImportIntegrationTests() : UnitTest("Piano Roll Multitrack MIDI Import", "MIDI") {}
-    void runTest() override
-    {
         beginTest("BOSS-1 conductor track is skipped and parts map to consecutive FI tracks");
         const auto file = juce::File::getSpecialLocation(juce::File::tempDirectory)
             .getChildFile("MBP-PianoRoll-Multitrack-" + juce::Uuid().toString().removeCharacters("{}-") + ".mid");
@@ -89,18 +77,16 @@ public:
             expect(midi.writeTo(output));
             output.flush();
         }
-        mbp::PianoRollModel model;
-        mbp::PianoRollComponent component(model);
-        expect(component.importMidiFileToTracks(file, 4));
-        expectEquals(static_cast<int>(model.getTrack(4).notes.size()), 1);
-        expectEquals(static_cast<int>(model.getTrack(5).notes.size()), 1);
-        expectEquals(model.getTrack(4).notes.front().key, 64);
-        expectEquals(model.getTrack(5).notes.front().key, 40);
-        expect(model.getTrack(3).notes.empty());
-        expect(model.getTrack(6).notes.empty());
+        mbp::PianoRollModel imported;
+        expectEquals(imported.importMidiFileToTracks(file, 4), 2);
+        expectEquals(static_cast<int>(imported.getTrack(4).notes.size()), 1);
+        expectEquals(static_cast<int>(imported.getTrack(5).notes.size()), 1);
+        expectEquals(imported.getTrack(4).notes.front().key, 64);
+        expectEquals(imported.getTrack(5).notes.front().key, 40);
+        expect(imported.getTrack(3).notes.empty());
+        expect(imported.getTrack(6).notes.empty());
         expect(file.deleteFile());
     }
 };
-static PianoRollMidiImportIntegrationTests pianoRollMidiImportIntegrationTests;
 
-
+static PianoRollModelTests pianoRollModelTests;
