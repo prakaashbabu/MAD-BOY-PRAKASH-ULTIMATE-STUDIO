@@ -49,7 +49,7 @@ public:
             {
                 const auto& message = sequence->getEventPointer(i)->message;
                 if (message.isNoteOn()) ++notes;
-                if (message.isTextMetaEvent() && message.getTextFromTextMetaEvent()
+                if (message.isMetaEvent() && message.getMetaEventType() == 0x01 && message.getTextFromTextMetaEvent()
                     .containsIgnoreCase("approved Music Vidya knowledge")) provenanceMeta = true;
             }
         }
