@@ -358,7 +358,7 @@ bool Boss3IndianClassicalIntelligence::loadProfiles(const juce::File& file,
         for(const auto& item:*array)
         {
             if(!isNumber(item))return false;
-            const double number=item.toDouble();
+            const double number=(double)item;
             if(!std::isfinite(number) || number<std::numeric_limits<int>::min()
                 || number>std::numeric_limits<int>::max() || std::floor(number)!=number)
                 return false;
