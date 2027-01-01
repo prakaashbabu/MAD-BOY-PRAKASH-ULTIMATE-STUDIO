@@ -709,7 +709,7 @@ FIWorkspaceComponent::~FIWorkspaceComponent() = default;
 void FIWorkspaceComponent::setDashboardVisibility()
 {
     const bool showComposition = !boss2DashboardVisible;
-    juce::Component* compositionComponents[] = { &trackChoice, &referenceChoice, &midiSourceTrackChoice, &addTrack, &importExternalMidi,
+    juce::Component* compositionComponents[] = { &trackChoice, &referenceChoice, &midiSourceTrackChoice, &addTrack, &importExternalMidi, &importAllExternalMidi,
         &duplicate, &recreate, &regenerate, &approveApply, &mute, &solo, &lock, &undo,
         &sectionChoice, &sectionBars, &styleChoice, &tempo, &rootNote, &velocity, &gate, &divisionChoice,
         &volume, &pan, &scaleChoice, &generatorEnabled, &pianoRollToggle, &exportMidi,

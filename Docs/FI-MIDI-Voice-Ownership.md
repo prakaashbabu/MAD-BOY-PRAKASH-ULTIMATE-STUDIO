@@ -120,3 +120,18 @@ The source now includes chronological live routing and regression coverage for t
 ## Live routing integration update
 
 FIRealtimeEngine now gathers note lifecycle events from snapshot tracks, StepMidiGenerator composition tracks, and all 40 percussion pads into a fixed-capacity event queue. It sorts events by sample offset (Note-Off before Note-On at the same offset) before applying the 80-owner ledger, preserving the original MIDI channels and sample offsets while avoiding producer-order-dependent ownership updates. A pathological queue overflow emits All Notes Off on all 16 channels and resets the ledger as a fail-safe. This is bounded event staging, not a claim that JUCE MidiBuffer operations are allocation-free end-to-end; build and runtime validation are still pending.
+
+
+## FI workspace batch-import visibility integration
+
+The FI workspace's `IMPORT ALL MIDI TRACKS` control is part of the composition
+workspace and must disappear when the BOSS-2 dashboard is shown. It was
+previously omitted from the dashboard visibility group, leaving its old
+composition-row bounds active while the dashboard was open. The visibility
+group now includes the control.
+
+`Tests/validate_fi_workspace_ui.py` checks that batch import is wired to the
+atomic FI importer, receives a layout rectangle, is gated by a valid external
+MIDI source and available composition capacity, and participates in dashboard
+visibility. The Windows workflow runs this validator before configuring the
+native build.
