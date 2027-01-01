@@ -427,6 +427,34 @@ public:
         expectEquals(message.getChannel(), 10);
         expect(!fiMutedPercussionIt.getNextEvent(message, samplePosition));
 
+        beginTest("FI song sections keep independent generator patterns and restore them from project state");
+        mbp::fi::FIRealtimeEngine sectionEngine;
+        mbp::StepMidiGenerator::Parameters sectionPattern;
+        sectionPattern.stepMask = 0x0003;
+        sectionPattern.rootNote = 48;
+        sectionPattern.tempoBpm = 96.0f;
+        sectionEngine.setTrack(0, sectionPattern, true, false, false, 0.8f, 0.0f);
+        sectionEngine.setActiveSection(2);
+        sectionPattern.stepMask = 0x00f0;
+        sectionPattern.rootNote = 60;
+        sectionPattern.tempoBpm = 128.0f;
+        sectionEngine.setTrack(0, sectionPattern, true, false, false, 0.8f, 0.0f);
+        sectionEngine.setActiveSection(0);
+        expectEquals(static_cast<int>(sectionEngine.getParameters(0).stepMask), 0x0003);
+        expectEquals(sectionEngine.getParameters(0).rootNote, 48);
+        sectionEngine.setActiveSection(2);
+        expectEquals(static_cast<int>(sectionEngine.getParameters(0).stepMask), 0x00f0);
+        expectEquals(sectionEngine.getParameters(0).rootNote, 60);
+        mbp::ConfigService sectionConfig;
+        sectionEngine.saveToConfig(sectionConfig);
+        mbp::fi::FIRealtimeEngine sectionRestored;
+        sectionRestored.loadFromConfig(sectionConfig);
+        expectEquals(sectionRestored.getActiveSection(), 2);
+        expectEquals(static_cast<int>(sectionRestored.getParameters(0).stepMask), 0x00f0);
+        sectionRestored.setActiveSection(0);
+        expectEquals(static_cast<int>(sectionRestored.getParameters(0).stepMask), 0x0003);
+        expectEquals(sectionRestored.getParameters(0).rootNote, 48);
+
         beginTest("Disabling generator releases an already active note");
         mbp::StepMidiGenerator releaseGenerator;
         mbp::StepMidiGenerator::Parameters releaseParameters;

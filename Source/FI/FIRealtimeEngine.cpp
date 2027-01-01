@@ -3,6 +3,36 @@
 
 namespace mbp::fi
 {
+void FIRealtimeEngine::storePattern(SectionTrackPattern& destination,
+                                    const StepMidiGenerator::Parameters& p) noexcept
+{
+    destination.tempoHundredths.store(juce::roundToInt(juce::jlimit(30.0f, 300.0f, p.tempoBpm) * 100.0f), std::memory_order_release);
+    destination.rootNote.store(juce::jlimit(0, 127, p.rootNote), std::memory_order_release);
+    destination.scale.store(juce::jlimit(0, 1, p.scale), std::memory_order_release);
+    destination.stepMask.store(static_cast<unsigned int>(p.stepMask), std::memory_order_release);
+    destination.gateThousandths.store(juce::roundToInt(juce::jlimit(0.05f, 1.0f, p.gate) * 1000.0f), std::memory_order_release);
+    destination.velocity.store(juce::jlimit(1, 127, p.velocity), std::memory_order_release);
+    destination.midiChannel.store(juce::jlimit(1, 16, p.midiChannel), std::memory_order_release);
+    const int division = p.stepDivision == 1 || p.stepDivision == 2 || p.stepDivision == 4 ? p.stepDivision : 4;
+    destination.stepDivision.store(division, std::memory_order_release);
+    destination.enabled.store(p.enabled, std::memory_order_release);
+}
+
+StepMidiGenerator::Parameters FIRealtimeEngine::readPattern(const SectionTrackPattern& source) noexcept
+{
+    StepMidiGenerator::Parameters p;
+    p.tempoBpm = static_cast<float>(source.tempoHundredths.load(std::memory_order_acquire)) / 100.0f;
+    p.rootNote = source.rootNote.load(std::memory_order_acquire);
+    p.scale = source.scale.load(std::memory_order_acquire);
+    p.stepMask = static_cast<std::uint16_t>(source.stepMask.load(std::memory_order_acquire));
+    p.gate = static_cast<float>(source.gateThousandths.load(std::memory_order_acquire)) / 1000.0f;
+    p.velocity = source.velocity.load(std::memory_order_acquire);
+    p.midiChannel = source.midiChannel.load(std::memory_order_acquire);
+    p.stepDivision = source.stepDivision.load(std::memory_order_acquire);
+    p.enabled = source.enabled.load(std::memory_order_acquire);
+    return p;
+}
+
 void FIRealtimeEngine::prepare(double sampleRate) noexcept
 {
     for (auto& track : tracks)
@@ -27,6 +57,7 @@ void FIRealtimeEngine::setTrack(int id, const StepMidiGenerator::Parameters& par
     if (id < 0 || id >= trackCount)
         return;
     auto& track = tracks[static_cast<std::size_t>(id)];
+    storePattern(sectionPatterns[static_cast<std::size_t>(getActiveSection())][static_cast<std::size_t>(id)], parameters);
     track.generator.setParameters(parameters);
     track.active.store(isActive, std::memory_order_release);
     track.muted.store(isMuted, std::memory_order_release);
@@ -45,9 +76,9 @@ StepMidiGenerator::Parameters FIRealtimeEngine::getParameters(int id) const noex
 }
 
 void FIRealtimeEngine::setPercussionPad(int padIndex, bool enabled, int velocity,
-                                           std::uint16_t stepMask, int midiNote) noexcept
+                                        std::uint16_t stepMask, int midiNote) noexcept
 {
-    if (padIndex < 0 || padIndex >= static_cast<int>(percussionPads.size()))
+    if (padIndex < 0 || padIndex >= percussionPadCount)
         return;
 
     auto& pad = percussionPads[static_cast<std::size_t>(padIndex)];
@@ -71,9 +102,16 @@ void FIRealtimeEngine::setActiveSection(int section) noexcept
 {
     const int bounded = juce::jlimit(0, sectionCount - 1, section);
     const int previous = activeSection.exchange(bounded, std::memory_order_acq_rel);
-    if (previous != bounded)
-        for (auto& track : tracks)
-            track.generator.reset();
+    if (previous == bounded)
+        return;
+
+    for (int id = 0; id < trackCount; ++id)
+    {
+        auto& track = tracks[static_cast<std::size_t>(id)];
+        track.generator.setParameters(
+            readPattern(sectionPatterns[static_cast<std::size_t>(bounded)][static_cast<std::size_t>(id)]));
+        track.generator.reset();
+    }
 }
 
 void FIRealtimeEngine::setSectionBars(int section, int bars) noexcept
@@ -123,7 +161,23 @@ void FIRealtimeEngine::saveToConfig(ConfigService& config) const
 {
     config.setInt("fi.realtime.activeSection", getActiveSection());
     for (int section = 0; section < sectionCount; ++section)
+    {
         config.setInt("fi.realtime.section." + juce::String(section) + ".bars", getSectionBars(section));
+        for (int id = 0; id < trackCount; ++id)
+        {
+            const auto key = "fi.realtime.section." + juce::String(section) + ".track." + juce::String(id) + ".";
+            const auto p = readPattern(sectionPatterns[static_cast<std::size_t>(section)][static_cast<std::size_t>(id)]);
+            config.setInt(key + "tempo", juce::roundToInt(p.tempoBpm * 100.0f));
+            config.setInt(key + "root", p.rootNote);
+            config.setInt(key + "scale", p.scale);
+            config.setInt(key + "mask", static_cast<int>(p.stepMask));
+            config.setInt(key + "gate", juce::roundToInt(p.gate * 1000.0f));
+            config.setInt(key + "velocity", p.velocity);
+            config.setInt(key + "channel", p.midiChannel);
+            config.setInt(key + "division", p.stepDivision);
+            config.setInt(key + "enabled", p.enabled ? 1 : 0);
+        }
+    }
 
     for (int id = 0; id < trackCount; ++id)
     {
@@ -149,32 +203,50 @@ void FIRealtimeEngine::saveToConfig(ConfigService& config) const
 
 void FIRealtimeEngine::loadFromConfig(const ConfigService& config) noexcept
 {
-    setActiveSection(config.getInt("fi.realtime.activeSection", 0));
+    const int restoredSection = juce::jlimit(0, sectionCount - 1,
+        config.getInt("fi.realtime.activeSection", 0));
+
     for (int section = 0; section < sectionCount; ++section)
     {
-        const auto key = "fi.realtime.section." + juce::String(section) + ".bars";
-        setSectionBars(section, config.getInt(key, getSectionBars(section)));
+        const auto sectionPrefix = "fi.realtime.section." + juce::String(section) + ".";
+        setSectionBars(section, config.getInt(sectionPrefix + "bars", getSectionBars(section)));
+        for (int id = 0; id < trackCount; ++id)
+        {
+            const auto key = sectionPrefix + "track." + juce::String(id) + ".";
+            StepMidiGenerator::Parameters p;
+            p.tempoBpm = static_cast<float>(config.getInt(key + "tempo", section == restoredSection
+                ? config.getInt("fi.realtime.track." + juce::String(id) + ".tempo", 11000) : 11000)) / 100.0f;
+            p.rootNote = config.getInt(key + "root", section == restoredSection
+                ? config.getInt("fi.realtime.track." + juce::String(id) + ".root", 60) : 60);
+            p.scale = config.getInt(key + "scale", section == restoredSection
+                ? config.getInt("fi.realtime.track." + juce::String(id) + ".scale", 0) : 0);
+            p.stepMask = static_cast<std::uint16_t>(config.getInt(key + "mask", section == restoredSection
+                ? config.getInt("fi.realtime.track." + juce::String(id) + ".mask", 0x1111) : 0x1111));
+            p.gate = static_cast<float>(config.getInt(key + "gate", section == restoredSection
+                ? config.getInt("fi.realtime.track." + juce::String(id) + ".gate", 780) : 780)) / 1000.0f;
+            p.velocity = config.getInt(key + "velocity", section == restoredSection
+                ? config.getInt("fi.realtime.track." + juce::String(id) + ".velocity", 100) : 100);
+            p.midiChannel = config.getInt(key + "channel", section == restoredSection
+                ? config.getInt("fi.realtime.track." + juce::String(id) + ".channel", id % 16 + 1) : id % 16 + 1);
+            p.stepDivision = config.getInt(key + "division", section == restoredSection
+                ? config.getInt("fi.realtime.track." + juce::String(id) + ".division", 4) : 4);
+            p.enabled = config.getInt(key + "enabled", section == restoredSection
+                ? config.getInt("fi.realtime.track." + juce::String(id) + ".enabled", 1) : 1) != 0;
+            storePattern(sectionPatterns[static_cast<std::size_t>(section)][static_cast<std::size_t>(id)], p);
+        }
     }
 
+    activeSection.store(restoredSection, std::memory_order_release);
     for (int id = 0; id < trackCount; ++id)
     {
         const auto prefix = "fi.realtime.track." + juce::String(id) + ".";
-        StepMidiGenerator::Parameters p;
-        p.tempoBpm = static_cast<float>(config.getInt(prefix + "tempo", 11000)) / 100.0f;
-        p.rootNote = config.getInt(prefix + "root", 60);
-        p.scale = config.getInt(prefix + "scale", 0);
-        p.stepMask = static_cast<std::uint16_t>(config.getInt(prefix + "mask", 0x1111));
-        p.gate = static_cast<float>(config.getInt(prefix + "gate", 780)) / 1000.0f;
-        p.velocity = config.getInt(prefix + "velocity", 100);
-        p.midiChannel = config.getInt(prefix + "channel", id % 16 + 1);
-        p.stepDivision = config.getInt(prefix + "division", 4);
-        p.enabled = config.getInt(prefix + "enabled", 1) != 0;
-        setTrack(id, p,
-                 config.getInt(prefix + "active", 0) != 0,
-                 config.getInt(prefix + "muted", 0) != 0,
-                 config.getInt(prefix + "solo", 0) != 0,
-                 static_cast<float>(config.getInt(prefix + "volume", 800)) / 1000.0f,
-                 static_cast<float>(config.getInt(prefix + "pan", 0)) / 1000.0f);
+        auto& state = tracks[static_cast<std::size_t>(id)];
+        state.generator.setParameters(readPattern(sectionPatterns[static_cast<std::size_t>(restoredSection)][static_cast<std::size_t>(id)]));
+        state.active.store(config.getInt(prefix + "active", 0) != 0, std::memory_order_release);
+        state.muted.store(config.getInt(prefix + "muted", 0) != 0, std::memory_order_release);
+        state.solo.store(config.getInt(prefix + "solo", 0) != 0, std::memory_order_release);
+        state.volume.store(static_cast<float>(config.getInt(prefix + "volume", 800)) / 1000.0f, std::memory_order_release);
+        state.pan.store(static_cast<float>(config.getInt(prefix + "pan", 0)) / 1000.0f, std::memory_order_release);
     }
 }
 }

@@ -9,14 +9,16 @@ namespace mbp::fi
 {
 /**
  * Real-time MIDI engine for FI's twenty independent composition destinations.
- * Control/state changes are published through atomics owned by StepMidiGenerator
- * and the per-track flags; the audio callback performs no allocation or locking.
+ * Control/state changes are published through atomics; the audio callback
+ * performs no allocation or locking. Each song section owns an independent
+ * set of generator patterns, while track routing/mix state remains global.
  */
 class FIRealtimeEngine
 {
 public:
     static constexpr int trackCount = 20;
     static constexpr int sectionCount = 8;
+    static constexpr int percussionPadCount = 40;
 
     FIRealtimeEngine() = default;
 
@@ -51,14 +53,32 @@ private:
         std::atomic<float> pan { 0.0f };
     };
 
+    struct SectionTrackPattern
+    {
+        std::atomic<int> tempoHundredths { 11000 };
+        std::atomic<int> rootNote { 60 };
+        std::atomic<int> scale { 0 };
+        std::atomic<unsigned int> stepMask { 0x1111u };
+        std::atomic<int> gateThousandths { 780 };
+        std::atomic<int> velocity { 100 };
+        std::atomic<int> midiChannel { 1 };
+        std::atomic<int> stepDivision { 4 };
+        std::atomic<bool> enabled { true };
+    };
+
     struct PercussionPadState
     {
         StepMidiGenerator generator;
         std::atomic<bool> enabled { false };
     };
 
+    static void storePattern(SectionTrackPattern& destination,
+                             const StepMidiGenerator::Parameters& parameters) noexcept;
+    static StepMidiGenerator::Parameters readPattern(const SectionTrackPattern& source) noexcept;
+
     std::array<TrackState, trackCount> tracks;
-    std::array<PercussionPadState, 40> percussionPads;
+    std::array<PercussionPadState, percussionPadCount> percussionPads;
+    std::array<std::array<SectionTrackPattern, trackCount>, sectionCount> sectionPatterns;
     std::array<std::atomic<int>, sectionCount> sectionBars {{
         4, 8, 4, 8, 8, 4, 8, 4
     }};
