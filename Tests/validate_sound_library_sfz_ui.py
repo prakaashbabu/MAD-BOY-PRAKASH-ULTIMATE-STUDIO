@@ -45,6 +45,12 @@ checks = {
         and "Group opcodes are inherited" in SFZ
         and "SFZ group opcodes are inherited and region opcodes override them" in UNIT_TESTS
     ),
+    "SFZ global defaults flow through group and region scopes": (
+        'if (token == "<global>")' in SFZ
+        and "globalDefaults = SfzRegion {};" in SFZ
+        and "groupDefaults = globalDefaults;" in SFZ
+        and "SFZ global opcodes flow through groups and regions" in UNIT_TESTS
+    ),
     "SFZ parser supports bounded velocity-zone opcodes": (
         'key == "lovel" || key == "hivel"' in SFZ
         and "region.lowVelocity > region.highVelocity" in SFZ

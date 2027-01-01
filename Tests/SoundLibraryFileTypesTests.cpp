@@ -249,6 +249,32 @@ public:
         groupSfz.deleteFile();
         groupSample.deleteFile();
 
+        beginTest("SFZ global opcodes flow through groups and regions");
+        const auto globalSfz = juce::File::createTempFile(".sfz");
+        const auto globalSample = globalSfz.getSiblingFile("global-default.wav");
+        expect(globalSample.replaceWithText("fixture"));
+        expect(globalSfz.replaceWithText(
+            "<global> sample=global-default.wav lokey=C3 hikey=C5 pitch_keycenter=C4\\n"
+            "<group> lovel=0 hivel=79\\n"
+            "<region>\\n"
+            "<region> lovel=80 hivel=127 pitch_keycenter=C5\\n"));
+        SfzPreset globalPreset;
+        expect(parseSfzPreset(globalSfz, globalPreset, sfzReport), sfzReport);
+        expectEquals(static_cast<int>(globalPreset.regions.size()), 2);
+        for (const auto& inherited : globalPreset.regions)
+        {
+            expectEquals(inherited.lowKey, 48);
+            expectEquals(inherited.highKey, 72);
+            expectEquals(inherited.sampleFile.getFullPathName(), globalSample.getFullPathName());
+        }
+        expectEquals(globalPreset.regions[0].rootKey, 60);
+        expectEquals(globalPreset.regions[0].highVelocity, 79);
+        expectEquals(globalPreset.regions[1].rootKey, 72);
+        expectEquals(globalPreset.regions[1].lowVelocity, 80);
+        expectEquals(globalPreset.regions[1].highVelocity, 127);
+        globalSfz.deleteFile();
+        globalSample.deleteFile();
+
         beginTest("SFZ parser rejects inverted velocity zones");
         const auto invalidVelocitySfz = juce::File::createTempFile(".sfz");
         const auto invalidVelocitySample = invalidVelocitySfz.getSiblingFile("invalid-velocity.wav");

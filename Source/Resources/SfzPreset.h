@@ -231,16 +231,24 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
     }
 
     SfzPreset parsed;
+    SfzRegion globalDefaults;
     SfzRegion groupDefaults;
     int activeRegion = -1;
     const auto tokens = tokenizeSfz(sourceText);
     for (const auto& token : tokens)
     {
+        if (token == "<global>")
+        {
+            globalDefaults = SfzRegion {};
+            groupDefaults = globalDefaults;
+            activeRegion = -3;
+            continue;
+        }
         if (token == "<group>")
         {
-            // Group opcodes are inherited by following regions; region opcodes
+            // Group values inherit global opcodes, then region values may
             // override only the matching inherited field.
-            groupDefaults = SfzRegion {};
+            groupDefaults = globalDefaults;
             activeRegion = -2;
             continue;
         }
@@ -271,9 +279,11 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
         if (value.empty())
             continue;
 
-        auto& region = activeRegion == -2
-            ? groupDefaults
-            : parsed.regions[static_cast<std::size_t>(activeRegion)];
+        auto& region = activeRegion == -3
+            ? globalDefaults
+            : (activeRegion == -2
+                ? groupDefaults
+                : parsed.regions[static_cast<std::size_t>(activeRegion)]);
         if (key == "sample")
         {
             region.sampleFile = sfzFile.getParentDirectory()
