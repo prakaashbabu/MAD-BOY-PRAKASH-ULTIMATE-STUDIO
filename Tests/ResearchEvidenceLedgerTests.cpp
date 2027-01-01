@@ -1,5 +1,8 @@
 #include <JuceHeader.h>
 #include "../Source/Office/Future/ResearchEvidenceLedger.h"
+#include <atomic>
+#include <thread>
+#include <vector>
 
 class ResearchEvidenceLedgerTests final : public juce::UnitTest
 {
@@ -61,6 +64,34 @@ public:
         expect(source.replaceWithText("Modified after evidence capture."));
         expect(!ledger.verifySourceIntegrity(record.evidenceId, integrityReport));
         expect(integrityReport.contains("changed"));
+
+        beginTest("Concurrent evidence capture serialises appends without losing records");
+        std::atomic<int> successfulCaptures { 0 };
+        std::vector<std::thread> writers;
+        for (int worker = 0; worker < 4; ++worker)
+        {
+            writers.emplace_back([&, worker]
+            {
+                for (int item = 0; item < 5; ++item)
+                {
+                    const auto evidenceFile = root.getChildFile(
+                        "parallel-" + juce::String(worker) + "-" + juce::String(item) + ".txt");
+                    if (evidenceFile.replaceWithText("worker=" + juce::String(worker)
+                                                      + "; item=" + juce::String(item)))
+                    {
+                        ResearchEvidenceRecord concurrentRecord;
+                        if (ledger.recordSource(evidenceFile, "text", "parallel UTF-8 capture",
+                                                evidenceFile.loadFileAsString(),
+                                                "Concurrency fixture.", &concurrentRecord))
+                            successfulCaptures.fetch_add(1, std::memory_order_relaxed);
+                    }
+                }
+            });
+        }
+        for (auto& writer : writers)
+            writer.join();
+        expectEquals(successfulCaptures.load(std::memory_order_relaxed), 20);
+        expectEquals(ledger.loadRecords().size(), 23);
         root.deleteRecursively();
     }
 };
