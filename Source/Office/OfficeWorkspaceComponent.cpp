@@ -204,7 +204,27 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
         submitPresetButton.setEnabled(pendingPreset.getDynamicObject() != nullptr
             && presetSourceChoice.getSelectedId() > 0);
     };
+    presetProposalChoice.onChange = [this]
+    {
+        const int index = presetProposalChoice.getSelectedId() - 1;
+        if (index < 0 || index >= presetProposalIds.size()) { pendingProposalId.clear(); return; }
+        pendingProposalId = presetProposalIds[index];
+        for (const auto& proposal : officeRuntime.learningSystem().proposals())
+            if (proposal.id == pendingProposalId)
+            {
+                pendingPreset = juce::JSON::parse(proposal.summary);
+                presetProposalName.setText(proposal.name, juce::dontSendNotification);
+                validatePresetButton.setEnabled(!proposal.validatedByBoss2);
+                approvePresetButton.setEnabled(proposal.validatedByBoss2 && !proposal.approvedByUser);
+                presetStatusLabel.setText("Proposal: " + proposal.name
+                    + (proposal.approvedByUser ? " • APPROVED"
+                       : (proposal.validatedByBoss2 ? " • BOSS-2 VALIDATED" : " • AWAITING BOSS-2")),
+                    juce::dontSendNotification);
+                break;
+            }
+    };
     addAndMakeVisible(presetSourceChoice);
+    addAndMakeVisible(presetProposalChoice);
     submitPresetButton.setEnabled(false);
     validatePresetButton.setEnabled(false);
     approvePresetButton.setEnabled(false);
@@ -271,8 +291,12 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
             presetStatusLabel.setText("Proposal rejected: " + error, juce::dontSendNotification);
             return;
         }
+        refreshLearning();
         const auto proposals = officeRuntime.learningSystem().proposals();
         pendingProposalId = proposals.isEmpty() ? juce::String() : proposals.getLast().id;
+        for (int i = 0; i < presetProposalIds.size(); ++i)
+            if (presetProposalIds[i] == pendingProposalId)
+                presetProposalChoice.setSelectedId(i + 1, juce::dontSendNotification);
         validatePresetButton.setEnabled(pendingProposalId.isNotEmpty());
         presetStatusLabel.setText("Submitted to Music Vidya. Awaiting BOSS-2 validation.", juce::dontSendNotification);
     };
@@ -296,8 +320,15 @@ OfficeWorkspaceComponent::OfficeWorkspaceComponent(OfficeRuntime& runtime)
             presetStatusLabel.setText("BOSS-2 validation failed: " + error, juce::dontSendNotification);
             return;
         }
+        if (auto* object = pendingPreset.getDynamicObject())
+        {
+            object->setProperty("boss2ReviewProfile", boss2Profile.toVar());
+            object->setProperty("boss2RuleCatalog", officeRuntime.boss2().exportMusicRuleCatalog());
+            object->setProperty("boss2Validation", "BOSS2_RULE_ENGINE_PROFILE_AND_RESEARCH_EVIDENCE_CHECKED");
+        }
         approvePresetButton.setEnabled(true);
         validatePresetButton.setEnabled(false);
+        refreshLearning();
         presetStatusLabel.setText(review + " User approval is now required; regional authenticity remains unverified.", juce::dontSendNotification);
     };
     approvePresetButton.onClick = [this]
@@ -534,6 +565,20 @@ void OfficeWorkspaceComponent::refreshLearning()
         presetSourceChoice.setSelectedId(1, juce::dontSendNotification);
     submitPresetButton.setEnabled(pendingPreset.getDynamicObject() != nullptr
         && presetSourceChoice.getSelectedId() > 0);
+    const auto previousProposalId = pendingProposalId;
+    presetProposalChoice.clear(juce::dontSendNotification);
+    presetProposalIds.clear();
+    int selectedProposalItem = 0;
+    for (const auto& proposal : officeRuntime.learningSystem().proposals())
+    {
+        presetProposalIds.add(proposal.id);
+        const auto state = proposal.approvedByUser ? "APPROVED"
+            : (proposal.validatedByBoss2 ? "VALIDATED" : "REVIEW");
+        presetProposalChoice.addItem(proposal.name + " • " + state, presetProposalIds.size());
+        if (proposal.id == previousProposalId) selectedProposalItem = presetProposalIds.size();
+    }
+    if (selectedProposalItem > 0)
+        presetProposalChoice.setSelectedId(selectedProposalItem, juce::dontSendNotification);
     learningStatusLabel.setText("MUSIC VIDYA • " + juce::String(items.size()) + " sources • " + juce::String(done)
         + " researched • " + juce::String(pending.size()) + " waiting • " + (running ? "QUEUE ON" : "QUEUE PAUSED"),
         juce::dontSendNotification);
@@ -686,8 +731,9 @@ void OfficeWorkspaceComponent::resized()
     submitPresetButton.setBounds(presets.removeFromLeft(112));
     area.removeFromTop(3);
     auto proposalRow = area.removeFromTop(28);
-    presetProposalName.setBounds(proposalRow.removeFromLeft(180)); proposalRow.removeFromLeft(5);
-    validatePresetButton.setBounds(proposalRow.removeFromLeft(125)); proposalRow.removeFromLeft(5);
+    presetProposalName.setBounds(proposalRow.removeFromLeft(150)); proposalRow.removeFromLeft(4);
+    presetProposalChoice.setBounds(proposalRow.removeFromLeft(200)); proposalRow.removeFromLeft(4);
+    validatePresetButton.setBounds(proposalRow.removeFromLeft(125)); proposalRow.removeFromLeft(4);
     approvePresetButton.setBounds(proposalRow.removeFromLeft(115));
     area.removeFromTop(2);
     presetStatusLabel.setBounds(area.removeFromTop(22));

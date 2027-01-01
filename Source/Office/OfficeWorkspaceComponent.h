@@ -37,14 +37,14 @@ private:
     juce::String activeLearningTaskId, activeLearningMaterialId;
     juce::File whisperModelFile;
     juce::TextButton chooseWhisperModelButton { "WHISPER MODEL" };
-    juce::ComboBox presetStyleChoice, presetFamilyChoice, presetSourceChoice;
+    juce::ComboBox presetStyleChoice, presetFamilyChoice, presetSourceChoice, presetProposalChoice;
     juce::TextEditor presetProposalName;
     juce::TextButton buildPresetButton { "BUILD PRESET" }, submitPresetButton { "SUBMIT PROPOSAL" },
         validatePresetButton { "BOSS-2 VALIDATE" }, approvePresetButton { "USER APPROVE" };
     juce::Label presetStatusLabel;
     Boss2MusicRuleEngine presetEngine;
     juce::var pendingPreset;
-    juce::StringArray presetSourceMaterialIds;
+    juce::StringArray presetSourceMaterialIds, presetProposalIds;
     juce::String pendingProposalId;
     juce::File approvedPresetDirectory;
     juce::TextButton createBackupButton { "CREATE OFFICE BACKUP" }, restoreBackupButton { "RESTORE TO NEW FOLDER" };
