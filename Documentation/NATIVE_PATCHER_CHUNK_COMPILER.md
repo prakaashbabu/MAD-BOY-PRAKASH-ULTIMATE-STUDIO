@@ -26,6 +26,24 @@ Implemented records:
 
 The outer .fst header, Patcher wrapper event and unrelated outer events are preserved. Only the Patcher D5 payload is rebuilt. The event reader also handles FL's 0xAC extended-ID escape.
 
+## Automatic factory-preset discovery
+
+On Windows, the generator searches installed Image-Line FL Studio folders under Program Files and the user's Documents / OneDrive Documents preset folders. It can locate the clean Default Patcher template and factory plugin presets automatically.
+
+For an automatic stock effect rack (Fruity Parametric EQ 2 followed by Fruity Limiter):
+
+~~~powershell
+python scripts/patcher_fst_generator.py --standard-rack --output "build\MAD-BOY-Effect-Rack.fst"
+~~~
+
+For an automatic Sytrus instrument Patcher:
+
+~~~powershell
+python scripts/patcher_fst_generator.py --mode generator --standard-rack --output "build\MAD-BOY-Instrument-Rack.fst"
+~~~
+
+Use --plugin-name "Plugin Name" to auto-find a different installed factory preset, or pass explicit --template / --plugin paths when FL Studio is installed in a non-standard location.
+
 ## Effect chain
 
 Use a clean Default.fst saved by FL Studio in the Effects/Patcher folder and one native effect preset per node:

@@ -7,7 +7,7 @@ chunks and outer wrapper events are preserved. FL Studio host validation is
 still required before relying on an output preset in production.
 """
 from __future__ import annotations
-import argparse, math, struct, sys
+import argparse, math, os, struct, sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
@@ -143,6 +143,45 @@ def _plugin_preset(path:Path,mode:str,label:str|None=None)->PluginPreset:
     if is_gen!=(mode=="generator"):
         raise PatcherBuildError(f"{path}: plugin preset type does not match --mode {mode}")
     return PluginPreset(path,name,label or display,states[0],is_gen)
+
+def _preset_roots()->list[Path]:
+    roots=[]
+    for key in ("ProgramFiles","ProgramFiles(x86)"):
+        base=os.environ.get(key)
+        if base:
+            image_line=Path(base)/"Image-Line"
+            if image_line.is_dir():
+                for install in image_line.glob("FL Studio*"):
+                    root=install/"Data"/"Patches"/"Plugin presets"
+                    if root.is_dir() and root not in roots:roots.append(root)
+    profile=os.environ.get("USERPROFILE")
+    if profile:
+        docs=[Path(profile)/"Documents",Path(profile)/"OneDrive"/"Documents"]
+        for document in docs:
+            root=document/"Image-Line"/"FL Studio"/"Presets"/"Plugin presets"
+            if root.is_dir() and root not in roots:roots.append(root)
+    return roots
+
+def _find_default_template(mode:str)->Path:
+    category="Effects" if mode=="effect" else "Generators"
+    for root in _preset_roots():
+        candidate=root/category/"Patcher"/"Default.fst"
+        if candidate.is_file():return candidate
+    raise PatcherBuildError("Could not locate FL Studio's Default Patcher preset. Pass --template with its path.")
+
+def _find_plugin_preset(name:str,mode:str)->Path:
+    category="Effects" if mode=="effect" else "Generators"
+    for root in _preset_roots():
+        category_root=root/category
+        if not category_root.is_dir():continue
+        folders=[p for p in category_root.iterdir() if p.is_dir() and p.name.casefold()==name.casefold()]
+        for folder in folders:
+            candidates=sorted(folder.rglob("*.fst"),key=lambda p:(p.name.casefold()!="default.fst",len(str(p))))
+            for candidate in candidates:
+                try:found=_plugin_preset(candidate,mode)
+                except (OSError,ValueError,FstFormatError,PatcherBuildError):continue
+                if found.name.casefold()==name.casefold():return candidate
+    raise PatcherBuildError(f"Could not find a {category} preset for '{name}' under the detected FL Studio preset folders. Pass --plugin with an explicit .fst path.")
 
 def _io_pins(chunks:list[Chunk],mode:str)->tuple[int,int]:
     source_pin=destination_pin=None
@@ -290,14 +329,28 @@ def generate(template_path:Path,plugin_paths:list[Path],output_path:Path,mode:st
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--template",required=True,type=Path,help="FL-saved clean Patcher Default.fst")
-    p.add_argument("--plugin",required=True,action="append",type=Path,help="FL-saved native plugin .fst; repeat for chain")
-    p.add_argument("--label",action="append",help="Optional node label, one per --plugin")
+    p.add_argument("--template",type=Path,help="FL-saved clean Patcher Default.fst (auto-detected when omitted)")
+    p.add_argument("--plugin",action="append",type=Path,help="FL-saved native plugin .fst; repeat for chain")
+    p.add_argument("--plugin-name",action="append",help="Find a factory preset by plugin folder/name; repeat for chain")
+    p.add_argument("--standard-rack",action="store_true",help="Auto-build EQ + Limiter (effect) or Sytrus (generator) from factory presets")
+    p.add_argument("--label",action="append",help="Optional node label, one per plugin")
     p.add_argument("--mode",choices=("effect","generator"),default="effect")
     p.add_argument("--gap",type=float,default=220.0);p.add_argument("--output",required=True,type=Path)
     a=p.parse_args()
     try:
-        r=generate(a.template,a.plugin,a.output,a.mode,a.label,a.gap)
+        if a.plugin and a.plugin_name:raise PatcherBuildError("Use --plugin paths or --plugin-name lookup, not both")
+        if a.standard_rack and (a.plugin or a.plugin_name):raise PatcherBuildError("--standard-rack cannot be combined with --plugin or --plugin-name")
+        template=a.template or _find_default_template(a.mode)
+        if a.standard_rack:
+            names=["Fruity Parametric EQ 2","Fruity Limiter"] if a.mode=="effect" else ["Sytrus"]
+            plugin_paths=[_find_plugin_preset(name,a.mode) for name in names]
+        elif a.plugin_name:
+            plugin_paths=[_find_plugin_preset(name,a.mode) for name in a.plugin_name]
+        elif a.plugin:
+            plugin_paths=a.plugin
+        else:
+            raise PatcherBuildError("Supply --plugin, --plugin-name, or --standard-rack")
+        r=generate(template,plugin_paths,a.output,a.mode,a.label,a.gap)
         print(f"Generated native Patcher preset: {r['output']}")
         print(f"Mode: {r['mode']}; nodes: {len(r['plugins'])}; bytes: {r['output_bytes']}")
         print("FL Studio host round-trip: NOT YET VERIFIED")
