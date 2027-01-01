@@ -27,7 +27,7 @@ bool AudioWaveformSelectionComponent::loadFile(const juce::File& audioFile, juce
         for (int ch = 0; ch < channels; ++ch)
             for (int sample = 0; sample < count; ++sample)
                 peak = juce::jmax(peak, std::abs(block.getSample(ch, sample)));
-        peakEnvelope[static_cast<size_t>(bin)] = peak;
+        peakEnvelope[static_cast<std::size_t>(bin)] = peak;
     }
     durationSeconds = static_cast<double>(reader->lengthInSamples) / reader->sampleRate;
     selectionStart = 0.0;

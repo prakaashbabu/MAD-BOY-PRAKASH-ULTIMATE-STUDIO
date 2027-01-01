@@ -1554,7 +1554,7 @@ bool Boss1MidiComposer::generateMusicGenInstrumental(const juce::String& prompt,
     {
         auto output = script.createOutputStream();
         if (output == nullptr || !output->openedOk()
-            || !output->write(BinaryData::musicgen_instrumental_py, static_cast<size_t>(BinaryData::musicgen_instrumental_pySize)))
+            || !output->write(BinaryData::musicgen_instrumental_py, static_cast<std::size_t>(BinaryData::musicgen_instrumental_pySize)))
         { report = "Could not install the bundled MusicGen runner script."; return false; }
         output->flush();
     }
