@@ -168,11 +168,12 @@ public:
 
         beginTest("SFZ parser rejects unterminated quotes and block comments");
         const auto malformedSfz = juce::File::createTempFile(".sfz");
+        SfzPreset malformedOutput;
         expect(malformedSfz.replaceWithText("<region> sample=\"unfinished sample.wav\n"));
-        expect(!parseSfzPreset(malformedSfz, multiPreset, sfzReport));
+        expect(!parseSfzPreset(malformedSfz, malformedOutput, sfzReport));
         expect(sfzReport.contains("unterminated"));
-        expect(malformedSfz.replaceWithText("<region> sample=\"unfinished sample.wav\n"));
-        expect(!parseSfzPreset(malformedSfz, multiPreset, sfzReport));
+        expect(malformedSfz.replaceWithText("<region> sample=missing.wav /* unfinished comment"));
+        expect(!parseSfzPreset(malformedSfz, malformedOutput, sfzReport));
         expect(sfzReport.contains("unterminated"));
         malformedSfz.deleteFile();
 

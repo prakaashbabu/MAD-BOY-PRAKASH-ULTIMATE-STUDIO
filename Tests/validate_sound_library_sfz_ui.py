@@ -37,7 +37,7 @@ checks = {
     "SFZ parser rejects unterminated quoted values and block comments": (
         "hasWellFormedSfzLexicalStructure" in SFZ
         and "unterminated quoted value or block comment" in SFZ
-        and "SFZ parser rejects unterminated quotes and block comments" in UNIT_TESTS
+        and "SFZ parser rejects both unterminated quoted values and block comments" in UNIT_TESTS
     ),
     "SFZ group defaults are inherited by regions with local overrides": (
         'if (token == "<group>")' in SFZ
