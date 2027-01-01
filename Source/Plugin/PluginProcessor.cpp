@@ -646,93 +646,102 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
             const int note = message.getNoteNumber();
             const int velocity = juce::jlimit(0, 127,
                 static_cast<int>(std::lround(message.getVelocity() * 127.0f)));
-            int selectedRegion = -1;
+            // SFZ permits overlapping regions: trigger every matching key/velocity zone.
+            auto noteGroupId = ++soundInstrumentNoteGroupOrder;
+            if (noteGroupId == 0)
+                noteGroupId = ++soundInstrumentNoteGroupOrder;
+
             for (int region = 0; region < regionCount; ++region)
             {
-                const auto& candidate = soundInstrumentRegions[static_cast<std::size_t>(region)];
-                if (note >= candidate.lowKey && note <= candidate.highKey
-                    && velocity >= candidate.lowVelocity && velocity <= candidate.highVelocity)
-                {
-                    selectedRegion = region;
-                    break;
-                }
-            }
-            if (selectedRegion < 0)
-                continue;
+                const auto& source = soundInstrumentRegions[static_cast<std::size_t>(region)];
+                if (note < source.lowKey || note > source.highKey
+                    || velocity < source.lowVelocity || velocity > source.highVelocity)
+                    continue;
 
-            const auto& source = soundInstrumentRegions[static_cast<std::size_t>(selectedRegion)];
-            SoundInstrumentVoice* target = nullptr;
-            for (auto& voice : soundInstrumentVoices)
-                if (!voice.active) { target = &voice; break; }
-            if (target == nullptr)
-            {
-                const auto oldest = mbp::resources::findOldestActiveVoiceIndex(soundInstrumentVoices);
-                if (oldest < soundInstrumentVoices.size())
-                    target = &soundInstrumentVoices[oldest];
+                SoundInstrumentVoice* target = nullptr;
+                for (auto& voice : soundInstrumentVoices)
+                    if (!voice.active) { target = &voice; break; }
+                if (target == nullptr)
+                {
+                    const auto oldest = mbp::resources::findOldestActiveVoiceIndex(soundInstrumentVoices);
+                    if (oldest < soundInstrumentVoices.size())
+                        target = &soundInstrumentVoices[oldest];
+                }
+                if (target == nullptr)
+                    continue;
+
+                target->active = true;
+                target->keyDown = true;
+                target->midiNote = note;
+                target->midiChannel = message.getChannel();
+                target->startOrder = ++soundInstrumentVoiceOrder;
+                target->noteGroupId = noteGroupId;
+                target->regionIndex = region;
+                target->velocity = message.getFloatVelocity();
+                target->position = static_cast<double>(source.sampleStart);
+                target->sampleEnd = source.sampleEnd;
+                target->loopStart = source.loopStart;
+                target->loopEnd = source.loopEnd;
+                target->loopContinuous = source.loopContinuous;
+                target->loopSustain = source.loopSustain;
+                target->oneShot = source.oneShot;
+                target->step = (source.sourceSampleRate / outputRate)
+                    * mbp::resources::samplePitchRatio(target->midiNote, source.rootKey, source.pitchKeyTrack)
+                    * mbp::resources::pitchVelocityRatio(target->velocity, source.pitchVelocityTrackCents)
+                    * std::pow(2.0, static_cast<double>(source.tuneCents) / 1200.0)
+                    * std::pow(2.0, static_cast<double>(source.transposeSemitones) / 12.0);
+                const int voiceDelay = source.delaySeconds >= 0.0f
+                    ? static_cast<int>(std::round(source.delaySeconds * outputRate)) : 0;
+                const int voiceAttack = source.attackSeconds >= 0.0f
+                    ? static_cast<int>(std::round(source.attackSeconds * outputRate)) : attackSamples;
+                const int voiceHold = source.holdSeconds >= 0.0f
+                    ? static_cast<int>(std::round(source.holdSeconds * outputRate)) : 0;
+                const int voiceDecay = source.decaySeconds >= 0.0f
+                    ? static_cast<int>(std::round(source.decaySeconds * outputRate)) : 0;
+                target->delaySamplesRemaining = voiceDelay;
+                target->delaySamplesTotal = voiceDelay;
+                target->attackSamplesRemaining = voiceAttack;
+                target->attackSamplesTotal = voiceAttack;
+                target->holdSamplesRemaining = voiceHold;
+                target->holdSamplesTotal = voiceHold;
+                target->decaySamplesRemaining = voiceDecay;
+                target->decaySamplesTotal = voiceDecay;
+                target->sustainLevel = source.sustainLevel >= 0.0f ? source.sustainLevel : 1.0f;
+                target->envelopeLevel = mbp::resources::initialEnvelopeLevel(
+                    voiceAttack, voiceDecay, target->sustainLevel, voiceDelay, voiceHold);
+                target->releaseSamples = 0;
+                target->releaseSamplesTotal = 0;
+                target->releaseStartLevel = 0.0f;
             }
-            if (target == nullptr)
-                continue;
-            target->active = true;
-            target->keyDown = true;
-            target->midiNote = message.getNoteNumber();
-            target->midiChannel = message.getChannel();
-            target->startOrder = ++soundInstrumentVoiceOrder;
-            target->regionIndex = selectedRegion;
-            target->velocity = message.getFloatVelocity();
-            target->position = static_cast<double>(source.sampleStart);
-            target->sampleEnd = source.sampleEnd;
-            target->loopStart = source.loopStart;
-            target->loopEnd = source.loopEnd;
-            target->loopContinuous = source.loopContinuous;
-            target->loopSustain = source.loopSustain;
-            target->oneShot = source.oneShot;
-            target->step = (source.sourceSampleRate / outputRate)
-                * mbp::resources::samplePitchRatio(target->midiNote, source.rootKey, source.pitchKeyTrack)
-                * mbp::resources::pitchVelocityRatio(target->velocity, source.pitchVelocityTrackCents)
-                * std::pow(2.0, static_cast<double>(source.tuneCents) / 1200.0)
-                * std::pow(2.0, static_cast<double>(source.transposeSemitones) / 12.0);
-            const int voiceDelay = source.delaySeconds >= 0.0f
-                ? static_cast<int>(std::round(source.delaySeconds * outputRate)) : 0;
-            const int voiceAttack = source.attackSeconds >= 0.0f
-                ? static_cast<int>(std::round(source.attackSeconds * outputRate)) : attackSamples;
-            const int voiceHold = source.holdSeconds >= 0.0f
-                ? static_cast<int>(std::round(source.holdSeconds * outputRate)) : 0;
-            const int voiceDecay = source.decaySeconds >= 0.0f
-                ? static_cast<int>(std::round(source.decaySeconds * outputRate)) : 0;
-            target->delaySamplesRemaining = voiceDelay;
-            target->delaySamplesTotal = voiceDelay;
-            target->attackSamplesRemaining = voiceAttack;
-            target->attackSamplesTotal = voiceAttack;
-            target->holdSamplesRemaining = voiceHold;
-            target->holdSamplesTotal = voiceHold;
-            target->decaySamplesRemaining = voiceDecay;
-            target->decaySamplesTotal = voiceDecay;
-            target->sustainLevel = source.sustainLevel >= 0.0f ? source.sustainLevel : 1.0f;
-            target->envelopeLevel = mbp::resources::initialEnvelopeLevel(
-                voiceAttack, voiceDecay, target->sustainLevel, voiceDelay, voiceHold);
-            target->releaseSamples = 0;
-            target->releaseSamplesTotal = 0;
-            target->releaseStartLevel = 0.0f;
         }
         else if (message.isNoteOff())
         {
+            // Release all layers from the oldest matching press as one MIDI note group.
             const auto oldest = mbp::resources::findOldestMatchingVoiceIndex(
                 soundInstrumentVoices, message.getChannel(), message.getNoteNumber());
             if (oldest < soundInstrumentVoices.size())
             {
-                auto& voice = soundInstrumentVoices[oldest];
-                voice.keyDown = false;
-                if (voice.loopSustain)
-                    voice.loopSustain = false;
-                if (!voice.oneShot)
+                const auto groupId = soundInstrumentVoices[oldest].noteGroupId;
+                for (auto& voice : soundInstrumentVoices)
                 {
-                    const auto& releasedRegion = soundInstrumentRegions[static_cast<std::size_t>(voice.regionIndex)];
-                    voice.releaseSamples = releasedRegion.releaseSeconds >= 0.0f
-                        ? static_cast<int>(std::round(releasedRegion.releaseSeconds * outputRate)) : releaseSamples;
-                    voice.releaseSamplesTotal = voice.releaseSamples;
-                    voice.releaseStartLevel = voice.envelopeLevel;
-                    if (voice.releaseSamples == 0)
-                        voice.active = false;
+                    if (!voice.active || !voice.keyDown
+                        || voice.midiChannel != message.getChannel()
+                        || voice.midiNote != message.getNoteNumber()
+                        || voice.noteGroupId != groupId)
+                        continue;
+                    voice.keyDown = false;
+                    if (voice.loopSustain)
+                        voice.loopSustain = false;
+                    if (!voice.oneShot)
+                    {
+                        const auto& releasedRegion = soundInstrumentRegions[static_cast<std::size_t>(voice.regionIndex)];
+                        voice.releaseSamples = releasedRegion.releaseSeconds >= 0.0f
+                            ? static_cast<int>(std::round(releasedRegion.releaseSeconds * outputRate)) : releaseSamples;
+                        voice.releaseSamplesTotal = voice.releaseSamples;
+                        voice.releaseStartLevel = voice.envelopeLevel;
+                        if (voice.releaseSamples == 0)
+                            voice.active = false;
+                    }
                 }
             }
         }

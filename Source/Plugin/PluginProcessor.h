@@ -114,6 +114,7 @@ private:
         int midiNote = -1;
         int midiChannel = 1;
         std::uint64_t startOrder = 0;
+        std::uint64_t noteGroupId = 0;
         int regionIndex = -1;
         float velocity = 0.0f;
         double position = 0.0;
@@ -150,6 +151,7 @@ private:
     std::atomic<bool> soundLibraryInstrumentMode { false };
     std::uint64_t soundInstrumentGeneration = 0;
     std::uint64_t soundInstrumentVoiceOrder = 0;
+    std::uint64_t soundInstrumentNoteGroupOrder = 0;
     juce::CriticalSection soundInstrumentStateLock;
     juce::String loadedSoundInstrumentPath;
     juce::String pendingSoundInstrumentPath;
