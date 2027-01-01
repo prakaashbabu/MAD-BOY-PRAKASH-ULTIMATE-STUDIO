@@ -68,6 +68,13 @@ public:
             bounds.removeFromTop(18), juce::Justification::centredLeft);
     }
 
+    void selectionChanged() noexcept
+    {
+        selectedNote = -1;
+        cancelGesture();
+        repaint();
+    }
+
     void mouseDown(const juce::MouseEvent& e) override
     {
         cancelGesture();
@@ -843,6 +850,11 @@ void FIWorkspaceComponent::refresh()
             if (fi.getTrack(i).active) { selectedTrack = i; break; }
         if (selectedTrack < 0) selectedTrack = 0;
     }
+    if (pianoRoll != nullptr && selectedTrack != lastPianoRollTrack)
+    {
+        pianoRoll->selectionChanged();
+        lastPianoRollTrack = selectedTrack;
+    }
     const auto& selected = fi.getTrack(selectedTrack);
     selectedParameters = realtime.getParameters(selectedTrack);
     realtime.setTrack(selectedTrack, selectedParameters, selected.active, selected.muted, selected.solo, selected.volume, selected.pan);
@@ -909,8 +921,19 @@ void FIWorkspaceComponent::refresh()
         && fi.externalMidiTrackCount() > 0 && fi.activeTrackCount() < fi.availableCompositionTrackCapacity());
     undo.setEnabled(fi.historyDepth(selectedTrack) > 0 && !selected.locked);
     approveApply.setEnabled(!fi.pendingRequests().empty());
+    const auto getPadLayerName = [](FITrackOffice::PadLayer layer)
+    {
+        switch (layer)
+        {
+            case FITrackOffice::PadLayer::Low: return juce::String("LOW");
+            case FITrackOffice::PadLayer::Mid: return juce::String("MID");
+            case FITrackOffice::PadLayer::High: return juce::String("HIGH");
+            case FITrackOffice::PadLayer::FX: return juce::String("FX");
+        }
+        return juce::String("UNKNOWN");
+    };
     const auto& selectedPadData = fi.getPercussionPad(selectedPad);
-    const juce::String padGroup = selectedPad < 10 ? "LOW" : (selectedPad < 20 ? "MID" : (selectedPad < 30 ? "HIGH" : "FX"));
+    const juce::String padGroup = getPadLayerName(selectedPadData.layer);
     padSelectionStatus.setText("PAD " + juce::String(selectedPad + 1) + "  /  " + padGroup
         + "  /  " + (selectedPadData.enabled ? "ON" : "OFF"), juce::dontSendNotification);
     padLayerChoice.setSelectedId(static_cast<int>(selectedPadData.layer) + 1, juce::dontSendNotification);
@@ -932,6 +955,8 @@ void FIWorkspaceComponent::refresh()
         const auto& pad = fi.getPercussionPad(i);
         realtime.setPad(i, pad.enabled, false, pad.locked, pad.velocity, pad.stepMask);
         auto& button = padButtons[static_cast<size_t>(i)];
+        button.setButtonText("PAD " + juce::String(i + 1).paddedLeft('0', 2)
+            + "  •  " + getPadLayerName(pad.layer));
         button.setToggleState(pad.enabled, juce::dontSendNotification);
         // Keep locked pads selectable so the user can reach the UNLOCK PAD control.
         button.setEnabled(true);

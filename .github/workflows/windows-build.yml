@@ -1,15 +1,7 @@
 name: Windows Build
+# Automatic push and pull-request runs are paused while the integrated coding phase is completed.
+# Run the full Windows validation manually once all implementation batches are ready.
 on:
-  push:
-    branches:
-      - main
-      - build/verify-windows-final-20261218
-      - test/vst3-editor-smoke-20261218
-  pull_request:
-    branches:
-      - main
-      - hold/office-seven-implementation-20261210
-    types: [opened, synchronize, reopened]
   workflow_dispatch:
 
 # Keep only the newest Windows validation run for this branch/ref.

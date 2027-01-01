@@ -52,6 +52,7 @@ private:
     juce::Label padSelectionStatus;
     int selectedPad = 0;
     int selectedTrack = 0;
+    int lastPianoRollTrack = -1;
     bool boss2DashboardVisible = false;
     juce::String selectedBoss2TaskId;
     juce::String lastBoss2DashboardSignature = "__initial__";

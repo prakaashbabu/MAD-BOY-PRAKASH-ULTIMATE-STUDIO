@@ -9,6 +9,24 @@ TRACK_OFFICE = (ROOT / "Source" / "FI" / "FITrackOffice.cpp").read_text(encoding
 UNIT_TESTS = (ROOT / "Tests" / "FITrackOfficeTests.cpp").read_text(encoding="utf-8")
 
 checks = {
+    "pad status reports the persisted editable layer rather than the original slot group": (
+        "getPadLayerName(selectedPadData.layer)" in WORKSPACE
+    ),
+    "all forty pad labels reflect each pad's current editable layer": (
+        'button.setButtonText("PAD " + juce::String(i + 1).paddedLeft' in WORKSPACE
+        and '"  •  " + getPadLayerName(pad.layer)' in WORKSPACE
+    ),
+    "piano roll exposes an explicit track-selection reset": "void selectionChanged() noexcept" in WORKSPACE,
+    "piano roll clears stale note selection and cancels an in-flight gesture": (
+        "void selectionChanged() noexcept" in WORKSPACE
+        and "selectedNote = -1;" in WORKSPACE.split("void selectionChanged() noexcept", 1)[1].split("void mouseDown", 1)[0]
+        and "cancelGesture();" in WORKSPACE.split("void selectionChanged() noexcept", 1)[1].split("void mouseDown", 1)[0]
+    ),
+    "FI refresh notifies piano roll when the selected track changes": (
+        "selectedTrack != lastPianoRollTrack" in WORKSPACE
+        and "pianoRoll->selectionChanged();" in WORKSPACE
+        and "lastPianoRollTrack = selectedTrack;" in WORKSPACE
+    ),
     "batch import control is declared in the FI workspace": 'importAllExternalMidi { "IMPORT ALL MIDI TRACKS" }' in HEADER,
     "batch import button calls the atomic FI multi-track importer": (
         "importAllExternalMidi.onClick" in WORKSPACE
