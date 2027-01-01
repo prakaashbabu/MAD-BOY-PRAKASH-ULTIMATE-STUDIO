@@ -214,10 +214,11 @@ void FIRealtimeEngine::saveToConfig(ConfigService& config) const
     config.setInt("fi.realtime.activeSection", getActiveSection());
     for (int section = 0; section < sectionCount; ++section)
     {
-        config.setInt("fi.realtime.section." + juce::String(section) + ".bars", getSectionBars(section));
+        const auto sectionPrefix = "fi.realtime.section." + juce::String(section) + ".";
+        config.setInt(sectionPrefix + "bars", getSectionBars(section));
         for (int id = 0; id < trackCount; ++id)
         {
-            const auto key = "fi.realtime.section." + juce::String(section) + ".track." + juce::String(id) + ".";
+            const auto key = sectionPrefix + "track." + juce::String(id) + ".";
             const auto p = readPattern(sectionPatterns[static_cast<std::size_t>(section)][static_cast<std::size_t>(id)]);
             config.setInt(key + "tempo", juce::roundToInt(p.tempoBpm * 100.0f));
             config.setInt(key + "root", p.rootNote);
@@ -337,8 +338,12 @@ void FIRealtimeEngine::loadFromConfig(const ConfigService& config) noexcept
         state.active.store(config.getInt(prefix + "active", 0) != 0, std::memory_order_release);
         state.muted.store(config.getInt(prefix + "muted", 0) != 0, std::memory_order_release);
         state.solo.store(config.getInt(prefix + "solo", 0) != 0, std::memory_order_release);
-        state.volume.store(static_cast<float>(config.getInt(prefix + "volume", 800)) / 1000.0f, std::memory_order_release);
-        state.pan.store(static_cast<float>(config.getInt(prefix + "pan", 0)) / 1000.0f, std::memory_order_release);
+        state.volume.store(juce::jlimit(0.0f, 1.0f,
+            static_cast<float>(config.getInt(prefix + "volume", 800)) / 1000.0f),
+            std::memory_order_release);
+        state.pan.store(juce::jlimit(-1.0f, 1.0f,
+            static_cast<float>(config.getInt(prefix + "pan", 0)) / 1000.0f),
+            std::memory_order_release);
     }
 }
 }

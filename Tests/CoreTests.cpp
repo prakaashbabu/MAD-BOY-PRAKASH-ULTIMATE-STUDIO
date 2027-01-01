@@ -540,6 +540,45 @@ public:
         expectEquals(restoredPad.velocity, 111);
         expectEquals(static_cast<int>(restoredPad.stepMask), 0x0021);
 
+        beginTest("FI section track patterns and bar lengths survive save and restore");
+        mbp::fi::FIRealtimeEngine sectionTracks;
+        mbp::StepMidiGenerator::Parameters sectionZero;
+        sectionZero.tempoBpm = 96.0f;
+        sectionZero.rootNote = 48;
+        sectionZero.stepMask = 0x0249;
+        sectionZero.velocity = 83;
+        sectionZero.enabled = true;
+        sectionTracks.setTrack(19, sectionZero, true, false, false, 0.65f, -0.2f);
+        sectionTracks.setSectionBars(0, 12);
+
+        sectionTracks.setActiveSection(2);
+        auto sectionTwo = sectionZero;
+        sectionTwo.tempoBpm = 132.0f;
+        sectionTwo.rootNote = 67;
+        sectionTwo.stepMask = 0x8421;
+        sectionTwo.velocity = 117;
+        sectionTracks.setTrack(19, sectionTwo, true, false, false, 0.9f, 0.35f);
+        sectionTracks.setSectionBars(2, 7);
+
+        mbp::ConfigService sectionTrackConfig;
+        sectionTracks.saveToConfig(sectionTrackConfig);
+        mbp::fi::FIRealtimeEngine sectionTrackRestored;
+        sectionTrackRestored.loadFromConfig(sectionTrackConfig);
+        auto restoredSectionTwo = sectionTrackRestored.getParameters(19);
+        expectWithinAbsoluteError(restoredSectionTwo.tempoBpm, 132.0f, 0.01f);
+        expectEquals(restoredSectionTwo.rootNote, 67);
+        expectEquals(static_cast<int>(restoredSectionTwo.stepMask), 0x8421);
+        expectEquals(restoredSectionTwo.velocity, 117);
+        expectEquals(sectionTrackRestored.getSectionBars(2), 7);
+
+        sectionTrackRestored.setActiveSection(0);
+        auto restoredSectionZero = sectionTrackRestored.getParameters(19);
+        expectWithinAbsoluteError(restoredSectionZero.tempoBpm, 96.0f, 0.01f);
+        expectEquals(restoredSectionZero.rootNote, 48);
+        expectEquals(static_cast<int>(restoredSectionZero.stepMask), 0x0249);
+        expectEquals(restoredSectionZero.velocity, 83);
+        expectEquals(sectionTrackRestored.getSectionBars(0), 12);
+
         beginTest("Disabling generator releases an already active note");
         mbp::StepMidiGenerator releaseGenerator;
         mbp::StepMidiGenerator::Parameters releaseParameters;
