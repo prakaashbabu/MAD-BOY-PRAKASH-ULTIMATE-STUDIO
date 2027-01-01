@@ -12,6 +12,33 @@ public:
         using namespace mbp::office;
         const auto base = juce::File::getSpecialLocation(juce::File::tempDirectory)
             .getChildFile("MBP-Chamber-E2E-Test");
+        beginTest("Pre-existing managed-area symlinks are rejected before creating history folders");
+        const auto symlinkManagedRoot = base.getChildFile("symlink-managed-root");
+        const auto symlinkManagedTarget = base.getChildFile("symlink-managed-target");
+        expect(symlinkManagedRoot.createDirectory().wasOk());
+        expect(symlinkManagedTarget.createDirectory().wasOk());
+        const auto managedAreaLink = symlinkManagedRoot.getChildFile("BOSS-1");
+        if (symlinkManagedTarget.createSymbolicLink(managedAreaLink, false))
+        {
+            expect(managedAreaLink.isSymbolicLink());
+            expect(!assistant.initializeWorkspace(symlinkManagedRoot));
+            expect(!symlinkManagedTarget.getChildFile("History").exists());
+        }
+        expect(assistant.initializeWorkspace(root));
+
+        beginTest("Scoped audit history refuses a symlink that points outside the workspace");
+        const auto historyFile = root.getChildFile("BOSS-3/History/assistant-history.log");
+        historyFile.deleteFile();
+        const auto externalHistory = externalFolder.getChildFile("external-history.log");
+        if (externalHistory.createSymbolicLink(historyFile, false))
+        {
+            expect(historyFile.isSymbolicLink());
+            const auto response = runCommand("BOSS-3|LIST");
+            expect(response.startsWith("Rejected:"));
+            expect(!externalHistory.existsAsFile());
+            historyFile.deleteFile();
+        }
+
         base.deleteRecursively();
         expect(base.createDirectory().wasOk());
 

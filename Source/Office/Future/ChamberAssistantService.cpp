@@ -78,10 +78,15 @@ bool ChamberAssistantService::initializeWorkspace(const juce::File& root)
     for (const auto& area : areas)
     {
         const auto areaFolder = juce::File(normalizedRoot).getChildFile(area);
-        if (!areaFolder.createDirectory().wasOk())
+        // Managed directories may pre-exist. Never follow a link supplied by
+        // the workspace contents while preparing Office-owned storage.
+        if (areaFolder.isSymbolicLink() || !areaFolder.createDirectory().wasOk()
+            || !areaFolder.isDirectory() || areaFolder.isSymbolicLink())
             return false;
+
         const auto historyFolder = areaFolder.getChildFile("History");
-        if (!historyFolder.createDirectory().wasOk())
+        if (historyFolder.isSymbolicLink() || !historyFolder.createDirectory().wasOk()
+            || !historyFolder.isDirectory() || historyFolder.isSymbolicLink())
             return false;
     }
     rootDirectory = normalizedRoot;
@@ -296,13 +301,16 @@ juce::String ChamberAssistantService::handleCommand(const OfficeMessage& command
         {
             const auto scopedRequest = request.substring(scopeSeparator + 1).trim();
             const auto areaFolder = rootDirectory.getChildFile(scope);
-            const auto historyFile = areaFolder.getChildFile("History").getChildFile("assistant-history.log");
+            juce::File historyFile;
+            if (!resolveSafePath(scope + "/History/assistant-history.log", historyFile))
+                return "Rejected: the scoped audit-history path is not a safe workspace file.";
             if (scopedRequest == "HISTORY")
                 return historyFile.loadFileAsString();
             if (!scopedRequest.startsWith("BACKUP:") && !scopedRequest.startsWith("RESTORE:"))
             {
-                historyFile.appendText(juce::Time::getCurrentTime().toISO8601(true)
-                    + " | " + scopedRequest + "\n");
+                if (!historyFile.appendText(juce::Time::getCurrentTime().toISO8601(true)
+                    + " | " + scopedRequest + "\n"))
+                    return "Rejected: could not append to the scoped audit history.";
             }
             if (scopedRequest.startsWith("BACKUP:") || scopedRequest.startsWith("RESTORE:"))
                 return "Rejected: BACKUP and RESTORE are workspace-wide operations; use them without an area scope.";
