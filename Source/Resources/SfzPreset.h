@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 #include <utility>
+#include <array>
 
 namespace mbp::resources
 {
@@ -23,6 +24,7 @@ struct SfzRegion
     int highVelocity = 127;
     float volumeDb = 0.0f;
     float velocityTrack = 100.0f;
+    SfzAmplitudeVelocityCurve amplitudeVelocityCurve = defaultAmplitudeVelocityCurve();
     int amplitudeKeyCenter = 60;
     float amplitudeKeyTrackDb = 0.0f;
     float pitchKeyTrack = 100.0f;
@@ -477,6 +479,22 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
             }
             region.velocityTrack = number;
         }
+        else if (key.rfind("amp_velcurve_", 0) == 0)
+        {
+            const auto indexText = key.substr(std::strlen("amp_velcurve_"));
+            char* indexEnd = nullptr;
+            const long velocityIndex = std::strtol(indexText.c_str(), &indexEnd, 10);
+            char* valueEnd = nullptr;
+            const float gainPercent = std::strtof(value.c_str(), &valueEnd);
+            if (indexEnd == indexText.c_str() || *indexEnd != '\0' || velocityIndex < 0 || velocityIndex > 127
+                || valueEnd == value.c_str() || *valueEnd != '\0' || !std::isfinite(gainPercent)
+                || gainPercent < 0.0f || gainPercent > 100.0f)
+            {
+                report = "SFZ rejected: amp_velcurve_N requires N=0..127 and a gain value from 0 to 100.";
+                return false;
+            }
+            region.amplitudeVelocityCurve[static_cast<std::size_t>(velocityIndex)] = gainPercent;
+        }
         else if (key == "volume" || key == "pan" || key == "tune")
         {
             char* end = nullptr;
@@ -500,7 +518,7 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
         else
         {
             report = "SFZ rejected: unsupported region opcode '" + juce::String::fromUTF8(key.c_str())
-                + "'. Supported opcodes are sample, lokey, hikey, pitch_keycenter, lovel, hivel, volume, pan, tune, pitch_keytrack and ampeg_delay/attack/hold/decay/sustain/release, offset, end, loop_mode, loop_start and loop_end.";
+                + "'. Supported opcodes are sample, lokey, hikey, pitch_keycenter, lovel, hivel, volume, pan, tune, pitch_keytrack, amp_velcurve_N and ampeg_delay/attack/hold/decay/sustain/release, offset, end, loop_mode, loop_start and loop_end.";
             return false;
         }
     }
@@ -539,7 +557,7 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
 
     result = std::move(parsed);
     report = "Validated " + juce::String(static_cast<int>(result.regions.size()))
-        + " SFZ region(s) (sample/key-zone/root/velocity-zone/volume/pan/tune/pitch-keytrack/ADSR/sample-offset/end/continuous-loop/one-shot subset).";
+        + " SFZ region(s) (sample/key-zone/root/velocity-zone/volume/pan/tune/pitch-keytrack/velocity-curve/ADSR/sample-offset/end/continuous-loop/one-shot subset).";
     return true;
 }
 

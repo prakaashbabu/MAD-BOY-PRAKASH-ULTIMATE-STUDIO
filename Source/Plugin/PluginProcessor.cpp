@@ -361,6 +361,7 @@ bool MadBoyPrakashAudioProcessor::loadSoundLibraryInstrument(const juce::File& f
         destination.highVelocity = definition.highVelocity;
         destination.gain = juce::Decibels::decibelsToGain(definition.volumeDb);
         destination.velocityTrack = juce::jlimit(0.0f, 100.0f, definition.velocityTrack);
+        destination.amplitudeVelocityCurve = definition.amplitudeVelocityCurve;
         destination.amplitudeKeyCenter = juce::jlimit(0, 127, definition.amplitudeKeyCenter);
         destination.amplitudeKeyTrackDb = juce::jlimit(-96.0f, 96.0f, definition.amplitudeKeyTrackDb);
         destination.pitchKeyTrack = juce::jlimit(-1200.0f, 1200.0f, definition.pitchKeyTrack);
@@ -593,7 +594,8 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                 const float velocityGain = mbp::resources::velocityTrackGain(voice.velocity, source.velocityTrack);
                 const float keyTrackGain = mbp::resources::amplitudeKeyTrackGain(
                     voice.midiNote, source.amplitudeKeyCenter, source.amplitudeKeyTrackDb);
-                const float value = mono * velocityGain * keyTrackGain * envelope
+                const float velocityCurve = mbp::resources::velocityCurveGain(voice.velocity, source.amplitudeVelocityCurve);
+                const float value = mono * velocityGain * velocityCurve * keyTrackGain * envelope
                     * instrumentSettings.gain * source.gain;
                 if (outputChannels == 1)
                 {

@@ -86,6 +86,7 @@ private:
         int highVelocity = 127;
         float gain = 1.0f;
         float velocityTrack = 100.0f;
+        SfzAmplitudeVelocityCurve amplitudeVelocityCurve = defaultAmplitudeVelocityCurve();
         int amplitudeKeyCenter = 60;
         float amplitudeKeyTrackDb = 0.0f;
         float pitchKeyTrack = 100.0f;

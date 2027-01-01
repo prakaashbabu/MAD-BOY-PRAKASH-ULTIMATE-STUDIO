@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -73,6 +74,37 @@ inline float amplitudeKeyTrackGain(int midiNote, int keyCenter, float decibelsPe
     const float decibels = juce::jlimit(-96.0f, 96.0f,
         static_cast<float>(midiNote - juce::jlimit(0, 127, keyCenter)) * boundedTrack);
     return juce::Decibels::decibelsToGain(decibels);
+}
+
+using SfzAmplitudeVelocityCurve = std::array<float, 128>;
+
+inline SfzAmplitudeVelocityCurve defaultAmplitudeVelocityCurve() noexcept
+{
+    SfzAmplitudeVelocityCurve curve {};
+    curve.fill(-1.0f);
+    return curve;
+}
+
+inline float velocityCurveGain(float velocity, const SfzAmplitudeVelocityCurve& curve) noexcept
+{
+    const float position = (std::isfinite(velocity) ? juce::jlimit(0.0f, 1.0f, velocity) : 1.0f) * 127.0f;
+    int lower = -1;
+    int upper = -1;
+    for (int i = 0; i < 128; ++i)
+    {
+        if (!std::isfinite(curve[static_cast<std::size_t>(i)]) || curve[static_cast<std::size_t>(i)] < 0.0f)
+            continue;
+        if (static_cast<float>(i) <= position) lower = i;
+        if (static_cast<float>(i) >= position) { upper = i; break; }
+    }
+    if (lower < 0 && upper < 0) return 1.0f;
+    if (lower < 0) lower = upper;
+    if (upper < 0) upper = lower;
+    const float lowGain = juce::jlimit(0.0f, 100.0f, curve[static_cast<std::size_t>(lower)]) / 100.0f;
+    const float highGain = juce::jlimit(0.0f, 100.0f, curve[static_cast<std::size_t>(upper)]) / 100.0f;
+    if (lower == upper) return lowGain;
+    const float proportion = (position - static_cast<float>(lower)) / static_cast<float>(upper - lower);
+    return lowGain + (highGain - lowGain) * proportion;
 }
 
 inline float velocityTrackGain(float velocity, float trackPercent) noexcept

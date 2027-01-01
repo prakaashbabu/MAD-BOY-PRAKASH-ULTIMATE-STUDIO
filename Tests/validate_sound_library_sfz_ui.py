@@ -115,6 +115,13 @@ checks = {
         and "samplePitchRatio(int midiNote, int rootNote, float centsPerKey" in (ROOT / "Source" / "Resources" / "SoundLibraryFileTypes.h").read_text(encoding="utf-8")
         and "SFZ pitch_keytrack inherits, overrides and scales sample transposition" in UNIT_TESTS
     ),
+    "SFZ amp_velcurve_N inherits and shapes actual per-voice playback gain": (
+        'key.rfind("amp_velcurve_", 0) == 0' in SFZ
+        and "destination.amplitudeVelocityCurve = definition.amplitudeVelocityCurve" in PROCESSOR
+        and "velocityCurveGain(voice.velocity, source.amplitudeVelocityCurve)" in PROCESSOR
+        and "SFZ amp_velcurve_N inherits and interpolates velocity gain" in UNIT_TESTS
+        and "velocityCurveGain(float velocity, const SfzAmplitudeVelocityCurve& curve)" in (ROOT / "Source" / "Resources" / "SoundLibraryFileTypes.h").read_text(encoding="utf-8")
+    ),
     "SFZ amp_veltrack inherits and scales per-voice MIDI velocity": (
         'key == "amp_veltrack"' in SFZ
         and "destination.velocityTrack = definition.velocityTrack" in PROCESSOR

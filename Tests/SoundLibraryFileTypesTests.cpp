@@ -524,6 +524,30 @@ public:
         velocityTrackSfz.deleteFile();
         velocityTrackSample.deleteFile();
 
+        beginTest("SFZ amp_velcurve_N inherits and interpolates velocity gain");
+        const auto velocityCurveSfz = juce::File::createTempFile(".sfz");
+        const auto velocityCurveSample = velocityCurveSfz.getSiblingFile("velocity-curve.wav");
+        expect(velocityCurveSample.replaceWithText("fixture"));
+        expect(velocityCurveSfz.replaceWithText(
+            "<global> amp_velcurve_0=0 amp_velcurve_127=100\n"
+            "<group> amp_velcurve_127=80\n"
+            "<region> sample=velocity-curve.wav\n"
+            "<region> sample=velocity-curve.wav amp_velcurve_64=50\n"));
+        SfzPreset velocityCurvePreset;
+        expect(parseSfzPreset(velocityCurveSfz, velocityCurvePreset, sfzReport), sfzReport);
+        expectWithinAbsoluteError(velocityCurvePreset.regions[0].amplitudeVelocityCurve[127], 80.0f, 0.0001f);
+        expectWithinAbsoluteError(velocityCurvePreset.regions[1].amplitudeVelocityCurve[64], 50.0f, 0.0001f);
+        expectWithinAbsoluteError(velocityCurveGain(64.0f / 127.0f, velocityCurvePreset.regions[0].amplitudeVelocityCurve), 80.0f * 64.0f / 12700.0f, 0.0001f);
+        expectWithinAbsoluteError(velocityCurveGain(64.0f / 127.0f, velocityCurvePreset.regions[1].amplitudeVelocityCurve), 0.5f, 0.0001f);
+        expectWithinAbsoluteError(velocityCurveGain(0.5f, defaultAmplitudeVelocityCurve()), 1.0f, 0.0001f);
+        expect(velocityCurveSfz.replaceWithText("<region> sample=velocity-curve.wav amp_velcurve_128=50"));
+        expect(!parseSfzPreset(velocityCurveSfz, velocityCurvePreset, sfzReport));
+        expect(sfzReport.contains("amp_velcurve"));
+        expect(velocityCurveSfz.replaceWithText("<region> sample=velocity-curve.wav amp_velcurve_64=nan"));
+        expect(!parseSfzPreset(velocityCurveSfz, velocityCurvePreset, sfzReport));
+        velocityCurveSfz.deleteFile();
+        velocityCurveSample.deleteFile();
+
         beginTest("SFZ pan and tune opcodes reject out-of-range and non-finite values");
         const auto invalidPanTune = juce::File::createTempFile(".sfz");
         const auto invalidPanTuneSample = invalidPanTune.getSiblingFile("pan-tune.wav");
