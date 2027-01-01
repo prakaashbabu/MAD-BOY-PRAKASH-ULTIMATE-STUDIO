@@ -31,7 +31,7 @@ bool AudioWaveformSelectionComponent::loadFile(const juce::File& audioFile, juce
     }
     durationSeconds = static_cast<double>(reader->lengthInSamples) / reader->sampleRate;
     selectionStart = 0.0;
-    selectionEnd = durationSeconds;
+    selectionEnd = 0.0; // Require an explicit drag selection; never default to replacing the entire recording.
     dragAnchor = 0.0;
     repaint();
     report = "Loaded " + audioFile.getFileName() + " (" + juce::String(durationSeconds, 2) + " seconds).";
