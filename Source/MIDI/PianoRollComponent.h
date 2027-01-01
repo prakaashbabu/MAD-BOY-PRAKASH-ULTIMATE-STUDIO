@@ -13,6 +13,7 @@ public:
     ~PianoRollComponent() override;
     void paint(juce::Graphics&) override;
     void resized() override;
+    void setSelectedTrack(int track) noexcept;
     bool isInterestedInFileDrag(const juce::StringArray& files) override;
     void filesDropped(const juce::StringArray& files, int x, int y) override;
 

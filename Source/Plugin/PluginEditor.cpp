@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include <functional>
 #include <cmath>
 #include "../FI/FIWorkspaceComponent.h"
 #include "../Office/OfficeWorkspaceComponent.h"
@@ -322,19 +323,20 @@ public:
             instrumentEditor.onReturnKey = commitInstrumentLabel;
             instrumentEditor.onFocusLost = commitInstrumentLabel;
             addAndMakeVisible(instrumentEditor);
-            const std::array<juce::String, 4> actions { "MUTE", "SOLO", "LOCK", "REGEN" };
-            for (int a = 0; a < 4; ++a)
+            const std::array<juce::String, 5> actions { "MUTE", "SOLO", "LOCK", "REGEN", "PIANO" };
+            for (int a = 0; a < 5; ++a)
             {
                 auto& button = trackButtons[(size_t)i][(size_t)a];
                 button.setButtonText(actions[(size_t)a]);
-                button.setClickingTogglesState(a != 3);
+                button.setClickingTogglesState(a < 3);
                 button.onClick = [this, i, a]
                 {
                     auto& arrangement = audioProcessor.getArrangement();
                     if (a == 0) arrangement.setMute(i, trackButtons[(size_t)i][0].getToggleState());
                     else if (a == 1) arrangement.setSolo(i, trackButtons[(size_t)i][1].getToggleState());
                     else if (a == 2) arrangement.setLock(i, trackButtons[(size_t)i][2].getToggleState());
-                    else arrangement.regenerateTrack(i, (std::uint32_t)juce::Time::getMillisecondCounter());
+                    else if (a == 3) arrangement.regenerateTrack(i, (std::uint32_t)juce::Time::getMillisecondCounter());
+                    else if (openPianoRollCallback) openPianoRollCallback(i);
                     refreshTrackControls();
                 };
                 addAndMakeVisible(button);
@@ -555,6 +557,15 @@ public:
                 trackChoice.setSelectedId(selectedId, juce::dontSendNotification);
             }
         }
+    }
+
+    void setOpenPianoRollCallback(std::function<void(int)> callback) { openPianoRollCallback = std::move(callback); }
+    void setPianoRollTrack(int track) noexcept
+    {
+        selectedTrack = juce::jlimit(0, mbp::fi::FITrackOffice::maximumTracks - 1, track);
+        trackChoice.setSelectedId(selectedTrack + 1, juce::dontSendNotification);
+        pianoRoll->setSelectedTrack(selectedTrack);
+        refreshSelectedTrackControls();
     }
 
     void setPage(int index)
@@ -974,7 +985,7 @@ public:
                 const int panWidth = juce::jmin(112, juce::jmax(70, row.getWidth() / 10));
                 trackPan[(size_t)i].setBounds(row.removeFromLeft(panWidth).reduced(2, 12)); row.removeFromLeft(4);
                 const int buttonWidth = juce::jmin(62, juce::jmax(48, row.getWidth() / 9));
-                for (int a = 0; a < 4; ++a)
+                for (int a = 0; a < 5; ++a)
                 {
                     trackButtons[(size_t)i][(size_t)a].setBounds(row.removeFromLeft(buttonWidth).reduced(2));
                     row.removeFromLeft(3);
@@ -1078,13 +1089,14 @@ public:
 private:
     mbp::ConfigService& config;
     MadBoyPrakashAudioProcessor& audioProcessor;
+    std::function<void(int)> openPianoRollCallback;
     std::unique_ptr<mbp::fi::FIWorkspaceComponent> fiWorkspace;
     std::unique_ptr<mbp::office::OfficeWorkspaceComponent> officeWorkspace;
     std::unique_ptr<mbp::PianoRollComponent> pianoRoll;
     std::array<juce::TextButton, 16> stepButtons;
     std::array<juce::Label, mbp::MultiTrackArrangement::trackCount> trackNames;
     std::array<juce::TextEditor, mbp::MultiTrackArrangement::trackCount> trackInstrument;
-    std::array<std::array<juce::TextButton, 4>, mbp::MultiTrackArrangement::trackCount> trackButtons;
+    std::array<std::array<juce::TextButton, 5>, mbp::MultiTrackArrangement::trackCount> trackButtons;
     std::array<juce::Slider, mbp::MultiTrackArrangement::trackCount> trackVolume, trackPan;
     juce::ComboBox trackChoice;
     juce::ComboBox scaleChoice;
@@ -1185,6 +1197,7 @@ MadBoyPrakashAudioProcessorEditor::MadBoyPrakashAudioProcessorEditor(MadBoyPraka
     }
 
     page = std::make_unique<StudioPage>(*studioLookAndFeel, processor);
+    page->setOpenPianoRollCallback([this](int track) { page->setPianoRollTrack(track); showPage(4); });
     addAndMakeVisible(*page);
     showPage(0);
     startTimerHz(4); // Office work runs on the message thread, never in processBlock().

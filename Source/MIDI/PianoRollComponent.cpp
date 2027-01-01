@@ -86,7 +86,7 @@ PianoRollComponent::PianoRollComponent(PianoRollModel& m) : model(m), grid(*this
     clearButton.onClick = [this]
     {
         pushUndo();
-        model.clearTrack(0);
+        model.clearTrack(selectedTrack);
         selectedNote = 0;
         refresh();
     };
@@ -198,6 +198,14 @@ void PianoRollComponent::updateTrackChoices()
     trackBox.setSelectedId(selectedTrack + 1, juce::dontSendNotification);
 }
 
+void PianoRollComponent::setSelectedTrack(int track) noexcept
+{
+    selectedTrack = juce::jlimit(0, PianoRollModel::trackCount - 1, track);
+    selectedNote = 0;
+    trackBox.setSelectedId(selectedTrack + 1, juce::dontSendNotification);
+    refresh();
+}
+
 void PianoRollComponent::refresh()
 {
     const int contentWidth = keyboardWidth + juce::jmax(240, (int) (pixelsPerBeat * 64.0));
@@ -249,7 +257,7 @@ void PianoRollComponent::paintGrid(juce::Graphics& g)
         }
     }
 
-    const auto notes = model.getTrackSnapshot(0).notes;
+    const auto notes = model.getTrackSnapshot(selectedTrack).notes;
     for (const auto& note : notes)
     {
         const float x = keyboardWidth + (float) ((note.startTick - viewStart) / 960.0 * pixelsPerBeat);
@@ -313,7 +321,7 @@ void PianoRollComponent::resized()
 void PianoRollComponent::mouseDown(const juce::MouseEvent& e)
 {
     const auto p = e.getEventRelativeTo(&grid).position;
-    const auto notes = model.getTrackSnapshot(0).notes;
+    const auto notes = model.getTrackSnapshot(selectedTrack).notes;
     const int velocityTop = gridTop + 128 * keyHeight;
 
     auto findHit = [&]() -> std::uint64_t
@@ -453,7 +461,7 @@ void PianoRollComponent::importMidi(const juce::File& file)
     if (!midiFile.readFrom(input)) return;
 
     pushUndo();
-    model.clearTrack(0);
+    model.clearTrack(selectedTrack);
     const int timeFormat = midiFile.getTimeFormat();
     const double scale = timeFormat > 0
         ? (double) PianoRollModel::ticksPerQuarter / (double) timeFormat : 1.0;
@@ -501,7 +509,7 @@ void PianoRollComponent::exportMidi(const juce::File& file)
     midiFile.setTicksPerQuarterNote(PianoRollModel::ticksPerQuarter);
     juce::MidiMessageSequence sequence;
 
-    for (const auto& note : model.getTrackSnapshot(0).notes)
+    for (const auto& note : model.getTrackSnapshot(selectedTrack).notes)
     {
         auto on = juce::MidiMessage::noteOn(1, note.key, (juce::uint8) note.velocity);
         auto off = juce::MidiMessage::noteOff(1, note.key);
