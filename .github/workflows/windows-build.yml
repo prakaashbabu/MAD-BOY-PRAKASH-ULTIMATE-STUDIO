@@ -30,6 +30,9 @@ jobs:
       - name: Test read-only FST container inspector
         run: python Tests/test_fst_inspector.py
 
+      - name: Test logical Patcher manifest generator
+        run: python Tests/test_patcher_manifest_generator.py
+
       - name: Configure
         run: cmake -S . -B build -A x64 -DMBP_BUILD_TESTS=ON
 
