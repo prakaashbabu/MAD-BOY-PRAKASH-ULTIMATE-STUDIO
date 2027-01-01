@@ -590,10 +590,10 @@ public:
         const auto transposeSample = transposeSfz.getSiblingFile("transpose.wav");
         expect(transposeSample.replaceWithText("fixture"));
         expect(transposeSfz.replaceWithText(
-            "<global> transpose=12\\n"
-            "<group> transpose=-12\\n"
-            "<region> sample=transpose.wav tune=25\\n"
-            "<region> sample=transpose.wav transpose=7.5\\n"));
+            "<global> transpose=12\n"
+            "<group> transpose=-12\n"
+            "<region> sample=transpose.wav tune=25\n"
+            "<region> sample=transpose.wav transpose=7.5\n"));
         SfzPreset transposePreset;
         expect(parseSfzPreset(transposeSfz, transposePreset, sfzReport), sfzReport);
         expectWithinAbsoluteError(transposePreset.regions[0].transposeSemitones, -12.0f, 0.0001f);
@@ -613,10 +613,10 @@ public:
         const auto pitchVelocitySample = pitchVelocitySfz.getSiblingFile("pitch-velocity.wav");
         expect(pitchVelocitySample.replaceWithText("fixture"));
         expect(pitchVelocitySfz.replaceWithText(
-            "<global> pitch_veltrack=1200\\n"
-            "<group> pitch_veltrack=-1200\\n"
-            "<region> sample=pitch-velocity.wav\\n"
-            "<region> sample=pitch-velocity.wav pitch_veltrack=600\\n"));
+            "<global> pitch_veltrack=1200\n"
+            "<group> pitch_veltrack=-1200\n"
+            "<region> sample=pitch-velocity.wav\n"
+            "<region> sample=pitch-velocity.wav pitch_veltrack=600\n"));
         SfzPreset pitchVelocityPreset;
         expect(parseSfzPreset(pitchVelocitySfz, pitchVelocityPreset, sfzReport), sfzReport);
         expectWithinAbsoluteError(pitchVelocityPreset.regions[0].pitchVelocityTrackCents, -1200.0f, 0.0001f);
