@@ -367,6 +367,7 @@ bool MadBoyPrakashAudioProcessor::loadSoundLibraryInstrument(const juce::File& f
         destination.pitchKeyTrack = juce::jlimit(-1200.0f, 1200.0f, definition.pitchKeyTrack);
         destination.pan = juce::jlimit(-100.0f, 100.0f, definition.pan);
         destination.tuneCents = juce::jlimit(-1200.0f, 1200.0f, definition.tuneCents);
+        destination.transposeSemitones = juce::jlimit(-120.0f, 120.0f, definition.transposeSemitones);
         destination.delaySeconds = definition.delaySeconds;
         destination.attackSeconds = definition.attackSeconds;
         destination.holdSeconds = definition.holdSeconds;
@@ -674,7 +675,8 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
             target->oneShot = source.oneShot;
             target->step = (source.sourceSampleRate / outputRate)
                 * mbp::resources::samplePitchRatio(target->midiNote, source.rootKey, source.pitchKeyTrack)
-                * std::pow(2.0, static_cast<double>(source.tuneCents) / 1200.0);
+                * std::pow(2.0, static_cast<double>(source.tuneCents) / 1200.0)
+                * std::pow(2.0, static_cast<double>(source.transposeSemitones) / 12.0);
             const int voiceDelay = source.delaySeconds >= 0.0f
                 ? static_cast<int>(std::round(source.delaySeconds * outputRate)) : 0;
             const int voiceAttack = source.attackSeconds >= 0.0f

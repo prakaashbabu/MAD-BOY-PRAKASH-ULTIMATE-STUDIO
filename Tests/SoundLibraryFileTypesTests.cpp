@@ -571,6 +571,29 @@ public:
         velocityCurveSfz.deleteFile();
         velocityCurveSample.deleteFile();
 
+        beginTest("SFZ transpose inherits, overrides and changes playback pitch in semitones");
+        const auto transposeSfz = juce::File::createTempFile(".sfz");
+        const auto transposeSample = transposeSfz.getSiblingFile("transpose.wav");
+        expect(transposeSample.replaceWithText("fixture"));
+        expect(transposeSfz.replaceWithText(
+            "<global> transpose=12\\n"
+            "<group> transpose=-12\\n"
+            "<region> sample=transpose.wav tune=25\\n"
+            "<region> sample=transpose.wav transpose=7.5\\n"));
+        SfzPreset transposePreset;
+        expect(parseSfzPreset(transposeSfz, transposePreset, sfzReport), sfzReport);
+        expectWithinAbsoluteError(transposePreset.regions[0].transposeSemitones, -12.0f, 0.0001f);
+        expectWithinAbsoluteError(transposePreset.regions[1].transposeSemitones, 7.5f, 0.0001f);
+        expectWithinAbsoluteError(std::pow(2.0, transposePreset.regions[0].transposeSemitones / 12.0), 0.5, 0.0001);
+        expectWithinAbsoluteError(std::pow(2.0, transposePreset.regions[1].transposeSemitones / 12.0), std::pow(2.0, 0.625), 0.0001);
+        expect(transposeSfz.replaceWithText("<region> sample=transpose.wav transpose=120.1"));
+        expect(!parseSfzPreset(transposeSfz, transposePreset, sfzReport));
+        expect(sfzReport.contains("transpose"));
+        expect(transposeSfz.replaceWithText("<region> sample=transpose.wav transpose=nan"));
+        expect(!parseSfzPreset(transposeSfz, transposePreset, sfzReport));
+        transposeSfz.deleteFile();
+        transposeSample.deleteFile();
+
         beginTest("SFZ pan and tune opcodes reject out-of-range and non-finite values");
         const auto invalidPanTune = juce::File::createTempFile(".sfz");
         const auto invalidPanTuneSample = invalidPanTune.getSiblingFile("pan-tune.wav");

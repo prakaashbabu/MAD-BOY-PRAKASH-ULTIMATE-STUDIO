@@ -30,6 +30,7 @@ struct SfzRegion
     float pitchKeyTrack = 100.0f;
     float pan = 0.0f;
     float tuneCents = 0.0f;
+    float transposeSemitones = 0.0f;
     float delaySeconds = -1.0f;
     float attackSeconds = -1.0f;
     float holdSeconds = -1.0f;
@@ -503,6 +504,18 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
             }
             region.amplitudeVelocityCurve[static_cast<std::size_t>(velocityIndex)] = gainPercent;
         }
+        else if (key == "transpose")
+        {
+            char* end = nullptr;
+            const float number = std::strtof(value.c_str(), &end);
+            if (end == value.c_str() || *end != '\0' || !std::isfinite(number)
+                || number < -120.0f || number > 120.0f)
+            {
+                report = "SFZ rejected: transpose must be between -120 and +120 semitones.";
+                return false;
+            }
+            region.transposeSemitones = number;
+        }
         else if (key == "volume" || key == "pan" || key == "tune")
         {
             char* end = nullptr;
@@ -526,7 +539,7 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
         else
         {
             report = "SFZ rejected: unsupported region opcode '" + juce::String::fromUTF8(key.c_str())
-                + "'. Supported opcodes are sample, lokey, hikey, pitch_keycenter, lovel, hivel, volume, pan, tune, pitch_keytrack, amp_velcurve_N and ampeg_delay/attack/hold/decay/sustain/release, offset, end, loop_mode, loop_start and loop_end.";
+                + "'. Supported opcodes are sample, key, lokey, hikey, pitch_keycenter, lovel, hivel, volume, pan, tune, transpose, pitch_keytrack, amp_velcurve_N and ampeg_delay/attack/hold/decay/sustain/release, offset, end, loop_mode, loop_start and loop_end.";
             return false;
         }
     }

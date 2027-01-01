@@ -135,6 +135,12 @@ checks = {
         and "velocityTrackGain(voice.velocity, source.velocityTrack)" in PROCESSOR
         and "SFZ amp_veltrack inherits and scales velocity response" in UNIT_TESTS
     ),
+    "SFZ transpose inherits and changes actual playback pitch": (
+        'key == "transpose"' in SFZ
+        and "destination.transposeSemitones" in PROCESSOR
+        and "source.transposeSemitones" in PROCESSOR
+        and "SFZ transpose inherits, overrides and changes playback pitch in semitones" in UNIT_TESTS
+    ),
     "SFZ parser supports bounded pan and fine-tune opcodes": (
         'key == "volume" || key == "pan" || key == "tune"' in SFZ
         and 'number < minimum || number > maximum' in SFZ
