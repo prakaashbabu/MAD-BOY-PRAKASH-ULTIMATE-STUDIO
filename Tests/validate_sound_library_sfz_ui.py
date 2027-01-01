@@ -39,6 +39,12 @@ checks = {
         and "unterminated quoted value or block comment" in SFZ
         and "SFZ parser rejects unterminated quotes and block comments" in UNIT_TESTS
     ),
+    "SFZ group defaults are inherited by regions with local overrides": (
+        'if (token == "<group>")' in SFZ
+        and "parsed.regions.push_back(groupDefaults);" in SFZ
+        and "Group opcodes are inherited" in SFZ
+        and "SFZ group opcodes are inherited and region opcodes override them" in UNIT_TESTS
+    ),
     "SFZ parser supports bounded velocity-zone opcodes": (
         'key == "lovel" || key == "hivel"' in SFZ
         and "region.lowVelocity > region.highVelocity" in SFZ

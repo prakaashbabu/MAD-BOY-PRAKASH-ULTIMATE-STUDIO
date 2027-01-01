@@ -223,6 +223,32 @@ public:
         softSample.deleteFile();
         hardSample.deleteFile();
 
+        beginTest("SFZ group opcodes are inherited and region opcodes override them");
+        const auto groupSfz = juce::File::createTempFile(".sfz");
+        const auto groupSample = groupSfz.getSiblingFile("group-default.wav");
+        expect(groupSample.replaceWithText("fixture"));
+        expect(groupSfz.replaceWithText(
+            "<group> sample=group-default.wav lokey=C3 hikey=C5 lovel=0 hivel=79 pitch_keycenter=C4\n"
+            "<region>\n"
+            "<region> lovel=80 hivel=127 pitch_keycenter=C5\n"));
+        SfzPreset groupPreset;
+        expect(parseSfzPreset(groupSfz, groupPreset, sfzReport), sfzReport);
+        expectEquals(static_cast<int>(groupPreset.regions.size()), 2);
+        for (const auto& inherited : groupPreset.regions)
+        {
+            expectEquals(inherited.lowKey, 48);
+            expectEquals(inherited.highKey, 72);
+            expectEquals(inherited.sampleFile.getFullPathName(), groupSample.getFullPathName());
+        }
+        expectEquals(groupPreset.regions[0].rootKey, 60);
+        expectEquals(groupPreset.regions[0].lowVelocity, 0);
+        expectEquals(groupPreset.regions[0].highVelocity, 79);
+        expectEquals(groupPreset.regions[1].rootKey, 72);
+        expectEquals(groupPreset.regions[1].lowVelocity, 80);
+        expectEquals(groupPreset.regions[1].highVelocity, 127);
+        groupSfz.deleteFile();
+        groupSample.deleteFile();
+
         beginTest("SFZ parser rejects inverted velocity zones");
         const auto invalidVelocitySfz = juce::File::createTempFile(".sfz");
         const auto invalidVelocitySample = invalidVelocitySfz.getSiblingFile("invalid-velocity.wav");

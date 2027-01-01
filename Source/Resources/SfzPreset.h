@@ -231,10 +231,19 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
     }
 
     SfzPreset parsed;
+    SfzRegion groupDefaults;
     int activeRegion = -1;
     const auto tokens = tokenizeSfz(sourceText);
     for (const auto& token : tokens)
     {
+        if (token == "<group>")
+        {
+            // Group opcodes are inherited by following regions; region opcodes
+            // override only the matching inherited field.
+            groupDefaults = SfzRegion {};
+            activeRegion = -2;
+            continue;
+        }
         if (token == "<region>")
         {
             if (parsed.regions.size() >= maximumRegions)
@@ -242,7 +251,7 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
                 report = "SFZ rejected: the maximum supported region count is 32.";
                 return false;
             }
-            parsed.regions.emplace_back();
+            parsed.regions.push_back(groupDefaults);
             activeRegion = static_cast<int>(parsed.regions.size() - 1);
             continue;
         }
@@ -251,7 +260,7 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
             activeRegion = -1;
             continue;
         }
-        if (activeRegion < 0)
+        if (activeRegion == -1)
             continue;
 
         const auto equals = token.find('=');
@@ -262,7 +271,9 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
         if (value.empty())
             continue;
 
-        auto& region = parsed.regions[static_cast<std::size_t>(activeRegion)];
+        auto& region = activeRegion == -2
+            ? groupDefaults
+            : parsed.regions[static_cast<std::size_t>(activeRegion)];
         if (key == "sample")
         {
             region.sampleFile = sfzFile.getParentDirectory()
