@@ -552,8 +552,10 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                         continue;
                     }
                 }
-                const int first = static_cast<int>(voice.position);
-                const int second = juce::jmin(first + 1, playbackBoundary - 1);
+                const auto interpolationFrames = mbp::resources::sampleInterpolationIndices(
+                    voice.position, 0, playbackBoundary, voice.loopStart, looping);
+                const int first = interpolationFrames[0];
+                const int second = interpolationFrames[1];
                 const float fraction = static_cast<float>(voice.position - first);
                 const auto interpolateChannel = [&](int channel) noexcept
                 {

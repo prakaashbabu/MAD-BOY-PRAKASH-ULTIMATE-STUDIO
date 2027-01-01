@@ -34,6 +34,27 @@ inline std::size_t findOldestActiveVoiceIndex(const VoiceArray& voices) noexcept
     return selected;
 }
 
+// Return adjacent source frames for linear interpolation. At a loop seam the
+// second frame wraps to loopStart instead of pinning the final loop sample,
+// avoiding a one-sample hold and preserving interpolation across the boundary.
+inline std::array<int, 2> sampleInterpolationIndices(double position, int playbackStart,
+                                                      int playbackBoundary, int loopStart,
+                                                      bool looping) noexcept
+{
+    const int start = juce::jlimit(0, juce::jmax(0, playbackBoundary - 1), playbackStart);
+    const int end = juce::jmax(start + 1, playbackBoundary);
+    const double boundedPosition = std::isfinite(position)
+        ? juce::jlimit(static_cast<double>(start), static_cast<double>(end - 1), position)
+        : static_cast<double>(start);
+    const int first = juce::jlimit(start, end - 1, static_cast<int>(boundedPosition));
+    int second = first + 1;
+    if (looping && second >= end)
+        second = juce::jlimit(start, end - 1, loopStart);
+    else
+        second = juce::jmin(second, end - 1);
+    return { first, second };
+}
+
 inline bool shouldChokeExclusiveVoice(bool voiceActive, int voiceMidiChannel,
                                         int voiceExclusiveGroup, int incomingMidiChannel,
                                         int incomingOffBy) noexcept

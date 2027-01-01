@@ -123,6 +123,20 @@ public:
         expectWithinAbsoluteError(decodedAudio.getSample(1, 0), -0.25f, 0.0001f);
         expect(std::isfinite(decodedAudio.getSample(0, 1)));
 
+        beginTest("SFZ loop interpolation wraps the adjacent frame across the loop seam");
+        auto interpolationFrames = sampleInterpolationIndices(5.25, 0, 8, 4, true);
+        expectEquals(interpolationFrames[0], 5);
+        expectEquals(interpolationFrames[1], 6);
+        interpolationFrames = sampleInterpolationIndices(7.75, 0, 8, 4, true);
+        expectEquals(interpolationFrames[0], 7);
+        expectEquals(interpolationFrames[1], 4);
+        interpolationFrames = sampleInterpolationIndices(7.75, 0, 8, 4, false);
+        expectEquals(interpolationFrames[0], 7);
+        expectEquals(interpolationFrames[1], 7);
+        interpolationFrames = sampleInterpolationIndices(std::numeric_limits<double>::quiet_NaN(), 2, 8, 4, true);
+        expectEquals(interpolationFrames[0], 2);
+        expectEquals(interpolationFrames[1], 3);
+
         beginTest("SFZ exclusive classes choke only matching voices on the same MIDI channel");
         expect(shouldChokeExclusiveVoice(true, 1, 7, 1, 7));
         expect(!shouldChokeExclusiveVoice(true, 2, 7, 1, 7));
