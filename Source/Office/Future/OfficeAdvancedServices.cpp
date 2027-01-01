@@ -109,6 +109,46 @@ juce::String AudioAnalysisResult::summary() const
         + juce::String(static_cast<int>(noteEvents.size())) + ".";
 }
 
+std::vector<AudioSongSegment> OfficeAudioAnalyzer::segmentBySilence(
+    const std::vector<double>& frameRms, double frameSeconds, double totalDuration)
+{
+    std::vector<AudioSongSegment> segments;
+    if (frameRms.empty() || !std::isfinite(frameSeconds) || frameSeconds <= 0.0
+        || !std::isfinite(totalDuration) || totalDuration <= 0.0) return segments;
+    double maximumRms = 0.0;
+    for (const auto value : frameRms) if (std::isfinite(value)) maximumRms = juce::jmax(maximumRms, value);
+    if (maximumRms <= 1.0e-8) return segments;
+    const double threshold = juce::jmax(0.00001, maximumRms * 0.065);
+    const int silenceFrames = juce::jmax(1, static_cast<int>(std::ceil(1.5 / frameSeconds)));
+    const int minimumFrames = juce::jmax(1, static_cast<int>(std::ceil(8.0 / frameSeconds)));
+    int activeStart = -1, quietStart = -1;
+    const int count = static_cast<int>(frameRms.size());
+    auto append = [&](int first, int last, double confidence)
+    {
+        if (first < 0 || last - first < minimumFrames) return;
+        AudioSongSegment s;
+        s.index = static_cast<int>(segments.size()) + 1;
+        s.startSeconds = juce::jlimit(0.0, totalDuration, first * frameSeconds);
+        s.endSeconds = juce::jlimit(s.startSeconds, totalDuration, last * frameSeconds);
+        s.confidence = confidence;
+        if (s.endSeconds - s.startSeconds >= 8.0) segments.push_back(s);
+    };
+    for (int i = 0; i < count; ++i)
+    {
+        const double rms = std::isfinite(frameRms[static_cast<size_t>(i)]) ? frameRms[static_cast<size_t>(i)] : 0.0;
+        if (rms > threshold) { if (activeStart < 0) activeStart = i; quietStart = -1; }
+        else if (activeStart >= 0)
+        {
+            if (quietStart < 0) quietStart = i;
+            if (i - quietStart + 1 >= silenceFrames)
+            { append(activeStart, quietStart, 0.85); activeStart = -1; quietStart = -1; }
+        }
+    }
+    if (activeStart >= 0) append(activeStart, count, segments.empty() ? 0.35 : 0.85);
+    if (segments.empty()) { AudioSongSegment s; s.index = 1; s.startSeconds = 0.0; s.endSeconds = totalDuration; s.confidence = 0.30; segments.push_back(s); }
+    return segments;
+}
+
 AudioAnalysisResult OfficeAudioAnalyzer::analyse(const juce::AudioBuffer<float>& audio,
                                                   double sampleRate,
                                                   double minTempoBpm,
@@ -406,6 +446,8 @@ bool OfficeAudioAnalyzer::analyseAudioFile(const juce::File& audioFile,
     double bestPitchConfidence = 0.0;
     double tempoWeighted = 0.0, tempoWeight = 0.0;
     double maximumPeak = 0.0;
+    std::vector<double> segmentationFrameRms;
+    const int segmentationFrameSamples = juce::jmax(1, static_cast<int>(std::round(reader->sampleRate * 0.1)));
     int windowIndex = 0;
     report = "Full-file streamed analysis; 60-second windows:";
     for (juce::int64 offset = 0; offset < totalSamples; offset += windowSamples)
@@ -424,6 +466,14 @@ bool OfficeAudioAnalyzer::analyseAudioFile(const juce::File& audioFile,
         for (int channel = 0; channel < channelsCount; ++channel)
             mono.addFrom(0, 0, decoded, channel, 0, count, 1.0f / channelsCount);
 
+        for (int frameStart = 0; frameStart < count; frameStart += segmentationFrameSamples)
+        {
+            const int frameCount = juce::jmin(segmentationFrameSamples, count - frameStart);
+            double energy = 0.0;
+            for (int i = frameStart; i < frameStart + frameCount; ++i)
+            { const double sample = mono.getSample(0, i); energy += sample * sample; }
+            segmentationFrameRms.push_back(std::sqrt(energy / juce::jmax(1, frameCount)));
+        }
         auto windowResult = analyse(mono, reader->sampleRate);
         const double windowDuration = static_cast<double>(count) / reader->sampleRate;
         const double windowStart = static_cast<double>(offset) / reader->sampleRate;
@@ -470,6 +520,7 @@ bool OfficeAudioAnalyzer::analyseAudioFile(const juce::File& audioFile,
         return false;
     }
     result.durationSeconds = totalDuration;
+    result.songSegments = segmentBySilence(segmentationFrameRms, static_cast<double>(segmentationFrameSamples) / reader->sampleRate, totalDuration);
     result.rms = std::sqrt(weightedRmsSquares / totalDuration);
     result.peak = maximumPeak;
     if (tempoWeight > 0.0)
@@ -480,6 +531,10 @@ bool OfficeAudioAnalyzer::analyseAudioFile(const juce::File& audioFile,
     std::sort(result.noteEvents.begin(), result.noteEvents.end(),
         [](const AudioNoteEvent& a, const AudioNoteEvent& b) { return a.startSeconds < b.startSeconds; });
 
+    report << "\nDetected song/programme segments (silence-gap based; continuous medleys may remain combined):";
+    for (const auto& segment : result.songSegments)
+        report << "\nAUDIO_SONG: " << segment.index << ", " << juce::String(segment.startSeconds, 2)
+               << ", " << juce::String(segment.endSeconds, 2) << ", " << juce::String(segment.confidence, 2);
     report << "\nAnalysed full recording: " << juce::String(result.durationSeconds, 1)
            << " seconds across " << windowIndex << " windows. " << result.summary();
     report << "\nSpectral note-event candidates (MIDI pitch, absolute start seconds, duration seconds, confidence):";

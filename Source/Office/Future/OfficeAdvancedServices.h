@@ -13,6 +13,14 @@ struct AudioNoteEvent
     double confidence = 0.0;
 };
 
+struct AudioSongSegment
+{
+    int index = 0;
+    double startSeconds = 0.0;
+    double endSeconds = 0.0;
+    double confidence = 0.0;
+};
+
 struct AudioAnalysisResult
 {
     double durationSeconds = 0.0;
@@ -21,6 +29,7 @@ struct AudioAnalysisResult
     double estimatedPitchHz = 0.0;
     juce::Array<double> prominentPitchHz;
     std::vector<AudioNoteEvent> noteEvents;
+    std::vector<AudioSongSegment> songSegments;
     double pitchConfidence = 0.0;
     double estimatedTempoBpm = 0.0;
     double tempoConfidence = 0.0;
@@ -36,6 +45,8 @@ public:
                                        double maxTempoBpm = 220.0);
     static bool analyseAudioFile(const juce::File& audioFile, AudioAnalysisResult& result,
                                  juce::String& report);
+    static std::vector<AudioSongSegment> segmentBySilence(const std::vector<double>& frameRms,
+                                                           double frameSeconds, double totalDuration);
 };
 
 class Boss1MidiComposer

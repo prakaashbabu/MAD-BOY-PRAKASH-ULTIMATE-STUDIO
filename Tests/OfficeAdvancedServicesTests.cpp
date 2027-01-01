@@ -33,6 +33,19 @@ public:
         }
         expect(foundA3 && foundE4);
 
+        beginTest("Song segmentation separates tracks at sustained silence and retains continuous programmes");
+        std::vector<double> envelope;
+        envelope.insert(envelope.end(), 300, 0.12);
+        envelope.insert(envelope.end(), 20, 0.0);
+        envelope.insert(envelope.end(), 250, 0.10);
+        const auto songs = OfficeAudioAnalyzer::segmentBySilence(envelope, 0.1, 57.0);
+        expectEquals(static_cast<int>(songs.size()), 2);
+        expect(songs[0].startSeconds < 0.1 && songs[0].endSeconds > 29.0 && songs[0].endSeconds < 30.1);
+        expect(songs[1].startSeconds > 31.0 && songs[1].startSeconds < 32.1 && songs[1].endSeconds > 56.0);
+        const auto continuous = OfficeAudioAnalyzer::segmentBySilence(std::vector<double>(600, 0.08), 0.1, 60.0);
+        expectEquals(static_cast<int>(continuous.size()), 1);
+        expectEquals(continuous[0].confidence, 0.30);
+
         beginTest("Stereo analysis includes tonal content from both channels");
         juce::AudioBuffer<float> stereo(2, 48000);
         for (int i = 0; i < stereo.getNumSamples(); ++i)
