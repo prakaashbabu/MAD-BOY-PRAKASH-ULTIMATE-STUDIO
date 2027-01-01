@@ -482,6 +482,7 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
     {
         soundInstrumentVoices = {};
         soundInstrumentSustainPedalDown.fill(false);
+        soundInstrumentSostenutoPedalDown.fill(false);
         soundInstrumentGeneration = generation;
     }
 
@@ -638,6 +639,7 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
     const auto releaseVoice = [&](SoundInstrumentVoice& voice)
     {
         voice.sustainHeld = false;
+        voice.sostenutoHeld = false;
         if (voice.loopSustain)
             voice.loopSustain = false;
         if (!voice.oneShot)
@@ -712,6 +714,7 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                 target->active = true;
                 target->keyDown = true;
                 target->sustainHeld = false;
+                target->sostenutoHeld = false;
                 target->midiNote = note;
                 target->midiChannel = message.getChannel();
                 target->startOrder = ++soundInstrumentVoiceOrder;
@@ -755,18 +758,63 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                 target->releaseStartLevel = 0.0f;
             }
         }
-        else if (message.isController() && message.getControllerNumber() == 64)
+        else if (message.isController()
+                 && (message.getControllerNumber() == 64 || message.getControllerNumber() == 66
+                     || message.getControllerNumber() == 121))
         {
             const int channelIndex = message.getChannel() - 1;
             if (channelIndex >= 0 && channelIndex < static_cast<int>(soundInstrumentSustainPedalDown.size()))
             {
-                const bool pedalDown = message.getControllerValue() >= 64;
-                const bool wasDown = soundInstrumentSustainPedalDown[static_cast<std::size_t>(channelIndex)];
-                soundInstrumentSustainPedalDown[static_cast<std::size_t>(channelIndex)] = pedalDown;
-                if (wasDown && !pedalDown)
+                const auto index = static_cast<std::size_t>(channelIndex);
+                const int controller = message.getControllerNumber();
+                if (controller == 64)
+                {
+                    const bool pedalDown = message.getControllerValue() >= 64;
+                    const bool wasDown = soundInstrumentSustainPedalDown[index];
+                    soundInstrumentSustainPedalDown[index] = pedalDown;
+                    if (wasDown && !pedalDown)
+                        for (auto& voice : soundInstrumentVoices)
+                            if (voice.active && voice.sustainHeld && voice.midiChannel == message.getChannel())
+                            {
+                                if (voice.sostenutoHeld)
+                                    voice.sustainHeld = false;
+                                else
+                                    releaseVoice(voice);
+                            }
+                }
+                else if (controller == 66)
+                {
+                    const bool pedalDown = message.getControllerValue() >= 64;
+                    const bool wasDown = soundInstrumentSostenutoPedalDown[index];
+                    soundInstrumentSostenutoPedalDown[index] = pedalDown;
+                    if (!wasDown && pedalDown)
+                    {
+                        // Sostenuto captures only notes already held when the pedal is engaged.
+                        for (auto& voice : soundInstrumentVoices)
+                            if (voice.active && voice.keyDown && voice.midiChannel == message.getChannel())
+                                voice.sostenutoHeld = true;
+                    }
+                    else if (wasDown && !pedalDown)
+                    {
+                        for (auto& voice : soundInstrumentVoices)
+                            if (voice.active && voice.sostenutoHeld && voice.midiChannel == message.getChannel())
+                            {
+                                voice.sostenutoHeld = false;
+                                if (!voice.sustainHeld)
+                                    releaseVoice(voice);
+                            }
+                    }
+                }
+                else
+                {
+                    // Reset All Controllers releases pedal-held notes and clears both pedal states.
+                    soundInstrumentSustainPedalDown[index] = false;
+                    soundInstrumentSostenutoPedalDown[index] = false;
                     for (auto& voice : soundInstrumentVoices)
-                        if (voice.active && voice.sustainHeld && voice.midiChannel == message.getChannel())
+                        if (voice.active && voice.midiChannel == message.getChannel()
+                            && (voice.sustainHeld || voice.sostenutoHeld))
                             releaseVoice(voice);
+                }
             }
         }
         else if (message.isNoteOff())
@@ -787,7 +835,7 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                     voice.keyDown = false;
                     if (soundInstrumentSustainPedalDown[static_cast<std::size_t>(voice.midiChannel - 1)])
                         voice.sustainHeld = true;
-                    else
+                    if (!voice.sustainHeld && !voice.sostenutoHeld)
                         releaseVoice(voice);
                 }
             }
@@ -800,7 +848,7 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                     voice.keyDown = false;
                     if (soundInstrumentSustainPedalDown[static_cast<std::size_t>(voice.midiChannel - 1)])
                         voice.sustainHeld = true;
-                    else
+                    if (!voice.sustainHeld && !voice.sostenutoHeld)
                         releaseVoice(voice);
                 }
         }
@@ -811,6 +859,8 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                 {
                     voice.active = false;
                     voice.keyDown = false;
+                    voice.sustainHeld = false;
+                    voice.sostenutoHeld = false;
                 }
         }
     }

@@ -114,6 +114,7 @@ private:
         bool active = false;
         bool keyDown = false;
         bool sustainHeld = false;
+        bool sostenutoHeld = false;
         int midiNote = -1;
         int midiChannel = 1;
         std::uint64_t startOrder = 0;
@@ -145,6 +146,7 @@ private:
     };
     std::array<SoundInstrumentVoice, 16> soundInstrumentVoices {};
     std::array<bool, 16> soundInstrumentSustainPedalDown {};
+    std::array<bool, 16> soundInstrumentSostenutoPedalDown {};
     static constexpr int maximumSoundInstrumentRegions = 32;
     std::array<SoundInstrumentRegion, maximumSoundInstrumentRegions> soundInstrumentRegions;
     std::atomic<int> soundInstrumentRegionCount { 0 };
