@@ -28,6 +28,27 @@ juce::String provenanceLabel(const juce::String& title, const juce::String& crea
 {
     return title.trim() + " — " + creator.trim() + " (" + location.trim() + ")";
 }
+bool isValidTalaStructure(const IndianTalaProfile& profile)
+{
+    const int matras = profile.matraAccentWeights.size();
+    if (matras < 3 || matras > 32 || profile.samMatraIndex < 0
+        || profile.samMatraIndex >= matras
+        || (!profile.bols.isEmpty() && profile.bols.size() != matras))
+        return false;
+
+    for (double weight : profile.matraAccentWeights)
+        if (!std::isfinite(weight) || weight < 0.0 || weight > 1.0)
+            return false;
+
+    int previous = -1;
+    for (int start : profile.vibhagStarts)
+    {
+        if (start < 0 || start >= matras || start <= previous)
+            return false;
+        previous = start;
+    }
+    return profile.vibhagStarts.isEmpty() || profile.vibhagStarts[0] == 0;
+}
 std::vector<float> monoOf(const juce::AudioBuffer<float>& audio) {
     std::vector<float> mono((size_t)audio.getNumSamples(),0.0f);
     if(audio.getNumChannels()<1)return mono;
@@ -241,7 +262,8 @@ IndianClassicalResult Boss3IndianClassicalIntelligence::analyse(const juce::Audi
             for(int t=0;t<talas.size();++t) {
                 const auto& profile=talas.getReference(t);const int matras=profile.matraAccentWeights.size();
                 if(profile.name.isEmpty()||matras!=result.cycleMatras
-                    || !hasReviewedProvenance(profile.sourceTitle,profile.sourceCreator,profile.sourceLocation,profile.reviewStatus))continue;
+                    || !hasReviewedProvenance(profile.sourceTitle,profile.sourceCreator,profile.sourceLocation,profile.reviewStatus)
+                    || !isValidTalaStructure(profile))continue;
                 for(int shift=0;shift<matras;++shift) {
                     double dot=0.0,aa=0.0,bb=0.0;
                     for(int m=0;m<matras;++m) {
@@ -313,13 +335,9 @@ bool Boss3IndianClassicalIntelligence::loadProfiles(const juce::File& file,
         readInts(item,"vibhagStarts",p.vibhagStarts);
         const auto bols=item.getProperty("bols",{});
         if(const auto* values=bols.getArray())for(const auto& value:*values)p.bols.add(value.toString());
-        bool valid=p.name.isNotEmpty()
+        const bool valid=p.name.isNotEmpty()
             &&hasReviewedProvenance(p.sourceTitle,p.sourceCreator,p.sourceLocation,p.reviewStatus)
-            &&p.matraAccentWeights.size()>=3&&p.matraAccentWeights.size()<=32
-            &&p.samMatraIndex>=0&&p.samMatraIndex<p.matraAccentWeights.size()
-            &&(p.bols.isEmpty()||p.bols.size()==p.matraAccentWeights.size());
-        for(double value:p.matraAccentWeights)valid=valid&&std::isfinite(value)&&value>=0.0&&value<=1.0;
-        for(int value:p.vibhagStarts)valid=valid&&value>=0&&value<p.matraAccentWeights.size();
+            &&isValidTalaStructure(p);
         if(valid){if(p.vibhagStarts.isEmpty())p.vibhagStarts.add(0);talas.add(p);}else ++rejected;
     }
     report="Loaded "+juce::String(ragas.size())+" raga and "+juce::String(talas.size())

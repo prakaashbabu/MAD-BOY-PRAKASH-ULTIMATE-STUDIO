@@ -81,6 +81,21 @@ public:
         expect(!Boss3IndianClassicalIntelligence::loadProfiles(profileFile, rejectedRagas, rejectedTalas, profileReport));
         expect(rejectedRagas.isEmpty());
         expect(rejectedTalas.isEmpty());
+
+        beginTest("Malformed tala accent and vibhag layouts are rejected");
+        const auto malformedTalaJson = juce::String(R"({"talas":[
+            {"name":"Bad weights","matraAccentWeights":[1,0.2,1.4],"samMatraIndex":0,"vibhagStarts":[0],"sourceTitle":"Source","sourceCreator":"Editor","sourceLocation":"fixture://bad-weights","reviewStatus":"reviewed"},
+            {"name":"Bad vibhag order","matraAccentWeights":[1,0.2,0.6,0.2],"samMatraIndex":0,"vibhagStarts":[0,3,2],"sourceTitle":"Source","sourceCreator":"Editor","sourceLocation":"fixture://bad-vibhag","reviewStatus":"reviewed"},
+            {"name":"Missing first section","matraAccentWeights":[1,0.2,0.6,0.2],"samMatraIndex":0,"vibhagStarts":[1,3],"sourceTitle":"Source","sourceCreator":"Editor","sourceLocation":"fixture://missing-sam","reviewStatus":"reviewed"}
+        ]})");
+        expect(profileFile.replaceWithText(malformedTalaJson));
+        juce::Array<IndianRagaProfile> malformedRagas;
+        juce::Array<IndianTalaProfile> malformedTalas;
+        expect(!Boss3IndianClassicalIntelligence::loadProfiles(profileFile, malformedRagas,
+            malformedTalas, profileReport));
+        expect(malformedTalas.isEmpty());
+        expect(profileReport.contains("rejected 3"));
+
         profileFile.deleteFile();
     }
 };
