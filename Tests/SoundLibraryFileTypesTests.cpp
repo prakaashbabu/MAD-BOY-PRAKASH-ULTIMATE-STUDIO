@@ -70,6 +70,20 @@ public:
         expectEquals(settings.attackMs, 10);
         expectEquals(settings.releaseMs, 250);
 
+        beginTest("SFZ stereo pan preserves centre image and attenuates opposite side");
+        auto panGains = stereoBalanceGains(0.0f);
+        expectWithinAbsoluteError(panGains.left, 1.0f, 0.0001f);
+        expectWithinAbsoluteError(panGains.right, 1.0f, 0.0001f);
+        panGains = stereoBalanceGains(-100.0f);
+        expectWithinAbsoluteError(panGains.left, 1.0f, 0.0001f);
+        expectWithinAbsoluteError(panGains.right, 0.0f, 0.0001f);
+        panGains = stereoBalanceGains(100.0f);
+        expectWithinAbsoluteError(panGains.left, 0.0f, 0.0001f);
+        expectWithinAbsoluteError(panGains.right, 1.0f, 0.0001f);
+        panGains = stereoBalanceGains(std::numeric_limits<float>::quiet_NaN());
+        expectWithinAbsoluteError(panGains.left, 1.0f, 0.0001f);
+        expectWithinAbsoluteError(panGains.right, 1.0f, 0.0001f);
+
         beginTest("Root-note pitch mapping is chromatic and octave-correct");
         expectWithinAbsoluteError(samplePitchRatio(60, 60), 1.0, 0.000001);
         expectWithinAbsoluteError(samplePitchRatio(72, 60), 2.0, 0.000001);

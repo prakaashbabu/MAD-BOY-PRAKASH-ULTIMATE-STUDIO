@@ -114,6 +114,22 @@ inline float velocityTrackGain(float velocity, float trackPercent) noexcept
     return 1.0f + (boundedVelocity - 1.0f) * amount;
 }
 
+struct StereoBalanceGains
+{
+    float left = 1.0f;
+    float right = 1.0f;
+};
+
+// SFZ pan on an already-stereo source is a balance control: centre is unity
+// on both channels and moving to either side attenuates only the opposite side.
+inline StereoBalanceGains stereoBalanceGains(float pan) noexcept
+{
+    const float boundedPan = std::isfinite(pan) ? juce::jlimit(-100.0f, 100.0f, pan) / 100.0f : 0.0f;
+    const float attenuation = std::cos(std::abs(boundedPan) * juce::MathConstants<float>::halfPi);
+    return { boundedPan > 0.0f ? attenuation : 1.0f,
+             boundedPan < 0.0f ? attenuation : 1.0f };
+}
+
 inline double samplePitchRatio(int midiNote, int rootNote, float centsPerKey = 100.0f) noexcept
 {
     const double boundedCents = std::isfinite(centsPerKey)

@@ -540,14 +540,15 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                 const int first = static_cast<int>(voice.position);
                 const int second = juce::jmin(first + 1, playbackBoundary - 1);
                 const float fraction = static_cast<float>(voice.position - first);
-                float mono = 0.0f;
-                for (int channel = 0; channel < sourceChannels; ++channel)
+                const auto interpolateChannel = [&](int channel) noexcept
                 {
                     const float a = source.samples.getSample(channel, first);
                     const float b = source.samples.getSample(channel, second);
-                    mono += a + (b - a) * fraction;
-                }
-                mono /= static_cast<float>(sourceChannels);
+                    return a + (b - a) * fraction;
+                };
+                const float mono = sourceChannels == 1
+                    ? interpolateChannel(0)
+                    : 0.5f * (interpolateChannel(0) + interpolateChannel(1));
 
                 if (voice.releaseSamples > 0)
                 {
@@ -596,20 +597,31 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                 const float keyTrackGain = mbp::resources::amplitudeKeyTrackGain(
                     voice.midiNote, source.amplitudeKeyCenter, source.amplitudeKeyTrackDb);
                 const float velocityCurve = mbp::resources::velocityCurveGain(voice.velocity, source.amplitudeVelocityCurve);
-                const float value = mono * velocityGain * velocityCurve * keyTrackGain * envelope
+                const float gainBase = velocityGain * velocityCurve * keyTrackGain * envelope
                     * instrumentSettings.gain * source.gain;
+                const float value = mono * gainBase;
                 if (outputChannels == 1)
                 {
                     output.addSample(0, sample, value);
                 }
-                else
+                else if (sourceChannels == 1)
                 {
+                    // Preserve the existing equal-power pan law for mono samples.
                     const float pan = juce::jlimit(-100.0f, 100.0f, source.pan) / 100.0f;
                     const float angle = (pan + 1.0f) * juce::MathConstants<float>::pi * 0.25f;
-                    const float leftGain = std::cos(angle);
-                    const float rightGain = std::sin(angle);
-                    output.addSample(0, sample, value * leftGain);
-                    output.addSample(1, sample, value * rightGain);
+                    output.addSample(0, sample, value * std::cos(angle));
+                    output.addSample(1, sample, value * std::sin(angle));
+                    for (int channel = 2; channel < outputChannels; ++channel)
+                        output.addSample(channel, sample, value * 0.70710678f);
+                }
+                else
+                {
+                    // Stereo samples retain their left/right image. SFZ pan is
+                    // applied as balance attenuation, not by collapsing to mono
+                    // and re-panning (which destroys stereo width and phase cues).
+                    const auto panGains = mbp::resources::stereoBalanceGains(source.pan);
+                    output.addSample(0, sample, interpolateChannel(0) * gainBase * panGains.left);
+                    output.addSample(1, sample, interpolateChannel(1) * gainBase * panGains.right);
                     for (int channel = 2; channel < outputChannels; ++channel)
                         output.addSample(channel, sample, value * 0.70710678f);
                 }

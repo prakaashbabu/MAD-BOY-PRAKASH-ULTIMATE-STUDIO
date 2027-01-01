@@ -156,6 +156,13 @@ checks = {
         and "voice.attackSamplesRemaining == 0 && voice.decaySamplesTotal == 0" in PROCESSOR
         and "SFZ zero-duration ADSR starts at the correct envelope level" in UNIT_TESTS
     ),
+    "stereo SFZ samples retain their stereo image and use balance pan": (
+        "sourceChannels == 1" in PROCESSOR
+        and "interpolateChannel(0) * gainBase * panGains.left" in PROCESSOR
+        and "interpolateChannel(1) * gainBase * panGains.right" in PROCESSOR
+        and "stereoBalanceGains(float pan)" in (ROOT / "Source" / "Resources" / "SoundLibraryFileTypes.h").read_text(encoding="utf-8")
+        and "SFZ stereo pan preserves centre image and attenuates opposite side" in UNIT_TESTS
+    ),
     "SFZ sample playback applies equal-power stereo pan and cents tuning": (
         "const float leftGain = std::cos(angle);" in PROCESSOR
         and "const float rightGain = std::sin(angle);" in PROCESSOR
