@@ -45,6 +45,40 @@ def main() -> None:
     require("maxOutputEvents = 2048" in juce, "bounded event emission guard is missing")
     require("else if (isMidiOutputBusEnabled)" in juce, "legacy single-bus fallback was not preserved")
 
+
+    # Verify that the public bus index is mapped to a distinct processor-owned
+    # buffer, rather than merely advertising 21 buses in the JUCE wrapper.
+    getter = re.search(
+        r"juce::MidiBuffer& MadBoyPrakashAudioProcessor::getVST3MidiOutputBuffer"
+        r"\s*\(int busIndex\).*?\n\}",
+        processor,
+        re.DOTALL,
+    )
+    require(getter is not None, "indexed MIDI output getter body is missing")
+    getter_body = getter.group(0)
+    require(
+        "vst3TrackMidiOutputs[static_cast<std::size_t>(busIndex)]" in getter_body,
+        "composition bus index is not mapped to its matching independent track buffer",
+    )
+    require(
+        "busIndex == mbp::vst3::MultiBusMidiOutput::percussionBusIndex"
+        in getter_body and "return vst3PercussionMidiOutput" in getter_body,
+        "percussion bus 20 is not mapped to its dedicated buffer",
+    )
+    require(
+        "return empty" in getter_body,
+        "invalid bus indices must return a safe empty buffer",
+    )
+    require(
+        re.search(
+            r"std::array\s*<\s*juce::MidiBuffer\s*,\s*"
+            r"mbp::vst3::MultiBusMidiOutput::compositionBusCount\s*>\s*"
+            r"vst3TrackMidiOutputs",
+            header,
+        ) is not None,
+        "processor must own twenty distinct composition MIDI buffers",
+    )
+
     print("Production VST3 multi-bus contract passed: 20 FI track buses + 1 FI percussion bus.")
     print("Verified: processor buffer mapping, bus count/names, main/aux metadata, activation, event busIndex and legacy fallback.")
 
