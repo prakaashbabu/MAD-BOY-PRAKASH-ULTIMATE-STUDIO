@@ -68,18 +68,20 @@ bool MusicVidyaLearningSystem::ingest(const juce::File& src,const juce::String& 
 bool MusicVidyaLearningSystem::createCategory(const juce::String& label,LearningCategory& out,juce::String& error) {
  auto s=label.trim();if(s.isEmpty()||s.length()>80){error="Category name must be 1–80 characters.";return false;}
  for(const auto& c:categoryItems)if(c.label.equalsIgnoreCase(s)){error="Category already exists.";return false;}
- out={makeId(),s,true};categoryItems.add(out);return saveState(error);
+ out={makeId(),s,true};categoryItems.add(out);if(!saveState(error)){categoryItems.removeLast();out={};return false;}return true;
 }
 bool MusicVidyaLearningSystem::setCategory(const juce::String& mid,const juce::String& cid,bool confirmed,juce::String& error) {
  int i=materialIndex(mid);if(i<0){error="Material not found.";return false;}bool found=false;
  for(const auto& c:categoryItems)if(c.id==cid)found=true;if(!found){error="Category not found.";return false;}
- auto& m=materialItems.getReference(i);m.categoryId=cid;m.categoryConfirmed=confirmed;
- if(confirmed)m.state=LearningReviewState::AwaitingResearch;return saveState(error);
+ auto& m=materialItems.getReference(i);const auto previous=m;m.categoryId=cid;m.categoryConfirmed=confirmed;
+ if(confirmed)m.state=LearningReviewState::AwaitingResearch;else if(!m.deepResearchComplete)m.state=LearningReviewState::Classified;
+ if(!saveState(error)){m=previous;return false;}return true;
 }
 void MusicVidyaLearningSystem::setResearchEnabled(bool on){
+ const auto previousState=queueState;const auto previousActive=activeResearchId;
  queueState=on?ResearchQueueState::Running:ResearchQueueState::Paused;
  if(!on) activeResearchId.clear();
- juce::String e; saveState(e);
+ juce::String e;if(!saveState(e)){queueState=previousState;activeResearchId=previousActive;}
 }
 ResearchQueueState MusicVidyaLearningSystem::researchState()const{return queueState;}
 juce::StringArray MusicVidyaLearningSystem::pendingResearchIds()const {juce::StringArray a;for(const auto& m:materialItems)if(m.categoryConfirmed&&!m.deepResearchComplete&&(m.state==LearningReviewState::AwaitingResearch||m.state==LearningReviewState::Classified))a.add(m.id);return a;}
@@ -97,11 +99,17 @@ bool MusicVidyaLearningSystem::completeResearch(const juce::String& id,const juc
  int i=materialIndex(id);if(i<0||activeResearchId!=id){error="Completion does not match active queue item.";return false;}
  if(report.trim().isEmpty()||report.length()>100000){error="Research report must contain 1–100000 characters.";return false;}
  if(!reportsDirectory.getChildFile(id+".txt").replaceWithText(report)){error="Could not save research report.";return false;}
- materialItems.getReference(i).deepResearchComplete=true;materialItems.getReference(i).state=LearningReviewState::Researched;activeResearchId.clear();return saveState(error);
+ const auto previous=materialItems.getReference(i);const auto previousActive=activeResearchId;
+ materialItems.getReference(i).deepResearchComplete=true;materialItems.getReference(i).state=LearningReviewState::Researched;activeResearchId.clear();
+ if(!saveState(error)){materialItems.getReference(i)=previous;activeResearchId=previousActive;reportsDirectory.getChildFile(id+".txt").deleteFile();return false;}return true;
 }
 bool MusicVidyaLearningSystem::failResearch(const juce::String& id,const juce::String& why,juce::String& error) {
  if(materialIndex(id)<0||activeResearchId!=id){error="Failure does not match active queue item.";return false;}
- reportsDirectory.getChildFile(id+".error.txt").replaceWithText(why);activeResearchId.clear();queueState=ResearchQueueState::Paused;return saveState(error);
+ const auto previousActive=activeResearchId;const auto previousState=queueState;
+ const auto reportFile=reportsDirectory.getChildFile(id+".error.txt");
+ if(!reportFile.replaceWithText(why)){error="Could not save research failure report.";return false;}
+ activeResearchId.clear();queueState=ResearchQueueState::Paused;
+ if(!saveState(error)){activeResearchId=previousActive;queueState=previousState;reportFile.deleteFile();return false;}return true;
 }
 bool MusicVidyaLearningSystem::submitPresetProposal(const PresetProposal& p,juce::String& error) {
  if(p.name.trim().isEmpty()||p.sourceMaterialIds.isEmpty()){error="Preset requires a name and source material IDs.";return false;}
@@ -126,13 +134,16 @@ bool MusicVidyaLearningSystem::validatePresetProposal(const juce::String& id,boo
    error="BOSS-2 cannot validate a proposal with missing or unresearched evidence.";return false;
   }
  }
+ const auto previous=presetItems.getReference(i);
  presetItems.getReference(i).validatedByBoss2=ok;
  if(!ok) presetItems.getReference(i).approvedByUser=false;
- review=ok?"BOSS-2 validated; awaiting user approval.":"BOSS-2 rejected; revise evidence.";return saveState(error);
+ if(!saveState(error)){presetItems.getReference(i)=previous;return false;}
+ review=ok?"BOSS-2 validated; awaiting user approval.":"BOSS-2 rejected; revise evidence.";return true;
 }
 bool MusicVidyaLearningSystem::approvePresetProposal(const juce::String& id,bool ok,juce::String& error) {
  int i=proposalIndex(id);if(i<0||!presetItems.getReference(i).validatedByBoss2){error="Only BOSS-2 validated proposals can be approved.";return false;}
- presetItems.getReference(i).approvedByUser=ok;return saveState(error);
+ const bool previous=presetItems.getReference(i).approvedByUser;presetItems.getReference(i).approvedByUser=ok;
+ if(!saveState(error)){presetItems.getReference(i).approvedByUser=previous;return false;}return true;
 }
 int MusicVidyaLearningSystem::materialIndex(const juce::String& id)const{for(int i=0;i<materialItems.size();++i)if(materialItems.getReference(i).id==id)return i;return -1;}
 int MusicVidyaLearningSystem::proposalIndex(const juce::String& id)const{for(int i=0;i<presetItems.size();++i)if(presetItems.getReference(i).id==id)return i;return -1;}

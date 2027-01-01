@@ -26,7 +26,23 @@ public:
         LearningMaterial invalidCategory;
         expect(!learning.ingest(source, "category-that-does-not-exist", invalidCategory, error));
 
-        beginTest("Research queue claim is persisted and safely paused after restart");
+        beginTest("Category changes roll back in-memory state when persistence fails");
+    const auto statePath = root.getChildFile("library").getChildFile("learning-state.json");
+    expect(statePath.deleteFile());
+    expect(statePath.createDirectory().wasOk());
+    juce::String saveFailure;
+    expect(!learning.setCategory(material.id, "sambalpuri-folk", true, saveFailure));
+    expectEquals(learning.materials().getReference(0).categoryId, juce::String("odia-folk"));
+    LearningCategory failedCategory;
+    expect(!learning.createCategory("Must Roll Back", failedCategory, saveFailure));
+    bool leakedCategory = false;
+    for (const auto& category : learning.categories())
+        leakedCategory = leakedCategory || category.label == "Must Roll Back";
+    expect(!leakedCategory);
+    expect(statePath.deleteRecursively());
+    expect(learning.initialise(error));
+
+    beginTest("Research queue claim is persisted and safely paused after restart");
         learning.setResearchEnabled(true);
         LearningMaterial claimed;
         expect(learning.claimNextResearchItem(claimed));
