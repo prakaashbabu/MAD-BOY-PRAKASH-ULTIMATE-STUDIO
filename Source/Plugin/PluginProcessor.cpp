@@ -71,7 +71,6 @@ MadBoyPrakashAudioProcessor::MadBoyPrakashAudioProcessor()
     writeStartupDiagnostic("processor constructor: before FITrackOffice");
     fiOffice = std::make_unique<mbp::fi::FITrackOffice>(officeRuntime->boss2());
     writeStartupDiagnostic("processor constructor: FITrackOffice ready");
-    fiRealtime.setNoteSnapshot(&fiOffice->noteSnapshot());
     writeStartupDiagnostic("processor constructor: completed");
     // OfficeRuntime restores its snapshot during construction; do not restore twice,
     // because startup recovery re-dispatches unfinished tasks to the Office workers.
