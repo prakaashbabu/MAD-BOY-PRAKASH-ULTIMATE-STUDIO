@@ -1,5 +1,7 @@
 #pragma once
 #include <JuceHeader.h>
+#include <array>
+#include <cstddef>
 
 namespace mbp::vst3
 {
