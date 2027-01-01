@@ -50,7 +50,7 @@ The algorithm is procedural and constraint-guided, not a trained generative mode
 - Per-bar harmony uses style/prompt-sensitive progressions with phrase and outro resolution. Bass, chord voicings, drum groove, hook and sustained textures are separate editable MIDI tracks.
 - Section energy controls note density, velocity, bass activity, drums and texture. A small explicit keyword parser can nudge mood/energy and select GM guide patches (piano, guitar, violin, flute, synth, bass, strings, pad); this is deterministic prompt heuristics, not an LLM understanding the whole prompt. User lyrics can carry section tags; repeated chorus/pre-chorus sections inherit the first supplied lyric block unless individually tagged. The vocal guide uses word-count timing as a rough guide, not phoneme or syllable alignment.
 - Export includes conductor/section markers plus vocal/lead guide, hook, bass, harmony, drums and texture tracks. A JSON sidecar preserves prompt, lyrics, seed, meter, key, tempo and MIDI path.
-- Actual singing voice synthesis, neural audio rendering, automatic natural-language understanding, stem separation and waveform inpainting are not implemented by this symbolic planner.
+- Actual singing voice synthesis and neural audio rendering are intentionally out of scope for this stage. The new instrumental preview renderer is a lightweight built-in subtractive/oscillator demo synthesizer, not a SoundFont or commercial GM sound bank. Prompt analysis is deterministic keyword/rule parsing, not an LLM. Demucs stem separation is integrated as an optional local process and requires a separately installed Python Demucs package/model. Section replacement is a sample-rate-aware offline edit with duration matching and configurable crossfades; it is not neural inpainting or semantic re-generation.
 
 
 ## Research references for the Suno-inspired planner
@@ -60,3 +60,10 @@ The algorithm is procedural and constraint-guided, not a trained generative mode
 - Long-form music generation with latent diffusion: https://arxiv.org/abs/2404.10301 (long temporal contexts and latent diffusion for minute-scale structure).
 - MusicWeaver (arXiv:2509.21714): https://arxiv.org/abs/2509.21714 (explicit song-program planning, motif recurrence, bar-level attributes and typed local editing operations).
 - Suno does not publish enough model internals to reproduce its architecture exactly. The BOSS-1 implementation is an independent symbolic MIDI song planner inspired by the public workflow and research; it does not synthesize realistic singing or final mixed audio.
+
+
+## Offline audio editing and preview (non-vocal)
+- The full-song MIDI can be rendered to a stereo 24-bit WAV preview. The renderer deliberately omits the vocal/lyric guide track; it synthesizes the remaining MIDI instruments with a lightweight internal oscillator/drum engine. This is for arrangement audition, not a substitute for Sound Library instruments or a production-quality GM synthesizer.
+- Prompt analysis extracts explicit style families, mood/energy, groove hints, tempo values such as "92 BPM", and instrument mentions. It is deterministic and inspectable. It does not infer complex semantics or generate language itself.
+- Section replacement imports an original audio recording and a replacement recording, maps the replacement duration to the selected source range, and uses edge crossfades while preserving the original recording length. Output is a new WAV; the source is not overwritten.
+- Demucs integration runs `python -m demucs -n htdemucs --out <folder> <audio>` and verifies vocals/drums/bass/other outputs. Python and Demucs must be installed separately; CPU/GPU speed depends on the local environment.

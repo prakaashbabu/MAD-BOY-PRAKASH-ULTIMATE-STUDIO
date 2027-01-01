@@ -292,6 +292,17 @@ public:
         }
         expectWithinAbsoluteError(fullSongMidi.getTrack(1)->getEndTime(), 64.0 * 4.0 * 960.0, 1.0);
 
+        beginTest("Song prompt analysis infers style, mood, tempo, groove and instruments");
+        const auto promptProfile = Boss1MidiComposer::analyseSongPrompt(
+            "dark cinematic orchestral ballad at 72 BPM with piano and strings");
+        expectEquals(promptProfile.inferredStyle, juce::String("Classical"));
+        expectEquals(promptProfile.mood, juce::String("melancholic"));
+        expect(promptProfile.minorMood);
+        expect(promptProfile.hasTempoSuggestion);
+        expectWithinAbsoluteError(promptProfile.suggestedTempoBpm, 72.0, 0.01);
+        expectEquals(promptProfile.groove, juce::String("ballad"));
+        expect(promptProfile.instruments.contains("Piano") && promptProfile.instruments.contains("Strings"));
+
         beginTest("Suno-inspired full-song generation supports instrumental-only mode");
         auto instrumentalSettings = songSettings;
         instrumentalSettings.instrumentalOnly = true;
@@ -301,6 +312,49 @@ public:
         juce::MidiFile instrumentalMidi;
         expect(instrumentalMidi.readFrom(instrumentalStream));
         expectEquals(instrumentalMidi.getNumTracks(), 7);
+
+
+        beginTest("Instrumental MIDI renderer exports playable WAV without rendering vocal-guide track");
+        const auto previewWav = root.getChildFile("full-song-preview.wav");
+        expect(Boss1MidiComposer::renderInstrumentalWave(fullSongPath, previewWav, message, 22050.0));
+        expect(previewWav.existsAsFile() && previewWav.getSize() > 44);
+        juce::AudioFormatManager previewFormats; previewFormats.registerBasicFormats();
+        std::unique_ptr<juce::AudioFormatReader> previewReader(previewFormats.createReaderFor(previewWav));
+        expect(previewReader != nullptr);
+        if (previewReader != nullptr)
+        {
+            expectEquals(static_cast<int>(previewReader->numChannels), 2);
+            expect(previewReader->lengthInSamples > 10000);
+        }
+
+        beginTest("Audio section replacement keeps full duration and applies a boundary crossfade");
+        auto writeTestTone = [](const juce::File& file, double hz, double seconds)
+        {
+            constexpr double sr = 22050.0;
+            const int count = static_cast<int>(sr * seconds);
+            juce::AudioBuffer<float> tone(1, count);
+            for (int i = 0; i < count; ++i)
+                tone.setSample(0, i, 0.35f * std::sin(juce::MathConstants<double>::twoPi * hz * i / sr));
+            file.deleteFile();
+            auto stream = file.createOutputStream();
+            if (stream == nullptr) return false;
+            juce::WavAudioFormat wav;
+            std::unique_ptr<juce::AudioFormatWriter> writer(wav.createWriterFor(stream.release(), sr, 1, 16, {}, 0));
+            return writer != nullptr && writer->writeFromAudioSampleBuffer(tone, 0, count);
+        };
+        const auto sourceAudio = root.getChildFile("source-edit.wav");
+        const auto replacementAudio = root.getChildFile("replacement-edit.wav");
+        const auto editedAudio = root.getChildFile("edited-audio.wav");
+        expect(writeTestTone(sourceAudio, 220.0, 2.0));
+        expect(writeTestTone(replacementAudio, 660.0, 0.5));
+        expect(Boss1MidiComposer::replaceAudioSection(sourceAudio, replacementAudio, 0.5, 1.5,
+                                                       editedAudio, 25.0, message));
+        juce::AudioFormatManager editFormats; editFormats.registerBasicFormats();
+        std::unique_ptr<juce::AudioFormatReader> editedReader(editFormats.createReaderFor(editedAudio));
+        expect(editedReader != nullptr);
+        if (editedReader != nullptr)
+            expectWithinAbsoluteError(static_cast<double>(editedReader->lengthInSamples) / editedReader->sampleRate,
+                                      2.0, 0.002);
 
         beginTest("Lyrics-to-MIDI creates separate vocal and accompaniment parts");
         CompositionBrief lyricBrief = brief;

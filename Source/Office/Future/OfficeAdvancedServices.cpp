@@ -1000,8 +1000,10 @@ bool Boss1MidiComposer::renderFullSong(const CompositionBrief& brief,
     const double beatsPerBar = slotsPerBar * noteUnit;
     const int scaleSize = intervals.size();
     const auto promptLower = settings.prompt.toLowerCase();
-    const bool moodMinor = promptLower.contains("sad") || promptLower.contains("melancholic")
-        || promptLower.contains("dark") || promptLower.contains("heartbreak");
+    const auto promptProfile = analyseSongPrompt(settings.prompt);
+    const bool moodMinor = promptProfile.minorMood || promptLower.contains("sad")
+        || promptLower.contains("melancholic") || promptLower.contains("dark")
+        || promptLower.contains("heartbreak");
     const bool minor = brief.requestedScale.containsIgnoreCase("minor")
         || brief.requestedScale.containsIgnoreCase("dorian") || moodMinor;
     const bool upbeat = promptLower.contains("upbeat") || promptLower.contains("happy")
@@ -1012,8 +1014,10 @@ bool Boss1MidiComposer::renderFullSong(const CompositionBrief& brief,
     const bool reggae = promptLower.contains("reggae") || promptLower.contains("ska");
     for (auto& section : sections)
     {
-        if (moodMinor || ballad) section.energy = juce::jmax(18, section.energy - 12);
-        if (upbeat) section.energy = juce::jmin(100, section.energy + 8);
+        section.energy = juce::jlimit(15, 100,
+            juce::roundToInt(section.energy * promptProfile.energy / 58.0));
+        if (moodMinor || ballad) section.energy = juce::jmax(18, section.energy - 6);
+        if (upbeat) section.energy = juce::jmin(100, section.energy + 4);
     }
     const int majorProgression[] = { 0, 4, 5, 3 };
     const int minorProgression[] = { 0, 5, 2, 6 };
