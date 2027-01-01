@@ -93,6 +93,10 @@ private:
     static StepMidiGenerator::Parameters readPattern(const SectionTrackPattern& source) noexcept;
 
     std::array<TrackState, trackCount> tracks;
+    // Audio-thread-only cache: emit MIDI CC 7/10 only when a track's mix state changes.
+    std::array<int, trackCount> lastSentVolume {};
+    std::array<int, trackCount> lastSentPan {};
+    std::array<int, trackCount> lastSentChannel {};
     std::array<PercussionPadState, percussionPadCount> percussionPads;
     std::array<std::array<SectionTrackPattern, trackCount>, sectionCount> sectionPatterns;
     std::array<std::array<SectionPercussionPattern, percussionPadCount>, sectionCount> sectionPercussionPatterns;

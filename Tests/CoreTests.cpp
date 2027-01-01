@@ -427,6 +427,55 @@ public:
         expectEquals(message.getChannel(), 10);
         expect(!fiMutedPercussionIt.getNextEvent(message, samplePosition));
 
+        beginTest("FI track volume and pan emit change-only MIDI controllers on their own destination");
+        mbp::fi::FIRealtimeEngine mixControllerEngine;
+        mixControllerEngine.prepare(48000.0);
+        mbp::StepMidiGenerator::Parameters mixControllerParameters;
+        mixControllerParameters.enabled = false;
+        mixControllerParameters.midiChannel = 6;
+        mixControllerEngine.setTrack(3, mixControllerParameters, true, false, false, 0.5f, -0.5f);
+        std::array<juce::MidiBuffer, mbp::fi::FIRealtimeEngine::trackCount> mixControllerOutputs;
+        juce::MidiBuffer mixControllerPercussion;
+        mixControllerEngine.generateMidiByDestination(mixControllerOutputs, mixControllerPercussion, 128);
+        juce::MidiBuffer::Iterator mixControllerIterator(mixControllerOutputs[3]);
+        int mixControllerCount = 0;
+        bool sawVolume = false, sawPan = false;
+        while (mixControllerIterator.getNextEvent(message, samplePosition))
+        {
+            ++mixControllerCount;
+            expectEquals(samplePosition, 0);
+            expect(message.isController());
+            expectEquals(message.getChannel(), 6);
+            if (message.getControllerNumber() == 7)
+            { sawVolume = true; expectEquals(message.getControllerValue(), 64); }
+            else if (message.getControllerNumber() == 10)
+            { sawPan = true; expectEquals(message.getControllerValue(), 32); }
+            else expect(false);
+        }
+        expectEquals(mixControllerCount, 2);
+        expect(sawVolume && sawPan);
+        expect(mixControllerOutputs[2].isEmpty());
+
+        for (auto& output : mixControllerOutputs) output.clear();
+        mixControllerEngine.generateMidiByDestination(mixControllerOutputs, mixControllerPercussion, 128);
+        expect(mixControllerOutputs[3].isEmpty());
+
+        mixControllerEngine.setTrack(3, mixControllerParameters, true, false, false, 1.0f, 1.0f);
+        mixControllerEngine.generateMidiByDestination(mixControllerOutputs, mixControllerPercussion, 128);
+        juce::MidiBuffer::Iterator changedMixIterator(mixControllerOutputs[3]);
+        mixControllerCount = 0;
+        sawVolume = false; sawPan = false;
+        while (changedMixIterator.getNextEvent(message, samplePosition))
+        {
+            ++mixControllerCount;
+            if (message.isController() && message.getControllerNumber() == 7)
+            { sawVolume = true; expectEquals(message.getControllerValue(), 127); }
+            if (message.isController() && message.getControllerNumber() == 10)
+            { sawPan = true; expectEquals(message.getControllerValue(), 127); }
+        }
+        expectEquals(mixControllerCount, 2);
+        expect(sawVolume && sawPan);
+
         beginTest("FI section reset releases active notes on the audio thread");
         mbp::StepMidiGenerator resetRequestGenerator;
         mbp::StepMidiGenerator::Parameters resetRequestParameters;
