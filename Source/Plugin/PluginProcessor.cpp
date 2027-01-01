@@ -481,6 +481,7 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
     if (generation != soundInstrumentGeneration)
     {
         soundInstrumentVoices = {};
+        soundInstrumentSustainPedalDown.fill(false);
         soundInstrumentGeneration = generation;
     }
 
@@ -512,6 +513,7 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                 {
                     voice.active = false;
                     voice.keyDown = false;
+                    voice.sustainHeld = false;
                     continue;
                 }
                 const auto& source = soundInstrumentRegions[static_cast<std::size_t>(voice.regionIndex)];
@@ -633,6 +635,23 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
         }
     };
 
+    const auto releaseVoice = [&](SoundInstrumentVoice& voice)
+    {
+        voice.sustainHeld = false;
+        if (voice.loopSustain)
+            voice.loopSustain = false;
+        if (!voice.oneShot)
+        {
+            const auto& releasedRegion = soundInstrumentRegions[static_cast<std::size_t>(voice.regionIndex)];
+            voice.releaseSamples = releasedRegion.releaseSeconds >= 0.0f
+                ? static_cast<int>(std::round(releasedRegion.releaseSeconds * outputRate)) : releaseSamples;
+            voice.releaseSamplesTotal = voice.releaseSamples;
+            voice.releaseStartLevel = voice.envelopeLevel;
+            if (voice.releaseSamples == 0)
+                voice.active = false;
+        }
+    };
+
     juce::MidiBuffer::Iterator iterator(midi);
     juce::MidiMessage message;
     int eventSample = 0;
@@ -692,6 +711,7 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
 
                 target->active = true;
                 target->keyDown = true;
+                target->sustainHeld = false;
                 target->midiNote = note;
                 target->midiChannel = message.getChannel();
                 target->startOrder = ++soundInstrumentVoiceOrder;
@@ -735,6 +755,20 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                 target->releaseStartLevel = 0.0f;
             }
         }
+        else if (message.isController() && message.getControllerNumber() == 64)
+        {
+            const int channelIndex = message.getChannel() - 1;
+            if (channelIndex >= 0 && channelIndex < static_cast<int>(soundInstrumentSustainPedalDown.size()))
+            {
+                const bool pedalDown = message.getControllerValue() >= 64;
+                const bool wasDown = soundInstrumentSustainPedalDown[static_cast<std::size_t>(channelIndex)];
+                soundInstrumentSustainPedalDown[static_cast<std::size_t>(channelIndex)] = pedalDown;
+                if (wasDown && !pedalDown)
+                    for (auto& voice : soundInstrumentVoices)
+                        if (voice.active && voice.sustainHeld && voice.midiChannel == message.getChannel())
+                            releaseVoice(voice);
+            }
+        }
         else if (message.isNoteOff())
         {
             // Release all layers from the oldest matching press as one MIDI note group.
@@ -751,18 +785,10 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                         || voice.noteGroupId != groupId)
                         continue;
                     voice.keyDown = false;
-                    if (voice.loopSustain)
-                        voice.loopSustain = false;
-                    if (!voice.oneShot)
-                    {
-                        const auto& releasedRegion = soundInstrumentRegions[static_cast<std::size_t>(voice.regionIndex)];
-                        voice.releaseSamples = releasedRegion.releaseSeconds >= 0.0f
-                            ? static_cast<int>(std::round(releasedRegion.releaseSeconds * outputRate)) : releaseSamples;
-                        voice.releaseSamplesTotal = voice.releaseSamples;
-                        voice.releaseStartLevel = voice.envelopeLevel;
-                        if (voice.releaseSamples == 0)
-                            voice.active = false;
-                    }
+                    if (soundInstrumentSustainPedalDown[static_cast<std::size_t>(voice.midiChannel - 1)])
+                        voice.sustainHeld = true;
+                    else
+                        releaseVoice(voice);
                 }
             }
         }
@@ -772,18 +798,10 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                 if (voice.active && voice.keyDown && voice.midiChannel == message.getChannel())
                 {
                     voice.keyDown = false;
-                    if (voice.loopSustain)
-                        voice.loopSustain = false;
-                    if (!voice.oneShot)
-                    {
-                        const auto& releasedRegion = soundInstrumentRegions[static_cast<std::size_t>(voice.regionIndex)];
-                        voice.releaseSamples = releasedRegion.releaseSeconds >= 0.0f
-                            ? static_cast<int>(std::round(releasedRegion.releaseSeconds * outputRate)) : releaseSamples;
-                        voice.releaseSamplesTotal = voice.releaseSamples;
-                        voice.releaseStartLevel = voice.envelopeLevel;
-                        if (voice.releaseSamples == 0)
-                            voice.active = false;
-                    }
+                    if (soundInstrumentSustainPedalDown[static_cast<std::size_t>(voice.midiChannel - 1)])
+                        voice.sustainHeld = true;
+                    else
+                        releaseVoice(voice);
                 }
         }
         else if (message.isAllSoundOff())
