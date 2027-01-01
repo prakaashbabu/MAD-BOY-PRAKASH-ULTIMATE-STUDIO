@@ -246,6 +246,7 @@ bool MadBoyPrakashAudioProcessor::loadSoundLibraryPreview(const juce::File& file
         return false;
     }
 
+    mbp::resources::sanitizeDecodedAudioBuffer(slot.samples);
     slot.sourceSampleRate = reader->sampleRate;
     soundLibraryInstrumentMode.store(false, std::memory_order_release);
     previewGeneration.fetch_add(1, std::memory_order_acq_rel);
@@ -352,6 +353,7 @@ bool MadBoyPrakashAudioProcessor::loadSoundLibraryInstrument(const juce::File& f
             soundLibraryInstrumentMode.store(previousMode, std::memory_order_release);
             return false;
         }
+        mbp::resources::sanitizeDecodedAudioBuffer(destination.samples);
         destination.sourceSampleRate = reader->sampleRate;
         destination.lowKey = definition.lowKey;
         destination.highKey = definition.highKey;

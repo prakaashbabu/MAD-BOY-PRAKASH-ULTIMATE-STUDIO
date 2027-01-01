@@ -104,6 +104,25 @@ public:
         expectEquals(settings.attackMs, 10);
         expectEquals(settings.releaseMs, 250);
 
+        beginTest("Decoded audio buffers replace non-finite samples and bound extreme peaks");
+        juce::AudioBuffer<float> decodedAudio(2, 6);
+        decodedAudio.setSample(0, 0, 0.5f);
+        decodedAudio.setSample(0, 1, std::numeric_limits<float>::quiet_NaN());
+        decodedAudio.setSample(0, 2, std::numeric_limits<float>::infinity());
+        decodedAudio.setSample(0, 3, -std::numeric_limits<float>::infinity());
+        decodedAudio.setSample(0, 4, 1000.0f);
+        decodedAudio.setSample(0, 5, -1000.0f);
+        decodedAudio.setSample(1, 0, -0.25f);
+        sanitizeDecodedAudioBuffer(decodedAudio);
+        expectWithinAbsoluteError(decodedAudio.getSample(0, 0), 0.5f, 0.0001f);
+        expectWithinAbsoluteError(decodedAudio.getSample(0, 1), 0.0f, 0.0001f);
+        expectWithinAbsoluteError(decodedAudio.getSample(0, 2), 0.0f, 0.0001f);
+        expectWithinAbsoluteError(decodedAudio.getSample(0, 3), 0.0f, 0.0001f);
+        expectWithinAbsoluteError(decodedAudio.getSample(0, 4), 16.0f, 0.0001f);
+        expectWithinAbsoluteError(decodedAudio.getSample(0, 5), -16.0f, 0.0001f);
+        expectWithinAbsoluteError(decodedAudio.getSample(1, 0), -0.25f, 0.0001f);
+        expect(std::isfinite(decodedAudio.getSample(0, 1)));
+
         beginTest("MIDI modulation wheel controls bounded vibrato pitch");
         expectWithinAbsoluteError(modulationPitchRatio(0, 0.0), 1.0, 0.000001);
         expectWithinAbsoluteError(modulationPitchRatio(127, 0.0), 1.0, 0.000001);

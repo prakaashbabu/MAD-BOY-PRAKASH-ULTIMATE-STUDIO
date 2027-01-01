@@ -67,6 +67,25 @@ inline SoundLibraryInstrumentSettings clampInstrumentSettings(SoundLibraryInstru
     return settings;
 }
 
+// Decode boundaries are untrusted: discard non-finite samples and cap extreme
+// float amplitudes before publishing buffers to the real-time audio renderer.
+// A +/-16.0 ceiling preserves substantial headroom while preventing NaN/Inf
+// propagation and pathological values from corrupting the output chain.
+inline void sanitizeDecodedAudioBuffer(juce::AudioBuffer<float>& audio) noexcept
+{
+    constexpr float maximumMagnitude = 16.0f;
+    for (int channel = 0; channel < audio.getNumChannels(); ++channel)
+    {
+        auto* samples = audio.getWritePointer(channel);
+        for (int sample = 0; sample < audio.getNumSamples(); ++sample)
+        {
+            const float value = samples[sample];
+            samples[sample] = std::isfinite(value)
+                ? juce::jlimit(-maximumMagnitude, maximumMagnitude, value) : 0.0f;
+        }
+    }
+}
+
 inline float amplitudeKeyTrackGain(int midiNote, int keyCenter, float decibelsPerKey) noexcept
 {
     const int boundedNote = juce::jlimit(0, 127, midiNote);
