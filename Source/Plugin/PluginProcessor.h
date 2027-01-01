@@ -86,6 +86,8 @@ private:
         int highVelocity = 127;
         float gain = 1.0f;
         float velocityTrack = 100.0f;
+        int amplitudeKeyCenter = 60;
+        float amplitudeKeyTrackDb = 0.0f;
         float pan = 0.0f;
         float tuneCents = 0.0f;
         float delaySeconds = -1.0f;

@@ -452,6 +452,32 @@ public:
         expect(sfzReport.contains("must not be empty"));
         malformedOpcodeSfz.deleteFile();
 
+        beginTest("SFZ amp_keytrack inherits and applies per-key gain");
+        const auto keyTrackSfz = juce::File::createTempFile(".sfz");
+        const auto keyTrackSample = keyTrackSfz.getSiblingFile("key-track.wav");
+        expect(keyTrackSample.replaceWithText("fixture"));
+        expect(keyTrackSfz.replaceWithText(
+            "<global> amp_keycenter=C4 amp_keytrack=1.5\n"
+            "<group> amp_keycenter=G4\n"
+            "<region> sample=key-track.wav\n"
+            "<region> sample=key-track.wav amp_keytrack=-2\n"));
+        SfzPreset keyTrackPreset;
+        expect(parseSfzPreset(keyTrackSfz, keyTrackPreset, sfzReport), sfzReport);
+        expectEquals(keyTrackPreset.regions[0].amplitudeKeyCenter, 67);
+        expectWithinAbsoluteError(keyTrackPreset.regions[0].amplitudeKeyTrackDb, 1.5f, 0.0001f);
+        expectWithinAbsoluteError(keyTrackPreset.regions[1].amplitudeKeyTrackDb, -2.0f, 0.0001f);
+        expectWithinAbsoluteError(amplitudeKeyTrackGain(67, 60, 1.0f), juce::Decibels::decibelsToGain(7.0f), 0.0001f);
+        expectWithinAbsoluteError(amplitudeKeyTrackGain(53, 60, 1.0f), juce::Decibels::decibelsToGain(-7.0f), 0.0001f);
+        expectWithinAbsoluteError(amplitudeKeyTrackGain(60, 60, 12.0f), 1.0f, 0.0001f);
+        expect(keyTrackSfz.replaceWithText("<region> sample=key-track.wav amp_keytrack=96.1"));
+        expect(!parseSfzPreset(keyTrackSfz, keyTrackPreset, sfzReport));
+        expect(sfzReport.contains("amp_keytrack"));
+        expect(keyTrackSfz.replaceWithText("<region> sample=key-track.wav amp_keycenter=H4"));
+        expect(!parseSfzPreset(keyTrackSfz, keyTrackPreset, sfzReport));
+        expect(sfzReport.contains("amp_keycenter"));
+        keyTrackSfz.deleteFile();
+        keyTrackSample.deleteFile();
+
         beginTest("SFZ amp_veltrack inherits and scales velocity response");
         const auto velocityTrackSfz = juce::File::createTempFile(".sfz");
         const auto velocityTrackSample = velocityTrackSfz.getSiblingFile("velocity-track.wav");

@@ -23,6 +23,8 @@ struct SfzRegion
     int highVelocity = 127;
     float volumeDb = 0.0f;
     float velocityTrack = 100.0f;
+    int amplitudeKeyCenter = 60;
+    float amplitudeKeyTrackDb = 0.0f;
     float pan = 0.0f;
     float tuneCents = 0.0f;
     float delaySeconds = -1.0f;
@@ -427,6 +429,28 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
             else if (key == "ampeg_decay") region.decaySeconds = number;
             else if (key == "ampeg_sustain") region.sustainPercent = number;
             else region.releaseSeconds = number;
+        }
+        else if (key == "amp_keycenter")
+        {
+            int note = 0;
+            if (!parseSfzMidiKey(value, note))
+            {
+                report = "SFZ rejected: amp_keycenter must be a MIDI note 0-127 or a pitch name.";
+                return false;
+            }
+            region.amplitudeKeyCenter = note;
+        }
+        else if (key == "amp_keytrack")
+        {
+            char* end = nullptr;
+            const float number = std::strtof(value.c_str(), &end);
+            if (end == value.c_str() || *end != '\0' || !std::isfinite(number)
+                || number < -96.0f || number > 96.0f)
+            {
+                report = "SFZ rejected: amp_keytrack must be between -96 and +96 dB per key.";
+                return false;
+            }
+            region.amplitudeKeyTrackDb = number;
         }
         else if (key == "amp_veltrack")
         {

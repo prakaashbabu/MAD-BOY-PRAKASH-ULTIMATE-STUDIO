@@ -101,6 +101,13 @@ checks = {
         and "destination.releaseSeconds" in PROCESSOR
         and "SFZ ADSR opcodes inherit through global/group scopes and override per region" in UNIT_TESTS
     ),
+    "SFZ amp_keytrack inherits and affects per-note playback gain": (
+        'key == "amp_keycenter"' in SFZ
+        and 'key == "amp_keytrack"' in SFZ
+        and "destination.amplitudeKeyTrackDb = juce::jlimit" in PROCESSOR
+        and "amplitudeKeyTrackGain(" in PROCESSOR
+        and "SFZ amp_keytrack inherits and applies per-key gain" in UNIT_TESTS
+    ),
     "SFZ amp_veltrack inherits and scales per-voice MIDI velocity": (
         'key == "amp_veltrack"' in SFZ
         and "destination.velocityTrack = definition.velocityTrack" in PROCESSOR

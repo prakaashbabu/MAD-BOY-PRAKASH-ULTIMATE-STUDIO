@@ -66,6 +66,15 @@ inline SoundLibraryInstrumentSettings clampInstrumentSettings(SoundLibraryInstru
     return settings;
 }
 
+inline float amplitudeKeyTrackGain(int midiNote, int keyCenter, float decibelsPerKey) noexcept
+{
+    const float boundedTrack = std::isfinite(decibelsPerKey)
+        ? juce::jlimit(-96.0f, 96.0f, decibelsPerKey) : 0.0f;
+    const float decibels = juce::jlimit(-96.0f, 96.0f,
+        static_cast<float>(midiNote - juce::jlimit(0, 127, keyCenter)) * boundedTrack);
+    return juce::Decibels::decibelsToGain(decibels);
+}
+
 inline float velocityTrackGain(float velocity, float trackPercent) noexcept
 {
     const float boundedVelocity = std::isfinite(velocity) ? juce::jlimit(0.0f, 1.0f, velocity) : 1.0f;
