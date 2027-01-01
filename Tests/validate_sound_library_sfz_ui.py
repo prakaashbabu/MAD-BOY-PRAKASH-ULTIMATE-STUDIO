@@ -45,6 +45,10 @@ checks = {
         and "Group opcodes are inherited" in SFZ
         and "SFZ group opcodes are inherited and region opcodes override them" in UNIT_TESTS
     ),
+    "SFZ control fixture uses C++ escaped quotes and newline delimiters": (
+        'default_path=\\\"sfz-samples/\\\"\\n' not in UNIT_TESTS
+        and 'default_path=\\\"sfz-samples/\\\"\\\\n' not in UNIT_TESTS
+    ),
     "SFZ control default_path resolves quoted relative sample paths": (
         'if (token == "<control>")' in SFZ
         and 'key == "default_path"' in SFZ

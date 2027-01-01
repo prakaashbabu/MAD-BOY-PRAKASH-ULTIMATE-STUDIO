@@ -256,9 +256,9 @@ public:
         const auto controlSample = sampleFolder.getChildFile("quoted sample.wav");
         expect(controlSample.replaceWithText("fixture"));
         expect(controlSfz.replaceWithText(
-            "<control> default_path=\\\"sfz-samples/\\\"\\n"
-            "<group> lokey=C3 hikey=C5\\n"
-            "<region> sample=\\\"quoted sample.wav\\\" pitch_keycenter=C4\\n"));
+            "<control> default_path=\"sfz-samples/\"\n"
+            "<group> lokey=C3 hikey=C5\n"
+            "<region> sample=\"quoted sample.wav\" pitch_keycenter=C4\n"));
         SfzPreset controlPreset;
         expect(parseSfzPreset(controlSfz, controlPreset, sfzReport), sfzReport);
         expectEquals(static_cast<int>(controlPreset.regions.size()), 1);
@@ -272,10 +272,10 @@ public:
         const auto globalSample = globalSfz.getSiblingFile("global-default.wav");
         expect(globalSample.replaceWithText("fixture"));
         expect(globalSfz.replaceWithText(
-            "<global> sample=global-default.wav lokey=C3 hikey=C5 pitch_keycenter=C4\\n"
-            "<group> lovel=0 hivel=79\\n"
-            "<region>\\n"
-            "<region> lovel=80 hivel=127 pitch_keycenter=C5\\n"));
+            "<global> sample=global-default.wav lokey=C3 hikey=C5 pitch_keycenter=C4\n"
+            "<group> lovel=0 hivel=79\n"
+            "<region>\n"
+            "<region> lovel=80 hivel=127 pitch_keycenter=C5\n"));
         SfzPreset globalPreset;
         expect(parseSfzPreset(globalSfz, globalPreset, sfzReport), sfzReport);
         expectEquals(static_cast<int>(globalPreset.regions.size()), 2);
