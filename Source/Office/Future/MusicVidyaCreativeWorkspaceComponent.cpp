@@ -17,8 +17,8 @@ bool AudioWaveformSelectionComponent::loadFile(const juce::File& audioFile, juce
     const int channels = juce::jlimit(1, 2, static_cast<int>(reader->numChannels));
     for (int bin = 0; bin < bins; ++bin)
     {
-        const int first = static_cast<int>((static_cast<int64>(bin) * reader->lengthInSamples) / bins);
-        const int last = static_cast<int>((static_cast<int64>(bin + 1) * reader->lengthInSamples) / bins);
+        const int first = static_cast<int>((static_cast<juce::int64>(bin) * reader->lengthInSamples) / bins);
+        const int last = static_cast<int>((static_cast<juce::int64>(bin + 1) * reader->lengthInSamples) / bins);
         const int count = juce::jmax(1, last - first);
         juce::AudioBuffer<float> block(channels, count); block.clear();
         if (!reader->read(&block, 0, count, first, true, channels > 1))
