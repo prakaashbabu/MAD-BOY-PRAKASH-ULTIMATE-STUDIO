@@ -46,6 +46,7 @@ def validate(data):
     for n in instruments:
         require(n.get("routing_group") == "main_instrument_mix", "Unknown routing group")
         require(0 <= n.get("note_min", -1) <= n.get("note_max", -1) <= 127, "Invalid MIDI note range")
+        require(n.get("event_output_index") == n.get("slot") - 1, "Slot and Event output index must remain aligned")
     link_ids = [l.get("id") for l in links]
     require(len(link_ids) == len(set(link_ids)), "Link IDs must be unique")
     event_input_count, event_targets, audio_sources = 0, set(), set()
@@ -58,6 +59,7 @@ def validate(data):
         elif link.get("kind") == "event":
             require(source.get("role") == "vfx_script_router" and target.get("role") == "instrument_slot", "Event output must feed instrument")
             require(link.get("event_output_index") == target.get("event_output_index"), "Output index mismatch")
+            require(link.get("from_port") == "output_" + str(target.get("event_output_index")).zfill(2), "Event source port does not match its output index")
             require(link.get("note_min") == target.get("note_min") and link.get("note_max") == target.get("note_max"), "Note zone mismatch")
             event_targets.add(target["id"])
         elif link.get("kind") == "audio":
@@ -67,9 +69,15 @@ def validate(data):
         else:
             raise ValueError("Unknown link kind")
     require(event_input_count == 1, "Exactly one host Event input is required")
+    require(len(event_targets) == len(instruments), "Each instrument must have exactly one Event destination")
+    require(len(audio_sources) == len(instruments), "Each instrument must have exactly one Audio return")
     for n in instruments:
         require(n["id"] in event_targets, "Missing Event output for " + n["id"])
         require(n["id"] in audio_sources, "Missing Audio return for " + n["id"])
+    ordered = sorted(instruments, key=lambda node: node["slot"])
+    require(ordered[0]["note_min"] == 0 and ordered[-1]["note_max"] == 127, "Default pitch zones must cover the complete MIDI note range")
+    for left, right in zip(ordered, ordered[1:]):
+        require(left["note_max"] + 1 == right["note_min"], "Default pitch zones must be contiguous and non-overlapping")
 
 
 def run_negative_tests(data):
@@ -108,6 +116,11 @@ def run_vfx_router_tests():
         spec.loader.exec_module(router)
 
         ranges = [router._default_note_range(slot) for slot in range(20)]
+        manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
+        manifest_slots = sorted((n for n in manifest["nodes"] if n.get("role") == "instrument_slot"), key=lambda node: node["slot"])
+        assert len(manifest_slots) == router.SLOT_COUNT
+        assert [(node["note_min"], node["note_max"]) for node in manifest_slots] == ranges
+        assert [node["event_output_index"] for node in manifest_slots] == list(range(router.SLOT_COUNT))
         assert ranges[0][0] == 0 and ranges[-1][1] == 127
         assert all(ranges[i][1] + 1 == ranges[i + 1][0] for i in range(19))
         assert all(0 <= low <= high <= 127 for low, high in ranges)
