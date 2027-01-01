@@ -579,6 +579,76 @@ public:
         expectEquals(restoredSectionZero.velocity, 83);
         expectEquals(sectionTrackRestored.getSectionBars(0), 12);
 
+        beginTest("All 20 FI tracks retain independent patterns in all 8 sections");
+        mbp::fi::FIRealtimeEngine fullSectionBank;
+        for (int section = 0; section < mbp::fi::FIRealtimeEngine::sectionCount; ++section)
+        {
+            fullSectionBank.setActiveSection(section);
+            fullSectionBank.setSectionBars(section, section + 1);
+            for (int track = 0; track < mbp::fi::FIRealtimeEngine::trackCount; ++track)
+            {
+                mbp::StepMidiGenerator::Parameters pattern;
+                pattern.tempoBpm = 70.0f + static_cast<float>(section * 10 + track);
+                pattern.rootNote = (36 + section * 7 + track) % 128;
+                pattern.scale = (section + track) % 2;
+                pattern.stepMask = static_cast<std::uint16_t>((1u << ((section + track) % 16))
+                    | (1u << ((section * 3 + track + 5) % 16)));
+                pattern.gate = 0.25f + static_cast<float>((section + track) % 60) / 100.0f;
+                pattern.velocity = 40 + ((section * 20 + track) % 88);
+                pattern.midiChannel = (track % 16) + 1;
+                pattern.stepDivision = (section % 4) + 1;
+                pattern.enabled = ((section + track) % 3) != 0;
+                fullSectionBank.setTrack(track, pattern, true, false, false, 0.8f, 0.0f);
+            }
+            for (int pad = 0; pad < mbp::fi::FIRealtimeEngine::percussionPadCount; ++pad)
+            {
+                const int note = (24 + section * 5 + pad) % 128;
+                const int velocity = 32 + ((section * 40 + pad) % 96);
+                const auto mask = static_cast<std::uint16_t>(
+                    (1u << ((section + pad) % 16)) | (1u << ((section + pad + 7) % 16)));
+                fullSectionBank.setPercussionPad(pad, ((section + pad) % 4) != 0,
+                                                  velocity, mask, note);
+            }
+        }
+
+        mbp::ConfigService fullSectionConfig;
+        fullSectionBank.saveToConfig(fullSectionConfig);
+        mbp::fi::FIRealtimeEngine fullSectionRestored;
+        fullSectionRestored.loadFromConfig(fullSectionConfig);
+        for (int section = 0; section < mbp::fi::FIRealtimeEngine::sectionCount; ++section)
+        {
+            fullSectionRestored.setActiveSection(section);
+            expectEquals(fullSectionRestored.getSectionBars(section), section + 1);
+            for (int track = 0; track < mbp::fi::FIRealtimeEngine::trackCount; ++track)
+            {
+                const auto restored = fullSectionRestored.getParameters(track);
+                const int expectedRoot = (36 + section * 7 + track) % 128;
+                const auto expectedMask = static_cast<std::uint16_t>(
+                    (1u << ((section + track) % 16))
+                    | (1u << ((section * 3 + track + 5) % 16)));
+                expectWithinAbsoluteError(restored.tempoBpm,
+                    70.0f + static_cast<float>(section * 10 + track), 0.01f);
+                expectEquals(restored.rootNote, expectedRoot);
+                expectEquals(static_cast<int>(restored.stepMask), static_cast<int>(expectedMask));
+                expectEquals(restored.velocity, 40 + ((section * 20 + track) % 88));
+                expectEquals(restored.midiChannel, (track % 16) + 1);
+                expectEquals(restored.stepDivision, (section % 4) + 1);
+                expectEquals(restored.enabled, ((section + track) % 3) != 0);
+            }
+            for (int pad = 0; pad < mbp::fi::FIRealtimeEngine::percussionPadCount; ++pad)
+            {
+                const auto restored = fullSectionRestored.getPercussionPadPattern(pad);
+                const int expectedNote = (24 + section * 5 + pad) % 128;
+                const int expectedVelocity = 32 + ((section * 40 + pad) % 96);
+                const auto expectedMask = static_cast<std::uint16_t>(
+                    (1u << ((section + pad) % 16)) | (1u << ((section + pad + 7) % 16)));
+                expectEquals(restored.midiNote, expectedNote);
+                expectEquals(restored.velocity, expectedVelocity);
+                expectEquals(static_cast<int>(restored.stepMask), static_cast<int>(expectedMask));
+                expectEquals(restored.enabled, ((section + pad) % 4) != 0);
+            }
+        }
+
         beginTest("Disabling generator releases an already active note");
         mbp::StepMidiGenerator releaseGenerator;
         mbp::StepMidiGenerator::Parameters releaseParameters;
