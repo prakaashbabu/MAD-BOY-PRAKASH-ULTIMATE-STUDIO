@@ -72,6 +72,24 @@ enum class VirtualComposerPitchMode { Regular, Free };
 enum class VirtualComposerMelodyMode { Simple, Complex };
 enum class VirtualComposerMotifMode { Basic, Full };
 
+// Human-readable song program between a creative brief and MIDI rendering.
+// This is a symbolic planner, not a neural audio or singing-voice model.
+struct SunoLikeSongSettings
+{
+    juce::String title = "Untitled Song";
+    juce::String prompt;
+    juce::String lyrics;
+    juce::String language = "User supplied";
+    int randomSeed = 0;
+    bool instrumentalOnly = false;
+    bool usePreChorus = true;
+    bool useBridge = true;
+    bool finalChorusLift = true;
+    int verseBars = 8;
+    int chorusBars = 8;
+    int bridgeBars = 8;
+};
+
 struct VirtualComposerSettings
 {
     int phraseCount = 12;                 // 5–95 independently generated ideas
@@ -91,6 +109,9 @@ public:
     // Virtual-band workflow: generate many original motif/phrase candidates,
     // each with a distinct melody and harmony-linked accompaniment, into one
     // editable MIDI session. Select/edit the preferred phrase in the DAW.
+    static bool renderFullSong(const CompositionBrief& brief, const SunoLikeSongSettings& settings,
+                               const juce::File& destination, juce::String& report,
+                               int* actualSeed = nullptr);
     static bool renderVirtualMotifSession(const CompositionBrief& brief,
                                           const VirtualComposerSettings& settings,
                                           const juce::File& destination,

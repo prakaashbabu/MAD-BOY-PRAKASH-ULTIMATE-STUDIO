@@ -9,7 +9,7 @@ MusicVidyaCreativeWorkspaceComponent::MusicVidyaCreativeWorkspaceComponent(Offic
     for (auto* combo : { &presetChoice, &listChoice, &entryChoice, &sourceChoice, &scaleChoice, &meterChoice,
         &phraseCountChoice, &styleChoice, &arcModeChoice, &pitchModeChoice, &melodyModeChoice, &motifModeChoice })
         addAndMakeVisible(*combo);
-    for (auto* editor : { &presetName, &listName, &entryTitle, &entryContent, &sourceReference, &keyEditor, &bpmEditor })
+    for (auto* editor : { &presetName, &listName, &entryTitle, &entryContent, &sourceReference, &keyEditor, &bpmEditor, &songPromptEditor, &songLyricsEditor })
     {
         editor->setColour(juce::TextEditor::backgroundColourId, Theme::panel);
         editor->setColour(juce::TextEditor::textColourId, Theme::ice);
@@ -24,6 +24,12 @@ MusicVidyaCreativeWorkspaceComponent::MusicVidyaCreativeWorkspaceComponent(Offic
     sourceReference.setTextToShowWhenEmpty("PDF page 4 / audio 00:12–00:30", Theme::muted);
     keyEditor.setText("C", juce::dontSendNotification);
     bpmEditor.setText("100", juce::dontSendNotification);
+    songPromptEditor.setMultiLine(true); songPromptEditor.setReturnKeyStartsNewLine(true);
+    songPromptEditor.setScrollbarsShown(true);
+    songPromptEditor.setTextToShowWhenEmpty("Song brief: genre, mood, instruments, vocal character, production, language, story...", Theme::muted);
+    songLyricsEditor.setMultiLine(true); songLyricsEditor.setReturnKeyStartsNewLine(true);
+    songLyricsEditor.setScrollbarsShown(true);
+    songLyricsEditor.setTextToShowWhenEmpty("Optional lyrics. Use [Verse 1], [Pre-Chorus], [Chorus], [Verse 2], [Bridge], [Final Chorus], [Outro] section tags.", Theme::muted);
     scaleChoice.addItem("Major", 1); scaleChoice.addItem("Natural minor", 2);
     scaleChoice.addItem("Harmonic minor", 3); scaleChoice.addItem("Major pentatonic", 4);
     scaleChoice.addItem("Minor pentatonic", 5); scaleChoice.addItem("Melodic minor", 6);
@@ -54,7 +60,7 @@ MusicVidyaCreativeWorkspaceComponent::MusicVidyaCreativeWorkspaceComponent(Offic
     for (auto* button : { &createPresetButton, &renamePresetButton, &duplicatePresetButton, &deletePresetButton,
         &createListButton, &renameListButton, &duplicateListButton, &deleteListButton, &moveListButton,
         &addEntryButton, &approveEntryButton, &rejectEntryButton, &deleteEntryButton,
-        &exportPresetButton, &generateMidiButton, &virtualMotifButton })
+        &exportPresetButton, &generateMidiButton, &virtualMotifButton, &fullSongButton })
         addAndMakeVisible(*button);
 
     presetChoice.onChange = [this] { refreshLists(); };
@@ -327,6 +333,72 @@ MusicVidyaCreativeWorkspaceComponent::MusicVidyaCreativeWorkspaceComponent(Offic
         setStatus(report + " Seed " + juce::String(actualSeed) + ". Session details saved beside MIDI.");
     };
 
+
+    fullSongButton.onClick = [this]
+    {
+        CompositionBrief brief;
+        brief.requestedKey = keyEditor.getText().trim();
+        static const char* scales[] = { "major", "natural minor", "harmonic minor",
+            "major pentatonic", "minor pentatonic", "melodic minor", "Hungarian minor",
+            "Spanish", "Hindu", "Double harmonic", "Arabic", "Gregorian Dorian", "Jazz", "Blues" };
+        brief.requestedScale = scales[juce::jlimit(0, 13, scaleChoice.getSelectedId() - 1)];
+        brief.tempoBpm = bpmEditor.getText().getDoubleValue();
+        brief.tempoWasSpecified = brief.tempoBpm >= 20.0 && brief.tempoBpm <= 300.0;
+        const int meter = meterChoice.getSelectedId();
+        brief.meterNumerator = meter == 2 ? 3 : (meter == 3 ? 6 : (meter == 4 ? 7 : 4));
+        brief.meterDenominator = meter == 3 || meter == 4 ? 8 : 4;
+        brief.meterWasSpecified = true;
+        brief.style = styleChoice.getText();
+        brief.objective = songPromptEditor.getText().trim();
+        SunoLikeSongSettings settings;
+        settings.title = "BOSS1-" + juce::Time::getCurrentTime().formatted("%Y%m%d-%H%M%S");
+        settings.prompt = songPromptEditor.getText().trim();
+        settings.lyrics = songLyricsEditor.getText();
+        settings.instrumentalOnly = settings.lyrics.trim().isEmpty();
+        const auto directory = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
+            .getChildFile("MAD BOY PRAKASH").getChildFile("Full Songs");
+        const auto stamp = juce::Time::getCurrentTime().formatted("%Y%m%d-%H%M%S");
+        int firstSeed = juce::Random::getSystemRandom().nextInt();
+        if (firstSeed == 0) firstSeed = 1;
+        juce::StringArray createdFiles;
+        for (int take = 1; take <= 2; ++take)
+        {
+            auto takeSettings = settings;
+            takeSettings.randomSeed = firstSeed + take - 1;
+            const auto destination = directory.getChildFile("BOSS1-SONG-" + stamp
+                + "-TAKE-" + juce::String(take) + ".mid");
+            juce::String report;
+            int actualSeed = 0;
+            if (!Boss1MidiComposer::renderFullSong(brief, takeSettings, destination, report, &actualSeed))
+            {
+                setStatus("Full-song take " + juce::String(take) + " failed: " + report, false);
+                return;
+            }
+            auto* manifest = new juce::DynamicObject();
+            manifest->setProperty("generator", "MAD BOY BOSS-1 Suno-inspired Song Program");
+            manifest->setProperty("architecture", "symbolic hierarchical planner; no neural audio/vocal synthesis");
+            manifest->setProperty("take", take);
+            manifest->setProperty("seed", actualSeed);
+            manifest->setProperty("title", settings.title + " Take " + juce::String(take));
+            manifest->setProperty("prompt", settings.prompt);
+            manifest->setProperty("lyrics", settings.lyrics);
+            manifest->setProperty("instrumentalOnly", settings.instrumentalOnly);
+            manifest->setProperty("key", brief.requestedKey);
+            manifest->setProperty("scale", brief.requestedScale);
+            manifest->setProperty("tempoBpm", brief.tempoBpm);
+            manifest->setProperty("meterNumerator", brief.meterNumerator);
+            manifest->setProperty("meterDenominator", brief.meterDenominator);
+            manifest->setProperty("style", brief.style);
+            manifest->setProperty("midiFile", destination.getFullPathName());
+            manifest->setProperty("createdAt", juce::Time::getCurrentTime().toISO8601(true));
+            destination.withFileExtension(".song.json").replaceWithText(
+                juce::JSON::toString(juce::var(manifest), true));
+            createdFiles.add(destination.getFullPathName());
+        }
+        setStatus("Created two alternate full-song MIDI takes: " + createdFiles.joinIntoString(" | ")
+            + ". Compare in FL Studio. Assign real instruments; vocal guide is not sung audio.");
+    };
+
     refreshPresets();
     refreshSources();
     statusLabel.setColour(juce::Label::textColourId, Theme::sky);
@@ -338,7 +410,7 @@ MusicVidyaCreativeWorkspaceComponent::MusicVidyaCreativeWorkspaceComponent(Offic
     compositionLabel.setColour(juce::Label::textColourId, Theme::ice);
     addAndMakeVisible(compositionLabel);
     addAndMakeVisible(advancedPhraseButton);
-    setSize(1040, 760);
+    setSize(1040, 960);
 }
 
 juce::String MusicVidyaCreativeWorkspaceComponent::selectedPresetId() const
@@ -467,6 +539,9 @@ void MusicVidyaCreativeWorkspaceComponent::resized()
     motifModeChoice.setBounds(row.removeFromLeft(100)); row.removeFromLeft(8);
     advancedPhraseButton.setBounds(row.removeFromLeft(210)); row.removeFromLeft(8);
     virtualMotifButton.setBounds(row.removeFromLeft(220));
+    area.removeFromTop(5); songPromptEditor.setBounds(area.removeFromTop(62));
+    area.removeFromTop(4); songLyricsEditor.setBounds(area.removeFromTop(104));
+    area.removeFromTop(4); fullSongButton.setBounds(area.removeFromTop(28));
     area.removeFromTop(5); statusLabel.setBounds(area.removeFromTop(50));
 }
 }

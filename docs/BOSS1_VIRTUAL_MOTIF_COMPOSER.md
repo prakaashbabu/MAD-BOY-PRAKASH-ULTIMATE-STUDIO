@@ -40,3 +40,23 @@ The PRO VIDYA Creative Workspace now exposes a **GENERATE VIRTUAL MOTIFS** workf
 This first implementation generates editable MIDI phrase candidates; it does not yet provide VMC-equivalent live in-app audition, WAV rendering of every phrase, full piano/two-piano orchestration modes, or an automatic human-quality/composer originality guarantee. The user can audition and arrange the generated phrase tracks in FL Studio using their own instruments. A future integrated audition workflow should use the actual Sound Library/virtual instruments rather than fake preview audio.
 
 The algorithm is procedural and constraint-guided, not a trained generative model. It creates new note sequences from the selected scale and settings; musical quality remains subjective and should be reviewed by listening.
+
+
+## Suno-inspired full-song planning
+- Suno's official Song Editor documents section replacement, lyric edits, extension, insertion, reordering, crop/fade and stem extraction. This is a workflow reference, not a claim of Suno model parity.
+- SongGen research demonstrates controllable text-to-song generation from lyrics and musical descriptions, with mixed and dual-track vocal/accompaniment modes. MusicGen and long-form latent-diffusion work demonstrate that neural audio generation requires trained token/latent models and dedicated inference resources.
+- The new BOSS-1 full-song planner creates an explicit form: Intro → Verse 1 → optional Pre-Chorus → Chorus → Verse 2 → optional Pre-Chorus → Chorus → optional Bridge → Final Chorus → Outro.
+- It retains one eight-note motif identity. Chorus returns preserve the hook; verses, pre-chorus, bridge and final chorus transform contour, register and energy.
+- Per-bar harmony uses style/prompt-sensitive progressions with phrase and outro resolution. Bass, chord voicings, drum groove, hook and sustained textures are separate editable MIDI tracks.
+- Section energy controls note density, velocity, bass activity, drums and texture. A small explicit keyword parser can nudge mood/energy and select GM guide patches (piano, guitar, violin, flute, synth, bass, strings, pad); this is deterministic prompt heuristics, not an LLM understanding the whole prompt. User lyrics can carry section tags; repeated chorus/pre-chorus sections inherit the first supplied lyric block unless individually tagged. The vocal guide uses word-count timing as a rough guide, not phoneme or syllable alignment.
+- Export includes conductor/section markers plus vocal/lead guide, hook, bass, harmony, drums and texture tracks. A JSON sidecar preserves prompt, lyrics, seed, meter, key, tempo and MIDI path.
+- Actual singing voice synthesis, neural audio rendering, automatic natural-language understanding, stem separation and waveform inpainting are not implemented by this symbolic planner.
+
+
+## Research references for the Suno-inspired planner
+- Suno official Song Editor workflow: https://help.suno.com/en/articles/6141505 (section replacement, lyric editing, extension, insertion/reordering, crop and fades).
+- SongGen (arXiv:2502.13128): https://arxiv.org/abs/2502.13128 (lyrics and descriptive conditioning; mixed and dual-track vocals/accompaniment; autoregressive audio-token generation).
+- MusicGen (NeurIPS 2023): https://arxiv.org/abs/2306.05284 and https://github.com/facebookresearch/audiocraft/blob/main/docs/MUSICGEN.md (compressed EnCodec token streams and autoregressive Transformer; published model requires trained weights/GPU inference).
+- Long-form music generation with latent diffusion: https://arxiv.org/abs/2404.10301 (long temporal contexts and latent diffusion for minute-scale structure).
+- MusicWeaver (arXiv:2509.21714): https://arxiv.org/abs/2509.21714 (explicit song-program planning, motif recurrence, bar-level attributes and typed local editing operations).
+- Suno does not publish enough model internals to reproduce its architecture exactly. The BOSS-1 implementation is an independent symbolic MIDI song planner inspired by the public workflow and research; it does not synthesize realistic singing or final mixed audio.

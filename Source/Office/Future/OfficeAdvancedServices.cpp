@@ -948,6 +948,323 @@ int estimateSyllables(const juce::String& word)
 }
 
 
+
+bool Boss1MidiComposer::renderFullSong(const CompositionBrief& brief,
+                                       const SunoLikeSongSettings& settings,
+                                       const juce::File& destination,
+                                       juce::String& report, int* actualSeed)
+{
+    const int root = midiNoteForKey(brief.requestedKey);
+    const auto intervals = scaleIntervals(brief.requestedScale);
+    if (root < 0 || intervals.size() < 5 || !hasValidCompositionTiming(brief)
+        || destination == juce::File())
+    {
+        report = "Full-song composer needs a supported key/scale, explicit BPM and meter.";
+        return false;
+    }
+    if (brief.meterNumerator < 2 || brief.meterNumerator > 12
+        || (brief.meterDenominator != 4 && brief.meterDenominator != 8)
+        || settings.verseBars < 4 || settings.verseBars > 16
+        || settings.chorusBars < 4 || settings.chorusBars > 16
+        || settings.bridgeBars < 4 || settings.bridgeBars > 16)
+    {
+        report = "Song meter or section length is outside the supported range.";
+        return false;
+    }
+
+    int seed = settings.randomSeed != 0 ? settings.randomSeed
+        : juce::Random::getSystemRandom().nextInt();
+    if (seed == 0) seed = 1;
+    if (actualSeed != nullptr) *actualSeed = seed;
+    std::mt19937 rng(static_cast<std::mt19937::result_type>(seed));
+    auto randomInt = [&](int low, int high)
+    {
+        return std::uniform_int_distribution<int>(low, high)(rng);
+    };
+
+    struct Section { juce::String name; int bars; int energy; int variation; };
+    std::vector<Section> sections;
+    sections.push_back({ "Intro", 4, 25, 0 });
+    sections.push_back({ "Verse 1", settings.verseBars, 42, 0 });
+    if (settings.usePreChorus) sections.push_back({ "Pre-Chorus 1", 4, 62, 1 });
+    sections.push_back({ "Chorus 1", settings.chorusBars, 88, 0 });
+    sections.push_back({ "Verse 2", settings.verseBars, 48, 2 });
+    if (settings.usePreChorus) sections.push_back({ "Pre-Chorus 2", 4, 66, 1 });
+    sections.push_back({ "Chorus 2", settings.chorusBars, 90, 0 });
+    if (settings.useBridge) sections.push_back({ "Bridge", settings.bridgeBars, 55, 3 });
+    sections.push_back({ "Final Chorus", settings.chorusBars, 100, 0 });
+    sections.push_back({ "Outro", 4, 28, 4 });
+
+    for (auto& section : sections)
+    {
+        if (moodMinor || ballad) section.energy = juce::jmax(18, section.energy - 12);
+        if (upbeat) section.energy = juce::jmin(100, section.energy + 8);
+    }
+
+    const int slotsPerBar = brief.meterNumerator;
+    const double noteUnit = 4.0 / brief.meterDenominator;
+    const double beatsPerBar = slotsPerBar * noteUnit;
+    const int scaleSize = intervals.size();
+    const auto promptLower = settings.prompt.toLowerCase();
+    const bool moodMinor = promptLower.contains("sad") || promptLower.contains("melancholic")
+        || promptLower.contains("dark") || promptLower.contains("heartbreak");
+    const bool minor = brief.requestedScale.containsIgnoreCase("minor")
+        || brief.requestedScale.containsIgnoreCase("dorian") || moodMinor;
+    const bool upbeat = promptLower.contains("upbeat") || promptLower.contains("happy")
+        || promptLower.contains("anthem") || promptLower.contains("celebration");
+    const bool ballad = promptLower.contains("ballad") || promptLower.contains("slow");
+    const bool edm = promptLower.contains("edm") || promptLower.contains("electronic");
+    const bool rock = promptLower.contains("rock") || promptLower.contains("punk");
+    const bool reggae = promptLower.contains("reggae") || promptLower.contains("ska");
+    const int majorProgression[] = { 0, 4, 5, 3 };
+    const int minorProgression[] = { 0, 5, 2, 6 };
+    const int spanishProgression[] = { 0, 6, 5, 4 };
+    const int folkProgression[] = { 0, 3, 4, 0 };
+    const int jazzProgression[] = { 0, 3, 4, 5 };
+    const int electronicProgression[] = { 0, 5, 0, 5 };
+    const int* progression = minor ? minorProgression : majorProgression;
+    if (brief.style.containsIgnoreCase("spanish") || settings.prompt.containsIgnoreCase("flamenco"))
+        progression = spanishProgression;
+    else if (brief.style.containsIgnoreCase("folk") || settings.prompt.containsIgnoreCase("acoustic"))
+        progression = folkProgression;
+    else if (brief.style.containsIgnoreCase("jazz") || settings.prompt.containsIgnoreCase("swing"))
+        progression = jazzProgression;
+    else if (brief.style.containsIgnoreCase("electronic") || settings.prompt.containsIgnoreCase("edm"))
+        progression = electronicProgression;
+
+    // Generate one persistent motif identity for the song; section-specific transforms
+    // create contrast while chorus returns preserve recognition.
+    std::array<int, 8> motif {};
+    int degree = 0;
+    for (size_t n = 0; n < motif.size(); ++n)
+    {
+        if (n == 0) degree = randomInt(0, scaleSize - 1);
+        else degree = (degree + randomInt(-2, 2) + scaleSize * 2) % scaleSize;
+        motif[n] = degree;
+    }
+
+    juce::StringArray lyricLines;
+    lyricLines.addLines(settings.lyrics.replace("\r", ""));
+    std::vector<juce::StringArray> lyricsBySection(sections.size());
+    int activeSection = -1, untaggedGroup = 0, untaggedInGroup = 0;
+    for (auto rawLine : lyricLines)
+    {
+        const auto line = rawLine.trim();
+        if (line.isEmpty()) continue;
+        if (line.startsWith("[") && line.endsWith("]"))
+        {
+            const auto tag = line.substring(1, line.length() - 1).toLowerCase();
+            activeSection = -1;
+            for (size_t n = 0; n < sections.size(); ++n)
+            {
+                const auto name = sections[n].name.toLowerCase();
+                if (tag.contains("intro") && name == "intro") activeSection = static_cast<int>(n);
+                else if (tag.contains("bridge") && name == "bridge") activeSection = static_cast<int>(n);
+                else if (tag.contains("outro") && name == "outro") activeSection = static_cast<int>(n);
+                else if (tag.contains("pre") && name.startsWith("pre-chorus") && activeSection < 0) activeSection = static_cast<int>(n);
+                else if (tag.contains("verse 2") && name == "verse 2") activeSection = static_cast<int>(n);
+                else if (tag.contains("verse") && name == "verse 1") activeSection = static_cast<int>(n);
+                else if (tag.contains("final") && name == "final chorus") activeSection = static_cast<int>(n);
+                else if (tag.contains("chorus") && name.startsWith("chorus") && activeSection < 0) activeSection = static_cast<int>(n);
+            }
+            if (activeSection < 0) activeSection = static_cast<int>(sections.size()) - 2;
+            continue;
+        }
+        if (activeSection < 0)
+        {
+            static const int groupTargets[] = { 1, 3, 4, 6, 7, 8 };
+            activeSection = groupTargets[juce::jmin(5, untaggedGroup)];
+            if (++untaggedInGroup >= 4) { untaggedInGroup = 0; ++untaggedGroup; activeSection = -1; }
+        }
+        if (activeSection >= 0 && activeSection < static_cast<int>(lyricsBySection.size()))
+            lyricsBySection[static_cast<size_t>(activeSection)].add(line);
+    }
+
+    // Repeated chorus and pre-chorus sections reuse the same supplied words by default.
+    int firstChorus = -1, firstPreChorus = -1;
+    for (size_t n = 0; n < sections.size(); ++n)
+    {
+        if (sections[n].name == "Chorus 1") firstChorus = static_cast<int>(n);
+        if (sections[n].name == "Pre-Chorus 1") firstPreChorus = static_cast<int>(n);
+    }
+    for (size_t n = 0; n < sections.size(); ++n)
+    {
+        if (sections[n].name == "Chorus 2" || sections[n].name == "Final Chorus")
+            if (lyricsBySection[n].isEmpty() && firstChorus >= 0)
+                lyricsBySection[n] = lyricsBySection[static_cast<size_t>(firstChorus)];
+        if (sections[n].name == "Pre-Chorus 2")
+            if (lyricsBySection[n].isEmpty() && firstPreChorus >= 0)
+                lyricsBySection[n] = lyricsBySection[static_cast<size_t>(firstPreChorus)];
+    }
+
+    juce::MidiFile midi;
+    midi.setTicksPerQuarterNote(960);
+    juce::MidiMessageSequence conductor, vocal, hook, bass, harmony, drums, texture;
+    // General MIDI patches are inferred from explicit prompt keywords, never from hidden AI.
+    int hookProgram = 81; // lead 2 (saw)
+    if (promptLower.contains("piano") || promptLower.contains("keys")) hookProgram = 0;
+    else if (promptLower.contains("guitar") || promptLower.contains("acoustic")) hookProgram = 25;
+    else if (promptLower.contains("violin") || promptLower.contains("strings")) hookProgram = 40;
+    else if (promptLower.contains("flute")) hookProgram = 73;
+    const int harmonyProgram = promptLower.contains("cinematic") || promptLower.contains("orchestra") ? 48 : 0;
+    vocal.addEvent(juce::MidiMessage::programChange(1, 53), 0.0);
+    hook.addEvent(juce::MidiMessage::programChange(2, hookProgram), 0.0);
+    bass.addEvent(juce::MidiMessage::programChange(3, 32), 0.0);
+    harmony.addEvent(juce::MidiMessage::programChange(4, harmonyProgram), 0.0);
+    texture.addEvent(juce::MidiMessage::programChange(5, 89), 0.0);
+    conductor.addEvent(juce::MidiMessage::tempoMetaEvent(
+        static_cast<int>(std::round(60000000.0 / brief.tempoBpm))), 0.0);
+    conductor.addEvent(juce::MidiMessage::timeSignatureMetaEvent(
+        brief.meterNumerator, brief.meterDenominator), 0.0);
+    conductor.addEvent(juce::MidiMessage::textMetaEvent(0x01,
+        "MAD BOY BOSS-1 Song Program; seed=" + juce::String(seed)
+        + "; title=" + settings.title + "; style=" + brief.style
+        + "; prompt=" + settings.prompt), 0.0);
+    vocal.addEvent(juce::MidiMessage::textMetaEvent(0x03,
+        settings.instrumentalOnly ? "Lead melody guide (instrumental)" : "Vocal melody / lyric guide"), 0.0);
+    hook.addEvent(juce::MidiMessage::textMetaEvent(0x03, "Recurring song hook"), 0.0);
+    bass.addEvent(juce::MidiMessage::textMetaEvent(0x03, "Bass line"), 0.0);
+    harmony.addEvent(juce::MidiMessage::textMetaEvent(0x03, "Chordal harmony"), 0.0);
+    drums.addEvent(juce::MidiMessage::textMetaEvent(0x03, "Drum groove (GM channel 10)"), 0.0);
+    texture.addEvent(juce::MidiMessage::textMetaEvent(0x03, "Atmosphere / transitions"), 0.0);
+
+    double songBeat = 0.0;
+    for (size_t sectionIndex = 0; sectionIndex < sections.size(); ++sectionIndex)
+    {
+        const auto& section = sections[sectionIndex];
+        const double sectionStart = songBeat;
+        const double sectionBeats = section.bars * beatsPerBar;
+        int progressionOffset = 0;
+        if (section.name.contains("Verse")) progressionOffset = 1;
+        else if (section.name.contains("Pre-Chorus")) progressionOffset = 2;
+        else if (section.name == "Bridge") progressionOffset = 3;
+        conductor.addEvent(juce::MidiMessage::textMetaEvent(0x06,
+            section.name + " | bars=" + juce::String(section.bars)
+            + " | energy=" + juce::String(section.energy)), sectionStart * 960.0);
+
+        for (int bar = 0; bar < section.bars; ++bar)
+        {
+            const double barStart = sectionStart + bar * beatsPerBar;
+            int chordDegree = progression[(bar + progressionOffset) % 4] % scaleSize;
+            if (section.name.contains("Chorus") && bar % 4 == 3) chordDegree = progression[0] % scaleSize;
+            if (section.name == "Outro" && bar == section.bars - 1) chordDegree = 0;
+            const int thirdDegree = (chordDegree + 2) % scaleSize;
+            const int fifthDegree = (chordDegree + 4) % scaleSize;
+            const int seventhDegree = (chordDegree + 6) % scaleSize;
+            const int rootNote = root + intervals[chordDegree];
+            const int bassRoot = juce::jlimit(28, 60, rootNote - 12);
+            const int bassFifth = juce::jlimit(28, 60, root + intervals[fifthDegree] - 12);
+            addNote(bass, bassRoot, 70 + section.energy / 3, barStart, beatsPerBar * 0.72, 3);
+            if (section.energy >= 60)
+                addNote(bass, bassFifth, 58 + section.energy / 4,
+                    barStart + beatsPerBar * 0.5, beatsPerBar * 0.35, 3);
+
+            const int chordVelocity = 42 + section.energy / 2;
+            const double chordDuration = beatsPerBar * (section.energy < 35 ? 0.95 : 0.82);
+            addNote(harmony, juce::jlimit(48, 88, rootNote + 12), chordVelocity, barStart, chordDuration, 4);
+            addNote(harmony, juce::jlimit(48, 88, root + intervals[thirdDegree] + 12), chordVelocity - 4, barStart, chordDuration, 4);
+            addNote(harmony, juce::jlimit(48, 88, root + intervals[fifthDegree] + 12), chordVelocity - 8, barStart, chordDuration, 4);
+            if (brief.style.containsIgnoreCase("jazz") || promptLower.contains("jazz"))
+                addNote(harmony, juce::jlimit(48, 88, root + intervals[seventhDegree] + 12),
+                    chordVelocity - 12, barStart, chordDuration, 4);
+            if (reggae)
+                addNote(harmony, juce::jlimit(48, 88, root + intervals[thirdDegree] + 12),
+                    chordVelocity + 8, barStart + beatsPerBar * 0.5, noteUnit * 0.28, 4);
+
+            // The numerator defines beat slots; denominator controls each slot's duration.
+            for (int slot = 0; slot < slotsPerBar; ++slot)
+            {
+                const double beatAt = barStart + slot * noteUnit;
+                const bool strong = (slot == 0 || (slotsPerBar >= 4 && slot == slotsPerBar / 2));
+                if (section.energy >= 35 && (strong || (edm && (brief.meterDenominator != 8 || slot % 2 == 0))))
+                    addNote(drums, 36, 48 + section.energy / 2, beatAt, noteUnit * 0.32, 10);
+                if (section.energy >= 55 && (slot == slotsPerBar / 2
+                    || (rock && slotsPerBar >= 4 && (slot == 1 || slot == 3))))
+                    addNote(drums, 38, 42 + section.energy / 2, beatAt, noteUnit * 0.32, 10);
+                if (section.energy >= 40)
+                    addNote(drums, 42, 30 + section.energy / 2, beatAt, noteUnit * 0.20, 10);
+                if (section.energy >= 82)
+                    addNote(drums, 42, 34, beatAt + noteUnit * 0.5, noteUnit * 0.16, 10);
+            }
+
+            for (int slot = 0; slot < slotsPerBar; ++slot)
+            {
+                if (section.energy < 40 && slot % 2 != 0) continue;
+                const int motifIndex = (bar * slotsPerBar + slot) % static_cast<int>(motif.size());
+                int melodyDegree = motif[static_cast<size_t>(motifIndex)];
+                if (section.variation == 1) melodyDegree = (melodyDegree + 1) % scaleSize;
+                else if (section.variation == 2) melodyDegree = (scaleSize - melodyDegree + 2) % scaleSize;
+                else if (section.variation == 3) melodyDegree = motif[static_cast<size_t>(motif.size() - 1 - motifIndex)];
+                else if (section.variation == 4) melodyDegree = 0;
+                int octave = section.energy >= 85 ? 24 : (section.energy < 45 ? 12 : 18);
+                if (section.name == "Final Chorus" && settings.finalChorusLift) octave += 12;
+                const int note = juce::jlimit(48, 96, root + intervals[melodyDegree] + octave);
+                addNote(hook, note, 56 + section.energy / 2,
+                    barStart + slot * noteUnit, noteUnit * (section.energy >= 80 ? 0.72 : 0.88), 2);
+            }
+
+            if (bar == 0 || section.energy < 40)
+                addNote(texture, juce::jlimit(48, 84, rootNote + 24), 30 + section.energy / 3,
+                    barStart, beatsPerBar * 0.95, 5);
+        }
+
+        const auto& sectionLines = lyricsBySection[sectionIndex];
+        if (!settings.instrumentalOnly && !sectionLines.isEmpty())
+        {
+            for (int lineIndex = 0; lineIndex < sectionLines.size(); ++lineIndex)
+            {
+                const auto line = sectionLines[lineIndex];
+                juce::StringArray words;
+                words.addTokens(line, " \t,.;:!?—-", "\"");
+                const int syllables = juce::jlimit(1, 16, words.size()); // word-density proxy; not phoneme-level syllabification
+                const double lineStart = sectionStart + sectionBeats * lineIndex / juce::jmax(1, sectionLines.size());
+                const double lineLength = sectionBeats / juce::jmax(1, sectionLines.size());
+                vocal.addEvent(juce::MidiMessage::textMetaEvent(0x05, line), lineStart * 960.0);
+                for (int syllable = 0; syllable < syllables; ++syllable)
+                {
+                    const int noteDegree = motif[static_cast<size_t>(syllable % motif.size())];
+                    const int note = juce::jlimit(48, 88, root + intervals[noteDegree] + 12
+                        + (section.energy >= 85 ? 12 : 0));
+                    const double start = lineStart + lineLength * syllable / syllables;
+                    addNote(vocal, note, 72 + section.energy / 4, start,
+                        juce::jmax(0.12, lineLength / syllables * 0.82), 1);
+                }
+            }
+        }
+        if (section.energy >= 80)
+            addNote(drums, 49, 82, sectionStart + sectionBeats - noteUnit, noteUnit * 0.5, 10);
+        songBeat += sectionBeats;
+    }
+
+    const double endTick = songBeat * 960.0;
+    for (auto* track : { &vocal, &hook, &bass, &harmony, &drums, &texture })
+        track->addEvent(juce::MidiMessage::endOfTrack(), endTick);
+    conductor.addEvent(juce::MidiMessage::endOfTrack(), endTick);
+    midi.addTrack(conductor); midi.addTrack(vocal); midi.addTrack(hook);
+    midi.addTrack(bass); midi.addTrack(harmony); midi.addTrack(drums); midi.addTrack(texture);
+
+    if (!destination.getParentDirectory().createDirectory().wasOk()
+        && !destination.getParentDirectory().isDirectory())
+    {
+        report = "Could not create the full-song output folder.";
+        return false;
+    }
+    std::unique_ptr<juce::FileOutputStream> stream(destination.createOutputStream());
+    if (stream == nullptr || !stream->openedOk() || !midi.writeTo(*stream))
+    {
+        report = "Could not write the full-song MIDI arrangement.";
+        return false;
+    }
+    stream->flush();
+    const double durationSeconds = songBeat * 60.0 / brief.tempoBpm;
+    report = "Created " + juce::String(sections.size()) + " song sections ("
+        + juce::String(songBeat / beatsPerBar, 0) + " bars, "
+        + juce::String(durationSeconds, 1) + " seconds) with motif memory, harmonic plan, "
+        "energy-shaped drums, bass, chordal harmony, texture and "
+        + juce::String(settings.instrumentalOnly ? "instrumental lead guide." : "lyric/vocal guide.");
+    return true;
+}
+
 bool Boss1MidiComposer::renderVirtualMotifSession(const CompositionBrief& brief,
                                                    const VirtualComposerSettings& settings,
                                                    const juce::File& destination,

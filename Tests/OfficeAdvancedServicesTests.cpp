@@ -243,6 +243,65 @@ public:
             expectEquals(modeMidi.getNumTracks(), 11);
         }
 
+        beginTest("Suno-inspired full-song program creates section markers and seven editable tracks");
+        SunoLikeSongSettings songSettings;
+        songSettings.title = "Test Full Song";
+        songSettings.prompt = "uplifting folk pop with acoustic guitar and warm drums";
+        songSettings.lyrics = "[Verse 1]\nWalking through the fields\nMorning light is calling\n[Chorus]\nWe will rise again\nSinging to the sky\n[Bridge]\nHold the fire close";
+        songSettings.randomSeed = 12345;
+        const auto fullSongPath = root.getChildFile("full-song.mid");
+        int fullSongSeed = 0;
+        expect(Boss1MidiComposer::renderFullSong(brief, songSettings, fullSongPath, message, &fullSongSeed));
+        expectEquals(fullSongSeed, 12345);
+        juce::FileInputStream fullSongStream(fullSongPath);
+        juce::MidiFile fullSongMidi;
+        expect(fullSongMidi.readFrom(fullSongStream));
+        expectEquals(fullSongMidi.getNumTracks(), 7);
+        const auto* fullSongConductor = fullSongMidi.getTrack(0);
+        const auto* fullSongVocal = fullSongMidi.getTrack(1);
+        expect(fullSongConductor != nullptr && fullSongVocal != nullptr);
+        if (fullSongConductor != nullptr)
+        {
+            bool foundChorus = false;
+            for (int event = 0; event < fullSongConductor->getNumEvents(); ++event)
+            {
+                const auto& msg = fullSongConductor->getEventPointer(event)->message;
+                if (msg.isTextMetaEvent() && msg.getTextFromTextMetaEvent().contains("Chorus"))
+                    foundChorus = true;
+            }
+            expect(foundChorus);
+        }
+        if (fullSongVocal != nullptr)
+        {
+            bool foundLyrics = false;
+            for (int event = 0; event < fullSongVocal->getNumEvents(); ++event)
+            {
+                const auto& msg = fullSongVocal->getEventPointer(event)->message;
+                if (msg.isTextMetaEvent() && msg.getTextFromTextMetaEvent().contains("Walking"))
+                    foundLyrics = true;
+            }
+            expect(foundLyrics);
+            int repeatedChorusLines = 0;
+            for (int event = 0; event < fullSongVocal->getNumEvents(); ++event)
+            {
+                const auto& msg = fullSongVocal->getEventPointer(event)->message;
+                if (msg.isTextMetaEvent() && msg.getTextFromTextMetaEvent().contains("We will rise again"))
+                    ++repeatedChorusLines;
+            }
+            expectEquals(repeatedChorusLines, 3);
+        }
+        expectWithinAbsoluteError(fullSongMidi.getTrack(1)->getEndTime(), 64.0 * 4.0 * 960.0, 1.0);
+
+        beginTest("Suno-inspired full-song generation supports instrumental-only mode");
+        auto instrumentalSettings = songSettings;
+        instrumentalSettings.instrumentalOnly = true;
+        const auto instrumentalPath = root.getChildFile("full-song-instrumental.mid");
+        expect(Boss1MidiComposer::renderFullSong(brief, instrumentalSettings, instrumentalPath, message));
+        juce::FileInputStream instrumentalStream(instrumentalPath);
+        juce::MidiFile instrumentalMidi;
+        expect(instrumentalMidi.readFrom(instrumentalStream));
+        expectEquals(instrumentalMidi.getNumTracks(), 7);
+
         beginTest("Lyrics-to-MIDI creates separate vocal and accompaniment parts");
         CompositionBrief lyricBrief = brief;
         lyricBrief.style = "Sambalpuri";
