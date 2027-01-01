@@ -1,0 +1,63 @@
+#include <JuceHeader.h>
+#include "../Source/Office/Future/OfficeAdvancedServices.h"
+
+class MusicVidyaCreativeCompositionTests final : public juce::UnitTest
+{
+public:
+    MusicVidyaCreativeCompositionTests()
+        : UnitTest("PRO VIDYA approved knowledge composition generation", "Office-R&D") {}
+
+    void runTest() override
+    {
+        using namespace mbp::office;
+        const auto root = juce::File::getSpecialLocation(juce::File::tempDirectory)
+            .getChildFile("MBP-MV-Composition-" + juce::Uuid().toString().removeCharacters("{}-"));
+        root.createDirectory();
+        CompositionBrief brief;
+        brief.requestedKey = "C";
+        brief.requestedScale = "major";
+        brief.tempoBpm = 100.0;
+        brief.tempoWasSpecified = true;
+        brief.meterNumerator = 4;
+        brief.meterDenominator = 4;
+        brief.meterWasSpecified = true;
+        brief.sectionPlan.add("Intro"); brief.sectionPlan.add("Theme");
+        brief.sectionPlan.add("Variation"); brief.sectionPlan.add("Outro");
+
+        beginTest("Candidate-only or empty knowledge cannot generate a knowledge-led MIDI");
+        juce::String error;
+        expect(!Boss1MidiComposer::renderKnowledgeGuided(brief, {}, root.getChildFile("empty.mid"), error));
+
+        beginTest("Approved knowledge generates editable multitrack MIDI with provenance metadata");
+        const juce::String approved =
+            "LIST: Melody and Raga\nFACT: Approved melodic contour\n"
+            "Use ascending scale degrees 0, 2, 4, 7, 9.\nCONFIDENCE: 98.0%\n"
+            "SOURCE: material-01 / PDF page 12\n";
+        const auto midiPath = root.getChildFile("knowledge-led.mid");
+        expect(Boss1MidiComposer::renderKnowledgeGuided(brief, approved, midiPath, error));
+        expect(midiPath.existsAsFile());
+        juce::FileInputStream input(midiPath);
+        juce::MidiFile midi;
+        expect(input.openedOk() && midi.readFrom(input));
+        expectEquals(midi.getNumTracks(), 5);
+        int notes = 0;
+        bool provenanceMeta = false;
+        for (int track = 0; track < midi.getNumTracks(); ++track)
+        {
+            const auto* sequence = midi.getTrack(track);
+            for (int i = 0; i < sequence->getNumEvents(); ++i)
+            {
+                const auto& message = sequence->getEventPointer(i)->message;
+                if (message.isNoteOn()) ++notes;
+                if (message.isTextMetaEvent() && message.getTextFromTextMetaEvent()
+                    .containsIgnoreCase("approved Music Vidya knowledge")) provenanceMeta = true;
+            }
+        }
+        expect(notes > 0);
+        expect(provenanceMeta);
+        expect(error.containsIgnoreCase("variation seed applied"));
+        root.deleteRecursively();
+    }
+};
+
+static MusicVidyaCreativeCompositionTests musicVidyaCreativeCompositionTests;
