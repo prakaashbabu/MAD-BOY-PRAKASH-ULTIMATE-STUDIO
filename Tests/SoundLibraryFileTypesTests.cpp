@@ -91,6 +91,39 @@ public:
         }
         expect(!matchesLibraryCategory(".wav", 99));
 
+        beginTest("Sound Library byte limits and decoded-memory arithmetic are overflow-safe");
+        expect(isWithinByteLimit(1, maximumSoundLibraryFileBytes));
+        expect(isWithinByteLimit(maximumSoundLibraryFileBytes, maximumSoundLibraryFileBytes));
+        expect(!isWithinByteLimit(0, maximumSoundLibraryFileBytes));
+        expect(!isWithinByteLimit(-1, maximumSoundLibraryFileBytes));
+        expect(!isWithinByteLimit(maximumSoundLibraryFileBytes + 1, maximumSoundLibraryFileBytes));
+        expect(!isWithinByteLimit(1, 0));
+        expect(!wouldExceedByteLimit(0, 1, 10));
+        expect(!wouldExceedByteLimit(5, 5, 10));
+        expect(wouldExceedByteLimit(5, 6, 10));
+        expect(wouldExceedByteLimit(std::numeric_limits<std::int64_t>::max(), 1, 10));
+        expect(wouldExceedByteLimit(-1, 1, 10));
+        std::int64_t decodedBytes = -1;
+        expect(calculateDecodedAudioBytes(2, 1024, 8192, decodedBytes));
+        expectEquals(decodedBytes, static_cast<std::int64_t>(8192));
+        expect(!calculateDecodedAudioBytes(0, 1024, 8192, decodedBytes));
+        expectEquals(decodedBytes, static_cast<std::int64_t>(0));
+        expect(!calculateDecodedAudioBytes(2, std::numeric_limits<std::int64_t>::max(), 8192, decodedBytes));
+        expectEquals(decodedBytes, static_cast<std::int64_t>(0));
+        expect(!calculateDecodedAudioBytes(2, 1024, 8191, decodedBytes));
+        expectEquals(decodedBytes, static_cast<std::int64_t>(0));
+
+        beginTest("Sound Library reader metadata uses one bounded policy for preview and instruments");
+        expect(isSupportedSoundLibraryReaderMetadata(1, 44100.0, 44100));
+        expect(isSupportedSoundLibraryReaderMetadata(2, 384000.0, 46080000));
+        expect(!isSupportedSoundLibraryReaderMetadata(0, 44100.0, 44100));
+        expect(!isSupportedSoundLibraryReaderMetadata(3, 44100.0, 44100));
+        expect(!isSupportedSoundLibraryReaderMetadata(2, 7999.0, 44100));
+        expect(!isSupportedSoundLibraryReaderMetadata(2, 384001.0, 44100));
+        expect(!isSupportedSoundLibraryReaderMetadata(2, std::numeric_limits<double>::infinity(), 44100));
+        expect(!isSupportedSoundLibraryReaderMetadata(2, 44100.0, 0));
+        expect(!isSupportedSoundLibraryReaderMetadata(2, 44100.0, std::numeric_limits<std::int64_t>::max()));
+
         beginTest("Sample instrument controls clamp to safe musical ranges");
         SoundLibraryInstrumentSettings settings { -8, 1.8f, -100, 9000 };
         settings = clampInstrumentSettings(settings);

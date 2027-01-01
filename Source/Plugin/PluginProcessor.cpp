@@ -206,20 +206,18 @@ juce::MidiBuffer& MadBoyPrakashAudioProcessor::getVST3MidiOutputBuffer(int busIn
 }
 bool MadBoyPrakashAudioProcessor::loadSoundLibraryPreview(const juce::File& file, juce::String& report)
 {
-    constexpr std::int64_t maximumPreviewBytes = 256ll * 1024ll * 1024ll;
-    constexpr double maximumPreviewSeconds = 120.0;
-    if (!file.existsAsFile() || file.getSize() <= 0 || file.getSize() > maximumPreviewBytes)
+    if (!file.existsAsFile()
+        || !mbp::resources::isWithinByteLimit(
+            file.getSize(), mbp::resources::maximumSoundLibraryFileBytes))
     {
         report = "Preview rejected: choose an existing audio file no larger than 256 MiB.";
         return false;
     }
 
     std::unique_ptr<juce::AudioFormatReader> reader(previewFormats.createReaderFor(file));
-    if (reader == nullptr || reader->numChannels < 1 || reader->numChannels > 2
-        || !std::isfinite(reader->sampleRate) || reader->sampleRate < 8000.0
-        || reader->sampleRate > 384000.0 || reader->lengthInSamples <= 0
-        || reader->lengthInSamples > static_cast<std::int64_t>(reader->sampleRate * maximumPreviewSeconds)
-        || reader->lengthInSamples > static_cast<std::int64_t>(std::numeric_limits<int>::max()))
+    if (reader == nullptr
+        || !mbp::resources::isSupportedSoundLibraryReaderMetadata(
+            static_cast<int>(reader->numChannels), reader->sampleRate, reader->lengthInSamples))
     {
         report = "Preview rejected: unsupported format, channel count or duration (maximum 2 channels / 120 seconds).";
         return false;
@@ -301,24 +299,22 @@ bool MadBoyPrakashAudioProcessor::loadSoundLibraryInstrument(const juce::File& f
     std::array<SoundInstrumentRegion, maximumSoundInstrumentRegions> stagedRegions;
     std::int64_t totalFileBytes = 0;
     std::int64_t totalDecodedBytes = 0;
-    constexpr std::int64_t maximumFileBytes = 256ll * 1024ll * 1024ll;
-    constexpr std::int64_t maximumTotalBytes = 512ll * 1024ll * 1024ll;
-    constexpr std::int64_t maximumDecodedBytes = 512ll * 1024ll * 1024ll;
-    constexpr double maximumDurationSeconds = 120.0;
 
     for (std::size_t index = 0; index < preset.regions.size(); ++index)
     {
         const auto& definition = preset.regions[index];
         auto& destination = stagedRegions[index];
-        if (!definition.sampleFile.existsAsFile() || definition.sampleFile.getSize() <= 0
-            || definition.sampleFile.getSize() > maximumFileBytes)
+        if (!definition.sampleFile.existsAsFile()
+            || !mbp::resources::isWithinByteLimit(
+                definition.sampleFile.getSize(), mbp::resources::maximumSoundLibraryFileBytes))
         {
             report = "Instrument rejected: each region sample must exist and be no larger than 256 MiB.";
             soundLibraryInstrumentMode.store(previousMode, std::memory_order_release);
             return false;
         }
-        totalFileBytes += definition.sampleFile.getSize();
-        if (totalFileBytes > maximumTotalBytes)
+        if (mbp::resources::wouldExceedByteLimit(
+                totalFileBytes, definition.sampleFile.getSize(),
+                mbp::resources::maximumSoundLibraryPresetFileBytes))
         {
             report = "Instrument rejected: total region sample files exceed the 512 MiB preset limit.";
             soundLibraryInstrumentMode.store(previousMode, std::memory_order_release);
@@ -326,11 +322,9 @@ bool MadBoyPrakashAudioProcessor::loadSoundLibraryInstrument(const juce::File& f
         }
 
         std::unique_ptr<juce::AudioFormatReader> reader(previewFormats.createReaderFor(definition.sampleFile));
-        if (reader == nullptr || reader->numChannels < 1 || reader->numChannels > 2
-            || !std::isfinite(reader->sampleRate) || reader->sampleRate < 8000.0
-            || reader->sampleRate > 384000.0 || reader->lengthInSamples <= 0
-            || reader->lengthInSamples > static_cast<std::int64_t>(reader->sampleRate * maximumDurationSeconds)
-            || reader->lengthInSamples > static_cast<std::int64_t>(std::numeric_limits<int>::max()))
+        if (reader == nullptr
+            || !mbp::resources::isSupportedSoundLibraryReaderMetadata(
+                static_cast<int>(reader->numChannels), reader->sampleRate, reader->lengthInSamples))
         {
             report = "Instrument rejected: a region has an unsupported audio format, channel count or duration.";
             soundLibraryInstrumentMode.store(previousMode, std::memory_order_release);
@@ -338,14 +332,20 @@ bool MadBoyPrakashAudioProcessor::loadSoundLibraryInstrument(const juce::File& f
         }
 
         const int sampleCount = static_cast<int>(reader->lengthInSamples);
-        totalDecodedBytes += static_cast<std::int64_t>(reader->numChannels)
-            * static_cast<std::int64_t>(sampleCount) * static_cast<std::int64_t>(sizeof(float));
-        if (totalDecodedBytes > maximumDecodedBytes)
+        std::int64_t regionDecodedBytes = 0;
+        if (!mbp::resources::calculateDecodedAudioBytes(
+                static_cast<int>(reader->numChannels), sampleCount,
+                mbp::resources::maximumSoundLibraryDecodedBytes, regionDecodedBytes)
+            || mbp::resources::wouldExceedByteLimit(
+                totalDecodedBytes, regionDecodedBytes,
+                mbp::resources::maximumSoundLibraryDecodedBytes))
         {
             report = "Instrument rejected: decoded region audio exceeds the 512 MiB memory limit.";
             soundLibraryInstrumentMode.store(previousMode, std::memory_order_release);
             return false;
         }
+        totalFileBytes += definition.sampleFile.getSize();
+        totalDecodedBytes += regionDecodedBytes;
         destination.samples.setSize(static_cast<int>(reader->numChannels), sampleCount, false, true, false);
         if (!reader->read(&destination.samples, 0, sampleCount, 0, true, true))
         {
@@ -404,6 +404,8 @@ bool MadBoyPrakashAudioProcessor::loadSoundLibraryInstrument(const juce::File& f
     {
         const juce::ScopedLock lock(soundInstrumentStateLock);
         pendingSoundInstrumentPath.clear();
+        pendingSoundInstrumentExpectedBytes = -1;
+        pendingSoundInstrumentExpectedModifiedMs = -1;
         hasPendingSoundInstrumentRestore = false;
     }
 
@@ -1067,6 +1069,12 @@ void MadBoyPrakashAudioProcessor::getStateInformation(juce::MemoryBlock& destDat
         instrumentPath = loadedSoundInstrumentPath;
     }
     config.setString("library.instrument.file", instrumentPath);
+    const juce::File instrumentFile(instrumentPath);
+    config.setString("library.instrument.fileSize",
+        instrumentFile.existsAsFile() ? juce::String(instrumentFile.getSize()) : juce::String());
+    config.setString("library.instrument.fileModifiedMs",
+        instrumentFile.existsAsFile()
+            ? juce::String(instrumentFile.getLastModificationTime().toMilliseconds()) : juce::String());
     const auto soundSettings = getSoundLibraryInstrumentSettings();
     config.setInt("library.instrument.rootNote", soundSettings.rootNote);
     config.setInt("library.instrument.gainPercent", juce::roundToInt(soundSettings.gain * 100.0f));
@@ -1171,6 +1179,8 @@ void MadBoyPrakashAudioProcessor::setStateInformation(const void* data, int size
         {
             const juce::ScopedLock lock(soundInstrumentStateLock);
             pendingSoundInstrumentPath = config.getString("library.instrument.file");
+            pendingSoundInstrumentExpectedBytes = config.getString("library.instrument.fileSize").getLargeIntValue();
+            pendingSoundInstrumentExpectedModifiedMs = config.getString("library.instrument.fileModifiedMs").getLargeIntValue();
             hasPendingSoundInstrumentRestore = true;
         }
         triggerAsyncUpdate();
@@ -1180,12 +1190,18 @@ void MadBoyPrakashAudioProcessor::setStateInformation(const void* data, int size
 void MadBoyPrakashAudioProcessor::handleAsyncUpdate()
 {
     juce::String path;
+    juce::int64 expectedBytes = -1;
+    juce::int64 expectedModifiedMs = -1;
     {
         const juce::ScopedLock lock(soundInstrumentStateLock);
         if (!hasPendingSoundInstrumentRestore)
             return;
         path = pendingSoundInstrumentPath;
+        expectedBytes = pendingSoundInstrumentExpectedBytes;
+        expectedModifiedMs = pendingSoundInstrumentExpectedModifiedMs;
         pendingSoundInstrumentPath.clear();
+        pendingSoundInstrumentExpectedBytes = -1;
+        pendingSoundInstrumentExpectedModifiedMs = -1;
         hasPendingSoundInstrumentRestore = false;
     }
 
@@ -1197,7 +1213,26 @@ void MadBoyPrakashAudioProcessor::handleAsyncUpdate()
 
     const juce::File file(path);
     juce::String report;
-    if (!file.existsAsFile() || !loadSoundLibraryInstrument(file, report))
+    if (!file.existsAsFile())
+    {
+        stopSoundLibraryPreview();
+        mbp::Logger::warning("Saved Sound Library instrument is missing: " + file.getFullPathName());
+        return;
+    }
+
+    // A host session stores a lightweight source fingerprint. Refuse a silent
+    // restore when the preset changed since save, rather than loading different audio.
+    const auto actualModifiedMs = file.getLastModificationTime().toMilliseconds();
+    if ((expectedBytes > 0 && file.getSize() != expectedBytes)
+        || (expectedModifiedMs > 0 && actualModifiedMs != expectedModifiedMs))
+    {
+        stopSoundLibraryPreview();
+        mbp::Logger::warning("Saved Sound Library instrument changed since the project was saved: "
+                             + file.getFullPathName());
+        return;
+    }
+
+    if (!loadSoundLibraryInstrument(file, report))
     {
         stopSoundLibraryPreview();
         mbp::Logger::warning("Saved Sound Library instrument could not be restored: "

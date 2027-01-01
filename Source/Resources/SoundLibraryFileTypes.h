@@ -10,6 +10,47 @@
 
 namespace mbp::resources
 {
+constexpr std::int64_t maximumSoundLibraryFileBytes = 256ll * 1024ll * 1024ll;
+constexpr std::int64_t maximumSoundLibraryPresetFileBytes = 512ll * 1024ll * 1024ll;
+constexpr std::int64_t maximumSoundLibraryDecodedBytes = 512ll * 1024ll * 1024ll;
+constexpr double maximumSoundLibraryDurationSeconds = 120.0;
+
+inline bool isWithinByteLimit(std::int64_t size, std::int64_t limit) noexcept
+{
+    return size > 0 && limit > 0 && size <= limit;
+}
+
+inline bool calculateDecodedAudioBytes(int channels, std::int64_t samples,
+                                       std::int64_t limit, std::int64_t& bytes) noexcept
+{
+    bytes = 0;
+    if (channels < 1 || channels > 2 || samples <= 0 || limit <= 0)
+        return false;
+    constexpr auto bytesPerSample = static_cast<std::int64_t>(sizeof(float));
+    if (samples > limit / bytesPerSample / channels)
+        return false;
+    bytes = samples * channels * bytesPerSample;
+    return true;
+}
+
+inline bool wouldExceedByteLimit(std::int64_t current, std::int64_t addition,
+                                 std::int64_t limit) noexcept
+{
+    return current < 0 || addition <= 0 || limit <= 0
+        || current > limit || addition > limit - current;
+}
+
+inline bool isSupportedSoundLibraryReaderMetadata(int channels, double sampleRate,
+                                                   std::int64_t samples) noexcept
+{
+    return channels >= 1 && channels <= 2
+        && std::isfinite(sampleRate) && sampleRate >= 8000.0 && sampleRate <= 384000.0
+        && samples > 0
+        && static_cast<long double>(samples)
+            <= static_cast<long double>(sampleRate) * maximumSoundLibraryDurationSeconds
+        && samples <= static_cast<std::int64_t>(std::numeric_limits<int>::max());
+}
+
 enum class SoundLibraryCategory
 {
     all = 0,

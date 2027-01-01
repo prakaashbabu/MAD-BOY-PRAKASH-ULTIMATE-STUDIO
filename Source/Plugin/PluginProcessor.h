@@ -172,6 +172,8 @@ private:
     juce::CriticalSection soundInstrumentStateLock;
     juce::String loadedSoundInstrumentPath;
     juce::String pendingSoundInstrumentPath;
+    juce::int64 pendingSoundInstrumentExpectedBytes = -1;
+    juce::int64 pendingSoundInstrumentExpectedModifiedMs = -1;
     bool hasPendingSoundInstrumentRestore = false;
     juce::AudioFormatManager previewFormats;
     std::array<SoundPreviewSlot, 2> previewSlots;
