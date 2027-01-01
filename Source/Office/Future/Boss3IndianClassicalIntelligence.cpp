@@ -28,6 +28,28 @@ juce::String provenanceLabel(const juce::String& title, const juce::String& crea
 {
     return title.trim() + " — " + creator.trim() + " (" + location.trim() + ")";
 }
+bool isValidRagaStructure(const IndianRagaProfile& profile)
+{
+    if (profile.name.trim().isEmpty() || profile.allowedSwaraSemitones.isEmpty()
+        || profile.allowedSwaraSemitones.size() > 12)
+        return false;
+
+    std::set<int> allowed;
+    for (int swara : profile.allowedSwaraSemitones)
+        if (swara < 0 || swara >= 12 || !allowed.insert(swara).second)
+            return false;
+
+    const auto validPhrase = [&allowed](const juce::Array<int>& phrase)
+    {
+        if (!phrase.isEmpty() && phrase.size() < 2)
+            return false;
+        for (int swara : phrase)
+            if (allowed.count(swara) == 0)
+                return false;
+        return true;
+    };
+    return validPhrase(profile.aroha) && validPhrase(profile.avaroha);
+}
 bool isValidTalaStructure(const IndianTalaProfile& profile)
 {
     const int matras = profile.matraAccentWeights.size();
@@ -164,11 +186,10 @@ IndianClassicalResult Boss3IndianClassicalIntelligence::analyse(const juce::Audi
         double best=-1.0,second=-1.0;int bestIndex=-1;double bestPhrase=0.0;
         for(int i=0;i<ragas.size();++i) {
             const auto& profile=ragas.getReference(i);
-            if(profile.name.isEmpty()||profile.allowedSwaraSemitones.isEmpty()
-                || !hasReviewedProvenance(profile.sourceTitle,profile.sourceCreator,profile.sourceLocation,profile.reviewStatus))continue;
+            if(!hasReviewedProvenance(profile.sourceTitle,profile.sourceCreator,profile.sourceLocation,profile.reviewStatus)
+                || !isValidRagaStructure(profile))continue;
             std::set<int> allowed;
-            for(int n:profile.allowedSwaraSemitones)if(n>=0&&n<12)allowed.insert(n);
-            if(allowed.empty())continue;
+            for(int n:profile.allowedSwaraSemitones)allowed.insert(n);
             int hits=0,unexpected=0;
             for(int n:observed){if(allowed.count(n))++hits;else ++unexpected;}
             const double scaleScore=(double)hits/juce::jmax(1,(int)observed.size())
@@ -313,12 +334,8 @@ bool Boss3IndianClassicalIntelligence::loadProfiles(const juce::File& file,
         p.reviewStatus=item.getProperty("reviewStatus",{}).toString().trim();
         readInts(item,"allowedSwaraSemitones",p.allowedSwaraSemitones);
         readInts(item,"aroha",p.aroha);readInts(item,"avaroha",p.avaroha);
-        bool valid=p.name.isNotEmpty()&&!p.allowedSwaraSemitones.isEmpty()
-            &&hasReviewedProvenance(p.sourceTitle,p.sourceCreator,p.sourceLocation,p.reviewStatus);
-        for(int n:p.allowedSwaraSemitones)valid=valid&&n>=0&&n<12;
-        for(int n:p.aroha)valid=valid&&n>=0&&n<12;
-        for(int n:p.avaroha)valid=valid&&n>=0&&n<12;
-        valid=valid&&(p.aroha.isEmpty()||p.aroha.size()>=2)&&(p.avaroha.isEmpty()||p.avaroha.size()>=2);
+        const bool valid=hasReviewedProvenance(p.sourceTitle,p.sourceCreator,p.sourceLocation,p.reviewStatus)
+            &&isValidRagaStructure(p);
         if(valid)ragas.add(p);else ++rejected;
     }
     const auto talaValue=root.getProperty("talas",{});

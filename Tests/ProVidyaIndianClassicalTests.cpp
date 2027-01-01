@@ -96,6 +96,19 @@ public:
         expect(malformedTalas.isEmpty());
         expect(profileReport.contains("rejected 3"));
 
+        beginTest("Raga phrase grammar must use the profile's allowed swaras");
+        const auto malformedRagaJson = juce::String(R"({"ragas":[
+            {"name":"Out of scale phrase","allowedSwaraSemitones":[0,2,4],"aroha":[0,3,4],"avaroha":[4,2,0],"sourceTitle":"Source","sourceCreator":"Editor","sourceLocation":"fixture://out-of-scale","reviewStatus":"reviewed"},
+            {"name":"Duplicate scale entries","allowedSwaraSemitones":[0,2,2],"aroha":[0,2],"avaroha":[2,0],"sourceTitle":"Source","sourceCreator":"Editor","sourceLocation":"fixture://duplicate","reviewStatus":"reviewed"}
+        ]})");
+        expect(profileFile.replaceWithText(malformedRagaJson));
+        juce::Array<IndianRagaProfile> malformedRagaProfiles;
+        juce::Array<IndianTalaProfile> noTalAs;
+        expect(!Boss3IndianClassicalIntelligence::loadProfiles(profileFile, malformedRagaProfiles,
+            noTalAs, profileReport));
+        expect(malformedRagaProfiles.isEmpty());
+        expect(profileReport.contains("rejected 2"));
+
         profileFile.deleteFile();
     }
 };
