@@ -362,6 +362,11 @@ bool MadBoyPrakashAudioProcessor::loadSoundLibraryInstrument(const juce::File& f
         destination.gain = juce::Decibels::decibelsToGain(definition.volumeDb);
         destination.pan = juce::jlimit(-100.0f, 100.0f, definition.pan);
         destination.tuneCents = juce::jlimit(-1200.0f, 1200.0f, definition.tuneCents);
+        destination.attackSeconds = definition.attackSeconds;
+        destination.decaySeconds = definition.decaySeconds;
+        destination.sustainLevel = definition.sustainPercent < 0.0f ? -1.0f
+            : juce::jlimit(0.0f, 1.0f, definition.sustainPercent / 100.0f);
+        destination.releaseSeconds = definition.releaseSeconds;
     }
 
     // A successful user-initiated load supersedes any host-state restore that
@@ -504,22 +509,33 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                 }
                 mono /= static_cast<float>(sourceChannels);
 
-                float envelope = 1.0f;
-                if (voice.attackSamplesRemaining > 0)
-                {
-                    envelope = mbp::resources::linearAttackGain(
-                        voice.attackSamplesRemaining, voice.attackSamplesTotal);
-                    --voice.attackSamplesRemaining;
-                }
                 if (voice.releaseSamples > 0)
                 {
-                    const float releaseEnvelope = mbp::resources::linearReleaseGain(
-                        voice.releaseSamples, voice.releaseSamplesTotal);
-                    envelope *= releaseEnvelope;
+                    voice.envelopeLevel = voice.releaseStartLevel
+                        * static_cast<float>(voice.releaseSamples - 1) / static_cast<float>(voice.releaseSamplesTotal);
                     --voice.releaseSamples;
                     if (voice.releaseSamples == 0)
+                    {
+                        voice.envelopeLevel = 0.0f;
                         voice.active = false;
+                    }
                 }
+                else if (voice.attackSamplesRemaining > 0)
+                {
+                    voice.envelopeLevel = 1.0f
+                        - static_cast<float>(voice.attackSamplesRemaining - 1)
+                            / static_cast<float>(voice.attackSamplesTotal);
+                    --voice.attackSamplesRemaining;
+                }
+                else if (voice.decaySamplesRemaining > 0)
+                {
+                    const float progress = 1.0f
+                        - static_cast<float>(voice.decaySamplesRemaining - 1)
+                            / static_cast<float>(voice.decaySamplesTotal);
+                    voice.envelopeLevel = 1.0f + (voice.sustainLevel - 1.0f) * progress;
+                    --voice.decaySamplesRemaining;
+                }
+                const float envelope = voice.envelopeLevel;
 
                 const float value = mono * voice.velocity * envelope * instrumentSettings.gain * source.gain;
                 if (outputChannels == 1)
@@ -594,10 +610,19 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
             target->step = (source.sourceSampleRate / outputRate)
                 * mbp::resources::samplePitchRatio(target->midiNote, source.rootKey)
                 * std::pow(2.0, static_cast<double>(source.tuneCents) / 1200.0);
-            target->attackSamplesRemaining = attackSamples;
-            target->attackSamplesTotal = attackSamples;
+            const int voiceAttack = source.attackSeconds >= 0.0f
+                ? static_cast<int>(std::round(source.attackSeconds * outputRate)) : attackSamples;
+            const int voiceDecay = source.decaySeconds >= 0.0f
+                ? static_cast<int>(std::round(source.decaySeconds * outputRate)) : 0;
+            target->attackSamplesRemaining = voiceAttack;
+            target->attackSamplesTotal = voiceAttack;
+            target->decaySamplesRemaining = voiceDecay;
+            target->decaySamplesTotal = voiceDecay;
+            target->sustainLevel = source.sustainLevel >= 0.0f ? source.sustainLevel : 1.0f;
+            target->envelopeLevel = voiceAttack > 0 ? 0.0f : 1.0f;
             target->releaseSamples = 0;
             target->releaseSamplesTotal = 0;
+            target->releaseStartLevel = 0.0f;
         }
         else if (message.isNoteOff())
         {
@@ -607,8 +632,11 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
             {
                 auto& voice = soundInstrumentVoices[oldest];
                 voice.keyDown = false;
-                voice.releaseSamples = releaseSamples;
-                voice.releaseSamplesTotal = releaseSamples;
+                const auto& releasedRegion = soundInstrumentRegions[static_cast<std::size_t>(voice.regionIndex)];
+                voice.releaseSamples = releasedRegion.releaseSeconds >= 0.0f
+                    ? static_cast<int>(std::round(releasedRegion.releaseSeconds * outputRate)) : releaseSamples;
+                voice.releaseSamplesTotal = voice.releaseSamples;
+                voice.releaseStartLevel = voice.envelopeLevel;
                 if (releaseSamples == 0)
                     voice.active = false;
             }
@@ -619,8 +647,10 @@ void MadBoyPrakashAudioProcessor::renderSoundLibraryInstrument(
                 if (voice.active && voice.keyDown && voice.midiChannel == message.getChannel())
                 {
                     voice.keyDown = false;
-                    voice.releaseSamples = releaseSamples;
-                    voice.releaseSamplesTotal = releaseSamples;
+                    const auto& releasedRegion = soundInstrumentRegions[static_cast<std::size_t>(voice.regionIndex)];
+                    voice.releaseSamples = releasedRegion.releaseSamples >= 0 ? releasedRegion.releaseSamples : releaseSamples;
+                    voice.releaseSamplesTotal = voice.releaseSamples;
+                    voice.releaseStartLevel = voice.envelopeLevel;
                     if (releaseSamples == 0)
                         voice.active = false;
                 }

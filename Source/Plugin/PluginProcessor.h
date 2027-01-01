@@ -87,6 +87,10 @@ private:
         float gain = 1.0f;
         float pan = 0.0f;
         float tuneCents = 0.0f;
+        float attackSeconds = -1.0f;
+        float decaySeconds = -1.0f;
+        float sustainLevel = -1.0f;
+        float releaseSeconds = -1.0f;
     };
     struct SoundInstrumentVoice
     {
@@ -101,8 +105,13 @@ private:
         double step = 1.0;
         int attackSamplesRemaining = 0;
         int attackSamplesTotal = 0;
+        int decaySamplesRemaining = 0;
+        int decaySamplesTotal = 0;
+        float sustainLevel = 1.0f;
+        float envelopeLevel = 0.0f;
         int releaseSamples = 0;
         int releaseSamplesTotal = 0;
+        float releaseStartLevel = 0.0f;
     };
     std::array<SoundInstrumentVoice, 16> soundInstrumentVoices {};
     static constexpr int maximumSoundInstrumentRegions = 32;

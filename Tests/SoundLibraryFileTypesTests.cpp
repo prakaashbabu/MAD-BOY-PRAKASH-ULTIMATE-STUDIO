@@ -306,6 +306,34 @@ public:
         globalSfz.deleteFile();
         globalSample.deleteFile();
 
+
+        beginTest("SFZ ADSR opcodes inherit through global/group scopes and override per region");
+        const auto adsrSfz = juce::File::createTempFile(".sfz");
+        const auto adsrSample = adsrSfz.getSiblingFile("adsr-zone.wav");
+        expect(adsrSample.replaceWithText("fixture"));
+        expect(adsrSfz.replaceWithText(
+            "<global> ampeg_attack=0.25 ampeg_decay=0.5 ampeg_sustain=65 ampeg_release=1.25\n"
+            "<group> ampeg_decay=0.75\n"
+            "<region> sample=adsr-zone.wav\n"
+            "<region> sample=adsr-zone.wav ampeg_attack=0.01 ampeg_sustain=20 ampeg_release=0.2\n"));
+        SfzPreset adsrPreset;
+        expect(parseSfzPreset(adsrSfz, adsrPreset, sfzReport), sfzReport);
+        expectWithinAbsoluteError(adsrPreset.regions[0].attackSeconds, 0.25f, 0.0001f);
+        expectWithinAbsoluteError(adsrPreset.regions[0].decaySeconds, 0.75f, 0.0001f);
+        expectWithinAbsoluteError(adsrPreset.regions[0].sustainPercent, 65.0f, 0.0001f);
+        expectWithinAbsoluteError(adsrPreset.regions[0].releaseSeconds, 1.25f, 0.0001f);
+        expectWithinAbsoluteError(adsrPreset.regions[1].attackSeconds, 0.01f, 0.0001f);
+        expectWithinAbsoluteError(adsrPreset.regions[1].sustainPercent, 20.0f, 0.0001f);
+        expectWithinAbsoluteError(adsrPreset.regions[1].releaseSeconds, 0.2f, 0.0001f);
+        expect(adsrSfz.replaceWithText("<region> sample=adsr-zone.wav ampeg_attack=30.1"));
+        expect(!parseSfzPreset(adsrSfz, adsrPreset, sfzReport));
+        expect(sfzReport.contains("30 seconds"));
+        expect(adsrSfz.replaceWithText("<region> sample=adsr-zone.wav ampeg_sustain=101"));
+        expect(!parseSfzPreset(adsrSfz, adsrPreset, sfzReport));
+        expect(sfzReport.contains("0 and 100 percent"));
+        adsrSfz.deleteFile();
+        adsrSample.deleteFile();
+
         beginTest("SFZ parser rejects malformed and empty opcode values");
         const auto malformedOpcodeSfz = juce::File::createTempFile(".sfz");
         SfzPreset malformedOpcodePreset;

@@ -23,6 +23,10 @@ struct SfzRegion
     float volumeDb = 0.0f;
     float pan = 0.0f;
     float tuneCents = 0.0f;
+    float attackSeconds = -1.0f;
+    float decaySeconds = -1.0f;
+    float sustainPercent = -1.0f;
+    float releaseSeconds = -1.0f;
 };
 
 using SfzSingleRegion = SfzRegion;
@@ -345,6 +349,25 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
             else
                 region.highVelocity = static_cast<int>(velocity);
         }
+        else if (key == "ampeg_attack" || key == "ampeg_decay" || key == "ampeg_sustain" || key == "ampeg_release")
+        {
+            char* end = nullptr;
+            const float number = std::strtof(value.c_str(), &end);
+            const bool isSustain = key == "ampeg_sustain";
+            const float maximum = isSustain ? 100.0f : 30.0f;
+            if (end == value.c_str() || *end != '\0' || !std::isfinite(number)
+                || number < 0.0f || number > maximum)
+            {
+                report = isSustain
+                    ? "SFZ rejected: ampeg_sustain must be between 0 and 100 percent."
+                    : "SFZ rejected: ampeg attack/decay/release times must be between 0 and 30 seconds.";
+                return false;
+            }
+            if (key == "ampeg_attack") region.attackSeconds = number;
+            else if (key == "ampeg_decay") region.decaySeconds = number;
+            else if (key == "ampeg_sustain") region.sustainPercent = number;
+            else region.releaseSeconds = number;
+        }
         else if (key == "volume" || key == "pan" || key == "tune")
         {
             char* end = nullptr;
@@ -368,7 +391,7 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
         else
         {
             report = "SFZ rejected: unsupported region opcode '" + juce::String::fromUTF8(key.c_str())
-                + "'. Supported opcodes are sample, lokey, hikey, pitch_keycenter, lovel, hivel, volume, pan and tune.";
+                + "'. Supported opcodes are sample, lokey, hikey, pitch_keycenter, lovel, hivel, volume, pan, tune and ampeg_attack/decay/sustain/release.";
             return false;
         }
     }
@@ -400,7 +423,7 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
 
     result = std::move(parsed);
     report = "Validated " + juce::String(static_cast<int>(result.regions.size()))
-        + " SFZ region(s) (sample/key-zone/root/velocity-zone/volume/pan/tune subset).";
+        + " SFZ region(s) (sample/key-zone/root/velocity-zone/volume/pan/tune/ADSR subset).";
     return true;
 }
 

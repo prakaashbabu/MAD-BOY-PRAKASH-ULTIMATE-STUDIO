@@ -67,6 +67,14 @@ checks = {
         and "opcode names and values must not be empty" in SFZ
         and "SFZ parser rejects malformed and empty opcode values" in UNIT_TESTS
     ),
+    "SFZ parser supports bounded ADSR envelope opcodes and inheritance": (
+        all(opcode in SFZ for opcode in ("ampeg_attack", "ampeg_decay", "ampeg_sustain", "ampeg_release"))
+        and "destination.attackSeconds" in PROCESSOR
+        and "destination.decaySeconds" in PROCESSOR
+        and "destination.sustainLevel" in PROCESSOR
+        and "destination.releaseSeconds" in PROCESSOR
+        and "SFZ ADSR opcodes inherit through global/group scopes and override per region" in UNIT_TESTS
+    ),
     "SFZ parser supports bounded pan and fine-tune opcodes": (
         'key == "volume" || key == "pan" || key == "tune"' in SFZ
         and 'number < minimum || number > maximum' in SFZ
