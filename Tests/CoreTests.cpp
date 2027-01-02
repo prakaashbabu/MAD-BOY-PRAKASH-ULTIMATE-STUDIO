@@ -727,7 +727,19 @@ int main()
 {
     juce::ScopedJuceInitialiser_GUI initialiseJuce;
     juce::UnitTestRunner runner;
-    runner.runAllTests();
+
+    // Flush a marker before each category so CI pinpoints a native test crash.
+    const char* categories[] = {
+        "Foundation", "Office-BOSS1", "Office-BOSS3", "Office-Assistant",
+        "FI", "Office-R&D", "Office", "Office-Persistence", "PRO-VIDYA",
+        "MIDI", "Sound-Library"
+    };
+    for (const auto* category : categories)
+    {
+        std::cout << "[TEST CATEGORY START] " << category << std::endl;
+        runner.runTestsInCategory(category);
+        std::cout << "[TEST CATEGORY END] " << category << std::endl;
+    }
 
     // A test executable must fail CI when any JUCE assertion fails.
     int failureCount = 0;
