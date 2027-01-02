@@ -398,8 +398,11 @@ public:
         SfzPreset floatPreset;
         const auto rejectsFloat = [&](const juce::String& opcode)
         {
+            std::cout << "[SFZ FLOAT CASE START] " << opcode << std::endl;
             expect(floatSfz.replaceWithText("<region> sample=float-zone.wav " + opcode));
-            expect(!parseSfzPreset(floatSfz, floatPreset, sfzReport), opcode);
+            const bool accepted = parseSfzPreset(floatSfz, floatPreset, sfzReport);
+            std::cout << "[SFZ FLOAT CASE RESULT] " << opcode << " accepted=" << accepted << " report=" << sfzReport << std::endl;
+            expect(!accepted, opcode);
         };
         rejectsFloat("volume=1e999");
         rejectsFloat("pan=1e-999");
