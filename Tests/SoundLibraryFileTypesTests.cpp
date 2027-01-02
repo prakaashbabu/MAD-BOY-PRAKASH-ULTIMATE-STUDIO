@@ -414,11 +414,16 @@ public:
         rejectsFloat("pitch_veltrack=1e-999");
         rejectsFloat("amp_veltrack=1e999");
         rejectsFloat("amp_velcurve_64=1e-999");
-        expect(floatSfz.replaceWithText("<region> sample=float-zone.wav volume=1.25e1 pan=-2.5e1 tune=1e1"));
-        expect(parseSfzPreset(floatSfz, floatPreset, sfzReport), sfzReport);
-        expectWithinAbsoluteError(floatPreset.regions[0].volumeDb, 12.0f, 0.0001f);
-        expectWithinAbsoluteError(floatPreset.regions[0].pan, -25.0f, 0.0001f);
-        expectWithinAbsoluteError(floatPreset.regions[0].tuneCents, 10.0f, 0.0001f);
+        expect(floatSfz.replaceWithText("<region> sample=float-zone.wav volume=1.2e1 pan=-2.5e1 tune=1e1"));
+        const bool parsedFloatPreset = parseSfzPreset(floatSfz, floatPreset, sfzReport);
+        expect(parsedFloatPreset, sfzReport);
+        expectEquals(static_cast<int>(floatPreset.regions.size()), 1);
+        if (parsedFloatPreset && floatPreset.regions.size() == 1)
+        {
+            expectWithinAbsoluteError(floatPreset.regions[0].volumeDb, 12.0f, 0.0001f);
+            expectWithinAbsoluteError(floatPreset.regions[0].pan, -25.0f, 0.0001f);
+            expectWithinAbsoluteError(floatPreset.regions[0].tuneCents, 10.0f, 0.0001f);
+        }
         floatSfz.deleteFile();
         floatSample.deleteFile();
 
