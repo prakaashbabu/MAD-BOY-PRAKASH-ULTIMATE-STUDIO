@@ -303,6 +303,34 @@ public:
         expectEquals(promptProfile.groove, juce::String("ballad"));
         expect(promptProfile.instruments.contains("Piano") && promptProfile.instruments.contains("Strings"));
 
+        beginTest("Prompt-inferred Bossa/Jazz style drives the full-song harmony and lead instrument");
+        auto bossaSettings = songSettings;
+        bossaSettings.prompt = "warm bossa nova with a relaxed Latin pulse";
+        bossaSettings.lyrics.clear();
+        const auto bossaPath = root.getChildFile("bossa-inferred.mid");
+        expect(Boss1MidiComposer::renderFullSong(brief, bossaSettings, bossaPath, message));
+        juce::FileInputStream bossaStream(bossaPath);
+        juce::MidiFile bossaMidi;
+        expect(bossaMidi.readFrom(bossaStream));
+        const auto* bossaHook = bossaMidi.getTrack(2);
+        bool selectedPianoPatch = false;
+        if (bossaHook != nullptr)
+            for (int event = 0; event < bossaHook->getNumEvents(); ++event)
+            {
+                const auto& msg = bossaHook->getEventPointer(event)->message;
+                if (msg.isProgramChange() && msg.getProgramChangeNumber() == 0)
+                    selectedPianoPatch = true;
+            }
+        expect(selectedPianoPatch);
+
+        beginTest("Prompt-inferred Sambalpuri folk style selects the folk arrangement profile");
+        auto folkSettings = songSettings;
+        folkSettings.prompt = "Sambalpuri folk with dhol and acoustic village strings";
+        folkSettings.lyrics.clear();
+        const auto folkProfile = Boss1MidiComposer::analyseSongPrompt(folkSettings.prompt);
+        expectEquals(folkProfile.inferredStyle, juce::String("Folk"));
+        expect(folkProfile.instruments.contains("Acoustic guitar"));
+
         beginTest("Suno-inspired full-song generation supports instrumental-only mode");
         auto instrumentalSettings = songSettings;
         instrumentalSettings.instrumentalOnly = true;

@@ -1026,14 +1026,20 @@ bool Boss1MidiComposer::renderFullSong(const CompositionBrief& brief,
     const int folkProgression[] = { 0, 3, 4, 0 };
     const int jazzProgression[] = { 0, 3, 4, 5 };
     const int electronicProgression[] = { 0, 5, 0, 5 };
+    // If the user leaves the style at General, apply the prompt classifier's
+    // inferred genre to the harmonic plan instead of merely displaying it.
+    const auto effectiveStyle = brief.style.isEmpty() || brief.style.equalsIgnoreCase("General")
+        ? promptProfile.inferredStyle : brief.style;
     const int* progression = minor ? minorProgression : majorProgression;
-    if (brief.style.containsIgnoreCase("spanish") || settings.prompt.containsIgnoreCase("flamenco"))
+    if (effectiveStyle.containsIgnoreCase("spanish") || settings.prompt.containsIgnoreCase("flamenco"))
         progression = spanishProgression;
-    else if (brief.style.containsIgnoreCase("folk") || settings.prompt.containsIgnoreCase("acoustic"))
+    else if (effectiveStyle.containsIgnoreCase("folk") || effectiveStyle.containsIgnoreCase("sambalpuri")
+             || effectiveStyle.containsIgnoreCase("odia") || settings.prompt.containsIgnoreCase("acoustic"))
         progression = folkProgression;
-    else if (brief.style.containsIgnoreCase("jazz") || settings.prompt.containsIgnoreCase("swing"))
+    else if (effectiveStyle.containsIgnoreCase("jazz") || settings.prompt.containsIgnoreCase("swing")
+             || settings.prompt.containsIgnoreCase("bossa"))
         progression = jazzProgression;
-    else if (brief.style.containsIgnoreCase("electronic") || settings.prompt.containsIgnoreCase("edm"))
+    else if (effectiveStyle.containsIgnoreCase("electronic") || settings.prompt.containsIgnoreCase("edm"))
         progression = electronicProgression;
 
     // Generate one persistent motif identity for the song; section-specific transforms
@@ -1104,12 +1110,21 @@ bool Boss1MidiComposer::renderFullSong(const CompositionBrief& brief,
     juce::MidiFile midi;
     midi.setTicksPerQuarterNote(960);
     juce::MidiMessageSequence conductor, vocal, hook, bass, harmony, drums, texture;
-    // General MIDI patches are inferred from explicit prompt keywords, never from hidden AI.
+    // Select an editable GM patch from explicit instrument words first, then
+    // from the prompt profile's inferred style/instrument recommendation.
     int hookProgram = 81; // lead 2 (saw)
     if (promptLower.contains("piano") || promptLower.contains("keys")) hookProgram = 0;
+    else if (promptLower.contains("sitar")) hookProgram = 104;
+    else if (promptLower.contains("saxophone") || promptLower.contains("sax")) hookProgram = 65;
     else if (promptLower.contains("guitar") || promptLower.contains("acoustic")) hookProgram = 25;
     else if (promptLower.contains("violin") || promptLower.contains("strings")) hookProgram = 40;
-    else if (promptLower.contains("flute")) hookProgram = 73;
+    else if (promptLower.contains("flute") || promptLower.contains("bansuri")) hookProgram = 73;
+    else if (promptLower.contains("organ")) hookProgram = 19;
+    else if (promptProfile.instruments.contains("Piano")) hookProgram = 0;
+    else if (promptProfile.instruments.contains("Acoustic guitar")) hookProgram = 25;
+    else if (promptProfile.instruments.contains("Strings")) hookProgram = 48;
+    else if (promptProfile.instruments.contains("Flute") || promptProfile.instruments.contains("Bansuri")) hookProgram = 73;
+    else if (promptProfile.instruments.contains("Sitar")) hookProgram = 104;
     const int harmonyProgram = promptLower.contains("cinematic") || promptLower.contains("orchestra") ? 48 : 0;
     vocal.addEvent(juce::MidiMessage::programChange(1, 53), 0.0);
     hook.addEvent(juce::MidiMessage::programChange(2, hookProgram), 0.0);
@@ -1323,8 +1338,14 @@ SongPromptProfile Boss1MidiComposer::analyseSongPrompt(const juce::String& promp
     addInstrument("808", "808 bass"); addInstrument("organ", "Organ");
     addInstrument("choir", "Choir pad");
     if (profile.instruments.isEmpty())
-        profile.instruments.add(profile.inferredStyle == "Classical" ? "Strings"
-            : (profile.inferredStyle == "Electronic" ? "Synth" : "Piano"));
+    {
+        if (profile.inferredStyle == "Classical") profile.instruments.add("Strings");
+        else if (profile.inferredStyle == "Electronic") profile.instruments.add("Synth");
+        else if (profile.inferredStyle == "Folk" || profile.inferredStyle == "Spanish")
+            profile.instruments.add("Acoustic guitar");
+        else if (profile.inferredStyle == "Gypsy") profile.instruments.add("Violin");
+        else profile.instruments.add("Piano");
+    }
     return profile;
 }
 

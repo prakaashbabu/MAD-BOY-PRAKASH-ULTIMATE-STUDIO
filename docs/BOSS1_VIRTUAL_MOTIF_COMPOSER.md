@@ -75,3 +75,8 @@ The algorithm is procedural and constraint-guided, not a trained generative mode
 - MusicGen's published generation context is limited to short clips (this UI currently requests a 30-second preview). It is an AI-generated instrumental sketch, not a full-length Suno replacement. The complete song-form workflow remains available as editable MIDI and the offline WAV preview renderer can audition its arrangement.
 - The waveform panel shows a downsampled peak envelope. Drag across it to set the start/end range; then use **REPLACE AUDIO SECTION** to choose a replacement recording. The source is preserved and a new WAV is written beside it.
 - Demucs is similarly optional and local. The UI runs the `htdemucs` model through the selected system's `python` command and writes four stems under Documents/MAD BOY PRAKASH/Separated Stems.
+
+
+## Prompt inference is applied to the arrangement
+- When the style selector remains **General**, prompt-inferred genre now selects the harmonic progression family rather than remaining a display-only suggestion. Bossa/swing cues use the Jazz progression; Sambalpuri/Odia folk and acoustic cues use the folk progression; Spanish/flamenco and electronic/EDM cues select their corresponding families.
+- Lead GM patch selection follows explicit instrument words first, then the inferred instrument recommendation (for example piano for Jazz, acoustic guitar for Folk/Spanish, strings for Classical, violin for Gypsy). This is symbolic MIDI orchestration, not a neural performance model.
