@@ -729,26 +729,36 @@ int main()
     juce::UnitTestRunner runner;
     int failureCount = 0;
 
-    // UnitTestRunner clears its result array on every runTestsInCategory call,
-    // so aggregate each category before moving to the next one. The flushed
-    // marker also identifies the category if a native crash occurs.
+    // Run one suite at a time: a native crash is now attributed to the exact
+    // suite instead of hiding every test in the category that happened to crash.
     const auto categories = juce::UnitTest::getAllCategories();
+    const auto& allTests = juce::UnitTest::getAllTests();
     for (const auto& category : categories)
     {
         std::cout << "[TEST CATEGORY START] " << category << std::endl;
-        runner.runTestsInCategory(category);
-        for (int i = 0; i < runner.getNumResults(); ++i)
+        for (auto* test : allTests)
         {
-            if (const auto* result = runner.getResult(i))
+            if (test == nullptr || test->getCategory() != category)
+                continue;
+
+            std::cout << "[TEST SUITE START] " << test->getName() << std::endl;
+            juce::Array<juce::UnitTest*> oneSuite;
+            oneSuite.add(test);
+            runner.runTests(oneSuite);
+            for (int i = 0; i < runner.getNumResults(); ++i)
             {
-                failureCount += result->failures;
-                if (result->failures > 0)
-                    std::cerr << "[FAILED SUITE] " << result->unitTestName << " / "
-                              << result->subcategoryName << " (" << result->failures
-                              << " failure(s))" << std::endl;
-                for (const auto& message : result->messages)
-                    std::cerr << "[" << result->subcategoryName << "] " << message << std::endl;
+                if (const auto* result = runner.getResult(i))
+                {
+                    failureCount += result->failures;
+                    if (result->failures > 0)
+                        std::cerr << "[FAILED SUITE] " << result->unitTestName << " / "
+                                  << result->subcategoryName << " (" << result->failures
+                                  << " failure(s))" << std::endl;
+                    for (const auto& message : result->messages)
+                        std::cerr << "[" << result->subcategoryName << "] " << message << std::endl;
+                }
             }
+            std::cout << "[TEST SUITE END] " << test->getName() << std::endl;
         }
         std::cout << "[TEST CATEGORY END] " << category << std::endl;
     }
