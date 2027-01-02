@@ -748,6 +748,18 @@ public:
             "<region> sample=loop-zone.wav offset=50 end=700 loop_start=250 loop_end=650 loop_mode=no_loop\n"));
         SfzPreset loopPreset;
         expect(parseSfzPreset(loopSfz, loopPreset, sfzReport), sfzReport);
+        for (std::size_t regionIndex = 0; regionIndex < loopPreset.regions.size(); ++regionIndex)
+        {
+            const auto& region = loopPreset.regions[regionIndex];
+            std::cout << "[SFZ LOOP DEBUG] region=" << regionIndex
+                      << " offset=" << region.sampleOffset
+                      << " end=" << region.sampleEnd
+                      << " loopStart=" << region.loopStart
+                      << " loopEnd=" << region.loopEnd
+                      << " continuous=" << region.loopContinuous
+                      << " sustain=" << region.loopSustain
+                      << " oneShot=" << region.oneShot << std::endl;
+        }
         expectEquals(loopPreset.regions[0].sampleOffset, 100);
         expectEquals(loopPreset.regions[0].sampleEnd, 900);
         expectEquals(loopPreset.regions[0].loopStart, 250);
