@@ -383,7 +383,7 @@ public:
         rejectsInteger("group=999999999999999999999999999");
         rejectsInteger("off_by=999999999999999999999999999");
         rejectsInteger("amp_velcurve_999999999999999999999999999=50");
-        expect(integerSfz.replaceWithText("<region> sample=integer-zone.wav lovel=0 hivel=127 offset=0 loop_start=0 group=128 off_by=128 amp_velcurve_127=100"));
+        expect(integerSfz.replaceWithText("<region> sample=integer-zone.wav lovel=0 hivel=127 offset=0 loop_start=0 loop_end=1 group=128 off_by=128 amp_velcurve_127=100"));
         expect(parseSfzPreset(integerSfz, integerPreset, sfzReport), sfzReport);
         integerSfz.deleteFile();
         integerSample.deleteFile();
@@ -745,7 +745,7 @@ public:
             "<global> offset=100 end=900 loop_mode=loop_continuous loop_start=200 loop_end=800\n"
             "<group> loop_start=250\n"
             "<region> sample=loop-zone.wav\n"
-            "<region> sample=loop-zone.wav offset=50 end=700 loop_mode=no_loop\n"));
+            "<region> sample=loop-zone.wav offset=50 end=700 loop_start=250 loop_end=650 loop_mode=no_loop\n"));
         SfzPreset loopPreset;
         expect(parseSfzPreset(loopSfz, loopPreset, sfzReport), sfzReport);
         expectEquals(loopPreset.regions[0].sampleOffset, 100);
@@ -1052,7 +1052,7 @@ public:
         const auto unsupportedSample = unsupportedSfz.getSiblingFile("unsupported.wav");
         expect(unsupportedSample.replaceWithText("fixture"));
         expect(unsupportedSfz.replaceWithText(
-            "<region> sample=unsupported.wav lokey=0 hikey=127 ampeg_attack=0.5\n"));
+            "<region> sample=unsupported.wav lokey=0 hikey=127 ampeg_start=0.5\n"));
         expect(!parseSfzPreset(unsupportedSfz, multiPreset, sfzReport));
         expect(sfzReport.contains("unsupported region opcode"));
         unsupportedSfz.deleteFile();
