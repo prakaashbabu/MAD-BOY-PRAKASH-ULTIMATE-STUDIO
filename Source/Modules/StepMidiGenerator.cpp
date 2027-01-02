@@ -13,7 +13,7 @@ void StepMidiGenerator::setParameters(const Parameters& p) noexcept
     gate.store(juce::jlimit(0.10f, 1.0f, p.gate), std::memory_order_relaxed);
     velocity.store(juce::jlimit(1, 127, p.velocity), std::memory_order_relaxed);
     midiChannel.store(juce::jlimit(1, 16, p.midiChannel), std::memory_order_relaxed);
-    const auto division = p.stepDivision <= 1 ? 1 : (p.stepDivision <= 2 ? 2 : 4);
+    const auto division = juce::jlimit(1, 4, p.stepDivision);
     stepDivision.store(division, std::memory_order_relaxed);
     enabled.store(p.enabled, std::memory_order_relaxed);
 }

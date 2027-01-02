@@ -157,7 +157,7 @@ std::vector<AudioSongSegment> OfficeAudioAnalyzer::segmentBySilence(
             { append(activeStart, quietStart, 0.85); activeStart = -1; quietStart = -1; }
         }
     }
-    if (activeStart >= 0) append(activeStart, count, segments.empty() ? 0.35 : 0.85);
+    if (activeStart >= 0) append(activeStart, count, segments.empty() ? 0.30 : 0.85);
     if (segments.empty()) { AudioSongSegment s; s.index = 1; s.startSeconds = 0.0; s.endSeconds = totalDuration; s.confidence = 0.30; segments.push_back(s); }
     return segments;
 }
@@ -240,7 +240,7 @@ std::vector<AudioSongSegment> OfficeAudioAnalyzer::segmentByMusicalStructure(
     for (int boundary = contextFrames; boundary + contextFrames < count; ++boundary)
     {
         const double score = distanceAt(boundary);
-        if (score < 0.12) continue;
+        if (score < 0.045) continue;
         bool localMaximum = true;
         for (int neighbour = juce::jmax(contextFrames, boundary - 2);
              neighbour <= juce::jmin(count - contextFrames - 1, boundary + 2); ++neighbour)

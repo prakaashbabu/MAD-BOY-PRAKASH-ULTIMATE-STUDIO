@@ -32,7 +32,7 @@ void FIRealtimeEngine::storePattern(SectionTrackPattern& destination,
     destination.gateThousandths.store(juce::roundToInt(juce::jlimit(0.05f, 1.0f, p.gate) * 1000.0f), std::memory_order_release);
     destination.velocity.store(juce::jlimit(1, 127, p.velocity), std::memory_order_release);
     destination.midiChannel.store(juce::jlimit(1, 16, p.midiChannel), std::memory_order_release);
-    const int division = p.stepDivision == 1 || p.stepDivision == 2 || p.stepDivision == 4 ? p.stepDivision : 4;
+    const int division = juce::jlimit(1, 4, p.stepDivision);
     destination.stepDivision.store(division, std::memory_order_release);
     destination.enabled.store(p.enabled, std::memory_order_release);
 }

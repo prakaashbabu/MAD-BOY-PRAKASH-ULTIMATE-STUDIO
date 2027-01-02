@@ -9,6 +9,7 @@ public:
     void runTest() override
     {
         using namespace mbp::office;
+        beginTest("Persistence test workspace is created before exercising the store");
         auto root = juce::File::getSpecialLocation(juce::File::tempDirectory)
                         .getChildFile("MBP_OfficePersistenceBackupTests");
         root.deleteRecursively();

@@ -25,7 +25,7 @@ public:
         float gate = 0.78f;
         int velocity = 100;
         int midiChannel = 1; // 1..16; destinations can filter this channel in the host/Patcher
-        int stepDivision = 4; // denominator: 1 = quarter, 2 = eighth, 4 = sixteenth notes
+        int stepDivision = 4; // grid subdivisions per quarter note: 1=quarter, 2=eighth, 3=triplet, 4=sixteenth
         bool enabled = true;
     };
 
