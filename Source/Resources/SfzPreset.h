@@ -304,6 +304,7 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
     SfzRegion globalDefaults;
     SfzRegion groupDefaults;
     int activeRegion = -1;
+    bool groupScopeActive = false;
     bool tokenLimitsExceeded = false;
     const auto tokens = tokenizeSfz(sourceText, &tokenLimitsExceeded);
     if (tokenLimitsExceeded)
@@ -322,6 +323,7 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
         {
             globalDefaults = SfzRegion {};
             groupDefaults = globalDefaults;
+            groupScopeActive = false;
             activeRegion = -3;
             continue;
         }
@@ -330,6 +332,7 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
             // Group values inherit global opcodes, then region values may
             // override only the matching inherited field.
             groupDefaults = globalDefaults;
+            groupScopeActive = true;
             activeRegion = -2;
             continue;
         }
@@ -340,7 +343,9 @@ inline bool parseSfzPreset(const juce::File& sfzFile, SfzPreset& result, juce::S
                 report = "SFZ rejected: the maximum supported region count is 32.";
                 return false;
             }
-            parsed.regions.push_back(groupDefaults);
+            // Without an explicit <group>, regions inherit directly from <global>.
+            // Once a group exists, later regions in that group inherit its defaults.
+            parsed.regions.push_back(groupScopeActive ? groupDefaults : globalDefaults);
             activeRegion = static_cast<int>(parsed.regions.size() - 1);
             continue;
         }
