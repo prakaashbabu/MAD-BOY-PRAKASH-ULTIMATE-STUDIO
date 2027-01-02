@@ -59,6 +59,8 @@ public:
     void runTest() override
     {
         using namespace mbp::resources;
+        std::cout << "[SOUND TEST] SF2 first preset is converted to a playable sampler zone" << std::endl;
+
         beginTest("SF2 first preset is converted to a playable sampler zone");
         const auto file=juce::File::createTempFile(".sf2");
         const auto bytes=makeSoundFont();
@@ -77,6 +79,8 @@ public:
             expectEquals(region.loopEnd,56);
         }
         file.deleteFile();
+        std::cout << "[SOUND TEST] SF2 parser rejects a non-RIFF bank" << std::endl;
+
         beginTest("SF2 parser rejects a non-RIFF bank");
         const auto invalid=juce::File::createTempFile(".sf2");
         expect(invalid.replaceWithText("not a soundfont"));

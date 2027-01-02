@@ -11,6 +11,9 @@ public:
     {
         using namespace mbp::resources;
 
+        std::cout << "[SOUND TEST] SFZ tokenizer enforces bounded token count and token length" << std::endl;
+
+
         beginTest("SFZ tokenizer enforces bounded token count and token length");
         bool tokenLimitExceeded = false;
         const auto oversizedToken = tokenizeSfz(std::string(4097, 'x'), &tokenLimitExceeded);
@@ -35,6 +38,9 @@ public:
         expect(tokenLimitReport.contains("token count exceeds"));
         tokenLimitSfz.deleteFile();
 
+        std::cout << "[SOUND TEST] Pitch and amplitude tracking clamp hostile MIDI note integers safely" << std::endl;
+
+
         beginTest("Pitch and amplitude tracking clamp hostile MIDI note integers safely");
         expectWithinAbsoluteError(samplePitchRatio(std::numeric_limits<int>::min(), 60), std::pow(2.0, -60.0 / 12.0), 0.000001);
         expectWithinAbsoluteError(samplePitchRatio(std::numeric_limits<int>::max(), 60), std::pow(2.0, 67.0 / 12.0), 0.000001);
@@ -44,6 +50,9 @@ public:
                                   juce::Decibels::decibelsToGain(-60.0f), 0.0001f);
         expectWithinAbsoluteError(amplitudeKeyTrackGain(std::numeric_limits<int>::max(), 60, 1.0f),
                                   juce::Decibels::decibelsToGain(67.0f), 0.0001f);
+
+        std::cout << "[SOUND TEST] Supported audio samples are previewable and loadable" << std::endl;
+
 
         beginTest("Supported audio samples are previewable and loadable");
         for (const auto* extension : { ".wav", ".aif", ".aiff", ".flac", ".mp3", ".ogg" })
@@ -55,10 +64,16 @@ public:
             expect(!matchesLibraryCategory(extension, 3), extension);
         }
 
+        std::cout << "[SOUND TEST] Audio extension matching is case-insensitive" << std::endl;
+
+
         beginTest("Audio extension matching is case-insensitive");
         expect(isAudioSampleExtension(".WAV"));
         expect(isAudioSampleExtension(".FlAc"));
         expect(isCataloguedLibraryExtension(".MP3"));
+
+        std::cout << "[SOUND TEST] MIDI files are isolated by the MIDI filter" << std::endl;
+
 
         beginTest("MIDI files are isolated by the MIDI filter");
         for (const auto* extension : { ".mid", ".midi" })
@@ -70,6 +85,9 @@ public:
             expect(!matchesLibraryCategory(extension, 3), extension);
         }
 
+        std::cout << "[SOUND TEST] Preset formats are isolated by the preset filter" << std::endl;
+
+
         beginTest("Preset formats are isolated by the preset filter");
         for (const auto* extension : { ".sf2", ".sfz", ".fst", ".fxp", ".fxb", ".nki", ".nksf" })
         {
@@ -79,6 +97,9 @@ public:
             expect(!matchesLibraryCategory(extension, 1), extension);
             expect(!matchesLibraryCategory(extension, 2), extension);
         }
+
+        std::cout << "[SOUND TEST] All category includes each catalogued format only" << std::endl;
+
 
         beginTest("All category includes each catalogued format only");
         for (const auto* extension : { ".wav", ".mid", ".sf2" })
@@ -90,6 +111,9 @@ public:
             expect(!matchesLibraryCategory(extension, 0), extension);
         }
         expect(!matchesLibraryCategory(".wav", 99));
+
+        std::cout << "[SOUND TEST] Sound Library byte limits and decoded-memory arithmetic are overflow-safe" << std::endl;
+
 
         beginTest("Sound Library byte limits and decoded-memory arithmetic are overflow-safe");
         expect(isWithinByteLimit(1, maximumSoundLibraryFileBytes));
@@ -113,6 +137,9 @@ public:
         expect(!calculateDecodedAudioBytes(2, 1024, 8191, decodedBytes));
         expectEquals(decodedBytes, static_cast<std::int64_t>(0));
 
+        std::cout << "[SOUND TEST] Sound Library reader metadata uses one bounded policy for preview and instruments" << std::endl;
+
+
         beginTest("Sound Library reader metadata uses one bounded policy for preview and instruments");
         expect(isSupportedSoundLibraryReaderMetadata(1, 44100.0, 44100));
         expect(isSupportedSoundLibraryReaderMetadata(2, 384000.0, 46080000));
@@ -123,6 +150,9 @@ public:
         expect(!isSupportedSoundLibraryReaderMetadata(2, std::numeric_limits<double>::infinity(), 44100));
         expect(!isSupportedSoundLibraryReaderMetadata(2, 44100.0, 0));
         expect(!isSupportedSoundLibraryReaderMetadata(2, 44100.0, std::numeric_limits<std::int64_t>::max()));
+
+        std::cout << "[SOUND TEST] Sample instrument controls clamp to safe musical ranges" << std::endl;
+
 
         beginTest("Sample instrument controls clamp to safe musical ranges");
         SoundLibraryInstrumentSettings settings { -8, 1.8f, -100, 9000 };
@@ -136,6 +166,9 @@ public:
         expectWithinAbsoluteError(settings.gain, 0.0f, 0.0001f);
         expectEquals(settings.attackMs, 10);
         expectEquals(settings.releaseMs, 250);
+
+        std::cout << "[SOUND TEST] Decoded audio buffers replace non-finite samples and bound extreme peaks" << std::endl;
+
 
         beginTest("Decoded audio buffers replace non-finite samples and bound extreme peaks");
         juce::AudioBuffer<float> decodedAudio(2, 6);
@@ -156,6 +189,9 @@ public:
         expectWithinAbsoluteError(decodedAudio.getSample(1, 0), -0.25f, 0.0001f);
         expect(std::isfinite(decodedAudio.getSample(0, 1)));
 
+        std::cout << "[SOUND TEST] SFZ loop interpolation wraps the adjacent frame across the loop seam" << std::endl;
+
+
         beginTest("SFZ loop interpolation wraps the adjacent frame across the loop seam");
         auto interpolationFrames = sampleInterpolationIndices(5.25, 0, 8, 4, true);
         expectEquals(interpolationFrames[0], 5);
@@ -170,6 +206,9 @@ public:
         expectEquals(interpolationFrames[0], 2);
         expectEquals(interpolationFrames[1], 3);
 
+        std::cout << "[SOUND TEST] SFZ exclusive classes choke only matching voices on the same MIDI channel" << std::endl;
+
+
         beginTest("SFZ exclusive classes choke only matching voices on the same MIDI channel");
         expect(shouldChokeExclusiveVoice(true, 1, 7, 1, 7));
         expect(!shouldChokeExclusiveVoice(true, 2, 7, 1, 7));
@@ -177,6 +216,9 @@ public:
         expect(!shouldChokeExclusiveVoice(false, 1, 7, 1, 7));
         expect(!shouldChokeExclusiveVoice(true, 1, 7, 1, 0));
         expect(!shouldChokeExclusiveVoice(true, 1, 0, 1, 7));
+
+        std::cout << "[SOUND TEST] MIDI modulation wheel controls bounded vibrato pitch" << std::endl;
+
 
         beginTest("MIDI modulation wheel controls bounded vibrato pitch");
         expectWithinAbsoluteError(modulationPitchRatio(0, 0.0), 1.0, 0.000001);
@@ -190,6 +232,9 @@ public:
         expectWithinAbsoluteError(modulationPitchRatio(200, juce::MathConstants<double>::halfPi),
                                   std::pow(2.0, 50.0 / 1200.0), 0.000001);
 
+        std::cout << "[SOUND TEST] MIDI channel volume and expression multiply independently with neutral defaults" << std::endl;
+
+
         beginTest("MIDI channel volume and expression multiply independently with neutral defaults");
         expectWithinAbsoluteError(midiChannelGain(127, 127), 1.0f, 0.0001f);
         expectWithinAbsoluteError(midiChannelGain(0, 127), 0.0f, 0.0001f);
@@ -198,6 +243,9 @@ public:
         expectWithinAbsoluteError(midiChannelGain(127, 64), 64.0f / 127.0f, 0.0001f);
         expectWithinAbsoluteError(midiChannelGain(64, 64), (64.0f / 127.0f) * (64.0f / 127.0f), 0.0001f);
         expectWithinAbsoluteError(midiChannelGain(-10, 200), 0.0f, 0.0001f);
+
+        std::cout << "[SOUND TEST] SFZ stereo pan preserves centre image and attenuates opposite side" << std::endl;
+
 
         beginTest("SFZ stereo pan preserves centre image and attenuates opposite side");
         auto panGains = stereoBalanceGains(0.0f);
@@ -213,11 +261,17 @@ public:
         expectWithinAbsoluteError(panGains.left, 1.0f, 0.0001f);
         expectWithinAbsoluteError(panGains.right, 1.0f, 0.0001f);
 
+        std::cout << "[SOUND TEST] Root-note pitch mapping is chromatic and octave-correct" << std::endl;
+
+
         beginTest("Root-note pitch mapping is chromatic and octave-correct");
         expectWithinAbsoluteError(samplePitchRatio(60, 60), 1.0, 0.000001);
         expectWithinAbsoluteError(samplePitchRatio(72, 60), 2.0, 0.000001);
         expectWithinAbsoluteError(samplePitchRatio(48, 60), 0.5, 0.000001);
         expectWithinAbsoluteError(samplePitchRatio(61, 60), std::pow(2.0, 1.0 / 12.0), 0.000001);
+
+        std::cout << "[SOUND TEST] Sample instrument attack envelope is monotonic and reaches unity" << std::endl;
+
 
         beginTest("Sample instrument attack envelope is monotonic and reaches unity");
         expectWithinAbsoluteError(linearAttackGain(4, 4), 0.0f, 0.0001f);
@@ -225,6 +279,10 @@ public:
         expectWithinAbsoluteError(linearAttackGain(2, 4), 2.0f / 3.0f, 0.0001f);
         expectWithinAbsoluteError(linearAttackGain(1, 4), 1.0f, 0.0001f);
         expectWithinAbsoluteError(linearAttackGain(1, 1), 1.0f, 0.0001f);
+
+
+        std::cout << "[SOUND TEST] Overlapping same-pitch notes release one oldest voice per note-off" << std::endl;
+
 
 
         beginTest("Overlapping same-pitch notes release one oldest voice per note-off");
@@ -253,6 +311,9 @@ public:
         expectEquals(static_cast<int>(findOldestMatchingVoiceIndex(voices, 1, 62)),
                      static_cast<int>(voices.size()));
 
+        std::cout << "[SOUND TEST] Voice stealing selects oldest active voice, not greatest sample position" << std::endl;
+
+
         beginTest("Voice stealing selects oldest active voice, not greatest sample position");
         voices = {{ { true, true, 1, 60, 90 }, { true, true, 1, 61, 10 },
                     { false, false, 1, 62, 1 }, { true, true, 1, 63, 50 } }};
@@ -263,6 +324,9 @@ public:
         voices[3].active = false;
         expectEquals(static_cast<int>(findOldestActiveVoiceIndex(voices)),
                      static_cast<int>(voices.size()));
+
+        std::cout << "[SOUND TEST] SFZ single-region mapping resolves sample and key range" << std::endl;
+
 
         beginTest("SFZ single-region mapping resolves sample and key range");
         const auto sfzFile=juce::File::createTempFile(".sfz");
@@ -281,6 +345,9 @@ public:
         expectEquals(region.sampleFile.getFullPathName(),sampleFile.getFullPathName());
         sfzFile.deleteFile(); sampleFile.deleteFile();
 
+        std::cout << "[SOUND TEST] SFZ key opcodes accept MIDI numbers and pitch names" << std::endl;
+
+
         beginTest("SFZ key opcodes accept MIDI numbers and pitch names");
         int parsedKey = -1;
         expect(parseSfzMidiKey("60", parsedKey)); expectEquals(parsedKey, 60);
@@ -295,6 +362,9 @@ public:
         expect(!parseSfzMidiKey("C999999999999999999999999999", parsedKey));
         expect(!parseSfzMidiKey("C-999999999999999999999999999", parsedKey));
         expect(!parseSfzMidiKey("128", parsedKey));
+
+        std::cout << "[SOUND TEST] SFZ integer opcodes reject out-of-range and overflow values" << std::endl;
+
 
         beginTest("SFZ integer opcodes reject out-of-range and overflow values");
         const auto integerSfz = juce::File::createTempFile(".sfz");
@@ -317,6 +387,9 @@ public:
         expect(parseSfzPreset(integerSfz, integerPreset, sfzReport), sfzReport);
         integerSfz.deleteFile();
         integerSample.deleteFile();
+
+        std::cout << "[SOUND TEST] SFZ floating-point opcodes reject overflow and underflow" << std::endl;
+
 
         beginTest("SFZ floating-point opcodes reject overflow and underflow");
         const auto floatSfz = juce::File::createTempFile(".sfz");
@@ -346,6 +419,9 @@ public:
         floatSfz.deleteFile();
         floatSample.deleteFile();
 
+        std::cout << "[SOUND TEST] SFZ key alias sets low, high and root key with scope inheritance" << std::endl;
+
+
         beginTest("SFZ key alias sets low, high and root key with scope inheritance");
         const auto keyAliasSfz = juce::File::createTempFile(".sfz");
         const auto keyAliasSample = keyAliasSfz.getSiblingFile("key-alias.wav");
@@ -369,6 +445,9 @@ public:
         keyAliasSfz.deleteFile();
         keyAliasSample.deleteFile();
 
+        std::cout << "[SOUND TEST] SFZ parser handles multiline opcodes, quoted sample paths and comments" << std::endl;
+
+
         beginTest("SFZ parser handles multiline opcodes, quoted sample paths and comments");
         const auto spacedSample = sfzFile.getSiblingFile("fixture sample.wav");
         expect(spacedSample.replaceWithText("fixture"));
@@ -388,6 +467,9 @@ public:
         sfzFile.deleteFile();
         spacedSample.deleteFile();
 
+        std::cout << "[SOUND TEST] SFZ parser rejects unterminated quotes and block comments" << std::endl;
+
+
         beginTest("SFZ parser rejects unterminated quotes and block comments");
         const auto malformedSfz = juce::File::createTempFile(".sfz");
         SfzPreset malformedOutput;
@@ -398,6 +480,9 @@ public:
         expect(!parseSfzPreset(malformedSfz, malformedOutput, sfzReport));
         expect(sfzReport.contains("unterminated"));
         malformedSfz.deleteFile();
+
+        std::cout << "[SOUND TEST] SFZ multi-region presets preserve independent samples, ranges and roots" << std::endl;
+
 
         beginTest("SFZ multi-region presets preserve independent samples, ranges and roots");
         const auto multiSfz = juce::File::createTempFile(".sfz");
@@ -435,6 +520,9 @@ public:
         expectEquals(findSfzRegionForNote(multiPreset, 127), 1);
         expectEquals(findSfzRegionForNote(multiPreset, 23), -1);
 
+        std::cout << "[SOUND TEST] SFZ velocity zones select independent samples for soft and hard notes" << std::endl;
+
+
         beginTest("SFZ velocity zones select independent samples for soft and hard notes");
         const auto velocitySfz = juce::File::createTempFile(".sfz");
         const auto softSample = velocitySfz.getSiblingFile("soft-zone.wav");
@@ -455,6 +543,9 @@ public:
         velocitySfz.deleteFile();
         softSample.deleteFile();
         hardSample.deleteFile();
+
+        std::cout << "[SOUND TEST] SFZ group opcodes are inherited and region opcodes override them" << std::endl;
+
 
         beginTest("SFZ group opcodes are inherited and region opcodes override them");
         const auto groupSfz = juce::File::createTempFile(".sfz");
@@ -482,6 +573,9 @@ public:
         groupSfz.deleteFile();
         groupSample.deleteFile();
 
+        std::cout << "[SOUND TEST] SFZ control default_path resolves quoted relative sample folders" << std::endl;
+
+
         beginTest("SFZ control default_path resolves quoted relative sample folders");
         const auto controlSfz = juce::File::createTempFile(".sfz");
         const auto sampleFolder = controlSfz.getParentDirectory().getChildFile("sfz-samples");
@@ -499,6 +593,9 @@ public:
         controlSfz.deleteFile();
         controlSample.deleteFile();
         sampleFolder.deleteFile();
+
+        std::cout << "[SOUND TEST] SFZ global opcodes flow through groups and regions" << std::endl;
+
 
         beginTest("SFZ global opcodes flow through groups and regions");
         const auto globalSfz = juce::File::createTempFile(".sfz");
@@ -525,6 +622,10 @@ public:
         expectEquals(globalPreset.regions[1].highVelocity, 127);
         globalSfz.deleteFile();
         globalSample.deleteFile();
+
+
+        std::cout << "[SOUND TEST] SFZ ADSR opcodes inherit through global/group scopes and override per region" << std::endl;
+
 
 
         beginTest("SFZ ADSR opcodes inherit through global/group scopes and override per region");
@@ -556,6 +657,11 @@ public:
 
 
 
+        std::cout << "[SOUND TEST] SFZ delay and hold envelope opcodes inherit and override with bounded values" << std::endl;
+
+
+
+
         beginTest("SFZ delay and hold envelope opcodes inherit and override with bounded values");
         const auto delayHoldSfz = juce::File::createTempFile(".sfz");
         const auto delayHoldSample = delayHoldSfz.getSiblingFile("delay-hold-zone.wav");
@@ -582,11 +688,17 @@ public:
         delayHoldSfz.deleteFile();
         delayHoldSample.deleteFile();
 
+        std::cout << "[SOUND TEST] SFZ delay and hold select the correct initial envelope stage" << std::endl;
+
+
         beginTest("SFZ delay and hold select the correct initial envelope stage");
         expectWithinAbsoluteError(initialEnvelopeLevel(0, 0, 0.4f, 100, 0), 0.0f, 0.0001f);
         expectWithinAbsoluteError(initialEnvelopeLevel(0, 0, 0.4f, 0, 100), 1.0f, 0.0001f);
         expectWithinAbsoluteError(initialEnvelopeLevel(0, 100, 0.4f, 0, 0), 1.0f, 0.0001f);
         expectWithinAbsoluteError(initialEnvelopeLevel(0, 0, 0.4f, 0, 0), 0.4f, 0.0001f);
+
+        std::cout << "[SOUND TEST] SFZ loop_sustain inherits and exits loop on note release" << std::endl;
+
 
         beginTest("SFZ loop_sustain inherits and exits loop on note release");
         const auto sustainLoopSfz = juce::File::createTempFile(".sfz");
@@ -613,6 +725,9 @@ public:
         expect(sustainLoopPreset.regions[0].loopSustain);
         sustainLoopSfz.deleteFile();
         sustainLoopSample.deleteFile();
+
+        std::cout << "[SOUND TEST] SFZ sample offsets, end points and continuous loops inherit and override" << std::endl;
+
 
         beginTest("SFZ sample offsets, end points and continuous loops inherit and override");
         const auto loopSfz = juce::File::createTempFile(".sfz");
@@ -658,6 +773,9 @@ public:
         loopSfz.deleteFile();
         loopSample.deleteFile();
 
+        std::cout << "[SOUND TEST] SFZ parser rejects malformed and empty opcode values" << std::endl;
+
+
         beginTest("SFZ parser rejects malformed and empty opcode values");
         const auto malformedOpcodeSfz = juce::File::createTempFile(".sfz");
         SfzPreset malformedOpcodePreset;
@@ -671,6 +789,9 @@ public:
         expect(!parseSfzPreset(malformedOpcodeSfz, malformedOpcodePreset, sfzReport));
         expect(sfzReport.contains("must not be empty"));
         malformedOpcodeSfz.deleteFile();
+
+        std::cout << "[SOUND TEST] SFZ amp_keytrack inherits and applies per-key gain" << std::endl;
+
 
         beginTest("SFZ amp_keytrack inherits and applies per-key gain");
         const auto keyTrackSfz = juce::File::createTempFile(".sfz");
@@ -698,6 +819,9 @@ public:
         keyTrackSfz.deleteFile();
         keyTrackSample.deleteFile();
 
+        std::cout << "[SOUND TEST] SFZ pitch_keytrack inherits, overrides and scales sample transposition" << std::endl;
+
+
         beginTest("SFZ pitch_keytrack inherits, overrides and scales sample transposition");
         const auto pitchTrackSfz = juce::File::createTempFile(".sfz");
         const auto pitchTrackSample = pitchTrackSfz.getSiblingFile("pitch-track.wav");
@@ -721,6 +845,9 @@ public:
         pitchTrackSfz.deleteFile();
         pitchTrackSample.deleteFile();
 
+        std::cout << "[SOUND TEST] SFZ amp_veltrack inherits and scales velocity response" << std::endl;
+
+
         beginTest("SFZ amp_veltrack inherits and scales velocity response");
         const auto velocityTrackSfz = juce::File::createTempFile(".sfz");
         const auto velocityTrackSample = velocityTrackSfz.getSiblingFile("velocity-track.wav");
@@ -743,6 +870,9 @@ public:
         expect(sfzReport.contains("amp_veltrack"));
         velocityTrackSfz.deleteFile();
         velocityTrackSample.deleteFile();
+
+        std::cout << "[SOUND TEST] SFZ amp_velcurve_N inherits and interpolates velocity gain" << std::endl;
+
 
         beginTest("SFZ amp_velcurve_N inherits and interpolates velocity gain");
         const auto velocityCurveSfz = juce::File::createTempFile(".sfz");
@@ -768,6 +898,9 @@ public:
         velocityCurveSfz.deleteFile();
         velocityCurveSample.deleteFile();
 
+        std::cout << "[SOUND TEST] SFZ transpose inherits, overrides and changes playback pitch in semitones" << std::endl;
+
+
         beginTest("SFZ transpose inherits, overrides and changes playback pitch in semitones");
         const auto transposeSfz = juce::File::createTempFile(".sfz");
         const auto transposeSample = transposeSfz.getSiblingFile("transpose.wav");
@@ -790,6 +923,9 @@ public:
         expect(!parseSfzPreset(transposeSfz, transposePreset, sfzReport));
         transposeSfz.deleteFile();
         transposeSample.deleteFile();
+
+        std::cout << "[SOUND TEST] SFZ exclusive groups and off_by classes inherit and validate" << std::endl;
+
 
         beginTest("SFZ exclusive groups and off_by classes inherit and validate");
         const auto exclusiveSfz = juce::File::createTempFile(".sfz");
@@ -814,6 +950,9 @@ public:
         expect(sfzReport.contains("group/off_by"));
         exclusiveSfz.deleteFile();
         exclusiveSample.deleteFile();
+
+        std::cout << "[SOUND TEST] SFZ pitch_veltrack inherits, overrides and maps velocity to pitch" << std::endl;
+
 
         beginTest("SFZ pitch_veltrack inherits, overrides and maps velocity to pitch");
         const auto pitchVelocitySfz = juce::File::createTempFile(".sfz");
@@ -840,6 +979,9 @@ public:
         pitchVelocitySfz.deleteFile();
         pitchVelocitySample.deleteFile();
 
+        std::cout << "[SOUND TEST] SFZ pan and tune opcodes reject out-of-range and non-finite values" << std::endl;
+
+
         beginTest("SFZ pan and tune opcodes reject out-of-range and non-finite values");
         const auto invalidPanTune = juce::File::createTempFile(".sfz");
         const auto invalidPanTuneSample = invalidPanTune.getSiblingFile("pan-tune.wav");
@@ -855,6 +997,9 @@ public:
         expect(sfzReport.contains("tune"));
         invalidPanTune.deleteFile();
         invalidPanTuneSample.deleteFile();
+
+        std::cout << "[SOUND TEST] SFZ parser rejects inverted velocity zones" << std::endl;
+
 
         beginTest("SFZ parser rejects inverted velocity zones");
         const auto invalidVelocitySfz = juce::File::createTempFile(".sfz");
@@ -875,6 +1020,9 @@ public:
         lowSample.deleteFile();
         highSample.deleteFile();
 
+        std::cout << "[SOUND TEST] SFZ parser accepts the complete 32-region bank capacity" << std::endl;
+
+
         beginTest("SFZ parser accepts the complete 32-region bank capacity");
         const auto capacitySfz = juce::File::createTempFile(".sfz");
         const auto capacitySample = capacitySfz.getSiblingFile("capacity.wav");
@@ -888,6 +1036,9 @@ public:
         capacitySfz.deleteFile();
         capacitySample.deleteFile();
 
+        std::cout << "[SOUND TEST] SFZ parser rejects unsupported region opcodes instead of ignoring them" << std::endl;
+
+
         beginTest("SFZ parser rejects unsupported region opcodes instead of ignoring them");
         const auto unsupportedSfz = juce::File::createTempFile(".sfz");
         const auto unsupportedSample = unsupportedSfz.getSiblingFile("unsupported.wav");
@@ -898,6 +1049,9 @@ public:
         expect(sfzReport.contains("unsupported region opcode"));
         unsupportedSfz.deleteFile();
         unsupportedSample.deleteFile();
+
+        std::cout << "[SOUND TEST] SFZ presets reject more than 32 regions and invalid individual zones" << std::endl;
+
 
         beginTest("SFZ presets reject more than 32 regions and invalid individual zones");
         const auto oversizedSfz = juce::File::createTempFile(".sfz");
@@ -915,6 +1069,9 @@ public:
         invalidZoneSample.deleteFile();
         oversizedSfz.deleteFile();
 
+        std::cout << "[SOUND TEST] SFZ invalid key range and volume are rejected" << std::endl;
+
+
         beginTest("SFZ invalid key range and volume are rejected");
         const auto invalidSfz=juce::File::createTempFile(".sfz");
         expect(invalidSfz.replaceWithText("<region> sample=missing.wav lokey=90 hikey=20 pitch_keycenter=60"));
@@ -925,6 +1082,10 @@ public:
         expect(sfzReport.contains("volume")); invalidSfz.deleteFile();
 
 
+        std::cout << "[SOUND TEST] SFZ zero-duration ADSR starts at the correct envelope level" << std::endl;
+
+
+
         beginTest("SFZ zero-duration ADSR starts at the correct envelope level");
         expectWithinAbsoluteError(initialEnvelopeLevel(0, 0, 0.0f), 0.0f, 0.0001f);
         expectWithinAbsoluteError(initialEnvelopeLevel(0, 0, 0.35f), 0.35f, 0.0001f);
@@ -932,6 +1093,9 @@ public:
         expectWithinAbsoluteError(initialEnvelopeLevel(0, 100, 0.35f), 1.0f, 0.0001f);
         expectWithinAbsoluteError(initialEnvelopeLevel(100, 0, 0.35f), 0.0f, 0.0001f);
         expectWithinAbsoluteError(initialEnvelopeLevel(100, 100, 0.35f), 0.0f, 0.0001f);
+
+        std::cout << "[SOUND TEST] Sample instrument release envelope reaches exact silence" << std::endl;
+
 
         beginTest("Sample instrument release envelope reaches exact silence");
         expectWithinAbsoluteError(linearReleaseGain(4, 4), 1.0f, 0.0001f);

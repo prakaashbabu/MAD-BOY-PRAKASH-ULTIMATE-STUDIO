@@ -1320,9 +1320,13 @@ SongPromptProfile Boss1MidiComposer::analyseSongPrompt(const juce::String& promp
     const auto bpmPosition = p.indexOf("bpm");
     if (bpmPosition > 0)
     {
-        int firstDigit = bpmPosition - 1;
-        while (firstDigit >= 0 && p[firstDigit] >= '0' && p[firstDigit] <= '9') --firstDigit;
-        const auto number = p.substring(firstDigit + 1, bpmPosition).trim();
+        int numberEnd = bpmPosition;
+        while (numberEnd > 0 && (p[numberEnd - 1] == ' ' || p[numberEnd - 1] == '\\t')) --numberEnd;
+        int firstDigit = numberEnd - 1;
+        while (firstDigit >= 0
+               && ((p[firstDigit] >= '0' && p[firstDigit] <= '9') || p[firstDigit] == '.'))
+            --firstDigit;
+        const auto number = p.substring(firstDigit + 1, numberEnd).trim();
         const double value = number.getDoubleValue();
         if (number.isNotEmpty() && value >= 20.0 && value <= 300.0)
         { profile.suggestedTempoBpm = value; profile.hasTempoSuggestion = true; }
