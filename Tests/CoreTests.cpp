@@ -727,35 +727,36 @@ int main()
 {
     juce::ScopedJuceInitialiser_GUI initialiseJuce;
     juce::UnitTestRunner runner;
+    int failureCount = 0;
 
-    // Flush a marker before each category so CI pinpoints a native test crash.
-    const char* categories[] = {
-        "Foundation", "Office-BOSS1", "Office-BOSS3", "Office-Assistant",
-        "FI", "Office-R&D", "Office", "Office-Persistence", "PRO-VIDYA",
-        "MIDI", "Sound-Library"
-    };
-    for (const auto* category : categories)
+    // UnitTestRunner clears its result array on every runTestsInCategory call,
+    // so aggregate each category before moving to the next one. The flushed
+    // marker also identifies the category if a native crash occurs.
+    const auto categories = juce::UnitTest::getAllCategories();
+    for (const auto& category : categories)
     {
         std::cout << "[TEST CATEGORY START] " << category << std::endl;
         runner.runTestsInCategory(category);
+        for (int i = 0; i < runner.getNumResults(); ++i)
+        {
+            if (const auto* result = runner.getResult(i))
+            {
+                failureCount += result->failures;
+                if (result->failures > 0)
+                    std::cerr << "[FAILED SUITE] " << result->unitTestName << " / "
+                              << result->subcategoryName << " (" << result->failures
+                              << " failure(s))" << std::endl;
+                for (const auto& message : result->messages)
+                    std::cerr << "[" << result->subcategoryName << "] " << message << std::endl;
+            }
+        }
         std::cout << "[TEST CATEGORY END] " << category << std::endl;
     }
 
-    // A test executable must fail CI when any JUCE assertion fails.
-    int failureCount = 0;
-    for (int i = 0; i < runner.getNumResults(); ++i)
-        if (const auto* result = runner.getResult(i))
-        {
-            failureCount += result->failures;
-            if (result->failures > 0)
-                std::cerr << "[FAILED SUITE] " << result->unitTestName << " / " << result->subcategoryName
-                          << " (" << result->failures << " failure(s))" << std::endl;
-            for (const auto& message : result->messages)
-                std::cerr << "[" << result->subcategoryName << "] " << message << std::endl;
-        }
-
     if (failureCount > 0)
         std::cerr << "MBP_CoreTests: " << failureCount << " assertion(s) failed." << std::endl;
+    else
+        std::cout << "MBP_CoreTests: all registered categories passed." << std::endl;
 
     return failureCount == 0 ? 0 : 1;
 }
