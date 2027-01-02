@@ -58,7 +58,7 @@ jobs:
         run: ctest --test-dir build -C Release --output-on-failure
 
       - name: Package VST3, Standalone and Source
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.enable_final_package == true)
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.enable_final_package == true)
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -73,6 +73,14 @@ jobs:
             Select-Object -First 1
           if (-not $vst3) {
             throw "VST3 bundle was not found under the JUCE build artefacts."
+          }
+          $moduleInfo = Get-ChildItem -Path $vst3.FullName -File -Filter "moduleinfo.json" -Recurse |
+            Select-Object -First 1
+          $pluginBinary = Get-ChildItem -Path $vst3.FullName -File -Filter "*.vst3" -Recurse |
+            Where-Object { $_.FullName -match "x86_64-win" } |
+            Select-Object -First 1
+          if (-not $moduleInfo -or -not $pluginBinary) {
+            throw "VST3 bundle is incomplete: expected moduleinfo.json and an x86_64-win plug-in binary."
           }
           Copy-Item -Path $vst3.FullName -Destination $vst3Out -Recurse
 
@@ -99,7 +107,7 @@ jobs:
           "PACKAGE_PATH=$zip" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Upload complete Windows package
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.enable_final_package == true)
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.enable_final_package == true)
         uses: actions/upload-artifact@v4
         with:
           name: MAD-BOY-PRAKASH-ULTIMATE-STUDIO-Windows-x64
