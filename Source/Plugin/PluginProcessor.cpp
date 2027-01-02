@@ -36,6 +36,9 @@ MadBoyPrakashAudioProcessor::MadBoyPrakashAudioProcessor()
           .withInput("Sidechain Input", juce::AudioChannelSet::stereo(), false)
           .withOutput("Main Output", juce::AudioChannelSet::stereo(), true))
 {
+    masterOutputGainParameter = new juce::AudioParameterFloat(
+        "master_output_gain", "Master Output", 0.0f, 2.0f, 1.0f);
+    addParameter(masterOutputGainParameter);
     previewFormats.registerBasicFormats();
     setSoundLibraryInstrumentSettings({
         config.getInt("library.instrument.rootNote", 60),
@@ -278,6 +281,11 @@ void MadBoyPrakashAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
         renderSoundLibraryInstrument(buffer, midi);
     else
         renderSoundLibraryPreview(buffer);
+
+    // Host automation controls the output of every built-in audio source.
+    const float outputGain = masterOutputGainParameter != nullptr
+        ? juce::jlimit(0.0f, 2.0f, masterOutputGainParameter->get()) : 1.0f;
+    buffer.applyGain(outputGain);
 }
 
 
@@ -1148,6 +1156,8 @@ juce::AudioProcessorEditor* MadBoyPrakashAudioProcessor::createEditor()
 void MadBoyPrakashAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
     arrangement.saveToConfig(config); // legacy compatibility snapshot
+    if (masterOutputGainParameter != nullptr)
+        config.setFloat("automation.masterOutputGain", masterOutputGainParameter->get());
     juce::String instrumentPath;
     {
         const juce::ScopedLock lock(soundInstrumentStateLock);
@@ -1179,6 +1189,12 @@ void MadBoyPrakashAudioProcessor::setStateInformation(const void* data, int size
         mbp::ErrorReporter::report("Plugin state could not be restored");
     else
     {
+        if (masterOutputGainParameter != nullptr)
+        {
+            const float restoredGain = juce::jlimit(0.0f, 2.0f,
+                config.getFloat("automation.masterOutputGain", 1.0f));
+            masterOutputGainParameter->setValueNotifyingHost(masterOutputGainParameter->convertTo0to1(restoredGain));
+        }
         arrangement.loadFromConfig(config);
         const auto pianoRollXml = juce::XmlDocument::parse(config.getString("midi.pianoRoll.state"));
         if (pianoRollXml != nullptr)

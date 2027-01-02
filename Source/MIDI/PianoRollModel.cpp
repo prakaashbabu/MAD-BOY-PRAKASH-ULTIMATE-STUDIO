@@ -1,6 +1,7 @@
 #include "PianoRollModel.h"
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 namespace mbp
 {
@@ -270,6 +271,8 @@ bool PianoRollModel::fromValueTree(const juce::ValueTree& state)
         return false;
 
     std::array<Track, trackCount> restored;
+    std::array<bool, trackCount> seenTracks {};
+    std::vector<std::uint64_t> seenNoteIds;
     for (int i = 0; i < trackCount; ++i)
     {
         restored[static_cast<size_t>(i)].name = defaultNames[static_cast<size_t>(i)];
@@ -282,6 +285,8 @@ bool PianoRollModel::fromValueTree(const juce::ValueTree& state)
         if (!trackNode.hasType("TRACK")) continue;
         const int index = static_cast<int>(trackNode.getProperty("index", -1));
         if (!validTrack(index)) continue;
+        if (seenTracks[static_cast<size_t>(index)]) return false;
+        seenTracks[static_cast<size_t>(index)] = true;
         auto& track = restored[static_cast<size_t>(index)];
         track.name = trackNode.getProperty("name", track.name).toString().substring(0, 96);
         track.midiChannel = index + 1;
@@ -302,7 +307,10 @@ bool PianoRollModel::fromValueTree(const juce::ValueTree& state)
             note.modulation = static_cast<int>(node.getProperty("modulation", 0));
             note.expression = static_cast<int>(node.getProperty("expression", 127));
             note.pitchBend = static_cast<int>(node.getProperty("pitchBend", 0));
-            if (note.isValid()) track.notes.push_back(note);
+            if (!note.isValid()) continue;
+            if (std::find(seenNoteIds.begin(), seenNoteIds.end(), note.id) != seenNoteIds.end()) return false;
+            seenNoteIds.push_back(note.id);
+            track.notes.push_back(note);
         }
     }
     tracks = std::move(restored);

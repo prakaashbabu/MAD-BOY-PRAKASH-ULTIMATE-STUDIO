@@ -178,6 +178,8 @@ private:
     std::atomic<int> soundInstrumentAttackMs { 5 };
     std::atomic<int> soundInstrumentReleaseMs { 80 };
     std::atomic<bool> soundLibraryInstrumentMode { false };
+    // Exposed to the DAW as a real automatable VST3 parameter.
+    juce::AudioParameterFloat* masterOutputGainParameter = nullptr;
     std::uint64_t soundInstrumentGeneration = 0;
     std::uint64_t soundInstrumentVoiceOrder = 0;
     std::uint64_t soundInstrumentNoteGroupOrder = 0;

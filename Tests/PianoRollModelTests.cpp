@@ -53,6 +53,20 @@ public:
         expectEquals(restored.getTrack(0).midiChannel, 1);
         expectEquals(restored.getTrack(2).name, juce::String("Sambalpuri Lead"));
         expect(!restored.fromValueTree(juce::ValueTree("INVALID")));
+
+        beginTest("Malformed snapshots reject duplicate identities");
+        auto duplicateTrackState = model.toValueTree();
+        duplicateTrackState.addChild(duplicateTrackState.getChild(0).createCopy(), -1, nullptr);
+        expect(!restored.fromValueTree(duplicateTrackState));
+        mbp::PianoRollModel collisionModel;
+        collisionModel.addNote(0, 60, 0, 120);
+        collisionModel.addNote(1, 64, 0, 120);
+        auto duplicateNoteState = collisionModel.toValueTree();
+        auto firstTrack = duplicateNoteState.getChild(0);
+        auto secondTrack = duplicateNoteState.getChild(1);
+        secondTrack.getChild(0).setProperty("id", firstTrack.getChild(0).getProperty("id"), nullptr);
+        expect(!restored.fromValueTree(duplicateNoteState));
+        expectEquals(restored.getTrack(2).name, juce::String("Sambalpuri Lead"));
         beginTest("BOSS-1 conductor track is skipped and parts map to consecutive FI tracks");
         const auto file = juce::File::getSpecialLocation(juce::File::tempDirectory)
             .getChildFile("MBP-PianoRoll-Multitrack-" + juce::Uuid().toString().removeCharacters("{}-") + ".mid");

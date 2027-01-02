@@ -7,6 +7,7 @@
 #include "../Source/Modules/MultiTrackArrangement.h"
 #include "../Source/Office/OfficeCore.h"
 #include <iostream>
+#include <limits>
 
 class CoreTests final : public juce::UnitTest
 {
@@ -91,6 +92,11 @@ public:
         mbp::ConfigService restored;
         restored.fromValueTree(config.toValueTree());
         expectEquals(restored.getInt("buffer"), 512);
+        config.setFloat("automation.masterOutputGain", 1.35f);
+        restored.fromValueTree(config.toValueTree());
+        expectWithinAbsoluteError(restored.getFloat("automation.masterOutputGain"), 1.35f, 0.0001f);
+        config.setFloat("automation.invalid", std::numeric_limits<float>::infinity());
+        expectEquals(restored.getFloat("automation.invalid", 0.75f), 0.75f);
         expectEquals(restored.getInt("ui.page.1.control.2"), 64);
 
         beginTest("Step MIDI generator emits sample-accurate note events");
